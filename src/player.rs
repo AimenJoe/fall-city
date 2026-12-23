@@ -169,7 +169,9 @@ impl Player {
                     t.accel
                 }
             } else if self.vx * target < 0. {
-                2.6
+                5.75
+            } else if target != 0. {
+                3.5
             } else {
                 2.0
             };

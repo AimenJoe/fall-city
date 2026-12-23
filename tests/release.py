@@ -17,13 +17,38 @@ with sync_playwright() as pw:
  def menu(i):wait('fallCityState.menu==='+str(i))
  menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
- assert state()['version']=='0.1.2' and state()['dev']==int('dev' in sys.argv)
+ assert state()['version']=='0.1.3' and state()['dev']==int('dev' in sys.argv)
  tap(318,267);menu(4)
  tap(422,119);wait('fallCityState.swap===1')
  tap(422,167);wait('fallCityState.size===1')
  tap(422,119);tap(422,167);wait('fallCityState.swap===0&&fallCityState.size===0')
  tap(422,262);menu(1);tap(318,219);menu(0)
  wait("fallCityState.ready")
+ canvas=p.locator('canvas')
+ def frames():
+  p.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(1)))))')
+ def sizes():
+  return canvas.evaluate('e=>[e.width,e.height,e.clientWidth,e.clientHeight]')
+ # Simulate a late browser toolbar/layout change without another window resize.
+ canvas.evaluate("e=>e.style.height='301px'")
+ frames()
+ small=sizes()
+ canvas.evaluate("e=>e.style.removeProperty('height')")
+ frames()
+ p.set_viewport_size(dict(width=390,height=844))
+ frames()
+ tick=state()['tick']
+ frames()
+ print('canvas dimensions',small,'portrait tick delta',state()['tick']-tick,flush=True)
+ assert abs(small[1]*small[2]/small[0]-301)<1
+ assert state()['tick']==tick and state()['paused']
+ p.set_viewport_size(dict(width=844,height=390))
+ frames()
+ assert not state()['paused'] and state()['vx']==0
+ # A fast diagonal tap must retain its jump edge even if released between ticks.
+ tap(122,282);wait("fallCityState.y<428&&fallCityState.x>140")
+ wait('fallCityState.grounded===1')
+ print('diagonal tap OK',flush=True)
  tap(736,43);menu(3);tick=state()['tick'];tap(30,200);assert state()['tick']==tick
  tap(422,334);menu(0);tap(783,232);wait("fallCityState.uses===1")
  tap(696,335);wait('fallCityState.y<425');wait('fallCityState.grounded===1')
@@ -43,6 +68,19 @@ with sync_playwright() as pw:
   def fire(kind,*points):c.send('Input.dispatchTouchEvent',dict(type='touch'+kind,touchPoints=[dict(x=point(x,y)[0],y=point(x,y)[1],id=i) for i,(x,y) in enumerate(points)]))
   def hold(x):fire('Start',(x,318))
   def up():fire('End')
+  hold(126);wait('fallCityState.vx>0')
+  p.set_viewport_size(dict(width=390,height=844));frames()
+  assert state()['paused']
+  p.set_viewport_size(dict(width=844,height=390));frames()
+  wait('fallCityState.vx===0');fire('Cancel')
+  fire('Start',(122,282));wait('fallCityState.vx>0&&fallCityState.y<415')
+  fire('Move',(50,282));wait('fallCityState.vx<0&&!fallCityState.grounded')
+  up();wait('fallCityState.grounded===1')
+  hold(126);wait('fallCityState.vx>0')
+  fire('Start',(126,318),(696,335));wait('fallCityState.vx>0&&fallCityState.y<415')
+  fire('Move',(50,318),(696,335));wait('fallCityState.vx<0&&!fallCityState.grounded')
+  fire('Cancel');wait('fallCityState.grounded===1&&fallCityState.vx===0')
+  print('diagonal hold, two-finger running jump, airborne reversal OK',flush=True)
   hold(126);wait('fallCityState.x>180');fire('Move',(50,318));wait('fallCityState.vx<0');fire('Cancel');wait('fallCityState.vx===0')
   hold(126);fire('Start',(126,318),(778,319));wait('fallCityState.attack!==255&&fallCityState.vx>0')
   p.evaluate("window.dispatchEvent(new Event('blur'))");wait('fallCityState.vx===0');fire('Cancel')

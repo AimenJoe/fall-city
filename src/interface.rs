@@ -31,7 +31,7 @@ pub struct Panel {
     pub swapped: bool,
     pub large: bool,
     pub quiet: bool,
-    stick: Option<(u64, Vec2, f32)>,
+    stick: Option<(u64, Vec2, Vec2, bool)>,
     held: Vec<(u64, usize)>,
     nav: bool,
     pub sky: Texture2D,
@@ -57,11 +57,17 @@ fn ring(p: Vec2, r: f32, w: f32, c: Color) {
     draw_circle_lines(p.x, p.y, r, w, c)
 }
 fn axis(dx: f32) -> f32 {
-    if dx.abs() < 10. {
-        0.
-    } else {
-        (dx / 42.).clamp(-1., 1.)
+    dx.signum() * ((dx.abs() - 8.) / 26.).clamp(0., 1.)
+}
+fn steer(delta: Vec2, up: &mut bool, a: &mut Actions) {
+    // Separate press and release thresholds keep a held diagonal from retriggering.
+    let next = delta.y < if *up { -19. } else { -39. };
+    if next && !*up {
+        // Preserve both components of a diagonal tap released within this frame.
+        a.jump = true;
+        a.axis = axis(delta.x);
     }
+    *up = next;
 }
 impl Panel {
     pub fn new() -> Self {
@@ -92,7 +98,7 @@ impl Panel {
             body: load_ttf_font_from_bytes(include_bytes!("../assets/type/body.ttf")).unwrap(),
         }
     }
-    fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.held.clear();
         self.stick = None;
     }
@@ -230,9 +236,10 @@ impl Panel {
             return;
         }
         if kind == 2 {
-            if let Some((k, o, x)) = &mut self.stick {
+            if let Some((k, o, delta, up)) = &mut self.stick {
                 if *k == id {
-                    *x = axis(p.x - o.x)
+                    *delta = p - *o;
+                    steer(*delta, up, a);
                 }
             }
             return;
@@ -254,8 +261,10 @@ impl Panel {
         }
         if p.x < self.width * 0.5 && self.stick.is_none() {
             let origin = vec2(120., 441.);
-            let o = if p.distance(origin) < 96. { origin } else { p };
-            self.stick = Some((id, o, axis(p.x - o.x)));
+            let o = if p.distance(origin) < 116. { origin } else { p };
+            let mut up = false;
+            steer(p - o, &mut up, a);
+            self.stick = Some((id, o, p - o, up));
             return;
         }
         for i in 0..4 {
@@ -370,8 +379,9 @@ impl Panel {
                 ui.decrease = false;
             }
         } else {
-            if let Some((_, _, v)) = self.stick {
-                a.axis = v;
+            if let Some((_, _, v, up)) = self.stick {
+                a.axis = axis(v.x);
+                a.jump_held |= up;
             }
             a.jump_held |= self.held.iter().any(|(_, i)| self.action(*i) == 1);
         }
@@ -500,9 +510,9 @@ impl Panel {
         if !self.touch {
             return;
         }
-        let (o, dx) = self
+        let (o, delta) = self
             .stick
-            .map_or((vec2(120., 441.), 0.), |(_, o, x)| (o, x));
+            .map_or((vec2(120., 441.), Vec2::ZERO), |(_, o, x, _)| (o, x));
         circle(o, 81., Color::new(0.02, 0.06, 0.1, 0.47));
         ring(o, 78., 2., Color::new(0.9, 0.88, 0.72, 0.67));
         for d in [-1., 1.] {
@@ -511,7 +521,12 @@ impl Panel {
                 line(p, p + vec2(-10. * d, h * 11.), 3., WHITE)
             }
         }
-        let thumb = o + vec2(dx * 44., 0.);
+        for d in [-1., 1.] {
+            let q = o + vec2(d * 43., -45.);
+            line(q, q + vec2(-d * 13., 0.), 3., ICE);
+            line(q, q + vec2(0., 13.), 3., ICE);
+        }
+        let thumb = o + delta.clamp_length_max(44.);
         circle(thumb, 31., INK);
         ring(thumb, 29., 3., ICE);
         diamond(thumb.x, thumb.y, 8., ICE);
@@ -598,9 +613,9 @@ impl Panel {
             diamond(c, 243., 6., INK);
             self.label(
                 if cfg!(feature = "dev") {
-                    "0.1.2   /   LAB"
+                    "0.1.3   /   LAB"
                 } else {
-                    "0.1.2"
+                    "0.1.3"
                 },
                 vec2(self.width - 109., 501.),
                 18,
@@ -762,6 +777,23 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn diagonal_jump_edges() {
+        let mut a = Actions::default();
+        let mut up = false;
+        for (dy, expected) in [
+            (-25., false),
+            (-48., true),
+            (-35., false),
+            (-50., false),
+            (0., false),
+            (-50., true),
+        ] {
+            a.jump = false;
+            steer(vec2(42., dy), &mut up, &mut a);
+            assert_eq!(a.jump, expected);
+        }
+    }
     #[test]
     fn stick_dead_zone_and_reverse() {
         assert_eq!(axis(7.), 0.);

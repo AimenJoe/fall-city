@@ -21,14 +21,27 @@
   canvas.addEventListener(event,e=>e.preventDefault(),{passive:false});
  function cancel(){ids.clear();points.length=0;points.push([5,0,0,0]);}
  window.addEventListener('blur',cancel);
- window.addEventListener('resize',cancel);
+ // Layout can settle after the orientation event, especially with Safari toolbars.
+ let last='';
+ function syncSurface(){
+  const key=[canvas.clientWidth,canvas.clientHeight,window.devicePixelRatio].join('/');
+  if(!canvas.clientWidth||!canvas.clientHeight||typeof wasm_exports==='undefined'||!wasm_exports?.resize)return;
+  if(last && key!==last)cancel();
+  last=key;
+  resize(canvas,wasm_exports.resize);
+ }
+ if(typeof ResizeObserver!=='undefined')new ResizeObserver(syncSurface).observe(canvas);
+ window.addEventListener('resize',syncSurface);
+ window.visualViewport?.addEventListener('resize',syncSurface);
+ window.addEventListener('orientationchange',()=>{cancel();requestAnimationFrame(syncSurface)});
+ window.addEventListener('pageshow',syncSurface);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel()});
  miniquad_add_plugin({name:"fall_city_probe",version:1,register_plugin(i){
   const env=i.env;
   env.pointer_sample=k=>k===4?(points.shift(),0):points[0]?.[k]??0;
   env.has_touch=()=>navigator.maxTouchPoints>0?1:0;
   env.fall_city_state=(scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size)=>{
-   window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,version:"0.1.2"};
+   window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,version:"0.1.3"};
   };
  }});
 })();

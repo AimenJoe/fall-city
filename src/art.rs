@@ -41,7 +41,7 @@ pub fn viaduct(left: f32, width: f32) {
         draw_circle(x, 502., 2., GOLD);
     }
 }
-pub fn runner(w: &World, t: Tuning, c: Color) {
+pub fn runner(w: &World, t: Tuning, c: Color, stride: f32) {
     let p = &w.player;
     let time = (w.ticks % 3600) as f32;
     let x = p.body.mid();
@@ -50,12 +50,13 @@ pub fn runner(w: &World, t: Tuning, c: Color) {
     let ink = color_u8!(8, 25, 42, 255);
     let cream = color_u8!(255, 235, 190, 255);
     let run = (p.vx.abs() / 4.5).min(1.);
-    let beat = (time * std::f32::consts::TAU / 18.).sin();
+    let phase = stride * std::f32::consts::TAU / 60.;
+    let beat = phase.sin();
     let dash = p.dash > 0;
     let bob = if dash {
         9.
     } else if p.grounded {
-        beat.abs() * run * 3. + (time * std::f32::consts::TAU / 90.).sin() * (1. - run)
+        beat.abs() * run * 1.6 + (time * std::f32::consts::TAU / 90.).sin() * (1. - run)
     } else {
         0.
     };
@@ -82,8 +83,8 @@ pub fn runner(w: &World, t: Tuning, c: Color) {
             vec2(x - d * (12. + k * 6.), y + 45.)
         } else if p.grounded {
             vec2(
-                x + d * k * (5. + beat * 8. * run),
-                y + 46. - (k * (time * std::f32::consts::TAU / 18.).cos()).max(0.) * run * 8.,
+                x + d * k * (5. * (1. - run) + beat * 11. * run),
+                y + 46. - (k * phase.cos()).max(0.) * run * 8.,
             )
         } else {
             vec2(x + d * k * 9., y + 41. + k * p.vy.clamp(-5., 5.))

@@ -143,7 +143,7 @@ fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &inte
             u32::from(world.player.grounded),
             world.echo.uses,
             world.echo.ready() as u32,
-            (panel.page != Page::Play) as u32,
+            (panel.page != Page::Play || screen_height() > screen_width()) as u32,
             cfg!(feature = "dev") as u32,
             panel.page as u32,
             panel.touch as u32,
@@ -169,6 +169,8 @@ async fn main() {
     let mut modern = true;
     let mut acc = 0.;
     let mut flash = 0.;
+    let mut stride = 0_f32;
+    let mut rotated = false;
     let hit = load_sound_from_bytes(&tone(false)).await.ok();
     let chime = load_sound_from_bytes(&tone(true)).await.ok();
     loop {
@@ -210,7 +212,14 @@ async fn main() {
             latch = Latch::default();
             acc = 0.;
         }
-        let paused = panel.page != Page::Play;
+        let portrait = screen_height() > screen_width();
+        if portrait || rotated {
+            latch = Latch::default();
+            acc = 0.;
+            world.pending = Default::default();
+            panel.clear();
+        }
+        let paused = panel.page != Page::Play || portrait;
         if !paused {
             latch.push(a);
         }
@@ -218,11 +227,17 @@ async fn main() {
         let t = lab.tuning;
         #[cfg(not(feature = "dev"))]
         let t = Tuning::default().motion(modern);
-        if !paused {
+        if !paused && !rotated {
             acc += get_frame_time().min(0.1);
         }
+        rotated = portrait;
         while acc >= 1. / 60. {
+            let x = world.player.body.x;
             world.step(latch.take(), t);
+            let distance = (world.player.body.x - x).abs();
+            if world.player.grounded && world.player.dash == 0 && distance <= t.speed + 0.01 {
+                stride = (stride + distance) % 60.;
+            }
             acc -= 1. / 60.;
         }
         #[cfg(target_arch = "wasm32")]
@@ -362,7 +377,7 @@ async fn main() {
             } else {
                 Color::from_rgba(87, 202, 196, 255)
             };
-            art::runner(&world, t, c);
+            art::runner(&world, t, c, stride);
             camera.target.y += offset;
             set_camera(&camera);
             if flash > 0. {

@@ -72,7 +72,7 @@ fn motion_table() {
         assert_eq!(
             (run.0, stop.0, turn.0, turn.1, air.0, air.1),
             if new {
-                (2, 2, 3, 1, 4, 2)
+                (2, 2, 3, 1, 2, 1)
             } else {
                 (4, 4, 7, 4, 7, 4)
             }

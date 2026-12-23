@@ -15,7 +15,10 @@ pub struct Latch {
 }
 impl Latch {
     pub fn push(&mut self, a: Actions) {
-        self.pending.axis = a.axis;
+        // Carry the horizontal impulse of a short jump across sub-tick render frames.
+        if !self.pending.jump || a.axis != 0. {
+            self.pending.axis = a.axis;
+        }
         self.pending.jump_held = a.jump_held;
         self.pending.jump |= a.jump;
         self.pending.attack |= a.attack;

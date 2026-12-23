@@ -42,7 +42,9 @@ with sync_playwright() as p:
     assert state()["enemy_hp"]==98,state()
     print("move and real attack",state())
     press("r");wait("fallCityState.enemy_hp===99 && fallCityState.x===140")
-    page.keyboard.down("Space");wait("fallCityState.y<390");page.keyboard.up("Space")
+    page.keyboard.down("d");page.keyboard.down("Space");wait("fallCityState.y<390&&fallCityState.vx>0")
+    page.keyboard.up("d");page.keyboard.down("a");wait("!fallCityState.grounded&&fallCityState.vx<0")
+    page.keyboard.up("a");page.keyboard.up("Space")
     wait("fallCityState.y===432")
     press("k");wait("fallCityState.x>190");wait("fallCityState.dash===0")
     print("jump and dash",state())
@@ -52,8 +54,10 @@ with sync_playwright() as p:
     # Inject a standard gamepad snapshot; this exercises browser plugin + action mapping,
     # not the physical device driver.
     press("r");wait("fallCityState.x===140")
-    page.evaluate("padButtons[0]=true")
-    wait("fallCityState.y<400")
+    page.evaluate("padAxes[0]=1;padButtons[0]=true")
+    wait("fallCityState.y<400&&fallCityState.vx>0")
+    page.evaluate("padAxes[0]=-1");wait("!fallCityState.grounded&&fallCityState.vx<0")
+    page.evaluate("padAxes[0]=0")
     page.evaluate("padButtons[0]=false")
     wait("fallCityState.y===432")
     page.evaluate("padButtons[3]=true")
