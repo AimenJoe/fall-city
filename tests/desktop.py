@@ -46,6 +46,7 @@ with sync_playwright() as p:
     page.keyboard.up("d");page.keyboard.down("a");wait("!fallCityState.grounded&&fallCityState.vx<0")
     page.keyboard.up("a");page.keyboard.up("Space")
     wait("fallCityState.y===432")
+    press("r");wait("fallCityState.x===140&&fallCityState.grounded")
     press("k");wait("fallCityState.x>190");wait("fallCityState.dash===0")
     print("jump and dash",state())
     press("Tab");wait("fallCityState.windup===7")
