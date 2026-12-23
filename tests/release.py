@@ -10,9 +10,13 @@ with sync_playwright() as pw:
  p.goto(sys.argv[1])
  def wait(expr):p.wait_for_function('()=>window.fallCityState&&('+expr+')',timeout=60000)
  def state():return p.evaluate('fallCityState')
- def tap(x,y):p.touchscreen.tap(x,y)
+ def point(x,y):
+  a=0 if x<160 else (844 if x>620 else 422)
+  return a+(x-a)*scale,y*scale
+ def tap(x,y):p.touchscreen.tap(*point(x,y))
  def menu(i):wait('fallCityState.menu==='+str(i))
  menu(1)
+ scale=p.locator("canvas").bounding_box()["height"]/390
  assert state()['version']=='0.1.1' and state()['dev']==int('dev' in sys.argv)
  tap(318,267);menu(4)
  tap(422,119);wait('fallCityState.swap===1')
@@ -36,7 +40,7 @@ with sync_playwright() as pw:
   p.set_viewport_size(dict(width=w,height=h));p.wait_for_function('()=>innerWidth==='+str(w))
  if not wk:
   c=p.context.new_cdp_session(p)
-  def fire(kind,*points):c.send('Input.dispatchTouchEvent',dict(type='touch'+kind,touchPoints=[dict(x=x,y=y,id=i) for i,(x,y) in enumerate(points)]))
+  def fire(kind,*points):c.send('Input.dispatchTouchEvent',dict(type='touch'+kind,touchPoints=[dict(x=point(x,y)[0],y=point(x,y)[1],id=i) for i,(x,y) in enumerate(points)]))
   def hold(x):fire('Start',(x,318))
   def up():fire('End')
   hold(126);wait('fallCityState.x>180');fire('Move',(50,318));wait('fallCityState.vx<0');fire('Cancel');wait('fallCityState.vx===0')
