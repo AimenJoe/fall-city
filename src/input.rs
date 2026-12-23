@@ -1,0 +1,179 @@
+//! Device state is sampled on render frames. Edges are consumed once by simulation ticks.
+use macroquad::prelude::*;
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Actions {
+    pub axis: f32,
+    pub jump: bool,
+    pub jump_held: bool,
+    pub attack: bool,
+    pub dodge: bool,
+    pub echo: bool,
+}
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Latch {
+    pending: Actions,
+}
+impl Latch {
+    pub fn push(&mut self, a: Actions) {
+        self.pending.axis = a.axis;
+        self.pending.jump_held = a.jump_held;
+        self.pending.jump |= a.jump;
+        self.pending.attack |= a.attack;
+        self.pending.dodge |= a.dodge;
+        self.pending.echo |= a.echo;
+    }
+    pub fn take(&mut self) -> Actions {
+        let a = self.pending;
+        self.pending.jump = false;
+        self.pending.attack = false;
+        self.pending.dodge = false;
+        self.pending.echo = false;
+        a
+    }
+}
+#[derive(Default)]
+pub struct Ui {
+    pub map: bool,
+    pub reset: bool,
+    pub motion: bool,
+    #[cfg(feature = "dev")]
+    pub next: bool,
+    #[cfg(feature = "dev")]
+    pub prev: bool,
+    #[cfg(feature = "dev")]
+    pub toggle: bool,
+    #[cfg(feature = "dev")]
+    pub row: bool,
+    #[cfg(feature = "dev")]
+    pub increase: bool,
+    #[cfg(feature = "dev")]
+    pub decrease: bool,
+    #[cfg(feature = "dev")]
+    pub export: bool,
+    #[cfg(feature = "dev")]
+    pub scenario: Option<usize>,
+}
+pub struct Input {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pads: gamepads::Gamepads,
+}
+impl Input {
+    pub fn new() -> Self {
+        Self {
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            pads: gamepads::Gamepads::new(),
+        }
+    }
+    pub fn poll(&mut self) -> (Actions, Ui) {
+        let mut a = Actions {
+            axis: (is_key_down(KeyCode::D) || is_key_down(KeyCode::Right)) as i32 as f32
+                - (is_key_down(KeyCode::A) || is_key_down(KeyCode::Left)) as i32 as f32,
+            jump: is_key_pressed(KeyCode::Space),
+            jump_held: is_key_down(KeyCode::Space),
+            attack: is_key_pressed(KeyCode::J),
+            dodge: is_key_pressed(KeyCode::K) || is_key_pressed(KeyCode::LeftShift),
+            echo: is_key_pressed(KeyCode::L),
+        };
+        let mut ui = Ui {
+            map: is_key_pressed(KeyCode::P),
+            motion: is_key_pressed(KeyCode::M),
+            reset: is_key_pressed(KeyCode::R),
+            #[cfg(feature = "dev")]
+            next: is_key_pressed(KeyCode::E),
+            #[cfg(feature = "dev")]
+            prev: is_key_pressed(KeyCode::Q),
+            #[cfg(feature = "dev")]
+            toggle: is_key_pressed(KeyCode::Tab),
+            #[cfg(feature = "dev")]
+            row: is_key_pressed(KeyCode::F),
+            #[cfg(feature = "dev")]
+            increase: is_key_pressed(KeyCode::Up),
+            #[cfg(feature = "dev")]
+            decrease: is_key_pressed(KeyCode::Down),
+            #[cfg(feature = "dev")]
+            export: is_key_pressed(KeyCode::P),
+            #[cfg(feature = "dev")]
+            scenario: [
+                KeyCode::Key1,
+                KeyCode::Key2,
+                KeyCode::Key3,
+                KeyCode::Key4,
+                KeyCode::Key5,
+                KeyCode::Key6,
+                KeyCode::Key7,
+                KeyCode::Key8,
+                KeyCode::Key9,
+            ]
+            .iter()
+            .position(|k| is_key_pressed(*k)),
+        };
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            use gamepads::Button;
+            self.pads.poll();
+            for pad in self.pads.all() {
+                let (lx, _) = pad.left_stick();
+                let x = if pad.is_currently_pressed(Button::DPadLeft) {
+                    -1.0
+                } else if pad.is_currently_pressed(Button::DPadRight) {
+                    1.0
+                } else if lx.abs() > 0.25 {
+                    lx
+                } else {
+                    0.0
+                };
+                if x.abs() > a.axis.abs() {
+                    a.axis = x;
+                }
+                a.jump |= pad.is_just_pressed(Button::ActionDown);
+                a.jump_held |= pad.is_currently_pressed(Button::ActionDown);
+                a.attack |= pad.is_just_pressed(Button::ActionLeft);
+                a.dodge |= pad.is_just_pressed(Button::ActionRight);
+                a.echo |= pad.is_just_pressed(Button::FrontRightLower);
+                ui.map |= pad.is_just_pressed(Button::LeftStick);
+                ui.motion |= pad.is_just_pressed(Button::FrontLeftLower);
+                ui.reset |= pad.is_just_pressed(Button::RightCenterCluster);
+                #[cfg(feature = "dev")]
+                {
+                    ui.next |= pad.is_just_pressed(Button::FrontRightUpper);
+                }
+                #[cfg(feature = "dev")]
+                {
+                    ui.prev |= pad.is_just_pressed(Button::FrontLeftUpper);
+                }
+                #[cfg(feature = "dev")]
+                {
+                    ui.toggle |= pad.is_just_pressed(Button::ActionUp);
+                }
+                #[cfg(feature = "dev")]
+                {
+                    ui.row |= pad.is_just_pressed(Button::LeftCenterCluster);
+                }
+                #[cfg(feature = "dev")]
+                {
+                    ui.increase |= pad.is_just_pressed(Button::DPadUp);
+                }
+                #[cfg(feature = "dev")]
+                {
+                    ui.decrease |= pad.is_just_pressed(Button::DPadDown);
+                }
+            }
+        }
+        (a, ui)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn edge_survives_no_tick_but_not_two_ticks() {
+        let mut l = Latch::default();
+        l.push(Actions {
+            attack: true,
+            ..Default::default()
+        });
+        l.push(Actions::default());
+        assert!(l.take().attack);
+        assert!(!l.take().attack);
+    }
+}

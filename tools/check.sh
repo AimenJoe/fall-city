@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cargo fmt --check
+node tests/touch.cjs
+for flags in '' '--no-default-features'; do
+  cargo test --locked $flags
+  cargo clippy --locked --all-targets $flags -- -D warnings
+done
+for flavor in production dev; do
+  flags=''
+  if [ "$flavor" = production ]; then flags=--no-default-features; fi
+  cargo build --locked --release --target wasm32-unknown-unknown $flags
+  python3 tools/assemble_web.py
+  python3 tools/package.py "$flavor"
+done

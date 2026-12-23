@@ -1,0 +1,402 @@
+use crate::{
+    collision::Aabb,
+    enemy::{Enemy, Kind, Projectile},
+    input::Actions,
+    player::Player,
+    tuning::Tuning,
+};
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    Hit,
+    Hurt,
+    Win,
+    Lift,
+    Unlock,
+}
+pub const TERRAIN: [Aabb; 3] = [
+    Aabb::new(0., 480., 960., 60.),
+    Aabb::new(-20., 0., 20., 540.),
+    Aabb::new(960., 0., 20., 540.),
+];
+pub const SCENARIOS: [&str; 9] = [
+    "Dummy: attack rhythm",
+    "Patrol: read and punish",
+    "Leaper: reposition",
+    "Flyer: aerial combat",
+    "Gatekeeper: boss",
+    "Mixed encounter",
+    "Rebound / test shaft",
+    "Return loop",
+    "Footwork",
+];
+pub struct World {
+    pub visited: u8,
+    pub echo: crate::echo::Echo,
+    pub route: crate::route::Route,
+    pub player: Player,
+    pub enemies: Vec<Enemy>,
+    pub projectiles: Vec<Projectile>,
+    pub freeze: u8,
+    pub events: Vec<Event>,
+    pub ticks: u64,
+    pub(crate) pending: Actions,
+    pub cleared: bool,
+}
+impl World {
+    pub fn new(s: usize) -> Self {
+        let kinds: &[(Kind, f32)] = match s {
+            6..=8 => &[],
+            0 => &[(Kind::Dummy, 310.)],
+            1 => &[(Kind::Patrol, 550.)],
+            2 => &[(Kind::Leaper, 550.)],
+            3 => &[(Kind::Flyer, 580.)],
+            4 => &[(Kind::Boss, 640.)],
+            _ => &[
+                (Kind::Patrol, 480.),
+                (Kind::Leaper, 720.),
+                (Kind::Flyer, 820.),
+            ],
+        };
+        Self {
+            route: crate::route::Route::new(s),
+            visited: if s == 7 { 4 } else { 0 },
+            echo: Default::default(),
+            player: Player::new(),
+            enemies: kinds.iter().map(|(k, x)| Enemy::new(*k, *x)).collect(),
+            projectiles: vec![],
+            freeze: 0,
+            events: vec![],
+            ticks: 0,
+            pending: Actions::default(),
+            cleared: false,
+        }
+    }
+    pub fn step(&mut self, a: Actions, t: Tuning) {
+        self.pending.axis = a.axis;
+        self.pending.jump_held = a.jump_held;
+        self.pending.jump |= a.jump;
+        self.pending.attack |= a.attack;
+        self.pending.dodge |= a.dodge;
+        self.pending.echo |= a.echo;
+        if self.freeze > 0 {
+            self.freeze -= 1;
+            return;
+        }
+        if self.player.hp == 0 && self.route.active() {
+            self.respawn();
+            return;
+        }
+        if self.player.hp == 0 || self.cleared {
+            return;
+        }
+        let a = self.pending;
+        self.pending = Actions::default();
+        self.ticks += 1;
+        if a.echo {
+            self.recall();
+        }
+        let before = self.player.body.bottom();
+        self.player.tick(a, t, &TERRAIN);
+        if self.route.active() {
+            self.surface(t, before);
+        }
+        // Enemy state and motion are updated before hit resolution so telegraphs and danger share the same phase.
+        for enemy in &mut self.enemies {
+            if let Some(p) = enemy.tick(self.player.body, &TERRAIN) {
+                self.projectiles.push(p);
+            }
+        }
+        self.record(t);
+        if let Some(hit) = self.player.strike(t) {
+            for enemy in &mut self.enemies {
+                if hit.overlaps(enemy.body) && enemy.take_strike(self.player.attack_id) {
+                    self.events.push(Event::Hit);
+                    self.freeze = self.freeze.max(t.hitstop);
+                }
+            }
+        }
+        for enemy in &mut self.enemies {
+            if enemy.hp > 0
+                && !enemy.contacted
+                && enemy.danger().is_some_and(|d| d.overlaps(self.player.body))
+                && self.player.hurt_by(enemy.body.mid())
+            {
+                enemy.contacted = true;
+                self.events.push(Event::Hurt);
+                self.freeze = self.freeze.max(2);
+            }
+        }
+        self.projectiles.retain_mut(|p| {
+            p.body.x += p.vx;
+            p.life = p.life.saturating_sub(1);
+            if p.body.overlaps(self.player.body) && self.player.hurt_by(p.body.mid()) {
+                self.events.push(Event::Hurt);
+                self.freeze = self.freeze.max(2);
+                return false;
+            }
+            p.life > 0 && p.body.x > 0. && p.body.x < 960.
+        });
+        if self.route.active() {
+            if self.player.hp > 0 {
+                self.travel(a);
+            }
+            return;
+        }
+        if self.enemies.iter().all(|e| e.hp == 0) {
+            self.cleared = true;
+            self.projectiles.clear();
+            self.events.push(Event::Win);
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::enemy::{Pattern, Phase};
+    #[test]
+    fn attack_id_hits_enemy_only_once() {
+        let mut w = World::new(0);
+        let t = Tuning::default();
+        w.player.body.x = 275.;
+        w.step(
+            Actions {
+                attack: true,
+                ..Default::default()
+            },
+            t,
+        );
+        for _ in 0..28 {
+            w.step(Actions::default(), t);
+        }
+        assert_eq!(w.enemies[0].hp, 98);
+    }
+    #[test]
+    fn hitstop_keeps_pending_attack() {
+        let mut w = World::new(0);
+        let t = Tuning::default();
+        w.freeze = 3;
+        w.step(
+            Actions {
+                attack: true,
+                ..Default::default()
+            },
+            t,
+        );
+        for _ in 0..3 {
+            w.step(Actions::default(), t);
+        }
+        assert_eq!(w.player.attack_age, Some(0));
+        assert_eq!(w.ticks, 1);
+    }
+    #[test]
+    fn held_jump_goes_higher() {
+        fn apex(held: bool) -> f32 {
+            let mut w = World::new(0);
+            let mut high = 480_f32;
+            for i in 0..55 {
+                w.step(
+                    Actions {
+                        jump: i == 0,
+                        jump_held: held,
+                        ..Default::default()
+                    },
+                    Tuning::default(),
+                );
+                high = high.min(w.player.body.y);
+            }
+            high
+        }
+        assert!(apex(true) < apex(false) - 30.);
+    }
+    #[test]
+    fn dash_invulnerability_expires() {
+        let mut w = World::new(0);
+        let t = Tuning::default();
+        w.step(
+            Actions {
+                dodge: true,
+                ..Default::default()
+            },
+            t,
+        );
+        assert!(!w.player.can_be_hit());
+        for _ in 0..t.dash_invul {
+            w.step(Actions::default(), t);
+        }
+        assert!(w.player.can_be_hit());
+    }
+    #[test]
+    fn damage_immunity_prevents_duplicates() {
+        let mut p = Player::new();
+        assert!(p.hurt_by(0.));
+        assert!(!p.hurt_by(0.));
+        assert_eq!(p.hp, 5);
+    }
+    #[test]
+    fn attacks_are_readable_and_boss_cycles() {
+        let mut w = World::new(4);
+        w.player.body.x = 520.;
+        w.player.hurt = 250;
+        let mut seen = [false; 3];
+        for _ in 0..400 {
+            w.player.hurt = 250;
+            w.step(Actions::default(), Tuning::default());
+            let e = &w.enemies[0];
+            if e.phase == Phase::Tell {
+                assert!(e.telegraph().is_some());
+                seen[match e.pattern {
+                    Pattern::Rush => 0,
+                    Pattern::Slam => 1,
+                    Pattern::Double => 2,
+                    _ => panic!("boss pattern"),
+                }] = true;
+            }
+        }
+        assert!(seen.into_iter().all(|v| v));
+    }
+    #[test]
+    fn reset_is_clean() {
+        let mut w = World::new(5);
+        w.player.hp = 0;
+        w.freeze = 9;
+        let reset = World::new(5);
+        assert_eq!(reset.player.hp, 6);
+        assert_eq!(reset.freeze, 0);
+        assert_eq!(reset.enemies.len(), 3);
+    }
+    #[test]
+    fn slam_warning_matches_ground_damage() {
+        let mut w = World::new(4);
+        w.player.body.x = 520.;
+        let t = Tuning::default();
+        let mut warned = None;
+        let mut matched = false;
+        for _ in 0..360 {
+            w.player.hurt = 250;
+            w.step(Actions::default(), t);
+            let e = &w.enemies[0];
+            if e.phase == Phase::Tell && e.pattern == Pattern::Slam {
+                warned = e.telegraph();
+            }
+            if e.phase == Phase::Attack && e.pattern == Pattern::Slam {
+                if let (Some(tell), Some(danger)) = (warned, e.danger()) {
+                    assert!(
+                        (tell.x - danger.x).abs() < 0.01,
+                        "tell {} danger {}",
+                        tell.x,
+                        danger.x
+                    );
+                    assert_eq!(tell.w, danger.w);
+                    assert_eq!(tell.y, danger.y);
+                    matched = true;
+                }
+            }
+        }
+        assert!(matched);
+    }
+    #[test]
+    fn basic_moves_can_defeat_gatekeeper_without_upgrades() {
+        fight(World::new(4));
+    }
+    #[test]
+    fn shaft_boss_without_lift() {
+        let mut w = World::new(7);
+        for _ in 0..800 {
+            w.step(
+                Actions {
+                    axis: 1.,
+                    ..Default::default()
+                },
+                Tuning::default(),
+            );
+            if w.route.room == crate::route::Room::D {
+                break;
+            }
+        }
+        assert_eq!(w.route.room, crate::route::Room::D);
+        fight(w);
+    }
+    fn fight(mut w: World) {
+        let t = Tuning::default();
+        let mut holding = false;
+        for _ in 0..8000 {
+            let e = &w.enemies[0];
+            let p = &w.player;
+            let dx = e.body.mid() - p.body.mid();
+            let dir = dx.signum();
+            let d = dx.abs();
+            let mut a = Actions::default();
+            match e.phase {
+                Phase::Tell | Phase::Attack => match e.pattern {
+                    Pattern::Rush => {
+                        if e.phase == Phase::Tell && e.age >= 19 && !holding && p.grounded {
+                            a.jump = true;
+                            holding = true;
+                        }
+                        a.jump_held = holding;
+                        if e.phase == Phase::Attack
+                            && p.can_be_hit()
+                            && e.danger().is_some_and(|b| b.overlaps(p.body))
+                        {
+                            a.dodge = true;
+                            a.axis = dir;
+                        }
+                    }
+                    Pattern::Slam => {
+                        let away = p.body.mid() - e.target;
+                        if away.abs() < 120. {
+                            a.axis = if away.abs() < 5. {
+                                if p.body.mid() < 480. {
+                                    1.
+                                } else {
+                                    -1.
+                                }
+                            } else {
+                                away.signum()
+                            };
+                        }
+                    }
+                    Pattern::Double if d < 140. && (p.body.mid() - e.body.mid()) * e.face > 0. => {
+                        a.axis = -dir;
+                    }
+                    _ => {}
+                },
+                Phase::Recover | Phase::Approach | Phase::Stagger => {
+                    holding = false;
+                    if d > 58. {
+                        a.axis = dir;
+                    } else if d < 43. {
+                        a.axis = -dir;
+                    } else if p.face != dir {
+                        a.axis = dir;
+                    }
+                    if e.phase == Phase::Recover
+                        && d > 43.
+                        && d < 79.
+                        && p.face == dir
+                        && p.attack_age.is_none()
+                    {
+                        a.attack = true;
+                    }
+                }
+            }
+            if w.route.room == crate::route::Room::D
+                && !p.grounded
+                && (290. ..=490.).contains(&p.body.mid())
+            {
+                a.axis = if p.body.mid() < 390. { -1. } else { 1. };
+            }
+            w.step(a, t);
+            if w.cleared || w.route.boss || w.player.hp == 0 {
+                break;
+            }
+        }
+        assert!(
+            (w.cleared || w.route.boss) && w.route.lifts == 0,
+            "HP {} boss {} tick {}",
+            w.player.hp,
+            w.enemies[0].hp,
+            w.ticks
+        );
+    }
+}

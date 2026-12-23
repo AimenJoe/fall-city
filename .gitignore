@@ -1,0 +1,9 @@
+/target/
+/dist/
+/assets/vendor/
+/out/
+.wrangler/
+.netlify/
+tests/*.png
+__pycache__/
+.env*

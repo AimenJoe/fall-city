@@ -1,0 +1,20 @@
+[package]
+name = "fall-city"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+default = ["dev"]
+dev = []
+
+[dependencies]
+macroquad = { version = "=0.4.16", features = ["audio"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+gamepads = { version = "=0.1.7", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
