@@ -1,0 +1,33 @@
+name: Web
+on:
+  pull_request:
+  push:
+    branches: [main, 'release/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+      - run: bash tools/check.sh
+      - name: Play production build
+        run: |
+          python3 -m venv /tmp/web-test
+          source /tmp/web-test/bin/activate
+          pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium
+          unzip -q out/*production*.zip -d /tmp/play
+          python -m http.server 8389 --bind 127.0.0.1 --directory /tmp/play &
+          trap 'kill $!' EXIT
+          python tests/release.py http://127.0.0.1:8389/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fall-city-web
+          path: out/*
+          if-no-files-found: error
