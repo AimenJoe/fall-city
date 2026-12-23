@@ -15,7 +15,7 @@ const els=Object.fromEntries(['canvas','#controls','#rooms','#select','#compare'
 doc.body=new Target();doc.querySelector=k=>els[k];doc.createElement=()=>new Target();
 win.fallCityState={scenario:7};
 class Key{constructor(type,opts){this.type=type;Object.assign(this,opts)}}
-vm.runInNewContext(fs.readFileSync('dist/touch.js','utf8'),{window:win,document:doc,navigator:{maxTouchPoints:5},matchMedia:()=>media,requestAnimationFrame:f=>frames.push(f),KeyboardEvent:Key,Event:Key});
+vm.runInNewContext(fs.readFileSync('web/touch.js','utf8'),{window:win,document:doc,navigator:{maxTouchPoints:5},matchMedia:()=>media,requestAnimationFrame:f=>frames.push(f),KeyboardEvent:Key,Event:Key});
 for(const t of ['keydown','keyup'])els.canvas.addEventListener(t,e=>keys.push([t,e.code]));
 function down(id,code){
  const b=buttons[code]??=new Target();b.dataset.code=code;
