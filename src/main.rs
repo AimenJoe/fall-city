@@ -1,3 +1,4 @@
+mod art;
 mod interface;
 use interface::Page;
 
@@ -277,20 +278,7 @@ async fn main() {
             set_camera(&camera);
             let left = camera.target.x - width * 0.5;
             draw_rectangle(left, 480., width, 260., Color::from_rgba(7, 17, 29, 255));
-            for i in 0..(width / 54.) as i32 + 1 {
-                let x = left + i as f32 * 54.;
-                draw_rectangle(x, 482., 53., 11., Color::from_rgba(48, 67, 77, 255));
-                draw_line(x, 495., x + 26., 529., 3., DARKGRAY);
-                draw_line(x + 26., 529., x + 54., 495., 3., DARKGRAY);
-            }
-            draw_line(
-                left,
-                480.,
-                left + width,
-                480.,
-                3.,
-                Color::from_rgba(242, 210, 150, 255),
-            );
+            art::viaduct(left, width);
             if world.route.active() {
                 scene(&world);
             }
@@ -374,69 +362,7 @@ async fn main() {
             } else {
                 Color::from_rgba(87, 202, 196, 255)
             };
-            let x = p.body.mid();
-            let y = p.body.y;
-            let d = p.face;
-            let stride = if p.grounded {
-                (world.ticks as f32 * 0.35).sin() * p.vx.abs()
-            } else {
-                4.
-            };
-            for k in [-1., 1.] {
-                draw_line(
-                    x + k * 5.,
-                    y + 30.,
-                    x + k * (6. + stride),
-                    y + 47.,
-                    7.,
-                    color_u8!(16, 20, 33, 255),
-                );
-            }
-            draw_triangle(
-                vec2(x, y + 4.),
-                vec2(x - 17., y + 40.),
-                vec2(x + 17., y + 40.),
-                c,
-            );
-            draw_triangle(
-                vec2(x, y + 14.),
-                vec2(x - 8., y + 42.),
-                vec2(x + 8., y + 42.),
-                color_u8!(16, 39, 58, 255),
-            );
-            let tail = y + 19. + (world.ticks as f32 * 0.12).sin() * 5.;
-            draw_triangle(
-                vec2(x, y + 15.),
-                vec2(x, y + 25.),
-                vec2(x - d * 38., tail),
-                GOLD,
-            );
-            draw_circle(x, y + 9., 15., color_u8!(244, 228, 190, 255));
-            draw_triangle(
-                vec2(x - d * 9., y + 7.),
-                vec2(x - d * 20., y - 5.),
-                vec2(x + d * 4., y - 5.),
-                WHITE,
-            );
-            draw_circle(x + d * 4., y + 11., 10., color_u8!(8, 30, 43, 255));
-            draw_circle(x + d * 8., y + 9., 3., WHITE);
-            draw_line(x - 10., y + 21., x + 10., y + 21., 5., GOLD);
-            draw_line(x + d * 9., y + 30., x + d * 27., y + 40., 3., WHITE);
-            if let Some(r) = p.strike(t) {
-                rect(r, Color::new(0.65, 0.96, 0.9, 0.48));
-                border(r, WHITE);
-            } else if let Some(age) = p.attack_age {
-                if age < t.windup {
-                    draw_line(
-                        p.body.mid(),
-                        p.body.y + 13.,
-                        p.body.mid() - p.face * 20.,
-                        p.body.y + 28.,
-                        4.,
-                        SKYBLUE,
-                    );
-                }
-            }
+            art::runner(&world, t, c);
             camera.target.y += offset;
             set_camera(&camera);
             if flash > 0. {
@@ -591,7 +517,8 @@ fn scene(w: &World) {
                 vec2(x + 16., s.y + 22.),
                 color_u8!(18, 34, 52, 255),
             );
-            draw_circle(x + 16., s.y + 10., 2., GOLD);
+            draw_rectangle(x + 1., s.y + 2., 30., 5., color_u8!(58, 91, 99, 255));
+            draw_poly(x + 16., s.y + 10., 4, 3., 0., GOLD);
         }
         draw_line(s.x, s.y, s.right(), s.y, 3., color);
         for x in [s.x + 6., s.right() - 6.] {

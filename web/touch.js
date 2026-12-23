@@ -28,7 +28,7 @@
   env.pointer_sample=k=>k===4?(points.shift(),0):points[0]?.[k]??0;
   env.has_touch=()=>navigator.maxTouchPoints>0?1:0;
   env.fall_city_state=(scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size)=>{
-   window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,version:"0.1.1"};
+   window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,version:"0.1.2"};
   };
  }});
 })();

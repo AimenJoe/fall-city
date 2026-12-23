@@ -598,9 +598,9 @@ impl Panel {
             diamond(c, 243., 6., INK);
             self.label(
                 if cfg!(feature = "dev") {
-                    "0.1.1   /   LAB"
+                    "0.1.2   /   LAB"
                 } else {
-                    "0.1.1"
+                    "0.1.2"
                 },
                 vec2(self.width - 109., 501.),
                 18,
