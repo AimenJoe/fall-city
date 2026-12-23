@@ -69,34 +69,6 @@ impl Route {
             _ => None,
         }
     }
-    pub fn title(&self) -> &'static str {
-        match self.room {
-            A => "A   /   BROKEN LANDING",
-            B => "B   /   LOW ARCADE",
-            C => "C   /   RELAY WORKSHOP",
-            D => "D   /   RETURN SHAFT",
-            E => "E   /   LOOKOUT",
-            Lab => "LAB   /   LIFT TRIAL",
-            Drill => "09   /   FOOTWORK",
-            Arena => "",
-        }
-    }
-    pub fn hint(&self) -> &'static str {
-        match self.room {
-            A if !self.ability => "Balcony too high. Power pads in C.    /    B",
-            A if !self.shortcut => "Seal locked. Reach the upper link in D.",
-            A => "Link open. The old balcony is in reach.",
-            B => "< A    Evade or fight both guards.    C >",
-            C if !self.ability => "Walk through the gold relay to power pads.",
-            C => "< B    Land on gold stripes.    D >",
-            D => "Upper link to A. Keeper fight optional.",
-            E if !self.reward => "< Optional beacon     |     Next exit >",
-            E => "Beacon lit. Take the right exit to finish.",
-            Drill => "Tap / hold. Turn between the flags.",
-            Lab => "Jump and land on gold stripes to bounce.",
-            _ => "",
-        }
-    }
 }
 impl World {
     fn enter(&mut self, room: Room, x: f32) {

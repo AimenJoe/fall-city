@@ -2,7 +2,10 @@
 
 Rust는 rust-toolchain.toml에 고정한다. Linux는 libasound2-dev, libudev-dev, pkg-config, Python 3.11 이상과 Node가 필요하다. cargo run으로 기본 개발판을 실행한다. bash tools/check.sh는 두 설정의 fmt, 테스트, Clippy, WASM 조립과 라이선스 동봉을 검사하고 out에 두 ZIP과 독립 HTML을 쓴다. 마지막 dist는 개발판이다.
 
-- release/v0.1 및 PR은 개발판과 운영판을 빌드해 각각 검사한다. 개발판은 python3 tests/desktop.py 및 python3 tests/mobile.py, WebKit은 webkit 인자를 쓴다. Python Playwright와 chromium이 필요하다.
+- release/v0.1 및 PR은 개발판과 운영판을 빌드해 각각 검사한다. 개발판은 python3 tests/desktop.py 및 python3 -m http.server 8382 --directory dist 실행 후 python3 tests/mobile.py, WebKit은 webkit 인자를 쓴다. Python Playwright와 chromium이 필요하다.
 - 운영판 ZIP을 빈 out/worker로 풀고 python3 -m http.server 8389 --directory out/worker 실행 후 python3 tests/release.py http://127.0.0.1:8389/ 로 실제 터치 경로를 검사한다.
 - 개발 웹은 확인된 fall-city-playtest Netlify에 dev ZIP 내용만 배포한다. 운영판은 새 전용 Cloudflare Worker web-game-fall-city에 wrangler deploy로 올린다. 다른 게임과 도메인 설정은 공유하지 않는다. 운영 배포 전에 계정과 동일 이름의 기존 리소스 유무를 확인한다.
 - main 반영과 태그는 검토 후 진행한다. Cargo.toml 버전과 docs/releases/v버전.md가 일치해야 한다. 호스팅 자격 증명을 저장소나 빌드 아티팩트에 포함하지 않는다.
+
+## 네이티브
+Native 워크플로는 release/** 및 main push, 수동 실행에서 운영 설정을 빌드한다. Windows zip, macOS universal app zip, Linux tar.gz, Android 테스트 APK와 iOS 미서명 IPA를 별도 Actions 아티팩트로 받는다. 배포용 인증서·스토어 업로드는 사용하지 않는다. APK 테스트 서명은 러너에 따라 달라질 수 있다.

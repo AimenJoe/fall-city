@@ -1,2 +1,4 @@
-# Assets
-All greybox visual primitives are generated in code; no external images, fonts or music are bundled. Macroquad's built-in font is used for English-only proof-of-concept UI. The hit and lift sounds are procedurally synthesized. Dependency licenses are tracked through Cargo.lock; third-party assets are not present.
+# Fall City assets
+- descent.png is an original generated background for this game, encoded as an indexed PNG. Character, UI and enemy vector shapes are drawn in Rust. Effects are synthesized.
+- Gowun Batang Bold and Gowun Dodum Regular, glyph subsets under SIL OFL 1.1. See type/*OFL.txt. Sources https://github.com/google/fonts/tree/main/ofl/gowunbatang and https://github.com/google/fonts/tree/main/ofl/gowundodum .
+- miniquad 0.4.11 includes the Android/iOS controller patch reused from AimenJoe/knellroot (1786ce5b), MIT or Apache-2.0. See third_party/miniquad/PATCHED.md and license files.

@@ -1,6 +1,6 @@
 [package]
-name = "fall-city"
-version = "0.1.0"
+name = "fall_city"
+version = "0.1.1"
 edition = "2021"
 publish = false
 
@@ -18,3 +18,18 @@ gamepads = { version = "=0.1.7", default-features = false }
 opt-level = 3
 lto = true
 codegen-units = 1
+
+[package.metadata.android]
+package_name = "io.github.aimenjoe.fall_city"
+label = "Fall City"
+android_version = 36
+target_sdk_version = 36
+min_sdk_version = 26
+build_targets = ["aarch64-linux-android"]
+fullscreen = true
+version_code = 2
+[package.metadata.android.activity_attributes]
+"android:screenOrientation" = "sensorLandscape"
+"android:exported" = "true"
+[patch.crates-io]
+miniquad = { path = "third_party/miniquad" }

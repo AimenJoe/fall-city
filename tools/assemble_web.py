@@ -25,7 +25,7 @@ s = (pad / "js/macroquad-gamepads-0.1.js").read_text()
 assert s.count('version:"0.1.7"') == 1
 (out / "gamepads.js").write_text(s.replace('version:"0.1.7"', "version:65543"))
 shutil.copy2(root / "web/index.html", out)
-shutil.copy2(root / "target/wasm32-unknown-unknown/release/fall-city.wasm", out / "game.wasm")
+shutil.copy2(root / "target/wasm32-unknown-unknown/release/fall_city.wasm", out / "game.wasm")
 for prefix, source in [("macroquad", mq), ("gamepads", pad)]:
     for license in source.glob("LICENSE-*"):
         shutil.copy2(license, out / (prefix + "-" + license.name))
@@ -34,7 +34,7 @@ licenses = out / "licenses"
 licenses.mkdir(exist_ok=True)
 notice_lines = []
 for package in packages:
-    if package["name"] == "fall-city":
+    if package["name"] == "fall_city":
         continue
     name = package["name"] + "-" + package["version"]
     source = pathlib.Path(package["manifest_path"]).parent
@@ -56,6 +56,7 @@ for src in ("mq_js_bundle.js", "gamepads.js","touch.js"):
     html = html.replace(f'<script src="{src}"></script>', f'<script>{js}</script>')
 html = html.replace('load("game.wasm")',
     'load("data:application/wasm;base64,' + base64.b64encode((out / "game.wasm").read_bytes()).decode() + '")')
+for f in (root / "assets/type").glob("*OFL.txt"): shutil.copyfile(f,licenses/f.name)
 notice = "\n\n".join(p.name + "\n" + p.read_text(errors="replace") for p in sorted(licenses.iterdir()))
 html += '<script type="text/plain" id="third-party-notices">' + html_escape.escape(notice) + "</script>"
 (out / "play-offline.html").write_text(html)

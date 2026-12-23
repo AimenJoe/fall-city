@@ -1,80 +1,8 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="data:,"><title>Fall City / First Descent v0.1.0</title><style>html,body{margin:0;background:#101722;height:100%;overflow:hidden}canvas{width:100%;height:100%;display:block;outline:0}
-*{box-sizing:border-box}
-body{position:fixed;inset:0;height:100%;height:100dvh;font-family:system-ui;color:#dce9f6}
-#controls,#rotate{display:none}
-.touch #controls{display:block}
-.touch canvas{height:calc(100% - var(--strip));width:100%;margin:auto}
-.touch{--tap:clamp(44px,13vh,64px);--strip:calc(var(--tap) + 14px + env(safe-area-inset-bottom))}
-#bar{position:absolute;bottom:0;height:var(--strip);left:0;right:0;display:flex;align-items:start;gap:6px;padding:6px max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));background:#101923;border-top:1px solid #334256}
-button{height:var(--tap);min-width:var(--tap);background:#203042;color:#dce9f6;font:bold 14px system-ui;border:1px solid #475b72;border-radius:14px;touch-action:none;padding:0 7px}
-#bar button{flex:1;max-width:112px}
-#bar .move{font-size:23px}
-#bar .small{flex:.7;font-size:12px}
-#bar .gap{flex:1}
-#bar [data-code=KeyJ]{background:#13545b;border-color:#55bbb9}
-#bar button.down,button:active{background:#98f3e6!important;color:#10252e!important}
-#rooms{position:absolute;inset:0;background:#0c1422f7;align-content:center;padding:8px max(12px,env(safe-area-inset-left));z-index:3}
-#rooms:not([hidden]){display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-#rooms .current{border-color:#71e2d5;color:#71e2d5}
-@media(max-width:650px){#bar{gap:3px}#bar .gap{display:none}button{padding:0 3px}}
-@media(orientation:portrait){.touch #rotate{display:block;position:absolute;inset:72% 0 auto;text-align:center;font-size:14px;color:#91e2dc}
-.touch{--tap:44px;--strip:calc(108px + env(safe-area-inset-bottom))}
-#bar{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;align-content:start}#bar .gap{display:none}#rooms:not([hidden]){grid-template-columns:repeat(2,1fr)}}
-
-/* Leave the host badge its own bottom-right area. */
-.touch {--host:68px}
-.touch #bar {bottom:var(--host)}
-.touch canvas {height:calc(100% - var(--strip) - var(--host))}
-.touch #rooms {bottom:var(--host)}
-@media(orientation:landscape){
- .touch{--strip:calc(var(--tap) + 12px)}
- .touch #bar{padding-inline:max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right))}
- .touch #rooms{grid-template-columns:repeat(4,1fr);gap:4px}
-}
-@media(orientation:landscape) and (min-width:660px){
- .touch canvas{height:calc(100% - 68px);width:calc(100% - 248px)}
- .touch #bar{display:grid;grid-template-columns:repeat(2,1fr);position:absolute;left:auto;right:max(6px,env(safe-area-inset-right));width:112px;height:auto;bottom:78px;padding:0;gap:6px;border:0;background:transparent}
- #bar .gap{display:none}
- #bar .move,#bar .small{position:fixed;width:52px;left:max(6px,env(safe-area-inset-left));bottom:78px}
- #bar .small{bottom:calc(84px + var(--tap))}
- #bar [data-code="KeyD"],#bar [data-code="KeyR"]{left:calc(max(6px,env(safe-area-inset-left)) + 58px)}
- .touch canvas{width:calc(100% - 236px - env(safe-area-inset-left) - env(safe-area-inset-right))}
-}
-
-#compare{position:fixed;bottom:max(10px,env(safe-area-inset-bottom));left:max(10px,env(safe-area-inset-left));height:44px;min-width:105px;color:#8aedd9;border-color:#2f8179;background:#112d35}
-#compare.old{color:#ffdf9d;border-color:#977843;background:#342d24}
-#bar .move{font:600 34px/1 system-ui;color:#9bf5e5}
-#bar [data-code=Space]{background:#bcecdf;color:#13262d}
-#bar [data-code=KeyJ]{background:#214355}
-#lesson{display:none;position:fixed;bottom:21px;left:calc(132px + env(safe-area-inset-left));color:#b6c8d4;font-size:13px}
-@media(orientation:landscape) and (min-width:600px){
- #lesson{display:block}
- .touch{--tap:clamp(50px,15dvh,62px)}
- .touch canvas{height:calc(100% - 68px);width:calc(100% - 260px - env(safe-area-inset-left) - env(safe-area-inset-right))}
- .touch #bar{display:grid;grid-template-columns:repeat(2,1fr);left:auto;right:max(6px,env(safe-area-inset-right));width:122px;height:auto;bottom:78px;padding:0;gap:6px;border:0;background:transparent}
- #bar .gap{display:none}
- #bar .move,#bar .small{position:fixed;width:58px;left:max(6px,env(safe-area-inset-left));bottom:78px}
- #bar .small{bottom:calc(96px + var(--tap));height:44px}
- #bar [data-code=KeyD],#bar [data-code=KeyR]{left:calc(max(6px,env(safe-area-inset-left)) + 63px)}
-}
-@media(orientation:portrait){.touch #rotate{inset:63% 0 auto}}
-@media(max-height:300px){#rooms button{height:40px}}
-#play{height:100%;touch-action:manipulation}
-#play,#play *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
-#glcanvas,#controls,#rooms,#bar,#play button{touch-action:none}
-#lesson.lift{display:block;color:#ffe4a2;line-height:1.35;bottom:10px;height:46px;align-content:center;max-width:calc(100vw - 339px - env(safe-area-inset-left));font-size:clamp(12px,1.7vw,15px)}
-@media(orientation:portrait),(max-width:510px){
- #lesson.lift{inset:8px 8px auto;max-width:none;text-align:center}
-}
-#bar [data-code=KeyL]{color:#d6c6ff;border-color:#9272cd}#bar [data-code=KeyL].ready{background:#5d4397;color:white}
-</style><main id="play"><canvas id="glcanvas" tabindex="1"></canvas><div id="rotate">가로로 돌리면 더 크게 볼 수 있어요</div>
-<div id="controls"><button id="compare">NEW ⇄ OLD</button><span id="lesson">방향키를 밀어 전환 · 길게 눌러 높은 점프</span><div id="bar">
-<button class="move" aria-label="왼쪽" data-code="KeyA">‹</button>
-<button class="move" aria-label="오른쪽" data-code="KeyD">›</button>
-<span class="gap"></span><button id="select" class="small">장면</button><button class="small" data-code="KeyR">리셋</button><span class="gap"></span>
-<button data-code="KeyL">잔상</button><button data-code="KeyK">회피</button><button data-code="KeyJ">공격</button><button data-code="Space">점프</button>
-</div><div id="rooms" hidden></div></div></main>
-<script src="mq_js_bundle.js"></script><script src="gamepads.js"></script><script>
-miniquad_add_plugin({name:"fall_city_probe",version:1,register_plugin:function(i){i.env.fall_city_state=(scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev)=>{window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,version:"0.1.0"};};}});
-load("game.wasm");document.querySelector("canvas").focus();
-</script><script src="touch.js"></script></html>
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,"><title>추락하는 도시 · Fall City 0.1.1</title>
+<style>
+html,body{margin:0;background:#071621;overflow:hidden;width:100%;height:100%}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%;outline:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+</style><canvas id="glcanvas" aria-label="추락하는 도시" tabindex="1"></canvas>
+<script src="mq_js_bundle.js"></script><script src="gamepads.js"></script><script src="touch.js"></script>
+<script>load("game.wasm");document.querySelector("canvas").focus();</script></html>

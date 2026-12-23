@@ -33,6 +33,11 @@ impl Latch {
 }
 #[derive(Default)]
 pub struct Ui {
+    pub up: bool,
+    pub down: bool,
+    pub accept: bool,
+    pub back: bool,
+    pub pad: bool,
     pub map: bool,
     pub reset: bool,
     pub motion: bool,
@@ -75,9 +80,14 @@ impl Input {
             echo: is_key_pressed(KeyCode::L),
         };
         let mut ui = Ui {
+            up: is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W),
+            down: is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S),
+            accept: is_key_pressed(KeyCode::Enter),
+            back: is_key_pressed(KeyCode::Escape),
+            pad: false,
             map: is_key_pressed(KeyCode::P),
             motion: is_key_pressed(KeyCode::M),
-            reset: is_key_pressed(KeyCode::R),
+            reset: cfg!(feature = "dev") && is_key_pressed(KeyCode::R),
             #[cfg(feature = "dev")]
             next: is_key_pressed(KeyCode::E),
             #[cfg(feature = "dev")]
@@ -91,7 +101,7 @@ impl Input {
             #[cfg(feature = "dev")]
             decrease: is_key_pressed(KeyCode::Down),
             #[cfg(feature = "dev")]
-            export: is_key_pressed(KeyCode::P),
+            export: is_key_pressed(KeyCode::O),
             #[cfg(feature = "dev")]
             scenario: [
                 KeyCode::Key1,
@@ -112,7 +122,9 @@ impl Input {
             use gamepads::Button;
             self.pads.poll();
             for pad in self.pads.all() {
-                let (lx, _) = pad.left_stick();
+                let (lx, ly) = pad.left_stick();
+                ui.up |= ly > 0.65;
+                ui.down |= ly < -0.65;
                 let x = if pad.is_currently_pressed(Button::DPadLeft) {
                     -1.0
                 } else if pad.is_currently_pressed(Button::DPadRight) {
@@ -132,7 +144,18 @@ impl Input {
                 a.echo |= pad.is_just_pressed(Button::FrontRightLower);
                 ui.map |= pad.is_just_pressed(Button::LeftStick);
                 ui.motion |= pad.is_just_pressed(Button::FrontLeftLower);
-                ui.reset |= pad.is_just_pressed(Button::RightCenterCluster);
+                ui.back |= pad.is_just_pressed(Button::RightCenterCluster);
+                ui.up |= pad.is_just_pressed(Button::DPadUp);
+                ui.down |= pad.is_just_pressed(Button::DPadDown);
+                ui.pad |= x.abs() > 0.25
+                    || ui.back
+                    || ui.up
+                    || ui.down
+                    || pad.is_just_pressed(Button::ActionDown)
+                    || pad.is_just_pressed(Button::ActionLeft)
+                    || pad.is_just_pressed(Button::ActionRight)
+                    || pad.is_just_pressed(Button::FrontRightLower)
+                    || pad.is_just_pressed(Button::LeftStick);
                 #[cfg(feature = "dev")]
                 {
                     ui.next |= pad.is_just_pressed(Button::FrontRightUpper);
@@ -158,6 +181,37 @@ impl Input {
                     ui.decrease |= pad.is_just_pressed(Button::DPadDown);
                 }
             }
+        }
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        {
+            use KeyCode::*;
+            let axis = macroquad::miniquad::native::joystick_axes();
+            let x = if axis[4].abs() > 0.5 {
+                axis[4]
+            } else {
+                axis[0]
+            };
+            if x.abs() > 0.25 {
+                a.axis = x;
+            }
+            ui.up |= axis[5] < -0.5 || axis[1] < -0.65;
+            ui.down |= axis[5] > 0.5 || axis[1] > 0.65;
+            a.jump |= is_key_pressed(F13);
+            a.jump_held |= is_key_down(F13);
+            a.dodge |= is_key_pressed(F14);
+            a.attack |= is_key_pressed(F15);
+            a.echo |= is_key_pressed(F20);
+            ui.back |= is_key_pressed(F23);
+            ui.map |= is_key_pressed(F21);
+            ui.pad = x.abs() > 0.25
+                || ui.up
+                || ui.down
+                || ui.back
+                || ui.map
+                || a.attack
+                || a.dodge
+                || a.jump
+                || a.echo;
         }
         (a, ui)
     }

@@ -18,6 +18,7 @@ pub const TERRAIN: [Aabb; 3] = [
     Aabb::new(-20., 0., 20., 540.),
     Aabb::new(960., 0., 20., 540.),
 ];
+#[cfg(feature = "dev")]
 pub const SCENARIOS: [&str; 9] = [
     "Dummy: attack rhythm",
     "Patrol: read and punish",

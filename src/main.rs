@@ -1,4 +1,6 @@
-mod city;
+mod interface;
+use interface::Page;
+
 mod collision;
 mod echo;
 mod enemy;
@@ -16,7 +18,9 @@ use macroquad::audio::{load_sound_from_bytes, play_sound_once};
 use macroquad::prelude::*;
 #[cfg(not(feature = "dev"))]
 use tuning::Tuning;
-use world::{Event, World, SCENARIOS, TERRAIN};
+#[cfg(feature = "dev")]
+use world::SCENARIOS;
+use world::{Event, World};
 fn rect(r: Aabb, c: Color) {
     draw_rectangle(r.x, r.y, r.w, r.h, c);
 }
@@ -81,7 +85,7 @@ pub extern "C" fn fall_city_probe_crate_version() -> u32 {
     1
 }
 #[cfg(target_arch = "wasm32")]
-fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, paused: bool) {
+fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &interface::Panel) {
     #[link(wasm_import_module = "env")]
     extern "C" {
         fn fall_city_state(
@@ -107,6 +111,10 @@ fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, paused: bool
             ready: u32,
             paused: u32,
             dev: u32,
+            menu: u32,
+            touch: u32,
+            swap: u32,
+            size: u32,
         );
     }
     unsafe {
@@ -134,8 +142,12 @@ fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, paused: bool
             u32::from(world.player.grounded),
             world.echo.uses,
             world.echo.ready() as u32,
-            paused as u32,
+            (panel.page != Page::Play) as u32,
             cfg!(feature = "dev") as u32,
+            panel.page as u32,
+            panel.touch as u32,
+            panel.swapped as u32,
+            panel.large as u32,
         );
     }
 }
@@ -145,26 +157,27 @@ async fn main() {
     let mut input = Input::new();
     let mut latch = Latch::default();
     #[cfg(feature = "dev")]
-    let mut scenario = 8usize;
+    let mut scenario = 7usize;
     #[cfg(not(feature = "dev"))]
     let scenario = 7usize;
     let mut world = World::new(scenario);
     #[cfg(feature = "dev")]
     let mut lab = lab::Lab::new();
-    let mut paused = false;
+    simulate_mouse_with_touch(false);
+    let mut panel = interface::Panel::new();
     let mut modern = true;
     let mut acc = 0.;
     let mut flash = 0.;
     let hit = load_sound_from_bytes(&tone(false)).await.ok();
     let chime = load_sound_from_bytes(&tone(true)).await.ok();
-    let rt = render_target(960, 540);
-    rt.texture.set_filter(FilterMode::Linear);
     loop {
-        let (a, ui) = input.poll();
-        if ui.map {
-            paused = !paused;
+        let (mut a, mut ui) = input.poll();
+        let old = panel.page;
+        panel.poll(&mut a, &mut ui);
+        if old != panel.page {
             latch = Latch::default();
             acc = 0.;
+            world.pending = Default::default();
         }
         if ui.motion && cfg!(feature = "dev") {
             modern = !modern;
@@ -184,12 +197,19 @@ async fn main() {
             lab.apply(&ui);
             lab.tuning = lab.tuning.motion(modern);
         }
+        #[cfg(feature = "dev")]
+        if panel.page == Page::Title {
+            scenario = 7;
+        }
         if ui.reset || scenario != prev {
             world = World::new(scenario);
-            paused = false;
+            if panel.page != Page::Title {
+                panel.open(Page::Play);
+            }
             latch = Latch::default();
             acc = 0.;
         }
+        let paused = panel.page != Page::Play;
         if !paused {
             latch.push(a);
         }
@@ -205,8 +225,11 @@ async fn main() {
             acc -= 1. / 60.;
         }
         #[cfg(target_arch = "wasm32")]
-        publish_state(scenario, &world, t, paused);
+        publish_state(scenario, &world, t, &panel);
         for e in world.events.drain(..) {
+            if panel.quiet {
+                continue;
+            }
             if matches!(e, Event::Lift | Event::Unlock) {
                 if let Some(s) = &chime {
                     play_sound_once(s);
@@ -223,358 +246,268 @@ async fn main() {
             }
         }
         flash = (flash - get_frame_time()).max(0.);
-        let mut camera = Camera2D::from_display_rect(Rect::new(0., 0., 960., 540.));
-        let offset = if world.route.active() && scenario != 8 {
-            t.camera * ((432. - world.player.body.y) / 300.).clamp(0., 1.)
-        } else {
-            0.
-        };
-        camera.target.y -= offset;
-        camera.render_target = Some(rt.clone());
-        set_camera(&camera);
-        clear_background(Color::from_rgba(17, 23, 33, 255));
-        city::skyline(world.route.room as u8);
-        for r in TERRAIN {
-            rect(r, Color::from_rgba(51, 61, 70, 255));
+        if !paused && (world.cleared || (world.player.hp == 0 && !world.route.active())) {
+            panel.open(Page::End);
         }
-        draw_line(0., 480., 960., 480., 3., SKYBLUE);
-        if world.route.active() {
-            scene(&world);
-        }
-        for e in &world.enemies {
-            if e.hp == 0 {
-                continue;
+        clear_background(Color::from_rgba(6, 16, 29, 255));
+        let width = panel.width;
+        let vh = screen_height() * width / screen_width().max(1.);
+        let view = Rect::new(0., (540. - vh) * 0.5, width, vh);
+        let mut screen = Camera2D::from_display_rect(view);
+        screen.zoom.y *= -1.;
+        set_camera(&screen);
+        panel.background(&world);
+        if panel.page != Page::Title {
+            let mut camera = Camera2D::from_display_rect(view);
+            camera.zoom.y *= -1.;
+            camera.target.x = 480.;
+            if panel.touch {
+                camera.target.y += 84.;
+                // Reserve thumb space at the room exits without shrinking the player.
+                let margin = (760. - width * 0.5).clamp(0., 260.);
+                let edge = ((world.player.body.mid() - 580.) / 360.).clamp(0., 1.);
+                camera.target.x += margin * edge * edge;
             }
-            if let Some(r) = e.telegraph() {
-                rect(r, Color::new(1., 0.72, 0.25, 0.10));
-                border(r, ORANGE);
-            }
-            if let Some(r) = e.danger() {
-                rect(r, Color::new(1., 0.3, 0.3, 0.22));
-                border(r, RED);
-            }
-            let c = match e.kind {
-                Kind::Dummy => GRAY,
-                Kind::Patrol => Color::from_rgba(192, 105, 90, 255),
-                Kind::Leaper => VIOLET,
-                Kind::Flyer => GOLD,
-                Kind::Boss => Color::from_rgba(170, 91, 105, 255),
+            let offset = if world.route.active() && scenario != 8 {
+                t.camera * ((432. - world.player.body.y) / 300.).clamp(0., 1.)
+            } else {
+                0.
             };
-            rect(e.body, c);
-            border(
-                e.body,
-                if e.phase == Phase::Tell {
-                    YELLOW
-                } else {
-                    LIGHTGRAY
-                },
-            );
-            draw_circle(e.body.mid() + e.face * 10., e.body.y + 13., 4., BLACK);
-            draw_rectangle(e.body.x, e.body.y - 12., e.body.w, 4., DARKGRAY);
-            draw_rectangle(
-                e.body.x,
-                e.body.y - 12.,
-                e.body.w * e.hp as f32 / e.max_hp as f32,
-                4.,
-                SKYBLUE,
-            );
-            text(
-                &format!("{:?}", e.phase),
-                e.body.x - 6.,
-                e.body.y - 18.,
-                16.,
-                LIGHTGRAY,
-            );
-        }
-        for p in &world.projectiles {
-            rect(p.body, ORANGE);
-            border(p.body, YELLOW);
-        }
-        if let Some(old) = world.echo.anchor() {
-            border(old.body, VIOLET);
-        }
-        if let Some(ghost) = world.echo.ghost {
-            rect(ghost.body, Color::new(0.7, 0.44, 1., 0.6));
-            if let Some(h) = ghost.hit {
-                border(h, VIOLET);
+            camera.target.y -= offset;
+            set_camera(&camera);
+            let left = camera.target.x - width * 0.5;
+            draw_rectangle(left, 480., width, 260., Color::from_rgba(7, 17, 29, 255));
+            for i in 0..(width / 54.) as i32 + 1 {
+                let x = left + i as f32 * 54.;
+                draw_rectangle(x, 482., 53., 11., Color::from_rgba(48, 67, 77, 255));
+                draw_line(x, 495., x + 26., 529., 3., DARKGRAY);
+                draw_line(x + 26., 529., x + 54., 495., 3., DARKGRAY);
             }
-        }
-        let p = &world.player;
-        let c = if p.hurt > 0 && p.hurt % 8 < 4 {
-            PINK
-        } else if p.dash_invul > 0 {
-            SKYBLUE
-        } else {
-            Color::from_rgba(87, 202, 196, 255)
-        };
-        rect(p.body, c);
-        draw_rectangle(
-            p.body.x + 3.,
-            p.body.y + 6.,
-            p.body.w - 6.,
-            12.,
-            Color::from_rgba(13, 26, 44, 255),
-        );
-        draw_line(
-            p.body.mid(),
-            p.body.y + 20.,
-            p.body.mid() - p.face * 26.,
-            p.body.y + 25. + (world.ticks as f32 * 0.12).sin() * 3.,
-            5.,
-            GOLD,
-        );
-        border(p.body, WHITE);
-        draw_circle(p.body.mid() + p.face * 7., p.body.y + 12., 3., WHITE);
-        if let Some(r) = p.strike(t) {
-            rect(r, Color::new(0.65, 0.96, 0.9, 0.48));
-            border(r, WHITE);
-        } else if let Some(age) = p.attack_age {
-            if age < t.windup {
-                draw_line(
-                    p.body.mid(),
-                    p.body.y + 13.,
-                    p.body.mid() - p.face * 20.,
-                    p.body.y + 28.,
+            draw_line(
+                left,
+                480.,
+                left + width,
+                480.,
+                3.,
+                Color::from_rgba(242, 210, 150, 255),
+            );
+            if world.route.active() {
+                scene(&world);
+            }
+            for e in &world.enemies {
+                if e.hp == 0 {
+                    continue;
+                }
+                if let Some(r) = e.telegraph() {
+                    rect(r, Color::new(1., 0.72, 0.25, 0.10));
+                    border(r, ORANGE);
+                }
+                if let Some(r) = e.danger() {
+                    rect(r, Color::new(1., 0.3, 0.3, 0.22));
+                    border(r, RED);
+                }
+                let c = match e.kind {
+                    Kind::Dummy => GRAY,
+                    Kind::Patrol => Color::from_rgba(192, 105, 90, 255),
+                    Kind::Leaper => VIOLET,
+                    Kind::Flyer => GOLD,
+                    Kind::Boss => Color::from_rgba(170, 91, 105, 255),
+                };
+                let b = e.body;
+                let x = b.mid();
+                let bot = b.bottom();
+                let glow = if e.phase == Phase::Tell { YELLOW } else { c };
+                draw_triangle(
+                    vec2(x, bot - b.h),
+                    vec2(b.x - 4., bot),
+                    vec2(b.right() + 4., bot),
+                    color_u8!(18, 16, 34, 255),
+                );
+                draw_poly(x, b.y + b.h * 0.34, 6, b.w * 0.55, 30., glow);
+                draw_circle(x, b.y + b.h * 0.34, b.w * 0.4, color_u8!(29, 21, 35, 255));
+                for d in [-1., 1.] {
+                    draw_triangle(
+                        vec2(x + d * b.w * 0.25, b.y + b.h * 0.32),
+                        vec2(x + d * b.w * 0.53, b.y - 5.),
+                        vec2(x + d * b.w * 0.49, b.y + b.h * 0.41),
+                        glow,
+                    );
+                }
+                draw_line(x - 7., b.y + b.h * 0.36, x + 7., b.y + b.h * 0.36, 4., RED);
+                draw_rectangle(e.body.x, e.body.y - 12., e.body.w, 4., DARKGRAY);
+                draw_rectangle(
+                    e.body.x,
+                    e.body.y - 12.,
+                    e.body.w * e.hp as f32 / e.max_hp as f32,
                     4.,
                     SKYBLUE,
                 );
             }
-        }
-        camera.target.y += offset;
-        set_camera(&camera);
-        if flash > 0. {
-            draw_rectangle(0., 0., 960., 540., Color::new(1., 1., 1., flash * 0.8));
-        }
-        draw_rectangle(0., 0., 960., 82., Color::from_rgba(10, 15, 23, 230));
-        text(
-            if scenario >= 7 {
-                "FALL CITY   /   0.1.0"
-            } else if cfg!(feature = "dev") {
-                "FALL CITY / COMBAT LAB"
+            for p in &world.projectiles {
+                rect(p.body, ORANGE);
+                border(p.body, YELLOW);
+            }
+            if let Some(old) = world.echo.anchor() {
+                if (old.body.x - world.player.body.x).abs() > 8.
+                    || (old.body.y - world.player.body.y).abs() > 10.
+                {
+                    draw_circle_lines(old.body.mid(), old.body.y + 16., 13., 3., VIOLET);
+                    draw_triangle(
+                        vec2(old.body.mid(), old.body.y + 18.),
+                        vec2(old.body.x, old.body.bottom()),
+                        vec2(old.body.right(), old.body.bottom()),
+                        Color::new(0.74, 0.59, 1., 0.45),
+                    );
+                }
+            }
+            if let Some(ghost) = world.echo.ghost {
+                rect(ghost.body, Color::new(0.7, 0.44, 1., 0.6));
+                if let Some(h) = ghost.hit {
+                    border(h, VIOLET);
+                }
+            }
+            let p = &world.player;
+            let c = if p.hurt > 0 && p.hurt % 8 < 4 {
+                PINK
+            } else if p.dash_invul > 0 {
+                SKYBLUE
             } else {
-                "FALL CITY / COMBAT POC"
-            },
-            20.,
-            26.,
-            24.,
-            WHITE,
-        );
-        if world.route.active() {
-            let r = &world.route;
-            text(r.title(), 20., 53., 20., SKYBLUE);
-            text(r.hint(), 311., 30., 17., WHITE);
-            if scenario == 8 {
-                text(
-                    &format!(
-                        "VX {:+.1}   VY {:+.1}   {}",
-                        p.vx,
-                        p.vy,
-                        if p.grounded { "GROUND" } else { "AIR" }
-                    ),
-                    311.,
-                    58.,
-                    18.,
-                    GOLD,
-                );
+                Color::from_rgba(87, 202, 196, 255)
+            };
+            let x = p.body.mid();
+            let y = p.body.y;
+            let d = p.face;
+            let stride = if p.grounded {
+                (world.ticks as f32 * 0.35).sin() * p.vx.abs()
             } else {
-                text(
-                    &format!(
-                        "PADS {}    LINK {}    BOSS {}    FALLS {}",
-                        if r.ability { "ON" } else { "-" },
-                        if r.shortcut { "ON" } else { "-" },
-                        if r.boss { "OK" } else { "-" },
-                        r.deaths
-                    ),
-                    311.,
-                    58.,
-                    16.,
-                    GOLD,
+                4.
+            };
+            for k in [-1., 1.] {
+                draw_line(
+                    x + k * 5.,
+                    y + 30.,
+                    x + k * (6. + stride),
+                    y + 47.,
+                    7.,
+                    color_u8!(16, 20, 33, 255),
                 );
             }
-            if r.notice > 0 {
-                let cue = match r.room {
-                    route::Room::A => "LINK OPEN   /   A",
-                    route::Room::C => "PADS ONLINE",
-                    _ => "CHECKPOINT",
-                };
-                text(cue, 375., 145., 20., GOLD);
-            }
-        } else {
-            text(SCENARIOS[scenario], 20., 52., 21., SKYBLUE);
-        }
-        for i in 0..6 {
-            draw_rectangle(
-                725. + i as f32 * 34.,
-                20.,
-                24.,
-                24.,
-                if i < p.hp {
-                    Color::from_rgba(236, 121, 115, 255)
-                } else {
-                    DARKGRAY
-                },
+            draw_triangle(
+                vec2(x, y + 4.),
+                vec2(x - 17., y + 40.),
+                vec2(x + 17., y + 40.),
+                c,
             );
-        }
-        text(
-            &format!(
-                "DASH {:02}   ECHO {}",
-                p.cooldown,
-                if world.echo.ready() { "OK" } else { "..." }
-            ),
-            721.,
-            64.,
-            18.,
-            LIGHTGRAY,
-        );
-        text(
-            "A/D move   Space jump   J strike   K dodge   L echo   P map",
-            18.,
-            511.,
-            19.,
-            WHITE,
-        );
-        text(
-            "Stick   A jump   X strike   B dodge   RT echo   L3 map   Start restart",
-            18.,
-            532.,
-            17.,
-            LIGHTGRAY,
-        );
-        #[cfg(feature = "dev")]
-        {
-            if lab.enabled && scenario < 7 {
-                if scenario == 6 {
-                    let r = &world.route;
-                    text(
-                        &format!(
+            draw_triangle(
+                vec2(x, y + 14.),
+                vec2(x - 8., y + 42.),
+                vec2(x + 8., y + 42.),
+                color_u8!(16, 39, 58, 255),
+            );
+            let tail = y + 19. + (world.ticks as f32 * 0.12).sin() * 5.;
+            draw_triangle(
+                vec2(x, y + 15.),
+                vec2(x, y + 25.),
+                vec2(x - d * 38., tail),
+                GOLD,
+            );
+            draw_circle(x, y + 9., 15., color_u8!(244, 228, 190, 255));
+            draw_triangle(
+                vec2(x - d * 9., y + 7.),
+                vec2(x - d * 20., y - 5.),
+                vec2(x + d * 4., y - 5.),
+                WHITE,
+            );
+            draw_circle(x + d * 4., y + 11., 10., color_u8!(8, 30, 43, 255));
+            draw_circle(x + d * 8., y + 9., 3., WHITE);
+            draw_line(x - 10., y + 21., x + 10., y + 21., 5., GOLD);
+            draw_line(x + d * 9., y + 30., x + d * 27., y + 40., 3., WHITE);
+            if let Some(r) = p.strike(t) {
+                rect(r, Color::new(0.65, 0.96, 0.9, 0.48));
+                border(r, WHITE);
+            } else if let Some(age) = p.attack_age {
+                if age < t.windup {
+                    draw_line(
+                        p.body.mid(),
+                        p.body.y + 13.,
+                        p.body.mid() - p.face * 20.,
+                        p.body.y + 28.,
+                        4.,
+                        SKYBLUE,
+                    );
+                }
+            }
+            camera.target.y += offset;
+            set_camera(&camera);
+            if flash > 0. {
+                draw_rectangle(0., 0., 960., 540., Color::new(1., 1., 1., flash * 0.8));
+            }
+            #[cfg(feature = "dev")]
+            {
+                if lab.enabled && scenario < 7 {
+                    if scenario == 6 {
+                        let r = &world.route;
+                        text(
+                            &format!(
                             "Impact {:.1}   Launch {:.1}   Rise {:.0}px   Floor {}   Camera {:.0}",
                             r.impact, r.speed, r.apex, p.grounded, offset
                         ),
-                        16.,
-                        152.,
-                        17.,
+                            16.,
+                            152.,
+                            17.,
+                            WHITE,
+                        );
+                        camera.target.y -= offset;
+                        set_camera(&camera);
+                        border(p.body, GOLD);
+                        if let Some(s) = r.ledge() {
+                            border(s, GOLD);
+                        }
+                        camera.target.y += offset;
+                        set_camera(&camera);
+                    }
+
+                    draw_rectangle(684., 88., 266., 228., Color::from_rgba(12, 18, 26, 220));
+                    text(
+                        &format!("Preset {}   Precision tuning", lab.preset),
+                        695.,
+                        110.,
+                        18.,
                         WHITE,
                     );
-                    camera.target.y -= offset;
-                    set_camera(&camera);
-                    border(p.body, GOLD);
-                    if let Some(s) = r.ledge() {
-                        border(s, GOLD);
+                    for (i, (name, v)) in lab.rows().iter().enumerate() {
+                        let y = 131. + i as f32 * 17.;
+                        text(
+                            &format!("{} {name}: {v}", if i == lab.row { ">" } else { " " }),
+                            695.,
+                            y,
+                            17.,
+                            if i == lab.row { YELLOW } else { LIGHTGRAY },
+                        );
                     }
-                    camera.target.y += offset;
-                    set_camera(&camera);
-                }
-
-                draw_rectangle(684., 88., 266., 228., Color::from_rgba(12, 18, 26, 220));
-                text(
-                    &format!("Preset {}   Precision tuning", lab.preset),
-                    695.,
-                    110.,
-                    18.,
-                    WHITE,
-                );
-                for (i, (name, v)) in lab.rows().iter().enumerate() {
-                    let y = 131. + i as f32 * 17.;
                     text(
-                        &format!("{} {name}: {v}", if i == lab.row { ">" } else { " " }),
-                        695.,
-                        y,
+                        "1-6 combat   7 lift   8 loop    Q/E or LB/RB cycle    Tab/Y A/B",
+                        12.,
+                        101.,
                         17.,
-                        if i == lab.row { YELLOW } else { LIGHTGRAY },
+                        LIGHTGRAY,
+                    );
+                    text(
+                        "F/Select: row  Up/Down: tune  O: export",
+                        12.,
+                        122.,
+                        17.,
+                        LIGHTGRAY,
                     );
                 }
-                text(
-                    "1-6 combat   7 lift   8 loop    Q/E or LB/RB cycle    Tab/Y A/B",
-                    12.,
-                    101.,
-                    17.,
-                    LIGHTGRAY,
-                );
-                text(
-                    "F/Select: row  Up/Down: tune  P: export",
-                    12.,
-                    122.,
-                    17.,
-                    LIGHTGRAY,
-                );
             }
         }
-        #[cfg(feature = "dev")]
-        if scenario >= 7 {
-            text(
-                "1-6 Combat    7 Lift    8 Loop    9 Footwork    Q/E or LB/RB",
-                20.,
-                104.,
-                16.,
-                LIGHTGRAY,
-            );
-        }
-        if cfg!(feature = "dev") {
-            text(
-                if modern {
-                    "v0.1.0 NEW   M / LT"
-                } else {
-                    "v0.1.0 OLD   M / LT"
-                },
-                700.,
-                518.,
-                20.,
-                if modern { GOLD } else { WHITE },
-            );
-        }
-        draw_rectangle(727., 70., 192. * world.echo.charge(), 4., VIOLET);
-        if p.hp == 0 || world.cleared {
-            draw_rectangle(270., 191., 420., 114., Color::from_rgba(8, 12, 18, 230));
-            let msg = if p.hp == 0 {
-                "DOWN - try another response"
-            } else {
-                if scenario == 7 {
-                    "EXIT   /   LOOP COMPLETE"
-                } else {
-                    "CLEAR - try another arena"
-                }
-            };
-            text(msg, 296., 238., 27., WHITE);
-            if scenario == 7 {
-                let r = &world.route;
-                text(
-                    &format!(
-                        "Lift {}s   Return +{}s   Beacon {}",
-                        r.unlock_tick / 60,
-                        r.return_tick.saturating_sub(r.unlock_tick) / 60,
-                        if r.reward {
-                            format!("{}s", r.beacon_tick / 60)
-                        } else {
-                            "skipped".into()
-                        }
-                    ),
-                    295.,
-                    300.,
-                    18.,
-                    GOLD,
-                );
-            }
-            text("R / Start: retry", 380., 273., 21., SKYBLUE);
-        }
-        if paused {
-            city::map(&world);
+        set_camera(&screen);
+        panel.draw(&world, modern);
+        if screen_height() > screen_width() {
+            text("Rotate to landscape", width / 2. - 140., -65., 30., WHITE);
         }
         set_default_camera();
-        clear_background(BLACK);
-        let k = (screen_width() / 960.).min(screen_height() / 540.);
-        let w = 960. * k;
-        let h = 540. * k;
-        draw_texture_ex(
-            &rt.texture,
-            (screen_width() - w) / 2.,
-            (screen_height() - h) / 2.,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(vec2(w, h)),
-                flip_y: true,
-                ..Default::default()
-            },
-        );
         next_frame().await;
     }
 }
@@ -589,83 +522,6 @@ fn scene(w: &World) {
         E => PINK,
         _ => LIME,
     };
-    // District silhouettes stay behind the collision layer.
-    let faded = Color::new(color.r, color.g, color.b, 0.22);
-    let ink = Color::from_rgba(17, 23, 33, 255);
-    match r.room {
-        A | E => {
-            let x = 720.;
-            let y = 205.;
-            draw_circle(x, y, 61., faded);
-            draw_circle(x, y, 54., ink);
-            draw_circle_lines(x, y, 49., 2., faded);
-            for j in 0..12 {
-                let a = j as f32 * std::f32::consts::PI / 6.;
-                draw_line(
-                    x + 39. * a.cos(),
-                    y + 39. * a.sin(),
-                    x + 48. * a.cos(),
-                    y + 48. * a.sin(),
-                    3.,
-                    faded,
-                );
-            }
-            draw_line(x - 20., y - 27., x, y, 3., color);
-            draw_line(x, y, x + 27., y, 2., color);
-            if r.room == E {
-                for j in 0..7 {
-                    draw_line(
-                        0.,
-                        180. + j as f32 * 8.,
-                        960.,
-                        126. + j as f32 * 8.,
-                        1.,
-                        faded,
-                    );
-                }
-            }
-        }
-        B => {
-            for i in 0..5 {
-                let x = 96. + 192. * i as f32;
-                draw_circle_lines(x, 242., 90., 8., faded);
-                draw_rectangle(x - 92., 242., 184., 180., ink);
-                draw_line(x - 90., 242., x - 90., 480., 7., faded);
-            }
-        }
-        C => {
-            for i in 0..5 {
-                let x = 125. + 174. * i as f32;
-                let y = 163. + (i % 2) as f32 * 40.;
-                draw_line(x, 82., x, y, 2., faded);
-                draw_poly(x, y, 4, 14., 0., faded);
-                draw_poly(x, y, 4, 6., 0., GOLD);
-            }
-        }
-        D => {
-            for x in [85., 600., 845.] {
-                draw_line(x, 82., x, 480., 5., faded);
-                for i in 0..12 {
-                    draw_rectangle_lines(x - 10., 93. + 32. * i as f32, 20., 26., 3., faded);
-                }
-            }
-        }
-        _ => {}
-    }
-    for i in 0..16 {
-        let x = i as f32 * 64.;
-        let y = 180. + ((i * 73 + r.room as i32 * 21) % 174) as f32;
-        draw_rectangle(x, y, 56., 480. - y, Color::from_rgba(18, 25, 36, 255));
-        for j in 0..4 {
-            draw_rectangle(
-                x + 12.,
-                y + 10. + j as f32 * 24.,
-                4.,
-                9.,
-                Color::new(color.r, color.g, color.b, 0.26),
-            );
-        }
-    }
     for (x, label) in [
         (
             12.,
@@ -694,8 +550,24 @@ fn scene(w: &World) {
             continue;
         }
         draw_rectangle(x, 382., 65., 98., Color::from_rgba(8, 15, 24, 255));
-        draw_rectangle_lines(x, 382., 65., 98., 3., color);
-        text(label, x + 4., 373., 17., color);
+        draw_circle(x + 32.5, 382., 32.5, color_u8!(8, 15, 24, 255));
+        draw_circle_lines(x + 32.5, 382., 32., 3., color);
+        for d in [0., 65.] {
+            draw_line(x + d, 382., x + d, 480., 3., color)
+        }
+        text(
+            if label == "LOCKED" {
+                "-"
+            } else if x > 400. {
+                ">"
+            } else {
+                "<"
+            },
+            x + 25.,
+            394.,
+            28.,
+            color,
+        );
         if label == "LOCKED" {
             for i in 0..4 {
                 draw_line(
@@ -710,25 +582,29 @@ fn scene(w: &World) {
         }
     }
     if let Some(s) = r.ledge() {
-        rect(s, Color::from_rgba(58, 73, 89, 255));
+        rect(s, color_u8!(18, 34, 52, 255));
+        for j in 0..(s.w / 32.) as i32 {
+            let x = s.x + j as f32 * 32.;
+            draw_triangle(
+                vec2(x, s.y + 10.),
+                vec2(x + 32., s.y + 10.),
+                vec2(x + 16., s.y + 22.),
+                color_u8!(18, 34, 52, 255),
+            );
+            draw_circle(x + 16., s.y + 10., 2., GOLD);
+        }
         draw_line(s.x, s.y, s.right(), s.y, 3., color);
         for x in [s.x + 6., s.right() - 6.] {
-            draw_line(x, 82., x, s.y, 2., DARKGRAY);
+            draw_line(x, -5., x, s.y, 3., color_u8!(17, 30, 41, 255));
+            for n in 0..20 {
+                let y = s.y - n as f32 * 16.;
+                draw_circle_lines(x, y, 4., 1.5, color_u8!(169, 148, 104, 255));
+            }
+            draw_circle(x, s.y + 6., 6., GOLD);
         }
-        text(
-            match r.room {
-                A if r.shortcut => "E   LOOKOUT / WALK LEFT",
-                A => "E   SEALED / D",
-                D => "A   LINK / WALK LEFT",
-                C => "PRACTICE",
-                Drill => "90 PX",
-                _ => "190 PX",
-            },
-            s.x + 4.,
-            s.y - 12.,
-            18.,
-            color,
-        );
+        if matches!(r.room, D) || r.room == A && r.shortcut {
+            text("<", s.x + 15., s.y - 14., 32., GOLD);
+        }
     }
     if r.room == Drill {
         for x in [145., 815.] {
@@ -748,13 +624,14 @@ fn scene(w: &World) {
             let x = 300. + i as f32 * 15.;
             draw_line(x, 485., x + 9., 477., 5., c);
         }
-        text(
-            if r.ability { "AUTO PAD" } else { "PAD OFF" },
-            320.,
-            463.,
-            18.,
-            c,
-        );
+        if r.ability {
+            for j in 0..3 {
+                for d in [-1., 1.] {
+                    let y = 442. + 10. * j as f32;
+                    draw_line(390., y, 390. + 12. * d, y + 8., 3., GOLD);
+                }
+            }
+        }
         if w.player.rising {
             let p = w.player.body;
             for x in [p.x + 4., p.right() - 4.] {
@@ -764,7 +641,7 @@ fn scene(w: &World) {
     }
     if r.room == C && !r.ability {
         draw_poly(226., 438., 4, 21., 0., GOLD);
-        text("POWER", 208., 402., 18., WHITE);
+        draw_circle_lines(226., 438., 30., 2., GOLD);
     }
     if r.room == E {
         draw_circle(
@@ -774,7 +651,7 @@ fn scene(w: &World) {
             if r.reward { GOLD } else { PINK },
         );
         if r.reward {
-            text("VIEW FOUND", 120., 400., 21., GOLD);
+            draw_circle_lines(55., 420., 35., 3., GOLD);
         }
     }
 }

@@ -1,0 +1,771 @@
+use crate::{
+    input::{Actions, Ui},
+    world::World,
+};
+use macroquad::prelude::*;
+const INK: Color = color_u8!(7, 20, 34, 224);
+const BRASS: Color = color_u8!(250, 211, 146, 255);
+const ICE: Color = color_u8!(127, 250, 223, 255);
+const LILAC: Color = color_u8!(207, 175, 255, 255);
+#[derive(Copy, Clone, PartialEq, Debug)]
+#[repr(u32)]
+pub enum Page {
+    Play,
+    Title,
+    Pause,
+    Map,
+    Settings,
+    Lab,
+    Confirm,
+    End,
+}
+use Page::*;
+pub struct Panel {
+    #[cfg(not(target_arch = "wasm32"))]
+    fingers: std::collections::HashSet<u64>,
+    pub page: Page,
+    parent: Page,
+    focus: usize,
+    pub touch: bool,
+    pad: bool,
+    pub swapped: bool,
+    pub large: bool,
+    pub quiet: bool,
+    stick: Option<(u64, Vec2, f32)>,
+    held: Vec<(u64, usize)>,
+    nav: bool,
+    pub sky: Texture2D,
+    serif: Font,
+    body: Font,
+    pub width: f32,
+}
+#[cfg(target_arch = "wasm32")]
+extern "C" {
+    fn pointer_sample(k: u32) -> f32;
+    fn has_touch() -> u32;
+}
+fn diamond(x: f32, y: f32, r: f32, c: Color) {
+    draw_poly(x, y, 4, r, 0., c)
+}
+fn line(a: Vec2, b: Vec2, w: f32, c: Color) {
+    draw_line(a.x, a.y, b.x, b.y, w, c)
+}
+fn circle(p: Vec2, r: f32, c: Color) {
+    draw_circle(p.x, p.y, r, c)
+}
+fn ring(p: Vec2, r: f32, w: f32, c: Color) {
+    draw_circle_lines(p.x, p.y, r, w, c)
+}
+fn axis(dx: f32) -> f32 {
+    if dx.abs() < 10. {
+        0.
+    } else {
+        (dx / 42.).clamp(-1., 1.)
+    }
+}
+impl Panel {
+    pub fn new() -> Self {
+        #[cfg(target_arch = "wasm32")]
+        let touch = unsafe { has_touch() != 0 };
+        #[cfg(not(target_arch = "wasm32"))]
+        let touch = cfg!(any(target_os = "android", target_os = "ios"));
+        Self {
+            #[cfg(not(target_arch = "wasm32"))]
+            fingers: Default::default(),
+            page: Title,
+            parent: Title,
+            focus: 0,
+            touch,
+            pad: false,
+            swapped: false,
+            large: false,
+            quiet: false,
+            stick: None,
+            held: vec![],
+            nav: false,
+            width: 960.,
+            sky: Texture2D::from_file_with_format(
+                include_bytes!("../assets/descent.png"),
+                Some(ImageFormat::Png),
+            ),
+            serif: load_ttf_font_from_bytes(include_bytes!("../assets/type/serif.ttf")).unwrap(),
+            body: load_ttf_font_from_bytes(include_bytes!("../assets/type/body.ttf")).unwrap(),
+        }
+    }
+    fn clear(&mut self) {
+        self.held.clear();
+        self.stick = None;
+    }
+    pub fn open(&mut self, page: Page) {
+        self.clear();
+        self.focus = 0;
+        self.page = page;
+    }
+    fn choices(&self) -> &'static [&'static str] {
+        match self.page {
+            Title if cfg!(feature = "dev") => &["탐험 시작", "설정", "연습실"],
+            Title => &["탐험 시작", "설정"],
+            Pause if cfg!(feature = "dev") => &["계속하기", "지도", "설정", "처음부터", "연습실"],
+            Pause => &["계속하기", "지도", "설정", "처음부터"],
+            Settings => &["공격과 점프 위치", "터치 버튼 크기", "효과음", "돌아가기"],
+            Lab => &[
+                "훈련 인형",
+                "순찰자",
+                "도약수",
+                "감시자",
+                "문지기",
+                "혼합 전투",
+                "탄성 바닥",
+                "탐험",
+                "이동 연습",
+                "이동 비교",
+                "전투 비교",
+                "돌아가기",
+            ],
+            Confirm => &["취소", "처음부터 시작"],
+            Map => &["계속하기"],
+            End => &["다시 시작", "첫 화면"],
+            Play => &[],
+        }
+    }
+    fn place(&self, i: usize) -> (Vec2, f32) {
+        let cx = self.width * 0.5;
+        match self.page {
+            Title => (vec2(cx - 145., 304. + i as f32 * 66.), 270.),
+            Lab => (
+                vec2(
+                    cx + (i % 3) as f32 * 210. - 210.,
+                    180. + (i / 3) as f32 * 76.,
+                ),
+                194.,
+            ),
+            Map => (vec2(cx, 463.), 245.),
+            End | Confirm => (vec2(cx, 310. + i as f32 * 68.), 300.),
+            _ => (vec2(cx, 165. + i as f32 * 66.), 390.),
+        }
+    }
+    fn activate(&mut self, i: usize, ui: &mut Ui) {
+        self.parent = if self.page == Settings || self.page == Lab {
+            self.parent
+        } else {
+            self.page
+        };
+        match self.page {
+            Title => match i {
+                0 => {
+                    #[cfg(feature = "dev")]
+                    {
+                        ui.scenario = Some(7);
+                    }
+                    ui.reset = true;
+                    self.open(Play)
+                }
+                1 => self.open(Settings),
+                _ => self.open(Lab),
+            },
+            Pause => self.open([Play, Map, Settings, Confirm, Lab][i]),
+            Settings => match i {
+                0 => self.swapped = !self.swapped,
+                1 => self.large = !self.large,
+                2 => self.quiet = !self.quiet,
+                _ => self.open(self.parent),
+            },
+            Confirm => {
+                if i == 0 {
+                    self.open(Pause)
+                } else {
+                    ui.reset = true;
+                    self.open(Play)
+                }
+            }
+            End => {
+                ui.reset = true;
+                self.open(if i == 0 { Play } else { Title })
+            }
+            Lab =>
+            {
+                #[cfg(feature = "dev")]
+                match i {
+                    0..=8 => {
+                        ui.scenario = Some(i);
+                        ui.reset = true;
+                        self.open(Play)
+                    }
+                    9 => ui.motion = true,
+                    10 => ui.toggle = true,
+                    _ => self.open(self.parent),
+                }
+            }
+            Map => self.open(Play),
+            Play => {}
+        }
+    }
+    fn key(&self, i: usize) -> (Vec2, f32) {
+        let s = if self.large { 1.12 } else { 1. };
+        let (x, y, r) = [
+            (92., 98., 54.),
+            (205., 76., 43.),
+            (187., 180., 40.),
+            (84., 219., 38.),
+        ][i];
+        (vec2(self.width - 32. - (x - 32.) * s, 540. - y * s), r * s)
+    }
+    fn action(&self, i: usize) -> usize {
+        if self.swapped && i < 2 {
+            1 - i
+        } else {
+            i
+        }
+    }
+    fn pointer(&mut self, kind: u32, id: u64, p: Vec2, a: &mut Actions, ui: &mut Ui) {
+        if kind == 5 {
+            self.clear();
+            return;
+        }
+        if kind > 2 {
+            self.held.retain(|(k, _)| *k != id);
+            if self.stick.is_some_and(|s| s.0 == id) {
+                self.stick = None;
+            }
+            return;
+        }
+        if kind == 2 {
+            if let Some((k, o, x)) = &mut self.stick {
+                if *k == id {
+                    *x = axis(p.x - o.x)
+                }
+            }
+            return;
+        }
+        if self.page != Play {
+            for i in 0..self.choices().len() {
+                let (q, w) = self.place(i);
+                if (p.x - q.x).abs() <= w * 0.5 && (p.y - q.y).abs() < 31. {
+                    self.focus = i;
+                    self.activate(i, ui);
+                    break;
+                }
+            }
+            return;
+        }
+        if p.y < 105. && p.x > self.width - 193. {
+            self.open(if p.x > self.width - 100. { Pause } else { Map });
+            return;
+        }
+        if p.x < self.width * 0.5 && self.stick.is_none() {
+            let origin = vec2(120., 441.);
+            let o = if p.distance(origin) < 96. { origin } else { p };
+            self.stick = Some((id, o, axis(p.x - o.x)));
+            return;
+        }
+        for i in 0..4 {
+            let (q, r) = self.key(i);
+            if p.distance(q) <= r + 9. {
+                self.held.push((id, i));
+                match self.action(i) {
+                    0 => a.attack = true,
+                    1 => a.jump = true,
+                    2 => a.dodge = true,
+                    _ => a.echo = true,
+                }
+                break;
+            }
+        }
+    }
+    pub fn poll(&mut self, a: &mut Actions, ui: &mut Ui) {
+        self.width = (540. * screen_width() / screen_height().max(1.)).max(960.);
+        let scale = self.width / screen_width().max(1.);
+        let height = screen_height() * scale;
+        let from_screen = |p: Vec2| p * scale - vec2(0., (height - 540.) / 2.);
+        if ui.pad || get_last_key_pressed().is_some() {
+            self.touch = false;
+            self.pad = ui.pad;
+            self.clear();
+        }
+        let initial = self.page;
+        #[cfg(target_arch = "wasm32")]
+        unsafe {
+            loop {
+                let kind = pointer_sample(0) as u32;
+                if kind == 0 {
+                    break;
+                }
+                let id = pointer_sample(1) as u64;
+                let pos = vec2(
+                    pointer_sample(2) * screen_width(),
+                    pointer_sample(3) * screen_height(),
+                );
+                pointer_sample(4);
+                if kind == 1 {
+                    self.touch = true;
+                    self.pad = false
+                }
+                self.pointer(kind, id, from_screen(pos), a, ui)
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        for t in touches() {
+            let k = match t.phase {
+                TouchPhase::Ended | TouchPhase::Cancelled => {
+                    self.fingers.remove(&t.id);
+                    4
+                }
+                _ if self.fingers.insert(t.id) => 1,
+                _ => 2,
+            };
+            if k == 1 {
+                self.touch = true;
+                self.pad = false
+            }
+            self.pointer(k, t.id, from_screen(t.position / screen_dpi_scale()), a, ui);
+        }
+        if is_mouse_button_pressed(MouseButton::Left) && !self.touch {
+            let p = from_screen(mouse_position().into());
+            if self.page != Play || (p.y < 105. && p.x > self.width - 193.) {
+                self.pointer(1, u64::MAX, p, a, ui)
+            } else {
+                a.attack = true;
+            }
+        }
+        if !self.touch {
+            a.dodge |= is_mouse_button_pressed(MouseButton::Right);
+        }
+        let n = self.choices().len();
+        let vertical = ui.up || ui.down;
+        if initial == self.page {
+            if ui.back || ui.map {
+                self.open(match self.page {
+                    End => End,
+                    Play if ui.map => Map,
+                    Play => Pause,
+                    Settings | Lab => self.parent,
+                    Confirm => Pause,
+                    Title => Title,
+                    _ => Play,
+                });
+            } else if n > 0 {
+                if vertical && !self.nav {
+                    self.focus = (self.focus + if ui.up { n - 1 } else { 1 }) % n;
+                }
+                if ui.accept || a.jump || a.attack {
+                    self.activate(self.focus, ui)
+                } else if a.dodge {
+                    self.open(match self.page {
+                        Settings | Lab => self.parent,
+                        Confirm => Pause,
+                        Title => Title,
+                        _ => Play,
+                    });
+                }
+            }
+        }
+        self.nav = vertical;
+        if initial != Play || self.page != Play {
+            *a = Actions::default();
+            ui.up = false;
+            ui.down = false;
+            #[cfg(feature = "dev")]
+            {
+                ui.increase = false;
+                ui.decrease = false;
+            }
+        } else {
+            if let Some((_, _, v)) = self.stick {
+                a.axis = v;
+            }
+            a.jump_held |= self.held.iter().any(|(_, i)| self.action(*i) == 1);
+        }
+    }
+    fn label(&self, s: &str, p: Vec2, size: u16, c: Color, ornate: bool) {
+        let font = if ornate { &self.serif } else { &self.body };
+        let m = measure_text(s, Some(font), size, 1.);
+        let x = p.x - m.width * 0.5;
+        let y = p.y + m.offset_y - m.height * 0.5;
+        for (dy, col) in [(2., Color::new(0., 0., 0., 0.55)), (0., c)] {
+            draw_text_ex(
+                s,
+                x,
+                y + dy,
+                TextParams {
+                    font: Some(font),
+                    font_size: size,
+                    color: col,
+                    ..Default::default()
+                },
+            );
+        }
+    }
+    pub fn background(&self, w: &World) {
+        let width = self.width;
+        let h = width * 9. / 16.;
+        draw_texture_ex(
+            &self.sky,
+            0.,
+            (540. - h) * 0.34,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(width, h)),
+                ..Default::default()
+            },
+        );
+        if self.page == Title {
+            return;
+        }
+        let shade = [
+            (5, 22, 35),
+            (57, 18, 43),
+            (7, 52, 45),
+            (63, 21, 11),
+            (37, 17, 68),
+        ][(w.route.room as usize).saturating_sub(2) % 5];
+        draw_rectangle(
+            0.,
+            0.,
+            width,
+            540.,
+            Color::from_rgba(shade.0, shade.1, shade.2, 88),
+        );
+        for i in 0..62 {
+            let t = w.ticks as f32 * 0.01 + i as f32;
+            let x = ((i * 173) as f32 + 14. * t.sin()) % width;
+            let y = 500. - ((i * 97) as f32 + t * 9.) % 435.;
+            draw_circle(x, y, 1. + t.cos() * 0.6, Color::new(1., 0.85, 0.54, 0.62));
+        }
+    }
+    fn hud(&self, w: &World) {
+        let width = self.width;
+        let x = width * 0.5;
+        let v = vec2(80., 61.);
+        circle(v, 36., INK);
+        ring(v, 33., 2., BRASS);
+        for i in 0..12 {
+            let dir = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 12.);
+            line(v + dir * 25., v + dir * 30., 2., BRASS);
+        }
+        line(v, v + vec2(0., -21.), 3., WHITE);
+        line(
+            v,
+            v + Vec2::from_angle(
+                w.echo.charge() * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2,
+            ) * 17.,
+            3.,
+            LILAC,
+        );
+        diamond(v.x, v.y, 5., BRASS);
+        for j in 0..6 {
+            let x = 130. + j as f32 * 24.;
+            diamond(x, 51., 14., INK);
+            diamond(x, 51., 10., if j < w.player.hp { ICE } else { DARKGRAY });
+        }
+        draw_rectangle(118., 73., 145., 8., INK);
+        draw_rectangle(120., 75., 141. * w.echo.charge(), 4., LILAC);
+        for i in 0..2 {
+            let p = vec2(width - 72. - i as f32 * 78., 60.);
+            circle(p, 31., INK);
+            ring(p, 30., 1.6, BRASS);
+            if i == 0 {
+                for a in [-5., 5.] {
+                    draw_rectangle(p.x + a - 2., p.y - 9., 4., 18., BRASS);
+                }
+            } else {
+                for k in 0..3 {
+                    let a = p + vec2(-15. + k as f32 * 10., if k == 1 { -7. } else { -13. });
+                    let b = a + vec2(10., if k == 1 { -6. } else { 6. });
+                    line(a, b, 2., BRASS);
+                    line(a, a + vec2(0., 20.), 2., BRASS);
+                    line(a + vec2(0., 20.), b + vec2(0., 20.), 2., BRASS);
+                }
+                line(p + vec2(15., -7.), p + vec2(15., 13.), 2., BRASS);
+            }
+        }
+        use crate::route::Room::*;
+        let hint = match w.route.room {
+            A if !w.route.ability => "끊어진 회랑   ·   오른쪽으로 이동",
+            A if w.route.shortcut => "윗길을 따라 왼쪽 전망대로",
+            B => "잔상으로 돌아가면 공격이 반복됩니다",
+            C if !w.route.ability => "금빛 장치를 지나 바닥을 깨우세요",
+            C => "금빛 빗금 위에 착지하면 솟아오릅니다",
+            D => "금빛 바닥에서 뛰어올라 왼쪽 윗길로",
+            E => "왼쪽은 관측등   ·   오른쪽은 출구",
+            Lab => "금빛 바닥에 착지하세요",
+            Drill => "짧게 또는 길게 점프",
+            _ => "",
+        };
+        if !hint.is_empty() {
+            draw_rectangle(x - 185., 31., 370., 44., INK);
+            diamond(x - 185., 53., 5., BRASS);
+            diamond(x + 185., 53., 5., BRASS);
+            self.label(hint, vec2(x, 53.), 20, WHITE, false);
+        }
+        if !self.touch {
+            return;
+        }
+        let (o, dx) = self
+            .stick
+            .map_or((vec2(120., 441.), 0.), |(_, o, x)| (o, x));
+        circle(o, 81., Color::new(0.02, 0.06, 0.1, 0.47));
+        ring(o, 78., 2., Color::new(0.9, 0.88, 0.72, 0.67));
+        for d in [-1., 1.] {
+            let p = o + vec2(d * 62., 0.);
+            for h in [-1., 1.] {
+                line(p, p + vec2(-10. * d, h * 11.), 3., WHITE)
+            }
+        }
+        let thumb = o + vec2(dx * 44., 0.);
+        circle(thumb, 31., INK);
+        ring(thumb, 29., 3., ICE);
+        diamond(thumb.x, thumb.y, 8., ICE);
+        for i in 0..4 {
+            let (p, r) = self.key(i);
+            let act = self.action(i);
+            let c = match act {
+                0 => BRASS,
+                1 => ICE,
+                2 if w.player.cooldown > 0 => GRAY,
+                3 if w.echo.ready() => LILAC,
+                3 => GRAY,
+                _ => WHITE,
+            };
+            circle(
+                p,
+                r,
+                if self.held.iter().any(|(_, k)| *k == i) {
+                    color_u8!(41, 103, 117, 240)
+                } else {
+                    Color::new(0.02, 0.07, 0.12, 0.69)
+                },
+            );
+            ring(p, r - 1., 3., c);
+            ring(p, r - 6., 1., c);
+            match act {
+                0 => {
+                    let d = vec2(1., -1.);
+                    let a = p - d * 9.;
+                    draw_triangle(a + vec2(-5., -5.), a + vec2(5., 5.), p + d * 25., c);
+                    line(a, p - d * 21., 5., c);
+                    line(a - vec2(10., 10.), a + vec2(10., 10.), 4., c);
+                    diamond(p.x - 22., p.y + 22., 4., c);
+                }
+                1 => {
+                    for dy in [-7., 6.] {
+                        let a = p + vec2(0., dy - 9.);
+                        for d in [-1., 1.] {
+                            line(a, a + vec2(d * 15., 15.), 4., c)
+                        }
+                    }
+                }
+                2 => {
+                    for dx in [-10., 4.] {
+                        let a = p + vec2(dx + 9., 0.);
+                        for d in [-1., 1.] {
+                            line(a, a + vec2(-12., d * 15.), 4., c)
+                        }
+                    }
+                }
+                _ => {
+                    for dx in [-7., 7.] {
+                        ring(p + vec2(dx, 0.), 13., 4., c)
+                    }
+                    diamond(p.x, p.y, 5., c);
+                }
+            }
+        }
+    }
+    pub fn draw(&self, w: &World, modern: bool) {
+        let x = self.width / 2.;
+        if self.page == Play {
+            self.hud(w);
+            return;
+        }
+        if self.page == Title {
+            for i in 0..90 {
+                draw_rectangle(
+                    self.width * i as f32 / 90.,
+                    0.,
+                    self.width / 90.,
+                    540.,
+                    Color::new(0.01, 0.055, 0.10, 0.81 * (1. - i as f32 / 94.).powf(1.25)),
+                );
+            }
+            let c = x - 145.;
+            self.label("F A L L    C I T Y", vec2(c, 105.), 24, BRASS, true);
+            self.label("추락하는 도시", vec2(c, 177.), 73, WHITE, true);
+            for d in [-1., 1.] {
+                draw_line(c + d * 20., 243., c + d * 156., 243., 1.4, BRASS);
+                diamond(c + d * 156., 243., 3., BRASS);
+            }
+            diamond(c, 243., 9., BRASS);
+            diamond(c, 243., 6., INK);
+            self.label(
+                if cfg!(feature = "dev") {
+                    "0.1.1   /   LAB"
+                } else {
+                    "0.1.1"
+                },
+                vec2(self.width - 109., 501.),
+                18,
+                WHITE,
+                false,
+            );
+        } else {
+            draw_rectangle(
+                0.,
+                0.,
+                self.width,
+                540.,
+                Color::new(0.01, 0.043, 0.08, 0.88),
+            );
+            let title = match self.page {
+                Map => "도시 지도",
+                Settings => "설정",
+                Lab => "연습실",
+                Confirm => "진행을 초기화할까요?",
+                End if w.cleared => "첫 하강 완료",
+                End => "쓰러졌습니다",
+                _ => "잠시 멈춤",
+            };
+            self.label(title, vec2(x, 85.), 43, BRASS, true);
+            if self.page == Map {
+                for i in 0..5 {
+                    if i == 4 && !w.route.shortcut {
+                        continue;
+                    }
+                    let px = x - 270. + (i % 4) as f32 * 180.;
+                    let y = if i == 4 { 174. } else { 276. };
+                    if i > 0 && i < 4 {
+                        draw_line(px - 110., y, px - 70., y, 2., BRASS);
+                    }
+                    if w.route.shortcut {
+                        draw_line(x - 270., 174., x - 270., 340., 2., BRASS);
+                        draw_line(x - 270., 340., x + 270., 340., 2., BRASS);
+                        draw_line(x + 270., 340., x + 270., 276., 2., BRASS);
+                    }
+                    let cur = w.route.room as usize == i + 2;
+                    draw_rectangle(px - 69., y - 27., 138., 54., INK);
+                    draw_rectangle_lines(
+                        px - 69.,
+                        y - 27.,
+                        138.,
+                        54.,
+                        if cur { 5. } else { 2. },
+                        if cur { ICE } else { BRASS },
+                    );
+                    self.label(
+                        if w.visited & (1 << (i + 2)) == 0 {
+                            "?"
+                        } else {
+                            ["회랑", "시장", "동력실", "수직로", "전망대"][i]
+                        },
+                        vec2(px, y),
+                        22,
+                        if cur { ICE } else { WHITE },
+                        false,
+                    );
+                }
+                self.label(
+                    "청록색은 현재 위치   ·   금색은 연결 통로",
+                    vec2(x, 386.),
+                    21,
+                    WHITE,
+                    false,
+                );
+            }
+            if self.page == End {
+                self.label(
+                    if w.route.reward {
+                        "관측등을 밝혔습니다"
+                    } else {
+                        "다시 도전해 보세요"
+                    },
+                    vec2(x, 200.),
+                    23,
+                    WHITE,
+                    false,
+                );
+            }
+        }
+        for (i, name) in self.choices().iter().enumerate() {
+            let (p, width) = self.place(i);
+            let active = i == self.focus;
+            let c = if active {
+                BRASS
+            } else {
+                Color::from_rgba(207, 224, 226, 255)
+            };
+            draw_rectangle(
+                p.x - width / 2.,
+                p.y - 26.,
+                width,
+                52.,
+                if active {
+                    color_u8!(19, 54, 65, 241)
+                } else {
+                    INK
+                },
+            );
+            draw_rectangle_lines(
+                p.x - width / 2.,
+                p.y - 26.,
+                width,
+                52.,
+                if active { 3. } else { 1. },
+                c,
+            );
+            if active {
+                for d in [-1., 1.] {
+                    diamond(p.x + d * width / 2., p.y, 6., c);
+                }
+            }
+            let suffix = match (self.page, i) {
+                (Settings, 0) => {
+                    if self.swapped {
+                        "   전환"
+                    } else {
+                        "   기본"
+                    }
+                }
+                (Settings, 1) => {
+                    if self.large {
+                        "   크게"
+                    } else {
+                        "   보통"
+                    }
+                }
+                (Settings, 2) => {
+                    if self.quiet {
+                        "   끔"
+                    } else {
+                        "   켬"
+                    }
+                }
+                (Lab, 9) => {
+                    if modern {
+                        " NEW"
+                    } else {
+                        " OLD"
+                    }
+                }
+                _ => "",
+            };
+            self.label(&format!("{name}{suffix}"), p, 24, c, true);
+        }
+        let hint = if self.touch {
+            "왼쪽을 밀어 이동   ·   검 공격    》 회피    ↑ 점프    ◎ 잔상"
+        } else if self.pad {
+            "A 점프    X 공격    B 회피    RT 잔상    L3 지도    Start 메뉴"
+        } else {
+            "A D 이동    Space 점프    J 공격    K 회피    L 잔상    P 지도    Esc 메뉴"
+        };
+        self.label(hint, vec2(x, 510.), 18, WHITE, false);
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn stick_dead_zone_and_reverse() {
+        assert_eq!(axis(7.), 0.);
+        assert_eq!(axis(54.), 1.);
+        assert_eq!(axis(-54.), -1.);
+    }
+}
