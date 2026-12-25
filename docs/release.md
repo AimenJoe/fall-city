@@ -4,7 +4,7 @@ Rust는 rust-toolchain.toml에 고정한다. Linux는 libasound2-dev, libudev-de
 
 - release/v0.1 및 PR은 개발판과 운영판을 빌드해 각각 검사한다. 개발판은 python3 tests/desktop.py 및 python3 -m http.server 8382 --directory dist 실행 후 python3 tests/mobile.py, WebKit은 webkit 인자를 쓴다. Python Playwright와 chromium이 필요하다.
 - 운영판 ZIP을 빈 out/worker로 풀고 python3 -m http.server 8389 --directory out/worker 실행 후 python3 tests/release.py http://127.0.0.1:8389/ 로 실제 터치 경로를 검사한다.
-- 개발 웹은 확인된 fall-city-playtest Netlify에 dev ZIP 내용만 배포한다. 운영판은 새 전용 Cloudflare Worker web-game-fall-city에 wrangler deploy로 올린다. 다른 게임과 도메인 설정은 공유하지 않는다. 운영 배포 전에 계정과 동일 이름의 기존 리소스 유무를 확인한다.
+- 개발 웹은 확인된 fall-city Netlify에 dev ZIP 내용만 배포한다. 운영판은 새 전용 Cloudflare Worker web-game-fall-city에 wrangler deploy로 올린다. 다른 게임과 도메인 설정은 공유하지 않는다. 운영 배포 전에 계정과 동일 이름의 기존 리소스 유무를 확인한다.
 - main 반영과 태그는 검토 후 진행한다. Cargo.toml 버전과 docs/releases/v버전.md가 일치해야 한다. 호스팅 자격 증명을 저장소나 빌드 아티팩트에 포함하지 않는다.
 
 ## 네이티브

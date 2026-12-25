@@ -2,7 +2,7 @@
 
 Rust + macroquad로 만든 2D 액션 탐험 게임. v0.1.4 · 시계탑 아래
 
-[홈페이지](https://fallcity.beardworks.io/) · [운영판 실행](https://fallcity.beardworks.io/play/) · [개발판 실행](https://fall-city-playtest.netlify.app/) · [릴리스 노트](docs/releases/v0.1.1.md) · [빌드와 배포](docs/release.md)
+[홈페이지](https://fallcity.beardworks.io/) · [운영판 실행](https://fallcity.beardworks.io/play/) · [개발판 실행](https://fall-city.netlify.app/) · [릴리스 노트](docs/releases/v0.1.1.md) · [빌드와 배포](docs/release.md)
 
 첫 화면에서 탐험 시작을 누른다. 개발판은 연습실에서 9개 장면을 선택할 수 있다. 모바일에서는 가로로 돌려 왼쪽 스틱으로 이동하며 위아래를 살핀다. 점프는 오른쪽의 이중 화살표 버튼으로 한다.
 
