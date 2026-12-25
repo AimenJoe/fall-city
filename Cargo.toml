@@ -1,0 +1,35 @@
+[package]
+name = "fall_city"
+version = "0.1.6"
+edition = "2021"
+publish = false
+
+[features]
+default = ["dev"]
+dev = []
+
+[dependencies]
+macroquad = { version = "=0.4.16", features = ["audio"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+gamepads = { version = "=0.1.7", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+
+[package.metadata.android]
+package_name = "io.github.aimenjoe.fall_city"
+label = "Fall City"
+android_version = 36
+target_sdk_version = 36
+min_sdk_version = 26
+build_targets = ["aarch64-linux-android"]
+fullscreen = true
+version_code = 2
+[package.metadata.android.activity_attributes]
+"android:screenOrientation" = "sensorLandscape"
+"android:exported" = "true"
+[patch.crates-io]
+miniquad = { path = "third_party/miniquad" }

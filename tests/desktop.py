@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Run the real built macroquad application in Chromium, using observed game state."""
+from functools import partial
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from pathlib import Path
+from threading import Thread
+from playwright.sync_api import sync_playwright
+import os
+import shutil
+
+ROOT = Path(__file__).resolve().parents[1]
+class Handler(SimpleHTTPRequestHandler):
+    def log_message(self, *_): pass
+server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=ROOT/"dist"))
+Thread(target=server.serve_forever,daemon=True).start()
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN") or shutil.which("chromium"),args=["--no-sandbox","--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist"])
+    page=browser.new_page(viewport={"width":960,"height":540})
+    page.on("response",lambda r:print("bad response",r.url[:100]) if r.status>=400 else None)
+    errors=[]
+    page.on("console",lambda m: print("console",m.type,m.text,flush=True))
+    page.on("pageerror",lambda e: print("page error",e,flush=True))
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    page.on("console",lambda m: errors.append(m.text) if m.type=="error" or any(s in m.text.lower() for s in ("version mismatch","missed function","panic")) else None)
+    page.add_init_script("""window.padButtons=Array(17).fill(false);window.padAxes=[0,0,0,0];Object.defineProperty(navigator,'getGamepads',{value:()=>[{index:0,id:'Synthetic test pad',connected:true,mapping:'standard',buttons:window.padButtons.map(pressed=>({pressed,value:pressed?1:0})),axes:window.padAxes}]});""")
+    page.goto(f"http://127.0.0.1:{server.server_port}")
+    def wait(expr):
+        page.wait_for_function("() => window.fallCityState && ("+expr+")",timeout=15000)
+    def state(): return page.evaluate("window.fallCityState")
+    def press(k): page.keyboard.press(k,delay=50)
+    wait("fallCityState.menu===1");press("Enter");wait("fallCityState.tick>2")
+    for key,sign in [('ArrowUp',-1),('ArrowDown',1)]:
+        page.keyboard.down(key);wait(f'fallCityState.gaze==={sign}');assert state()['grounded'];page.keyboard.up(key);wait('fallCityState.gaze===0')
+    page.evaluate("padAxes[1]=-1");wait('fallCityState.gaze===-1')
+    page.evaluate("padAxes[1]=1");wait('fallCityState.gaze===1')
+    page.evaluate("padAxes[1]=0");wait('fallCityState.gaze===0')
+    press("1");wait("fallCityState.scenario===0")
+    page.locator("#glcanvas").focus()
+    print("boot",state())
+    page.keyboard.down("d")
+    wait("fallCityState.x>=245")
+    page.keyboard.up("d")
+    wait("fallCityState.x>=245")
+    press("j")
+    wait("fallCityState.enemy_hp===98")
+    wait("fallCityState.attack===255")
+    assert state()["enemy_hp"]==98,state()
+    print("move and real attack",state())
+    press("r");wait("fallCityState.enemy_hp===99 && fallCityState.x===140")
+    page.keyboard.down("d");page.keyboard.down("Space");wait("fallCityState.y<390&&fallCityState.vx>0")
+    page.keyboard.up("d");page.keyboard.down("a");wait("!fallCityState.grounded&&fallCityState.vx<0")
+    page.keyboard.up("a");page.keyboard.up("Space")
+    wait("fallCityState.y===432")
+    press("r");wait("fallCityState.x===140&&fallCityState.grounded")
+    press("k");wait("fallCityState.x>190");wait("fallCityState.dash===0")
+    print("jump and dash",state())
+    press("Tab");wait("fallCityState.windup===7")
+    press("ArrowUp");wait("fallCityState.windup===8")
+    print("A/B and immediate tuning",state())
+    # Inject a standard gamepad snapshot; this exercises browser plugin + action mapping,
+    # not the physical device driver.
+    press("r");wait("fallCityState.x===140")
+    page.evaluate("padAxes[0]=1;padButtons[0]=true")
+    wait("fallCityState.y<400&&fallCityState.vx>0")
+    page.evaluate("padAxes[0]=-1");wait("!fallCityState.grounded&&fallCityState.vx<0")
+    page.evaluate("padAxes[0]=0")
+    page.evaluate("padButtons[0]=false")
+    wait("fallCityState.y===432")
+    page.evaluate("padButtons[3]=true")
+    wait("fallCityState.windup===5")
+    page.evaluate("padButtons[3]=false")
+    print("synthetic browser gamepad",state())
+    for number,hp in [(2,4),(3,4),(4,3),(5,20),(6,11)]:
+        press(str(number));wait(f"fallCityState.scenario==={number-1}&&fallCityState.enemy_hp==={hp}")
+    press("5");wait("fallCityState.scenario===4")
+    page.keyboard.down("d");wait("fallCityState.phase===1");page.keyboard.up("d")
+    page.screenshot(path=str(ROOT/"tests/boss-smoke.png"))
+    wait("fallCityState.phase===2")
+    print("boss tell to active",state())
+    press("r");wait("fallCityState.hp===6&&fallCityState.x===140")
+    press("1");wait("fallCityState.scenario===0")
+    # Resize narrow mobile-landscape viewport: actual canvas still renders, no state loss.
+    page.set_viewport_size({"width":844,"height":390});prior=state()["tick"];wait(f"fallCityState.tick>{prior}")
+    page.screenshot(path=str(ROOT/"tests/mobile-smoke.png"))
+    assert not errors, errors
+    print("browser smoke ok; no unexpected errors")
+    browser.close()
+server.shutdown()

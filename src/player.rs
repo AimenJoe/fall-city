@@ -1,0 +1,216 @@
+use crate::{
+    collision::{move_body, Aabb},
+    input::Actions,
+    tuning::Tuning,
+};
+#[derive(Debug)]
+pub struct Player {
+    pub body: Aabb,
+    pub vx: f32,
+    pub vy: f32,
+    pub face: f32,
+    pub hp: u8,
+    pub grounded: bool,
+    pub attack_age: Option<u8>,
+    pub attack_id: u64,
+    pub dash: u8,
+    pub cooldown: u8,
+    pub hurt: u8,
+    pub coyote: u8,
+    jump_buffer: u8,
+    attack_buffer: u8,
+    dodge_buffer: u8,
+    pub rising: bool,
+    pub(crate) jumping: bool,
+    pub impact: f32,
+    pub dash_invul: u8,
+}
+impl Player {
+    pub fn new() -> Self {
+        Self {
+            body: Aabb::new(140., 432., 28., 48.),
+            vx: 0.,
+            vy: 0.,
+            face: 1.,
+            hp: 6,
+            grounded: true,
+            attack_age: None,
+            attack_id: 0,
+            dash: 0,
+            cooldown: 0,
+            hurt: 0,
+            coyote: 0,
+            jump_buffer: 0,
+            attack_buffer: 0,
+            dodge_buffer: 0,
+            rising: false,
+            jumping: false,
+            impact: 0.,
+            dash_invul: 0,
+        }
+    }
+    pub fn lift(&mut self, v: f32) {
+        self.vy = -v;
+        self.grounded = false;
+        self.jumping = false;
+        self.rising = true;
+        self.coyote = 0;
+        self.jump_buffer = 0;
+    }
+    pub fn can_be_hit(&self) -> bool {
+        self.hurt == 0 && self.dash_invul == 0 && self.hp > 0
+    }
+    pub fn strike(&self, t: Tuning) -> Option<Aabb> {
+        let age = self.attack_age?;
+        if age < t.windup || age >= t.windup + t.active {
+            return None;
+        }
+        let x = if self.face > 0. {
+            self.body.right()
+        } else {
+            self.body.x - t.reach
+        };
+        Some(Aabb::new(x, self.body.y + 3., t.reach, self.body.h - 6.))
+    }
+    pub fn hurt_by(&mut self, origin: f32) -> bool {
+        if !self.can_be_hit() {
+            return false;
+        }
+        self.jumping = false;
+        self.rising = false;
+        self.hp -= 1;
+        self.hurt = 45;
+        self.vx = if self.body.mid() < origin { -5. } else { 5. };
+        self.vy = -5.;
+        self.attack_age = None;
+        self.dash = 0;
+        true
+    }
+    pub fn tick(&mut self, a: Actions, t: Tuning, terrain: &[Aabb]) {
+        self.hurt = self.hurt.saturating_sub(1);
+        self.cooldown = self.cooldown.saturating_sub(1);
+        self.dash_invul = self.dash_invul.saturating_sub(1);
+        if self.grounded {
+            self.coyote = t.coyote
+        } else {
+            self.coyote = self.coyote.saturating_sub(1)
+        }
+        self.jump_buffer = if a.jump {
+            t.jump_buffer
+        } else {
+            self.jump_buffer.saturating_sub(1)
+        };
+        self.attack_buffer = if a.attack {
+            t.buffer
+        } else {
+            self.attack_buffer.saturating_sub(1)
+        };
+        self.dodge_buffer = if a.dodge {
+            t.buffer
+        } else {
+            self.dodge_buffer.saturating_sub(1)
+        };
+        if let Some(age) = self.attack_age {
+            self.attack_age = if age + 1 >= t.windup + t.active + t.recovery {
+                None
+            } else {
+                Some(age + 1)
+            };
+        }
+        if self.dash > 0 {
+            self.dash -= 1;
+        }
+        if self.dash == 0 && self.attack_age.is_none() && a.axis.abs() > 0.01 {
+            self.face = a.axis.signum();
+        }
+        if self.dodge_buffer > 0
+            && self.cooldown == 0
+            && self.dash == 0
+            && self.attack_age.is_none()
+        {
+            self.rising = false;
+            self.jumping = false;
+            self.dash = t.dash_ticks;
+            self.dash_invul = t.dash_invul;
+            self.cooldown = t.dash_cooldown;
+            self.dodge_buffer = 0;
+            self.vy = 0.;
+        }
+        if self.jump_buffer > 0 && self.coyote > 0 && self.dash == 0 {
+            self.jumping = true;
+            self.vy = -t.jump;
+            self.grounded = false;
+            self.coyote = 0;
+            self.jump_buffer = 0;
+        }
+        if self.attack_buffer > 0 && self.attack_age.is_none() && self.dash == 0 {
+            self.attack_age = Some(0);
+            self.attack_id = self.attack_id.wrapping_add(1);
+            self.attack_buffer = 0;
+        }
+        if self.dash > 0 {
+            self.vx = self.face * t.dash_speed;
+            self.vy = 0.;
+        } else {
+            let target = a.axis * t.speed * if self.attack_age.is_some() { 0.65 } else { 1. };
+            // Keep knockback and post-dash carry separate from normal steering.
+            let rate = if !t.modern || self.hurt > 40 || self.vx.abs() > t.speed {
+                if t.modern {
+                    1.3
+                } else {
+                    t.accel
+                }
+            } else if self.grounded {
+                if target == 0. {
+                    3.6
+                } else if self.vx * target < 0. {
+                    5.25
+                } else {
+                    t.accel
+                }
+            } else if self.vx * target < 0. {
+                5.75
+            } else if self.jumping && target.abs() < self.vx.abs() {
+                // Relaxing the stick coasts. Reversing above still brakes immediately.
+                0.16
+            } else if target != 0. {
+                3.5
+            } else {
+                2.0
+            };
+            self.vx += (target - self.vx).clamp(-rate, rate);
+            if !self.rising && !a.jump_held && self.vy < -t.jump * t.cut_jump {
+                self.vy = -t.jump * t.cut_jump;
+            }
+            // Only normal jump arcs change. Keep lift, hit and ledge falls intact.
+            let g = if t.modern && self.jumping {
+                if a.jump_held && self.vy.abs() < 1.25 {
+                    // Give held jumps a short window to correct the landing.
+                    0.38
+                } else if self.vy < 0. {
+                    0.62
+                } else {
+                    0.84
+                }
+            } else {
+                t.gravity
+            };
+            self.vy = (self.vy + g).min(18.);
+        }
+        self.impact = self.vy;
+        if self.vy >= 0. {
+            self.rising = false;
+        }
+        let hit = move_body(&mut self.body, self.vx, self.vy, terrain);
+        if hit.0 {
+            self.vx = 0.;
+        }
+        if hit.1 {
+            self.vy = 0.;
+        }
+        self.grounded = hit.2;
+        if self.grounded {
+            self.jumping = false;
+        }
+    }
+}

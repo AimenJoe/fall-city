@@ -1,0 +1,84 @@
+name: Native
+on:
+  push:
+    branches: [main, 'release/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest,ubuntu-latest,macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+      - shell: bash
+        run: |
+          mkdir bundle
+          cp assets/LICENSES.md assets/type/*txt third_party/miniquad/LICENSE* bundle/
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            rustup target add x86_64-apple-darwin aarch64-apple-darwin
+            for arch in x86_64 aarch64;do cargo build --locked --release --no-default-features --target $arch-apple-darwin;done
+            root=bundle/FallCity.app/Contents
+            mkdir -p "$root/MacOS"
+            lipo -create target/*-apple-darwin/release/fall_city -output "$root/MacOS/fall_city"
+            python3 tools/plist.py "$root/Info.plist"
+            codesign --force --sign - bundle/FallCity.app
+            ditto -c -k --keepParent bundle FallCity-macOS.zip
+          else
+            cargo build --locked --release --no-default-features
+            if [[ "$RUNNER_OS" == Windows ]];then
+              cp target/release/fall_city.exe bundle/
+              7z a FallCity-Windows.zip ./bundle/*
+            else
+              cp target/release/fall_city bundle/
+              tar czf FallCity-Linux.tar.gz -C bundle .
+            fi
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ runner.os }}
+          path: FallCity-*
+          if-no-files-found: error
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - run: |
+          rustup target add aarch64-apple-ios
+          cargo build --locked --release --no-default-features --target aarch64-apple-ios
+          app=Payload/FallCity.app
+          mkdir -p "$app"
+          cp target/aarch64-apple-ios/release/fall_city assets/LICENSES.md assets/type/*txt third_party/miniquad/LICENSE* "$app/"
+          python3 tools/plist.py "$app/Info.plist" ios
+          plutil -lint "$app/Info.plist"
+          zip -rq FallCity-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v7
+        with: {name: ios-unsigned, path: FallCity-unsigned.ipa}
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - run: |
+          rustup target add aarch64-linux-android
+          cargo install --locked --git https://github.com/not-fl3/cargo-quad-apk --rev d411c8fe1c08339e46d7dc6b40ac04ea5e3a01b6
+          export NDK_HOME="$ANDROID_NDK_HOME"
+          cargo quad-apk build --release --no-default-features
+          APK=target/android-artifacts/release/apk/fall_city.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify "$APK"
+          unzip -Z1 "$APK" | grep 'lib/arm64-v8a/libfall_city.so'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-arm64-test
+          path: |
+            target/android-artifacts/release/apk/*.apk
+            assets/type/*txt
+            assets/LICENSES.md

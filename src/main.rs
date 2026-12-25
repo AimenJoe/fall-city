@@ -1,0 +1,611 @@
+mod art;
+mod interface;
+use interface::Page;
+
+mod collision;
+mod echo;
+mod enemy;
+mod input;
+#[cfg(feature = "dev")]
+mod lab;
+mod player;
+mod route;
+mod tuning;
+mod world;
+use collision::Aabb;
+use enemy::{Kind, Phase};
+use input::{Input, Latch};
+use macroquad::audio::{load_sound_from_bytes, play_sound_once};
+use macroquad::prelude::*;
+#[cfg(not(feature = "dev"))]
+use tuning::Tuning;
+#[cfg(feature = "dev")]
+use world::SCENARIOS;
+use world::{Event, World};
+fn rect(r: Aabb, c: Color) {
+    draw_rectangle(r.x, r.y, r.w, r.h, c);
+}
+fn border(r: Aabb, c: Color) {
+    draw_rectangle_lines(r.x, r.y, r.w, r.h, 2., c);
+}
+fn text(s: &str, x: f32, y: f32, size: f32, c: Color) {
+    draw_text_ex(
+        s,
+        x,
+        y,
+        TextParams {
+            font_size: 24,
+            font_scale: size / 24.,
+            color: c,
+            ..Default::default()
+        },
+    );
+}
+fn config() -> Conf {
+    Conf {
+        window_title: "FALL CITY | Return Loop".into(),
+        window_width: 960,
+        window_height: 540,
+        window_resizable: true,
+        ..Default::default()
+    }
+}
+fn tone(lift: bool) -> Vec<u8> {
+    let n = 2205u32;
+    let mut b = b"RIFF".to_vec();
+    b.extend((36 + n * 2).to_le_bytes());
+    b.extend(b"WAVEfmt ");
+    b.extend(16u32.to_le_bytes());
+    b.extend(1u16.to_le_bytes());
+    b.extend(1u16.to_le_bytes());
+    b.extend(22050u32.to_le_bytes());
+    b.extend(44100u32.to_le_bytes());
+    b.extend(2u16.to_le_bytes());
+    b.extend(16u16.to_le_bytes());
+    b.extend(b"data");
+    b.extend((n * 2).to_le_bytes());
+    for i in 0..n {
+        let k = i as f32 / n as f32;
+        let a = (1. - k).powi(3) * 0.28;
+        let v = ((i as f32
+            * if lift {
+                0.09 + 0.11 * k
+            } else {
+                0.12 + 0.07 * (1. - k)
+            })
+        .sin()
+            * a
+            * 32767.) as i16;
+        b.extend(v.to_le_bytes());
+    }
+    b
+}
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
+pub extern "C" fn fall_city_probe_crate_version() -> u32 {
+    1
+}
+#[cfg(target_arch = "wasm32")]
+fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &interface::Panel) {
+    #[link(wasm_import_module = "env")]
+    extern "C" {
+        fn fall_city_state(
+            scenario: u32,
+            tick: u32,
+            x: f32,
+            y: f32,
+            hp: u32,
+            enemy_hp: u32,
+            attack: u32,
+            dash: u32,
+            windup: u32,
+            phase: u32,
+            room: u32,
+            flags: u32,
+            lifts: u32,
+            deaths: u32,
+            modern: u32,
+            vx: f32,
+            vy: f32,
+            grounded: u32,
+            uses: u32,
+            ready: u32,
+            paused: u32,
+            dev: u32,
+            menu: u32,
+            touch: u32,
+            swap: u32,
+            size: u32,
+            gaze: f32,
+        );
+    }
+    unsafe {
+        fall_city_state(
+            scenario as u32,
+            world.ticks as u32,
+            world.player.body.x,
+            world.player.body.y,
+            u32::from(world.player.hp),
+            world.enemies.iter().map(|e| u32::from(e.hp)).sum(),
+            world.player.attack_age.map_or(255, u32::from),
+            u32::from(world.player.dash),
+            u32::from(t.windup),
+            world.enemies.first().map_or(0, |e| e.phase as u32),
+            world.route.room as u32,
+            u32::from(world.route.ability)
+                + 2 * u32::from(world.route.shortcut)
+                + 4 * u32::from(world.route.reward)
+                + 8 * u32::from(world.cleared),
+            world.route.lifts,
+            world.route.deaths,
+            u32::from(t.modern),
+            world.player.vx,
+            world.player.vy,
+            u32::from(world.player.grounded),
+            world.echo.uses,
+            world.echo.ready() as u32,
+            (panel.page != Page::Play || screen_height() > screen_width()) as u32,
+            cfg!(feature = "dev") as u32,
+            panel.page as u32,
+            panel.touch as u32,
+            panel.swapped as u32,
+            panel.large as u32,
+            panel.gaze,
+        );
+    }
+}
+#[macroquad::main(config)]
+async fn main() {
+    macroquad::text::get_default_font().populate_font_cache(&Font::ascii_character_list(), 24);
+    let mut input = Input::new();
+    let mut latch = Latch::default();
+    #[cfg(feature = "dev")]
+    let mut scenario = 7usize;
+    #[cfg(not(feature = "dev"))]
+    let scenario = 7usize;
+    let mut world = World::new(scenario);
+    #[cfg(feature = "dev")]
+    let mut lab = lab::Lab::new();
+    simulate_mouse_with_touch(false);
+    let mut panel = interface::Panel::new();
+    let mut modern = true;
+    let mut acc = 0.;
+    let mut flash = 0.;
+    let mut stride = 0_f32;
+    let mut rotated = false;
+    let mut look = 0_f32;
+    let hit = load_sound_from_bytes(&tone(false)).await.ok();
+    let chime = load_sound_from_bytes(&tone(true)).await.ok();
+    loop {
+        let (mut a, mut ui) = input.poll();
+        let old = panel.page;
+        panel.poll(&mut a, &mut ui);
+        if old != panel.page {
+            latch = Latch::default();
+            acc = 0.;
+            world.pending = Default::default();
+        }
+        if ui.motion && cfg!(feature = "dev") {
+            modern = !modern;
+        }
+        let prev = scenario;
+        #[cfg(feature = "dev")]
+        {
+            if ui.next {
+                scenario = (scenario + 1) % SCENARIOS.len()
+            }
+            if ui.prev {
+                scenario = (scenario + SCENARIOS.len() - 1) % SCENARIOS.len()
+            }
+            if let Some(s) = ui.scenario {
+                scenario = s;
+            }
+            lab.apply(&ui);
+            lab.tuning = lab.tuning.motion(modern);
+        }
+        #[cfg(feature = "dev")]
+        if panel.page == Page::Title {
+            scenario = 7;
+        }
+        if ui.reset || scenario != prev {
+            world = World::new(scenario);
+            if panel.page != Page::Title {
+                panel.open(Page::Play);
+            }
+            latch = Latch::default();
+            acc = 0.;
+        }
+        let portrait = screen_height() > screen_width();
+        if portrait || rotated {
+            latch = Latch::default();
+            acc = 0.;
+            world.pending = Default::default();
+            panel.clear();
+        }
+        if panel.page != Page::Play || portrait || ui.reset {
+            look = 0.;
+        } else {
+            look += (panel.gaze - look) * (1. - (-10. * get_frame_time().min(0.1)).exp());
+        }
+        let paused = panel.page != Page::Play || portrait;
+        if !paused {
+            latch.push(a);
+        }
+        #[cfg(feature = "dev")]
+        let t = lab.tuning;
+        #[cfg(not(feature = "dev"))]
+        let t = Tuning::default().motion(modern);
+        if !paused && !rotated {
+            acc += get_frame_time().min(0.1);
+        }
+        rotated = portrait;
+        while acc >= 1. / 60. {
+            let x = world.player.body.x;
+            world.step(latch.take(), t);
+            let distance = (world.player.body.x - x).abs();
+            if world.player.grounded && world.player.dash == 0 && distance <= t.speed + 0.01 {
+                stride = (stride + distance) % 60.;
+            }
+            acc -= 1. / 60.;
+        }
+        #[cfg(target_arch = "wasm32")]
+        publish_state(scenario, &world, t, &panel);
+        for e in world.events.drain(..) {
+            if panel.quiet {
+                continue;
+            }
+            if matches!(e, Event::Lift | Event::Unlock) {
+                if let Some(s) = &chime {
+                    play_sound_once(s);
+                }
+            }
+            if e == Event::Hit {
+                flash = 0.09;
+                if let Some(s) = &hit {
+                    play_sound_once(s);
+                }
+            }
+            if e == Event::Hurt {
+                flash = 0.12;
+            }
+        }
+        flash = (flash - get_frame_time()).max(0.);
+        if !paused && (world.cleared || (world.player.hp == 0 && !world.route.active())) {
+            panel.open(Page::End);
+        }
+        clear_background(Color::from_rgba(6, 16, 29, 255));
+        let width = panel.width;
+        let vh = screen_height() * width / screen_width().max(1.);
+        let view = Rect::new(0., (540. - vh) * 0.5, width, vh);
+        let mut screen = Camera2D::from_display_rect(view);
+        screen.zoom.y *= -1.;
+        set_camera(&screen);
+        panel.background(&world);
+        if panel.page != Page::Title {
+            let mut camera = Camera2D::from_display_rect(view);
+            camera.zoom.y *= -1.;
+            camera.target.x = 480.;
+            if panel.touch {
+                camera.target.y += 84.;
+                // Reserve thumb space at the room exits without shrinking the player.
+                let margin = (760. - width * 0.5).clamp(0., 260.);
+                let edge = ((world.player.body.mid() - 580.) / 360.).clamp(0., 1.);
+                camera.target.x += margin * edge * edge;
+            }
+            let offset = if world.route.active() && scenario != 8 {
+                t.camera * ((432. - world.player.body.y) / 300.).clamp(0., 1.)
+            } else {
+                0.
+            };
+            camera.target.y += look * 52.;
+            camera.target.y -= offset;
+            set_camera(&camera);
+            let left = camera.target.x - width * 0.5;
+            draw_rectangle(left, 480., width, 260., Color::from_rgba(7, 17, 29, 255));
+            art::viaduct(left, width);
+            if world.route.active() {
+                scene(&world);
+            }
+            for e in &world.enemies {
+                if e.hp == 0 {
+                    continue;
+                }
+                if let Some(r) = e.telegraph() {
+                    rect(r, Color::new(1., 0.72, 0.25, 0.10));
+                    border(r, ORANGE);
+                }
+                if let Some(r) = e.danger() {
+                    rect(r, Color::new(1., 0.3, 0.3, 0.22));
+                    border(r, RED);
+                }
+                let c = match e.kind {
+                    Kind::Dummy => GRAY,
+                    Kind::Patrol => Color::from_rgba(192, 105, 90, 255),
+                    Kind::Leaper => VIOLET,
+                    Kind::Flyer => GOLD,
+                    Kind::Boss => Color::from_rgba(170, 91, 105, 255),
+                };
+                let b = e.body;
+                let x = b.mid();
+                let bot = b.bottom();
+                let glow = if e.phase == Phase::Tell { YELLOW } else { c };
+                draw_triangle(
+                    vec2(x, bot - b.h),
+                    vec2(b.x - 4., bot),
+                    vec2(b.right() + 4., bot),
+                    color_u8!(18, 16, 34, 255),
+                );
+                draw_poly(x, b.y + b.h * 0.34, 6, b.w * 0.55, 30., glow);
+                draw_circle(x, b.y + b.h * 0.34, b.w * 0.4, color_u8!(29, 21, 35, 255));
+                for d in [-1., 1.] {
+                    draw_triangle(
+                        vec2(x + d * b.w * 0.25, b.y + b.h * 0.32),
+                        vec2(x + d * b.w * 0.53, b.y - 5.),
+                        vec2(x + d * b.w * 0.49, b.y + b.h * 0.41),
+                        glow,
+                    );
+                }
+                draw_line(x - 7., b.y + b.h * 0.36, x + 7., b.y + b.h * 0.36, 4., RED);
+                draw_rectangle(e.body.x, e.body.y - 12., e.body.w, 4., DARKGRAY);
+                draw_rectangle(
+                    e.body.x,
+                    e.body.y - 12.,
+                    e.body.w * e.hp as f32 / e.max_hp as f32,
+                    4.,
+                    SKYBLUE,
+                );
+            }
+            for p in &world.projectiles {
+                rect(p.body, ORANGE);
+                border(p.body, YELLOW);
+            }
+            if let Some(old) = world.echo.anchor() {
+                if (old.body.x - world.player.body.x).abs() > 8.
+                    || (old.body.y - world.player.body.y).abs() > 10.
+                {
+                    draw_circle_lines(old.body.mid(), old.body.y + 16., 13., 3., VIOLET);
+                    draw_triangle(
+                        vec2(old.body.mid(), old.body.y + 18.),
+                        vec2(old.body.x, old.body.bottom()),
+                        vec2(old.body.right(), old.body.bottom()),
+                        Color::new(0.74, 0.59, 1., 0.45),
+                    );
+                }
+            }
+            if let Some(ghost) = world.echo.ghost {
+                rect(ghost.body, Color::new(0.7, 0.44, 1., 0.6));
+                if let Some(h) = ghost.hit {
+                    border(h, VIOLET);
+                }
+            }
+            let p = &world.player;
+            let c = if p.hurt > 0 && p.hurt % 8 < 4 {
+                PINK
+            } else if p.dash_invul > 0 {
+                SKYBLUE
+            } else {
+                Color::from_rgba(87, 202, 196, 255)
+            };
+            art::runner(&world, t, c, stride, look);
+            camera.target.y += offset;
+            set_camera(&camera);
+            if flash > 0. {
+                draw_rectangle(0., 0., 960., 540., Color::new(1., 1., 1., flash * 0.8));
+            }
+            #[cfg(feature = "dev")]
+            {
+                if lab.enabled && scenario < 7 {
+                    if scenario == 6 {
+                        let r = &world.route;
+                        text(
+                            &format!(
+                            "Impact {:.1}   Launch {:.1}   Rise {:.0}px   Floor {}   Camera {:.0}",
+                            r.impact, r.speed, r.apex, p.grounded, offset
+                        ),
+                            16.,
+                            152.,
+                            17.,
+                            WHITE,
+                        );
+                        camera.target.y -= offset;
+                        set_camera(&camera);
+                        border(p.body, GOLD);
+                        if let Some(s) = r.ledge() {
+                            border(s, GOLD);
+                        }
+                        camera.target.y += offset;
+                        set_camera(&camera);
+                    }
+
+                    draw_rectangle(684., 88., 266., 228., Color::from_rgba(12, 18, 26, 220));
+                    text(
+                        &format!("Preset {}   Precision tuning", lab.preset),
+                        695.,
+                        110.,
+                        18.,
+                        WHITE,
+                    );
+                    for (i, (name, v)) in lab.rows().iter().enumerate() {
+                        let y = 131. + i as f32 * 17.;
+                        text(
+                            &format!("{} {name}: {v}", if i == lab.row { ">" } else { " " }),
+                            695.,
+                            y,
+                            17.,
+                            if i == lab.row { YELLOW } else { LIGHTGRAY },
+                        );
+                    }
+                    text(
+                        "1-6 combat   7 lift   8 loop    Q/E or LB/RB cycle    Tab/Y A/B",
+                        12.,
+                        101.,
+                        17.,
+                        LIGHTGRAY,
+                    );
+                    text(
+                        "F/Select: row  Up/Down: tune  O: export",
+                        12.,
+                        122.,
+                        17.,
+                        LIGHTGRAY,
+                    );
+                }
+            }
+        }
+        set_camera(&screen);
+        panel.draw(&world, modern);
+        if screen_height() > screen_width() {
+            text("Rotate to landscape", width / 2. - 140., -65., 30., WHITE);
+        }
+        set_default_camera();
+        next_frame().await;
+    }
+}
+fn scene(w: &World) {
+    use route::Room::*;
+    let r = &w.route;
+    let color = match r.room {
+        A => SKYBLUE,
+        B => ORANGE,
+        C => GOLD,
+        D => VIOLET,
+        E => PINK,
+        _ => LIME,
+    };
+    for (x, label) in [
+        (
+            12.,
+            match r.room {
+                A if r.shortcut => "D",
+                A => "LOCKED",
+                B => "A",
+                C => "B",
+                D => "C",
+                E => "BEACON",
+                _ => "",
+            },
+        ),
+        (
+            882.,
+            match r.room {
+                A => "B",
+                B => "C",
+                C => "D",
+                E => "EXIT",
+                _ => "",
+            },
+        ),
+    ] {
+        if label.is_empty() {
+            continue;
+        }
+        draw_rectangle(x, 382., 65., 98., Color::from_rgba(8, 15, 24, 255));
+        draw_circle(x + 32.5, 382., 32.5, color_u8!(8, 15, 24, 255));
+        draw_circle_lines(x + 32.5, 382., 32., 3., color);
+        for d in [0., 65.] {
+            draw_line(x + d, 382., x + d, 480., 3., color)
+        }
+        text(
+            if label == "LOCKED" {
+                "-"
+            } else if x > 400. {
+                ">"
+            } else {
+                "<"
+            },
+            x + 25.,
+            394.,
+            28.,
+            color,
+        );
+        if label == "LOCKED" {
+            for i in 0..4 {
+                draw_line(
+                    x + 10. + 14. * i as f32,
+                    383.,
+                    x + 10. + 14. * i as f32,
+                    480.,
+                    3.,
+                    GRAY,
+                );
+            }
+        }
+    }
+    if let Some(s) = r.ledge() {
+        rect(s, color_u8!(18, 34, 52, 255));
+        for j in 0..(s.w / 32.) as i32 {
+            let x = s.x + j as f32 * 32.;
+            draw_triangle(
+                vec2(x, s.y + 10.),
+                vec2(x + 32., s.y + 10.),
+                vec2(x + 16., s.y + 22.),
+                color_u8!(18, 34, 52, 255),
+            );
+            draw_rectangle(x + 1., s.y + 2., 30., 5., color_u8!(58, 91, 99, 255));
+            draw_poly(x + 16., s.y + 10., 4, 3., 0., GOLD);
+        }
+        draw_line(s.x, s.y, s.right(), s.y, 3., color);
+        for x in [s.x + 6., s.right() - 6.] {
+            draw_line(x, -5., x, s.y, 3., color_u8!(17, 30, 41, 255));
+            for n in 0..20 {
+                let y = s.y - n as f32 * 16.;
+                draw_circle_lines(x, y, 4., 1.5, color_u8!(169, 148, 104, 255));
+            }
+            draw_circle(x, s.y + 6., 6., GOLD);
+        }
+        if matches!(r.room, D) || r.room == A && r.shortcut {
+            text("<", s.x + 15., s.y - 14., 32., GOLD);
+        }
+    }
+    if r.room == Drill {
+        for x in [145., 815.] {
+            draw_line(x, 420., x, 480., 3., SKYBLUE);
+            draw_triangle(vec2(x, 420.), vec2(x + 24., 429.), vec2(x, 438.), GOLD);
+        }
+        for i in 0..19 {
+            let x = 30. + 50. * i as f32;
+            draw_line(x, 473., x, 480., 2., GRAY);
+        }
+        text("HOLD TO CLEAR", 390., 310., 22., WHITE);
+        text("M / LT   SWITCH OLD + NEW", 329., 181., 22., GOLD);
+    }
+    if r.pad() {
+        let c = if r.ability { GOLD } else { GRAY };
+        for i in 0..12 {
+            let x = 300. + i as f32 * 15.;
+            draw_line(x, 485., x + 9., 477., 5., c);
+        }
+        if r.ability {
+            for j in 0..3 {
+                for d in [-1., 1.] {
+                    let y = 442. + 10. * j as f32;
+                    draw_line(390., y, 390. + 12. * d, y + 8., 3., GOLD);
+                }
+            }
+        }
+        if w.player.rising {
+            let p = w.player.body;
+            for x in [p.x + 4., p.right() - 4.] {
+                draw_line(x, p.bottom(), x, p.bottom() + 26., 2., GOLD);
+            }
+        }
+    }
+    if r.room == C && !r.ability {
+        draw_poly(226., 438., 4, 21., 0., GOLD);
+        draw_circle_lines(226., 438., 30., 2., GOLD);
+    }
+    if r.room == E {
+        draw_circle(
+            55.,
+            420.,
+            if r.reward { 24. } else { 9. },
+            if r.reward { GOLD } else { PINK },
+        );
+        if r.reward {
+            draw_circle_lines(55., 420., 35., 3., GOLD);
+        }
+    }
+}
+
+#[cfg(test)]
+mod motion_tests;
