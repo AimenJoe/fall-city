@@ -154,3 +154,49 @@ fn airborne_combat_and_no_extra_jump() {
         }
     }
 }
+
+#[test]
+fn running_jump_carries_speed_without_sacrificing_reversal() {
+    let t = Tuning::default().motion(true);
+    for dir in [-1., 1.] {
+        for axis in [0., 0.5, 1., -1.] {
+            let mut p = Player::new();
+            p.body.x = 480.;
+            for _ in 0..10 {
+                p.tick(input(dir), t, &TERRAIN);
+            }
+            let start = p.body.x;
+            for tick in 0..70 {
+                p.tick(
+                    Actions {
+                        jump: tick == 0,
+                        jump_held: true,
+                        ..input(axis * dir)
+                    },
+                    t,
+                    &TERRAIN,
+                );
+                if tick == 0 {
+                    if axis < 0. {
+                        assert!(dir * p.vx < 0.);
+                    } else {
+                        assert!(dir * p.vx > 4.);
+                    }
+                }
+                if p.grounded {
+                    break;
+                }
+            }
+            assert!(p.grounded);
+            let distance = (p.body.x - start) * dir;
+            println!("axis={axis} net={distance}");
+            if axis == 0. {
+                assert!((58.0..65.0).contains(&distance));
+            } else if axis == 0.5 {
+                assert!((95.0..120.0).contains(&distance));
+            } else {
+                assert!(axis * distance > 170.);
+            }
+        }
+    }
+}

@@ -24,7 +24,7 @@ with sync_playwright() as pw:
  def menu(i):wait('fallCityState.menu==='+str(i))
  menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
- assert state()['version']=='0.1.4' and state()['dev']==int('dev' in sys.argv)
+ assert state()['version']=='0.1.5' and state()['dev']==int('dev' in sys.argv)
  tap(318,267);menu(4)
  tap(422,119);wait('fallCityState.swap===1')
  tap(422,167);wait('fallCityState.size===1')

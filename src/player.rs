@@ -170,6 +170,9 @@ impl Player {
                 }
             } else if self.vx * target < 0. {
                 5.75
+            } else if self.jumping && target.abs() < self.vx.abs() {
+                // Relaxing the stick coasts. Reversing above still brakes immediately.
+                0.16
             } else if target != 0. {
                 3.5
             } else {
@@ -181,7 +184,10 @@ impl Player {
             }
             // Only normal jump arcs change. Keep lift, hit and ledge falls intact.
             let g = if t.modern && self.jumping {
-                if self.vy < 0. {
+                if a.jump_held && self.vy.abs() < 1.25 {
+                    // Give held jumps a short window to correct the landing.
+                    0.38
+                } else if self.vy < 0. {
                     0.62
                 } else {
                     0.84
