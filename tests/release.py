@@ -1,5 +1,5 @@
 """Test a built canvas through the public touch entry point."""
-import sys,shutil
+import sys,shutil,time
 from playwright.sync_api import sync_playwright
 with sync_playwright() as pw:
  wk='webkit' in sys.argv
@@ -8,7 +8,14 @@ with sync_playwright() as pw:
  errors=[]
  p.on("pageerror",lambda e:errors.append(str(e)))
  p.goto(sys.argv[1])
- def wait(expr):p.wait_for_function('()=>window.fallCityState&&('+expr+')',timeout=60000)
+ if p.locator('a.play').count():
+  p.locator('a.play').first.click()
+ def wait(expr):
+  # Avoid string eval in the game context under the development site's CSP.
+  deadline=time.monotonic()+60
+  while not p.evaluate('()=>window.fallCityState&&('+expr+')'):
+   if time.monotonic()>deadline:raise AssertionError((expr,state()))
+   p.wait_for_timeout(12)
  def state():return p.evaluate('fallCityState')
  def point(x,y):
   a=0 if x<160 else (844 if x>620 else 422)
@@ -17,7 +24,7 @@ with sync_playwright() as pw:
  def menu(i):wait('fallCityState.menu==='+str(i))
  menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
- assert state()['version']=='0.1.3' and state()['dev']==int('dev' in sys.argv)
+ assert state()['version']=='0.1.4' and state()['dev']==int('dev' in sys.argv)
  tap(318,267);menu(4)
  tap(422,119);wait('fallCityState.swap===1')
  tap(422,167);wait('fallCityState.size===1')
@@ -45,10 +52,7 @@ with sync_playwright() as pw:
  p.set_viewport_size(dict(width=844,height=390))
  frames()
  assert not state()['paused'] and state()['vx']==0
- # A fast diagonal tap must retain its jump edge even if released between ticks.
- tap(122,282);wait("fallCityState.y<428&&fallCityState.x>140")
- wait('fallCityState.grounded===1')
- print('diagonal tap OK',flush=True)
+ tap(122,282);frames();assert state()['grounded'] and state()['gaze']==0
  tap(736,43);menu(3);tick=state()['tick'];tap(30,200);assert state()['tick']==tick
  tap(422,334);menu(0);tap(783,232);wait("fallCityState.uses===1")
  tap(696,335);wait('fallCityState.y<425');wait('fallCityState.grounded===1')
@@ -62,7 +66,7 @@ with sync_playwright() as pw:
  wait('fallCityState.x===140')
  print('title, settings, map, echo, jump, attack, dodge, confirm OK',flush=True)
  for w,h in [(390,844),(568,320),(844,390)]:
-  p.set_viewport_size(dict(width=w,height=h));p.wait_for_function('()=>innerWidth==='+str(w))
+  p.set_viewport_size(dict(width=w,height=h));wait('innerWidth==='+str(w))
  if not wk:
   c=p.context.new_cdp_session(p)
   def fire(kind,*points):c.send('Input.dispatchTouchEvent',dict(type='touch'+kind,touchPoints=[dict(x=point(x,y)[0],y=point(x,y)[1],id=i) for i,(x,y) in enumerate(points)]))
@@ -73,9 +77,11 @@ with sync_playwright() as pw:
   assert state()['paused']
   p.set_viewport_size(dict(width=844,height=390));frames()
   wait('fallCityState.vx===0');fire('Cancel')
-  fire('Start',(122,282));wait('fallCityState.vx>0&&fallCityState.y<415')
-  fire('Move',(50,282));wait('fallCityState.vx<0&&!fallCityState.grounded')
-  up();wait('fallCityState.grounded===1')
+  fire('Start',(122,282));wait('fallCityState.vx>0&&fallCityState.gaze===-1')
+  assert state()['grounded']
+  fire('Move',(50,354));wait('fallCityState.vx<0&&fallCityState.gaze===1')
+  assert state()['grounded']
+  up();wait('fallCityState.gaze===0')
   hold(126);wait('fallCityState.vx>0')
   fire('Start',(126,318),(696,335));wait('fallCityState.vx>0&&fallCityState.y<415')
   fire('Move',(50,318),(696,335));wait('fallCityState.vx<0&&!fallCityState.grounded')

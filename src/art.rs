@@ -41,7 +41,7 @@ pub fn viaduct(left: f32, width: f32) {
         draw_circle(x, 502., 2., GOLD);
     }
 }
-pub fn runner(w: &World, t: Tuning, c: Color, stride: f32) {
+pub fn runner(w: &World, t: Tuning, c: Color, stride: f32, look: f32) {
     let p = &w.player;
     let time = (w.ticks % 3600) as f32;
     let x = p.body.mid();
@@ -108,9 +108,9 @@ pub fn runner(w: &World, t: Tuning, c: Color, stride: f32) {
     draw_circle(h.x, h.y + 10., 15., ink);
     draw_circle(h.x, h.y + 10., 13.5, cream);
     draw_triangle(at(-5., 11.), at(-18., -5.), at(5., -3.), cream);
-    draw_circle(h.x + d * 4., h.y + 11., 10., ink);
+    draw_circle(h.x + d * 4., h.y + 11. + look * 4., 10., ink);
     for u in [3., 10.] {
-        line(at(u, 8.), at(u, 13.), 2.5, WHITE);
+        line(at(u, 8. + look * 6.), at(u, 13. + look * 6.), 2.5, WHITE);
     }
     line(at(-10., 21.), at(10., 21.), 4., GOLD);
     draw_poly(h.x, h.y + 24., 4, 3., 0., WHITE);

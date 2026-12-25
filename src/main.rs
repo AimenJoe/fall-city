@@ -116,6 +116,7 @@ fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &inte
             touch: u32,
             swap: u32,
             size: u32,
+            gaze: f32,
         );
     }
     unsafe {
@@ -149,6 +150,7 @@ fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &inte
             panel.touch as u32,
             panel.swapped as u32,
             panel.large as u32,
+            panel.gaze,
         );
     }
 }
@@ -171,6 +173,7 @@ async fn main() {
     let mut flash = 0.;
     let mut stride = 0_f32;
     let mut rotated = false;
+    let mut look = 0_f32;
     let hit = load_sound_from_bytes(&tone(false)).await.ok();
     let chime = load_sound_from_bytes(&tone(true)).await.ok();
     loop {
@@ -218,6 +221,11 @@ async fn main() {
             acc = 0.;
             world.pending = Default::default();
             panel.clear();
+        }
+        if panel.page != Page::Play || portrait || ui.reset {
+            look = 0.;
+        } else {
+            look += (panel.gaze - look) * (1. - (-10. * get_frame_time().min(0.1)).exp());
         }
         let paused = panel.page != Page::Play || portrait;
         if !paused {
@@ -289,6 +297,7 @@ async fn main() {
             } else {
                 0.
             };
+            camera.target.y += look * 52.;
             camera.target.y -= offset;
             set_camera(&camera);
             let left = camera.target.x - width * 0.5;
@@ -377,7 +386,7 @@ async fn main() {
             } else {
                 Color::from_rgba(87, 202, 196, 255)
             };
-            art::runner(&world, t, c, stride);
+            art::runner(&world, t, c, stride, look);
             camera.target.y += offset;
             set_camera(&camera);
             if flash > 0. {

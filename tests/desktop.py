@@ -29,6 +29,11 @@ with sync_playwright() as p:
     def state(): return page.evaluate("window.fallCityState")
     def press(k): page.keyboard.press(k,delay=50)
     wait("fallCityState.menu===1");press("Enter");wait("fallCityState.tick>2")
+    for key,sign in [('ArrowUp',-1),('ArrowDown',1)]:
+        page.keyboard.down(key);wait(f'fallCityState.gaze==={sign}');assert state()['grounded'];page.keyboard.up(key);wait('fallCityState.gaze===0')
+    page.evaluate("padAxes[1]=-1");wait('fallCityState.gaze===-1')
+    page.evaluate("padAxes[1]=1");wait('fallCityState.gaze===1')
+    page.evaluate("padAxes[1]=0");wait('fallCityState.gaze===0')
     press("1");wait("fallCityState.scenario===0")
     page.locator("#glcanvas").focus()
     print("boot",state())

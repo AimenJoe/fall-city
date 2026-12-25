@@ -36,6 +36,7 @@ impl Latch {
 }
 #[derive(Default)]
 pub struct Ui {
+    pub gaze: f32,
     pub up: bool,
     pub down: bool,
     pub accept: bool,
@@ -83,6 +84,8 @@ impl Input {
             echo: is_key_pressed(KeyCode::L),
         };
         let mut ui = Ui {
+            gaze: (is_key_down(KeyCode::Down) || is_key_down(KeyCode::S)) as i32 as f32
+                - (is_key_down(KeyCode::Up) || is_key_down(KeyCode::W)) as i32 as f32,
             up: is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W),
             down: is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S),
             accept: is_key_pressed(KeyCode::Enter),
@@ -126,6 +129,13 @@ impl Input {
             self.pads.poll();
             for pad in self.pads.all() {
                 let (lx, ly) = pad.left_stick();
+                if pad.is_currently_pressed(Button::DPadUp) {
+                    ui.gaze = -1.;
+                } else if pad.is_currently_pressed(Button::DPadDown) {
+                    ui.gaze = 1.;
+                } else if ly.abs() > 0.45 {
+                    ui.gaze = -ly.signum();
+                }
                 ui.up |= ly > 0.65;
                 ui.down |= ly < -0.65;
                 let x = if pad.is_currently_pressed(Button::DPadLeft) {
@@ -196,6 +206,14 @@ impl Input {
             };
             if x.abs() > 0.25 {
                 a.axis = x;
+            }
+            let y = if axis[5].abs() > 0.5 {
+                axis[5]
+            } else {
+                axis[1]
+            };
+            if y.abs() > 0.45 {
+                ui.gaze = y.signum();
             }
             ui.up |= axis[5] < -0.5 || axis[1] < -0.65;
             ui.down |= axis[5] > 0.5 || axis[1] > 0.65;

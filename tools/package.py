@@ -12,12 +12,24 @@ prefix=f'fall-city-{flavor}-v{version}'
 d=Path('dist')
 with ZipFile(out/(prefix+'.zip'),'w',ZIP_DEFLATED,strict_timestamps=False) as z:
  for f in ['index.html','game.wasm','touch.js','gamepads.js','mq_js_bundle.js','_headers','robots.txt']:
-  if flavor=='dev' and f=='index.html':
-   # Leave the Netlify public badge outside the playable area.
-   footer="""<style>canvas{height:calc(100% - 64px);height:calc(100dvh - 64px)}aside{position:fixed;bottom:25px;left:4%;color:#aed4df;font:13px sans-serif;pointer-events:none}</style><aside>개발판 · 일시정지에서 연습실 열기</aside>"""
-   z.writestr(f,(d/f).read_text().replace('<canvas',footer+'<canvas'))
+  if f=='index.html':
+   html=(d/f).read_text()
+   if flavor=='dev':
+    before,script=html.split('<script>',1)
+    init,after=script.split('</script>',1)
+    z.writestr('boot.js',init)
+    z.writestr(f,before+'<script src="boot.js"></script>'+after)
+   else:
+    z.writestr('play/index.html',html.replace('<meta charset="utf-8">','<meta charset="utf-8"><base href="/">'))
+  elif f=='_headers' and flavor=='dev':
+   z.writestr(f,(d/f).read_text()+"\n/*\n  Content-Security-Policy: script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-src 'none'\n")
   else:
    z.write(d/f,f)
+ if flavor=='production':
+  for f in ['index.html','en/index.html','style.css','crossing.png']:
+   z.write(Path('site')/f,f)
+  z.write('assets/descent.png','descent.png')
+  z.write('assets/type/serif.ttf','serif.ttf')
  for p in sorted((d/'licenses').iterdir()):
   assert p.is_file() and not p.is_symlink()
   z.write(p,p.relative_to(d))

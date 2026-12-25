@@ -1,13 +1,14 @@
 # 추락하는 도시 · Fall City
 
-Rust + macroquad로 만든 2D 액션 탐험 게임. v0.1.1 · 시계탑 아래
+Rust + macroquad로 만든 2D 액션 탐험 게임. v0.1.4 · 시계탑 아래
 
-[운영판 실행](https://web-game-fall-city.formazda.workers.dev/) · [개발판 실행](https://fall-city-playtest.netlify.app/) · [릴리스 노트](docs/releases/v0.1.1.md) · [빌드와 배포](docs/release.md)
+[홈페이지](https://web-game-fall-city.formazda.workers.dev/) · [운영판 실행](https://web-game-fall-city.formazda.workers.dev/play/) · [개발판 실행](https://fall-city-playtest.netlify.app/) · [릴리스 노트](docs/releases/v0.1.1.md) · [빌드와 배포](docs/release.md)
 
-첫 화면에서 탐험 시작을 누른다. 개발판은 연습실에서 9개 장면을 선택할 수 있다. 모바일 권장 방향은 가로다.
+첫 화면에서 탐험 시작을 누른다. 개발판은 연습실에서 9개 장면을 선택할 수 있다. 모바일에서는 가로로 돌려 왼쪽 스틱으로 이동하며 위아래를 살핀다. 점프는 오른쪽의 이중 화살표 버튼으로 한다.
 
 | 행동 | 키보드 | 패드 |
 |---|---|---|
+| 위아래 살피기 | W/S 또는 ↑/↓ | 스틱 또는 방향 패드 상하 |
 | 이동과 점프 | A/D 또는 좌우, Space | 스틱, A |
 | 공격과 회피 | J, K | X, B |
 | 잔상 | L | RT |
