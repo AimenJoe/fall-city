@@ -20,11 +20,13 @@ with ZipFile(out/(prefix+'.zip'),'w',ZIP_DEFLATED,strict_timestamps=False) as z:
     z.writestr('boot.js',init)
     z.writestr(f,before+'<script src="boot.js"></script>'+after)
    else:
-    z.writestr('play/index.html',html.replace('<meta charset="utf-8">','<meta charset="utf-8"><base href="/">'))
+    z.writestr('play/index.html',html.replace('<meta charset="utf-8">','<meta charset="utf-8"><base href="/play/">'))
+  elif f=='_headers' and flavor=='production':
+   z.writestr(f,(d/f).read_text().replace('/game.wasm','/play/game.wasm'))
   elif f=='_headers' and flavor=='dev':
    z.writestr(f,(d/f).read_text()+"\n/*\n  Content-Security-Policy: script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-src 'none'\n")
   else:
-   z.write(d/f,f)
+   z.write(d/f, "play/"+f if flavor=="production" and f.endswith((".js",".wasm")) else f)
  if flavor=='production':
   for f in ['index.html','en/index.html','style.css','crossing.png']:
    z.write(Path('site')/f,f)

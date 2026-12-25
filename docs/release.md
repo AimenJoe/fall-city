@@ -9,3 +9,9 @@ Rust는 rust-toolchain.toml에 고정한다. Linux는 libasound2-dev, libudev-de
 
 ## 네이티브
 Native 워크플로는 release/** 및 main push, 수동 실행에서 운영 설정을 빌드한다. Windows zip, macOS universal app zip, Linux tar.gz, Android 테스트 APK와 iOS 미서명 IPA를 별도 Actions 아티팩트로 받는다. 배포용 인증서·스토어 업로드는 사용하지 않는다. APK 테스트 서명은 러너에 따라 달라질 수 있다.
+
+## fallcity.beardworks.io
+
+- GitHub Pages는 gh-pages 브랜치 루트를 게시한다. 홈페이지 수정 시 site/ 내용과 assets/descent.png, assets/type/serif.ttf, assets/type/gowunbatang-OFL.txt를 루트에 동기화한다. CNAME과 .nojekyll은 유지한다. 한국어는 /, 영어는 /en/에 있다.
+- Cloudflare에서 프록시된 CNAME은 aimenjoe.github.io를 가리킨다. /play 및 /play/*만 web-game-fall-city에서 처리한다. 운영 ZIP을 풀어 배포하고 play/ 디렉터리 구조를 보존한다. 개발판과 독립 HTML은 이 경로를 사용하지 않는다.
+- 배포 후 python3 tests/release.py https://fallcity.beardworks.io/ 로 홈페이지부터 게임까지 확인한다.
