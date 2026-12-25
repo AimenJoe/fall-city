@@ -1,9 +1,15 @@
 // The DOM transports pointer samples only. Rust owns hit testing and layout.
 (() => {
- const canvas=document.querySelector("canvas"), points=[], ids=new Set();
+ const canvas=document.querySelector("canvas"), points=[], ids=new Map();
+ // WASM samples are f32. Allocate compact IDs per live contact, including on Safari.
+ function acquire(id){
+  let slot=1;
+  while([...ids.values()].includes(slot))slot++;
+  ids.set(id,slot);
+ }
  const push=(type,event)=>{
   const r=canvas.getBoundingClientRect();
-  const point=[type,event.pointerId,(event.clientX-r.left)/r.width,(event.clientY-r.top)/r.height];
+  const point=[type,ids.get(event.pointerId),(event.clientX-r.left)/r.width,(event.clientY-r.top)/r.height];
   const prev=points.at(-1);
   if(type===2&&prev?.[0]===2&&prev[1]===point[1])points.pop();
   points.push(point);
@@ -11,7 +17,11 @@
  for(const [name,type] of [['pointerdown',1],['pointermove',2],['pointerup',3],['pointercancel',4],['lostpointercapture',4]]){
   canvas.addEventListener(name,e=>{
    if(e.pointerType==='mouse')return;
-   if(type===1){ids.add(e.pointerId);canvas.setPointerCapture(e.pointerId);}
+   if(type===1){
+    if(ids.has(e.pointerId))return;
+    acquire(e.pointerId);
+    try{canvas.setPointerCapture(e.pointerId)}catch{/* Implicit touch capture may still deliver moves. */}
+   }
    if(!ids.has(e.pointerId))return;
    push(type,e);if(type>2)ids.delete(e.pointerId);
    e.preventDefault();
@@ -41,7 +51,7 @@
   env.pointer_sample=k=>k===4?(points.shift(),0):points[0]?.[k]??0;
   env.has_touch=()=>navigator.maxTouchPoints>0?1:0;
   env.fall_city_state=(scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze)=>{
-   window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,version:"0.1.5"};
+   window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,version:"0.1.6"};
   };
  }});
 })();

@@ -200,3 +200,25 @@ fn running_jump_carries_speed_without_sacrificing_reversal() {
         }
     }
 }
+
+#[test]
+fn jump_edge_never_locks_continuous_steering() {
+    for axis in [0., -1., 1.] {
+        let mut l = crate::input::Latch::default();
+        l.push(Actions {
+            jump: true,
+            jump_held: true,
+            ..input(1.)
+        });
+        l.push(Actions {
+            jump_held: true,
+            ..input(axis)
+        });
+        let first = l.take();
+        assert!(first.jump && first.jump_held);
+        assert_eq!(first.axis, axis);
+        let next = l.take();
+        assert!(!next.jump && next.jump_held);
+        assert_eq!(next.axis, axis);
+    }
+}

@@ -259,7 +259,8 @@ impl Panel {
             self.open(if p.x > self.width - 100. { Pause } else { Map });
             return;
         }
-        if p.x < self.width * 0.5 && self.stick.is_none() {
+        // A replacement thumb can arrive before the old contact ends.
+        if p.x < self.width * 0.5 {
             let origin = vec2(120., 441.);
             let o = if p.distance(origin) < 116. { origin } else { p };
 
@@ -614,9 +615,9 @@ impl Panel {
             diamond(c, 243., 6., INK);
             self.label(
                 if cfg!(feature = "dev") {
-                    "0.1.5   /   LAB"
+                    "0.1.6   /   LAB"
                 } else {
-                    "0.1.5"
+                    "0.1.6"
                 },
                 vec2(self.width - 109., 501.),
                 18,

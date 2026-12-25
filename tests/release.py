@@ -24,7 +24,7 @@ with sync_playwright() as pw:
  def menu(i):wait('fallCityState.menu==='+str(i))
  menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
- assert state()['version']=='0.1.5' and state()['dev']==int('dev' in sys.argv)
+ assert state()['version']=='0.1.6' and state()['dev']==int('dev' in sys.argv)
  tap(318,267);menu(4)
  tap(422,119);wait('fallCityState.swap===1')
  tap(422,167);wait('fallCityState.size===1')
@@ -65,6 +65,20 @@ with sync_playwright() as pw:
  tap(422,263);menu(6);tap(422,274);menu(0)
  wait('fallCityState.x===140')
  print('title, settings, map, echo, jump, attack, dodge, confirm OK',flush=True)
+ # Keep jump down while steering changes hands. Use large IDs to exercise the
+ # f32 bridge and release the old stick only after the new one is pressed.
+ def contact(kind,i,x,y):
+  px,py=point(x,y)
+  canvas.dispatch_event('pointer'+kind,dict(pointerType='touch',pointerId=16777216+i,clientX=px,clientY=py))
+ contact('down',0,696,335);wait('fallCityState.y<425')
+ contact('down',1,126,318);wait('fallCityState.vx>0&&!fallCityState.grounded')
+ contact('down',2,50,318);contact('up',1,126,318)
+ wait('fallCityState.vx<0')
+ contact('up',0,696,335)
+ contact('move',2,126,318);wait('fallCityState.vx>0')
+ contact('cancel',2,126,318);wait('fallCityState.grounded&&fallCityState.vx===0')
+ print('jump-first, overlapping thumbs, independent release OK',flush=True)
+ tap(792,43);menu(2);tap(422,263);menu(6);tap(422,274);menu(0)
  for w,h in [(390,844),(568,320),(844,390)]:
   p.set_viewport_size(dict(width=w,height=h));wait('innerWidth==='+str(w))
  if not wk:
@@ -72,6 +86,10 @@ with sync_playwright() as pw:
   def fire(kind,*points):c.send('Input.dispatchTouchEvent',dict(type='touch'+kind,touchPoints=[dict(x=point(x,y)[0],y=point(x,y)[1],id=i) for i,(x,y) in enumerate(points)]))
   def hold(x):fire('Start',(x,318))
   def up():fire('End')
+  fire("Start",(696,335));wait("fallCityState.y<420")
+  fire("Start",(696,335),(126,318));wait("fallCityState.vx>0&&!fallCityState.grounded")
+  fire("Move",(696,335),(50,318));wait("fallCityState.vx<0&&!fallCityState.grounded")
+  up();wait("fallCityState.grounded&&fallCityState.vx===0")
   hold(126);wait('fallCityState.vx>0')
   p.set_viewport_size(dict(width=390,height=844));frames()
   assert state()['paused']
