@@ -3,6 +3,9 @@ use macroquad::prelude::*;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Actions {
     pub axis: f32,
+    pub vertical: i8,
+    pub aim: i8,
+    pub drop: bool,
     pub jump: bool,
     pub jump_held: bool,
     pub attack: bool,
@@ -17,6 +20,13 @@ impl Latch {
     pub fn push(&mut self, a: Actions) {
         // Continuous steering is independent of the buffered jump edge.
         self.pending.axis = a.axis;
+        self.pending.vertical = a.vertical;
+        if a.attack {
+            self.pending.aim = a.aim;
+        }
+        if a.jump {
+            self.pending.drop = a.drop;
+        }
         self.pending.jump_held = a.jump_held;
         self.pending.jump |= a.jump;
         self.pending.attack |= a.attack;
@@ -32,8 +42,18 @@ impl Latch {
         a
     }
 }
+/// 저장되는 탐험을 여는 방법. 연습은 `Ui::reset`과 `Ui::scenario`만 쓴다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Begin {
+    /// 옛 진행을 지우고 처음부터.
+    Fresh,
+    Resume,
+    /// 지금 하던 것을 처음부터. 연습 중이면 연습만 다시 한다.
+    Again,
+}
 #[derive(Default)]
 pub struct Ui {
+    pub begin: Option<Begin>,
     pub gaze: f32,
     pub up: bool,
     pub down: bool,
@@ -80,8 +100,10 @@ impl Input {
             attack: is_key_pressed(KeyCode::J),
             dodge: is_key_pressed(KeyCode::K) || is_key_pressed(KeyCode::LeftShift),
             echo: is_key_pressed(KeyCode::L),
+            ..Default::default()
         };
         let mut ui = Ui {
+            begin: None,
             gaze: (is_key_down(KeyCode::Down) || is_key_down(KeyCode::S)) as i32 as f32
                 - (is_key_down(KeyCode::Up) || is_key_down(KeyCode::W)) as i32 as f32,
             up: is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W),
@@ -101,9 +123,9 @@ impl Input {
             #[cfg(feature = "dev")]
             row: is_key_pressed(KeyCode::F),
             #[cfg(feature = "dev")]
-            increase: is_key_pressed(KeyCode::Up),
+            increase: is_key_pressed(KeyCode::RightBracket),
             #[cfg(feature = "dev")]
-            decrease: is_key_pressed(KeyCode::Down),
+            decrease: is_key_pressed(KeyCode::LeftBracket),
             #[cfg(feature = "dev")]
             export: is_key_pressed(KeyCode::O),
             #[cfg(feature = "dev")]
@@ -117,6 +139,7 @@ impl Input {
                 KeyCode::Key7,
                 KeyCode::Key8,
                 KeyCode::Key9,
+                KeyCode::Key0,
             ]
             .iter()
             .position(|k| is_key_pressed(*k)),
@@ -185,11 +208,13 @@ impl Input {
                 }
                 #[cfg(feature = "dev")]
                 {
-                    ui.increase |= pad.is_just_pressed(Button::DPadUp);
+                    ui.increase |= pad.is_currently_pressed(Button::RightStick)
+                        && pad.is_just_pressed(Button::DPadUp);
                 }
                 #[cfg(feature = "dev")]
                 {
-                    ui.decrease |= pad.is_just_pressed(Button::DPadDown);
+                    ui.decrease |= pad.is_currently_pressed(Button::RightStick)
+                        && pad.is_just_pressed(Button::DPadDown);
                 }
             }
         }

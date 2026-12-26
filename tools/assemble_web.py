@@ -2,6 +2,7 @@
 """Copy the exact Cargo.lock-resolved JS glue, not remote hotlinks."""
 import base64
 import json
+import re
 import pathlib
 import shutil
 import html as html_escape
@@ -48,9 +49,18 @@ print("Assembled", out)
 
 # Self-contained offline browser build: same exact WASM and glue, no server or CDN.
 html = (out / "index.html").read_text()
-for extra in ("touch.js","robots.txt","_headers"):
+for extra in ("boot.js","sw.js","touch.js","save.js","manifest.webmanifest","robots.txt","_headers"):
     shutil.copy2(root / "web" / extra,out)
-for src in ("mq_js_bundle.js", "gamepads.js","touch.js"):
+shutil.copytree(root / "web/icons", out / "icons", dirs_exist_ok=True)
+cover = (root / "web/cover.js").read_text()
+assert cover.count("wasmBytes=0;") == 1
+(out / "cover.js").write_text(cover.replace("wasmBytes=0;", f"wasmBytes={(out / 'game.wasm').stat().st_size};"))
+# The single file has no install data, and carries the loading art inside.
+html = re.sub(r"<link [^>]*>\n", "", html)
+for art, kind in (("icons/sky.webp", "webp"), ("icons/title.png", "png")):
+    assert art in html
+    html = html.replace(art, f"data:image/{kind};base64," + base64.b64encode((out / art).read_bytes()).decode())
+for src in ("cover.js", "mq_js_bundle.js", "gamepads.js","touch.js","save.js","boot.js"):
     js = (out / src).read_text()
     assert "</script" not in js.lower()
     html = html.replace(f'<script src="{src}"></script>', f'<script>{js}</script>')

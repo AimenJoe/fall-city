@@ -15,6 +15,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+      - run: python3 tests/test_deploy_policy.py
       - run: bash tools/check.sh
       - name: Play production build
         run: |
@@ -27,17 +28,39 @@ jobs:
           trap 'kill $!' EXIT
           python tests/release.py http://127.0.0.1:8389/
           python tests/desktop.py
+          for flavor in production dev; do python tests/pwa.py out/*"$flavor"*.zip; done
       - uses: actions/upload-artifact@v7
         with:
           name: fall-city-web
           path: out/*
           if-no-files-found: error
-  deploy:
-    needs: check
+  deployment-policy:
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 3
+    outputs:
+      ready: ${{ steps.policy.outputs.ready }}
+      environment: ${{ steps.policy.outputs.environment }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/deploy_policy.py preflight
+  deploy:
+    needs: [check, deployment-policy]
+    if: needs.deployment-policy.outputs.ready == 'true'
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: ${{ github.ref == 'refs/heads/main' && 'web-production' || 'web-development' }}
+    environment: ${{ needs.deployment-policy.outputs.environment }}
     concurrency:
       group: web-${{ github.ref == 'refs/heads/main' && 'production' || 'development' }}
       cancel-in-progress: false
@@ -45,6 +68,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Verify owner approval before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/deploy_policy.py verify
       - uses: actions/download-artifact@v7
         with:
           name: fall-city-web

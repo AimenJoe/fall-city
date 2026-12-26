@@ -19,7 +19,7 @@ pub const TERRAIN: [Aabb; 3] = [
     Aabb::new(960., 0., 20., 540.),
 ];
 #[cfg(feature = "dev")]
-pub const SCENARIOS: [&str; 9] = [
+pub const SCENARIOS: [&str; 10] = [
     "Dummy: attack rhythm",
     "Patrol: read and punish",
     "Leaper: reposition",
@@ -29,9 +29,10 @@ pub const SCENARIOS: [&str; 9] = [
     "Rebound / test shaft",
     "Return loop",
     "Footwork",
+    "Echo gate",
 ];
 pub struct World {
-    pub visited: u8,
+    pub visited: u16,
     pub echo: crate::echo::Echo,
     pub route: crate::route::Route,
     pub player: Player,
@@ -46,7 +47,7 @@ pub struct World {
 impl World {
     pub fn new(s: usize) -> Self {
         let kinds: &[(Kind, f32)] = match s {
-            6..=8 => &[],
+            6..=9 => &[],
             0 => &[(Kind::Dummy, 310.)],
             1 => &[(Kind::Patrol, 550.)],
             2 => &[(Kind::Leaper, 550.)],
@@ -58,11 +59,15 @@ impl World {
                 (Kind::Flyer, 820.),
             ],
         };
+        let mut player = Player::new();
+        if s == 9 {
+            player.body.x = crate::route::BELFRY_DOOR;
+        }
         Self {
             route: crate::route::Route::new(s),
             visited: if s == 7 { 4 } else { 0 },
             echo: Default::default(),
-            player: Player::new(),
+            player,
             enemies: kinds.iter().map(|(k, x)| Enemy::new(*k, *x)).collect(),
             projectiles: vec![],
             freeze: 0,
@@ -73,6 +78,13 @@ impl World {
         }
     }
     pub fn step(&mut self, a: Actions, t: Tuning) {
+        self.pending.vertical = a.vertical;
+        if a.attack {
+            self.pending.aim = a.aim;
+        }
+        if a.jump {
+            self.pending.drop = a.drop;
+        }
         self.pending.axis = a.axis;
         self.pending.jump_held = a.jump_held;
         self.pending.jump |= a.jump;
@@ -90,14 +102,29 @@ impl World {
         if self.player.hp == 0 || self.cleared {
             return;
         }
-        let a = self.pending;
+        let mut a = self.pending;
         self.pending = Actions::default();
         self.ticks += 1;
         if a.echo {
             self.recall();
         }
+        // Cross only a one-way ledge, never the floor or a wall.
+        if a.jump
+            && a.drop
+            && self.player.grounded
+            && self.player.dash == 0
+            && !a.dodge
+            && self.route.ledge().is_some_and(|s| {
+                self.player.body.bottom() == s.y
+                    && self.player.body.right() > s.x
+                    && self.player.body.x < s.right()
+            })
+        {
+            self.player.drop_through();
+            a.jump = false;
+        }
         let before = self.player.body.bottom();
-        self.player.tick(a, t, &TERRAIN);
+        self.player.tick(a, t, self.route.solids());
         if self.route.active() {
             self.surface(t, before);
         }
@@ -108,6 +135,7 @@ impl World {
             }
         }
         self.record(t);
+        self.toll(t);
         if let Some(hit) = self.player.strike(t) {
             for enemy in &mut self.enemies {
                 if hit.overlaps(enemy.body) && enemy.take_strike(self.player.attack_id) {
@@ -310,10 +338,11 @@ mod tests {
                 },
                 Tuning::default(),
             );
-            if w.route.room == crate::route::Room::D {
+            if w.route.room == crate::route::Room::F {
                 break;
             }
         }
+        crate::route::cross(&mut w, |_| {});
         assert_eq!(w.route.room, crate::route::Room::D);
         fight(w);
     }

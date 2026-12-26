@@ -4,9 +4,15 @@ use crate::{
     input::Actions,
     player::Player,
     tuning::Tuning,
-    world::{Event, World},
+    world::{Event, World, TERRAIN},
 };
 pub const PAD: Aabb = Aabb::new(300., 480., 180., 6.);
+/// 종탑에 들어와 종을 등지고 서는 자리.
+pub const BELFRY_DOOR: f32 = 190.;
+/// 종에서 문까지는 열린 동안 달려서 닿지 못하고, 잔상이 대신 쳐야 닿는다.
+pub const BELL: Aabb = Aabb::new(124., 404., 34., 62.);
+pub const GATE: Aabb = Aabb::new(674., 0., 16., 480.);
+const GATED: [Aabb; 4] = [TERRAIN[0], TERRAIN[1], TERRAIN[2], GATE];
 #[derive(Default, Copy, Clone, PartialEq, Debug)]
 #[repr(u8)]
 pub enum Room {
@@ -19,6 +25,7 @@ pub enum Room {
     D,
     E,
     Drill,
+    F,
 }
 use Room::*;
 #[derive(Default, Clone, Debug)]
@@ -28,7 +35,13 @@ pub struct Route {
     pub shortcut: bool,
     pub reward: bool,
     pub boss: bool,
-    pub wins: u8,
+    /// 종탑의 문을 한 번이라도 지났다. 그 뒤로는 늘 열려 있다.
+    pub gate: bool,
+    /// 문이 닫히기까지 남은 틱.
+    pub chime: u8,
+    /// 이 방에 들어와 종을 친 적이 있다.
+    pub rung: bool,
+    pub wins: u16,
     pub deaths: u32,
     pub lifts: u32,
     pub speed: f32,
@@ -48,11 +61,19 @@ impl Route {
                 6 => Lab,
                 7 => A,
                 8 => Drill,
+                9 => F,
                 _ => Arena,
             },
             ability: s == 6,
             checkpoint: if s == 6 { Lab } else { A },
             ..Self::default()
+        }
+    }
+    pub fn solids(&self) -> &'static [Aabb] {
+        if self.room == F && !self.gate && self.chime == 0 {
+            &GATED
+        } else {
+            &TERRAIN
         }
     }
     pub fn active(&self) -> bool {
@@ -73,11 +94,15 @@ impl Route {
 impl World {
     fn enter(&mut self, room: Room, x: f32) {
         self.echo = Default::default();
-        self.visited |= 1 << room as u8;
+        self.visited |= 1 << room as u16;
         let r = &mut self.route;
         r.room = room;
         r.notice = 0;
         r.spent = false;
+        r.chime = 0;
+        r.rung = false;
+        // 수직로에 있다면 문을 이미 지난 것이다. 문이 없던 때의 저장도 여기서 맞는다.
+        r.gate |= room == D;
         self.pending = Actions::default();
         self.freeze = 0;
         self.projectiles.clear();
@@ -92,7 +117,7 @@ impl World {
             self.player.hp = 6;
             r.notice = 90;
         }
-        if r.wins & (1 << room as u8) == 0 {
+        if r.wins & (1 << room as u16) == 0 {
             let mob: &[(Kind, f32)] = match room {
                 B => &[(Kind::Patrol, 460.), (Kind::Leaper, 760.)],
                 C => &[(Kind::Flyer, 770.)],
@@ -105,9 +130,37 @@ impl World {
     }
     pub fn respawn(&mut self) {
         self.route.deaths += 1;
+        self.wake();
+    }
+    /// 체크포인트에서 다시 선다. 이어하기도 되살아날 때와 같은 규칙을 쓴다.
+    pub fn wake(&mut self) {
         self.player.hp = 6;
         self.enter(self.route.checkpoint, 140.);
         self.route.notice = 90;
+    }
+    /// 종탑. 지금의 나와 잔상 누구의 검이든 종을 울린다.
+    pub fn toll(&mut self, t: Tuning) {
+        let ghost = self.echo.ghost.and_then(|g| g.hit);
+        let r = &mut self.route;
+        if r.room != F || r.gate {
+            return;
+        }
+        // 문턱에 들어선 순간 열어 두어 몸 위로 닫히지 않는다.
+        if self.player.body.right() > GATE.x {
+            r.gate = true;
+            self.events.push(Event::Unlock);
+            return;
+        }
+        r.chime = r.chime.saturating_sub(1);
+        let hit = |h: Aabb| h.overlaps(BELL);
+        if self.player.strike(t).is_some_and(hit) || ghost.is_some_and(hit) {
+            // 한 번 휘두르는 동안에는 한 번만 울린다.
+            if r.chime.saturating_add(t.active) < t.gate {
+                self.events.push(Event::Lift);
+            }
+            r.chime = t.gate;
+            r.rung = true;
+        }
     }
     pub fn surface(&mut self, t: Tuning, before: f32) {
         let r = &mut self.route;
@@ -164,9 +217,9 @@ impl World {
         let r = &mut self.route;
         if !self.enemies.is_empty()
             && self.enemies.iter().all(|e| e.hp == 0)
-            && r.wins & (1 << r.room as u8) == 0
+            && r.wins & (1 << r.room as u16) == 0
         {
-            r.wins |= 1 << r.room as u8;
+            r.wins |= 1 << r.room as u16;
             self.projectiles.clear();
             r.boss |= r.room == D;
             self.events.push(Event::Win);
@@ -200,8 +253,10 @@ impl World {
             B if left => self.enter(A, 850.),
             B if right => self.enter(C, 80.),
             C if left => self.enter(B, 850.),
-            C if right && r.ability => self.enter(D, 140.),
-            D if left => self.enter(C, 850.),
+            C if right && r.ability => self.enter(F, BELFRY_DOOR),
+            F if left => self.enter(C, 850.),
+            F if right => self.enter(D, 140.),
+            D if left => self.enter(F, 850.),
             E if x < 110. && !r.reward => {
                 r.beacon_tick = self.ticks;
                 r.reward = true;
@@ -215,9 +270,41 @@ impl World {
         }
     }
 }
+/// 시험이 종탑을 지나는 길. 문까지 갔다가 돌아와 종을 치고, 잔상으로 문 앞에 돌아간다.
+#[cfg(test)]
+pub fn cross(w: &mut World, mut seen: impl FnMut(&World)) {
+    assert_eq!(w.route.room, F);
+    let mut struck = false;
+    for _ in 0..900 {
+        let x = w.player.body.x;
+        let ready = w.echo.ready();
+        let near = x < BELL.right() + 30.;
+        let mut a = Actions::default();
+        if w.route.gate || w.echo.uses > 0 || !ready {
+            a.axis = 1.;
+        } else if w.route.chime > 0 {
+            a.echo = true;
+        } else if !near {
+            a.axis = -1.;
+        } else if !struck {
+            a.attack = true;
+            struck = true;
+        }
+        w.step(a, Tuning::default());
+        seen(w);
+        if w.route.room == D {
+            return;
+        }
+    }
+    panic!("stuck in the belfry {:?} {:?}", w.route, w.player);
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn descend(w: &mut World) {
+        drive(w, 1., false, |w| w.route.room == F);
+        cross(w, |_| {});
+    }
     fn drive(w: &mut World, x: f32, v: bool, done: impl Fn(&World) -> bool) {
         for _ in 0..840 {
             w.step(
@@ -243,7 +330,7 @@ mod tests {
             drive(&mut w, 1., false, |w| w.route.room == B);
             drive(&mut w, 1., false, |w| w.route.room == C);
             assert!(!w.route.ability);
-            drive(&mut w, 1., false, |w| w.route.room == D);
+            descend(&mut w);
             assert!(w.route.ability);
             for room in [A, E] {
                 drive(&mut w, 1., true, |w| w.player.rising);
@@ -358,7 +445,7 @@ mod tests {
     #[test]
     fn respawn_keeps_progress_clears_damage_and_inputs() {
         let mut w = World::new(7);
-        drive(&mut w, 1., false, |w| w.route.room == D);
+        descend(&mut w);
         w.player.hp = 1;
         assert!(w.player.hurt_by(0.));
         w.step(
@@ -427,7 +514,7 @@ mod tests {
     #[test]
     fn upper_link_persists_after_respawn_and_opens_reverse_route() {
         let mut w = World::new(7);
-        drive(&mut w, 1., false, |w| w.route.room == D);
+        descend(&mut w);
         drive(&mut w, 1., true, |w| w.player.rising);
         drive(&mut w, 0., false, |w| w.player.grounded);
         drive(&mut w, -1., false, |w| w.route.room == A);
@@ -436,5 +523,145 @@ mod tests {
         assert!(w.route.shortcut && w.route.ability);
         drive(&mut w, -1., false, |w| w.route.room == D);
         assert!(w.route.return_tick > w.route.unlock_tick);
+    }
+    /// 문이 열린 동안 잔상 없이 갈 수 있는 가장 먼 곳. 종에 닿는 가장 먼 자리에서,
+    /// 대시의 속도와 다시 쓸 수 있는 대시까지 쥐고 떠난다고 후하게 친다.
+    #[test]
+    fn belfry_gate_outruns_every_move_without_the_echo() {
+        use std::collections::HashMap;
+        let t = Tuning::default();
+        let ground = [Aabb::new(-2000., 480., 6000., 60.)];
+        let mut beam = vec![];
+        for face in [-1., 1.] {
+            for dash in [0, t.dash_ticks] {
+                for cooldown in [0, t.dash_cooldown] {
+                    let mut p = Player::new();
+                    p.body.x = BELL.right() + t.reach + 16.;
+                    p.vx = t.dash_speed;
+                    (p.face, p.dash, p.cooldown) = (face, dash, cooldown);
+                    beam.push(p);
+                }
+            }
+        }
+        for _ in 0..t.gate {
+            let mut best: HashMap<_, Player> = HashMap::new();
+            for p in &beam {
+                for bits in 0..16 {
+                    let a = Actions {
+                        axis: if bits & 1 == 0 { 1. } else { 0. },
+                        jump: bits & 2 != 0,
+                        jump_held: true,
+                        dodge: bits & 4 != 0,
+                        attack: bits & 8 != 0,
+                        ..Default::default()
+                    };
+                    let mut q = p.clone();
+                    q.tick(a, t, &ground);
+                    let key = (
+                        (q.body.y / 16.) as i32,
+                        q.vy as i32,
+                        q.vx as i32,
+                        (q.dash, q.cooldown / 3, q.face > 0.),
+                        (q.grounded, q.attack_age.map(|v| v / 3)),
+                    );
+                    match best.get(&key) {
+                        Some(old) if old.body.x >= q.body.x => {}
+                        _ => {
+                            best.insert(key, q);
+                        }
+                    }
+                }
+            }
+            beam = best.into_values().collect();
+            beam.sort_by(|a, b| b.body.x.total_cmp(&a.body.x));
+            beam.truncate(1200);
+        }
+        let reach = beam[0].body.right();
+        assert!(reach + 40. < GATE.x, "{reach}");
+    }
+    #[test]
+    fn belfry_opens_only_for_the_echo() {
+        // 종만 치고 곧장 달리면 문이 먼저 닫히고, 대시를 써도 같다.
+        for dodge in [false, true] {
+            let mut w = World::new(9);
+            for i in 0..1200 {
+                let near = w.player.body.x < BELL.right() + 30.;
+                let run = w.route.chime > 0;
+                w.step(
+                    Actions {
+                        axis: if run || i % 400 < 150 {
+                            1.
+                        } else if near {
+                            0.
+                        } else {
+                            -1.
+                        },
+                        attack: near && !run,
+                        dodge: dodge && run,
+                        ..Default::default()
+                    },
+                    Tuning::default(),
+                );
+                assert!(!w.route.gate && w.route.room == F);
+                assert!(w.player.body.right() <= GATE.x);
+            }
+            assert!(w.route.rung);
+        }
+        let mut w = World::new(9);
+        cross(&mut w, |_| {});
+        assert_eq!(w.echo.uses, 0); // 방을 옮겨 새 기록으로 시작했다.
+        assert!(w.route.gate);
+    }
+    /// 종을 친 뒤 잔상을 `wait`틱 늦게 눌러도 대시 없이 걸어서 지난다.
+    #[test]
+    fn belfry_forgives_a_late_echo() {
+        let ok = |from_gate: bool, wait: i32| {
+            let mut w = World::new(9);
+            let mut since = None;
+            for i in 0..900 {
+                let x = w.player.body.x;
+                let mut a = Actions::default();
+                if let Some(n) = since {
+                    a.echo = n == wait;
+                    a.axis = if n > wait { 1. } else { 0. };
+                    since = Some(n + 1);
+                } else if i < 150 {
+                    a.axis = if from_gate { 1. } else { 0. };
+                } else if x > BELL.right() + 30. || w.player.face > 0. {
+                    a.axis = -1.;
+                } else if w.player.attack_age.is_none() {
+                    a.attack = true;
+                }
+                w.step(a, Tuning::default());
+                if since.is_none() && w.route.chime > 0 {
+                    since = Some(0);
+                }
+                if w.route.gate {
+                    return true;
+                }
+            }
+            false
+        };
+        for wait in 1..=45 {
+            assert!(ok(true, wait), "from gate {wait}");
+        }
+        for wait in 1..=20 {
+            assert!(ok(false, wait), "by the bell {wait}");
+        }
+        assert!(!ok(false, 80));
+    }
+    #[test]
+    fn belfry_can_always_be_left_and_retried() {
+        let mut w = World::new(7);
+        drive(&mut w, 1., false, |w| w.route.room == F);
+        drive(&mut w, 1., false, |w| w.player.body.right() == GATE.x);
+        drive(&mut w, -1., false, |w| w.route.room == C);
+        drive(&mut w, 1., false, |w| w.route.room == F);
+        assert!(!w.route.rung && !w.route.gate);
+        cross(&mut w, |_| {});
+        // 지난 문은 거꾸로 와도 열려 있다.
+        drive(&mut w, -1., false, |w| w.route.room == C);
+        drive(&mut w, 1., false, |w| w.route.room == D);
+        assert_eq!(w.route.deaths, 0);
     }
 }
