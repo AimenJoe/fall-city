@@ -50,8 +50,8 @@
   const env=i.env;
   env.pointer_sample=k=>k===4?(points.shift(),0):points[0]?.[k]??0;
   env.has_touch=()=>navigator.maxTouchPoints>0?1:0;
-  env.fall_city_state=(scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips)=>{
-   window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips,version:"0.1.8"};
+  env.fall_city_state=(scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips,weapon,holding,moves,extras,enemyAge)=>{
+   window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips,weapon,holding,moves,extras,enemyAge,version:"0.1.9"};
   };
  }});
 })();

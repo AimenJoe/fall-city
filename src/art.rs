@@ -118,6 +118,16 @@ pub fn runner(w: &World, t: Tuning, c: Color, stride: f32, look: f32) {
     }
     line(at(-10., 21.), at(10., 21.), 4., GOLD);
     draw_poly(h.x, h.y + 24., 4, 3., 0., WHITE);
+    if w.holding() {
+        for dx in [-1., 1.] {
+            let a = at(dx * 8., 23.);
+            let b = vec2(x + dx * 16., y - 5.);
+            line(a, b, 8., ink);
+            line(a, b, 4., c);
+            draw_circle(b.x, b.y, 4., cream);
+        }
+        return;
+    }
     let hand = at(9., 28.);
     let mut tip = at(28., 38.);
     if let Some(r) = p.strike(t) {
@@ -166,6 +176,31 @@ pub fn runner(w: &World, t: Tuning, c: Color, stride: f32, look: f32) {
             tip = at(37., 39.);
         }
     }
+    match w.weapon {
+        crate::combat::Weapon::Spear => {
+            if p.attack_age.is_none() {
+                tip = at(48., 18.);
+            }
+            let v = (tip - hand).normalize_or_zero();
+            let side = vec2(-v.y, v.x) * 4.;
+            line(hand - v * 20., tip, 4., cream);
+            draw_triangle(
+                tip + v * 6.,
+                tip - v * 8. + side,
+                tip - v * 8. - side,
+                SKYBLUE,
+            );
+        }
+        crate::combat::Weapon::Hammer => {
+            if p.attack_age.is_none() {
+                tip = at(21., 7.);
+            }
+            draw_poly(tip.x, tip.y, 6, 12., 0., ink);
+            draw_poly(tip.x, tip.y, 6, 10., 0., ORANGE);
+            draw_poly(tip.x, tip.y, 4, 5., 0., cream);
+        }
+        _ => {}
+    }
     line(hand, tip, 6., ink);
     line(hand, tip, 3., WHITE);
     draw_circle(hand.x, hand.y, 4., GOLD);
@@ -175,6 +210,15 @@ pub fn belfry(r: &Route, ticks: u64, t: Tuning) {
     let ink = color_u8!(8, 18, 30, 255);
     let brass = color_u8!(206, 160, 92, 255);
     let wood = color_u8!(48, 61, 72, 255);
+    if !r.gate {
+        let l = crate::route::LATCH;
+        draw_line(l.mid(), l.y, GATE.x, l.y, 2., brass);
+        draw_rectangle(l.x, l.y, l.w, l.h, ink);
+        draw_rectangle_lines(l.x, l.y, l.w, l.h, 3., GOLD);
+        for dx in [-1., 1.] {
+            draw_line(l.mid(), l.y + 13., l.mid() + dx * 9., l.y + 5., 3., GOLD);
+        }
+    }
     let x = BELL.mid();
     let left = f32::from(r.chime) / f32::from(t.gate.max(1));
     let lit = r.gate || r.chime > 0;
@@ -285,5 +329,135 @@ pub fn afterimage(pose: crate::echo::Pose, replay: bool) {
         }
     } else {
         draw_line(b.x, b.bottom(), b.right(), b.bottom(), 2.5, rim);
+    }
+}
+
+/// Landmarks sit behind enemies and never participate in platform collisions.
+pub fn district(w: &World) {
+    use crate::route::Room::*;
+    let iron = color_u8!(12, 33, 47, 248);
+    let bronze = color_u8!(156, 116, 68, 220);
+    let gold = color_u8!(255, 203, 117, 245);
+    let shade = color_u8!(11, 28, 49, 170);
+    let theta = (w.ticks % 3600) as f32 * std::f32::consts::TAU / 3600.;
+    let lamp = |x: f32, y: f32| {
+        for i in 1..5 {
+            draw_circle(x, y, 9. * i as f32, color_u8!(255, 151, 32, 12));
+        }
+        draw_poly(x, y, 6, 12., 0., iron);
+        draw_poly(x, y, 6, 9., 0., gold);
+        draw_line(x, y - 10., x, y + 11., 2., bronze);
+        draw_rectangle(x - 6., y - 12., 12., 4., bronze);
+        draw_poly(x, y + 14., 4, 3., 0., gold);
+    };
+    let wheel = |x: f32, y: f32, r: f32, angle: f32, c: Color| {
+        for scale in [1., 0.91, 0.45] {
+            draw_circle_lines(x, y, r * scale, 3., c);
+        }
+        for i in 0..24 {
+            let d = Vec2::from_angle(angle + i as f32 * std::f32::consts::TAU / 24.);
+            let at = |s: f32| vec2(x, y) + d * r * s;
+            let a = at(if i % 3 == 0 { 0.12 } else { 0.87 });
+            let b = at(0.98);
+            draw_line(a.x, a.y, b.x, b.y, if i % 3 == 0 { 5. } else { 2. }, c);
+        }
+        draw_poly(x, y, 8, r * 0.16, 0., iron);
+        draw_circle_lines(x, y, r * 0.14, 3., bronze);
+    };
+    match w.route.room {
+        B => {
+            for i in 0..=18 {
+                let x = i as f32 * 54.;
+                let y = 149. + 84. * (x / 960. * std::f32::consts::PI).sin();
+                let next = 149. + 84. * ((x + 54.) / 960. * std::f32::consts::PI).sin();
+                draw_line(x, y, x + 54., next, 3., iron);
+                if i % 2 == 0 {
+                    draw_line(x, y, x, y + 24., 2., iron);
+                    lamp(x, y + 24.);
+                } else {
+                    draw_triangle(
+                        vec2(x - 13., y),
+                        vec2(x + 13., y),
+                        vec2(x, y + 29.),
+                        color_u8!(157, 58, 58, 212),
+                    );
+                }
+            }
+            for (x, y) in [(205., 331.), (487., 308.), (758., 324.)] {
+                draw_rectangle(x - 108., y, 216., 480. - y, shade);
+                for i in 0..9 {
+                    let col = if i % 2 == 0 {
+                        color_u8!(135, 53, 56, 255)
+                    } else {
+                        color_u8!(211, 150, 88, 255)
+                    };
+                    let xx = x - 108. + i as f32 * 24.;
+                    draw_rectangle(xx, y - 22., 24., 25., col);
+                    draw_circle(xx + 12., y + 3., 12., col);
+                }
+                draw_rectangle(x - 110., y - 25., 220., 5., iron);
+                for dx in [-100., 100.] {
+                    draw_rectangle(x + dx, y + 10., 7., 480. - y - 10., iron);
+                }
+                for j in 0..7 {
+                    let xx = x - 85. + j as f32 * 26.;
+                    draw_rectangle(xx, y + 46., 15., 20., bronze);
+                    draw_rectangle(xx + 3., y + 40., 9., 8., iron);
+                }
+                draw_rectangle(x - 96., y + 66., 195., 5., iron);
+            }
+        }
+        C => {
+            for (x, y, r, d) in [
+                (751., 247., 128., 1.),
+                (590., 345., 58., -2.2),
+                (863., 397., 54., -2.37),
+            ] {
+                draw_circle(x, y, r, shade);
+                wheel(
+                    x,
+                    y,
+                    r,
+                    if w.route.ability { theta * d * 6. } else { 0. },
+                    bronze,
+                );
+                if w.route.ability {
+                    lamp(x, y);
+                }
+            }
+        }
+        D => {
+            for x in [144., 645., 828.] {
+                draw_rectangle(x - 10., -100., 20., 580., shade);
+                for dx in [-11., 11.] {
+                    draw_line(x + dx, -100., x + dx, 480., 3., bronze);
+                }
+                for i in 0..15 {
+                    let y = (i as f32 * 42. + theta * 920.).rem_euclid(630.) - 142.;
+                    draw_line(x - 11., y, x + 11., y, 4., iron);
+                }
+                draw_circle(x, 174., 42., iron);
+                wheel(x, 174., 41., theta * 22., bronze);
+            }
+        }
+        E => {
+            let c = if w.route.reward { gold } else { bronze };
+            wheel(479., 257., 143., theta, c);
+            wheel(479., 257., 87., -theta * 2., shade);
+            for n in 0..8 {
+                let v = Vec2::from_angle(theta + n as f32 * std::f32::consts::FRAC_PI_4);
+                draw_poly(479. + v.x * 143., 257. + v.y * 143., 4, 8., 0., c);
+            }
+            if w.route.reward {
+                draw_triangle(
+                    vec2(55., 412.),
+                    vec2(400., -80.),
+                    vec2(590., -80.),
+                    color_u8!(255, 229, 147, 53),
+                );
+                lamp(479., 257.);
+            }
+        }
+        _ => {}
     }
 }

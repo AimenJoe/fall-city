@@ -25,7 +25,7 @@ with sync_playwright() as pw:
  def menu(i):wait('document.querySelector("#cover.done")&&fallCityState.menu==='+str(i))
  menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
- assert state()['version']=='0.1.8' and state()['dev']==int('dev' in sys.argv)
+ assert state()['version']=='0.1.9' and state()['dev']==int('dev' in sys.argv)
  tap(318,267);menu(4)
  tap(422,119);wait('fallCityState.swap===1')
  tap(422,167);wait('fallCityState.size===1')
@@ -153,14 +153,23 @@ with sync_playwright() as pw:
   def up():contact('up',4,126,318)
  hold(126)
  for room in (3,4,8):wait('fallCityState.room==='+str(room))
- # The belfry gate stops a plain run. Ring the bell, recall to the gate, and let the echo ring it again.
- wait('fallCityState.x===646&&fallCityState.ready');up()
- assert state()['flags']==1
- hold(50);wait('fallCityState.x<198');up()
- tap(778,319);wait('fallCityState.attack>=5&&fallCityState.attack!==255');tap(783,232);wait('fallCityState.uses===1')
- hold(126);wait('fallCityState.flags===17');wait('fallCityState.room===5')
- up()
- print('belfry opens for the echo OK',flush=True)
+ if 'latch' in sys.argv:
+  wait('fallCityState.x>=559');up();wait('fallCityState.vx===0')
+  contact('down',0,696,335);wait('fallCityState.y<344')
+  contact('down',1,87,356);tap(778,319);wait('fallCityState.flags===17')
+  contact('up',0,696,335);contact('up',1,87,356)
+  assert state()['uses']==0
+  hold(126);wait('fallCityState.room===5');up()
+  print('belfry opens without echo OK',flush=True)
+ else:
+  # The belfry gate stops a plain run. Ring the bell, recall to the gate, and let the echo ring it again.
+  wait('fallCityState.x===646&&fallCityState.ready');up()
+  assert state()['flags']==1
+  hold(50);wait('fallCityState.x<198');up()
+  tap(778,319);wait('fallCityState.attack>=5&&fallCityState.attack!==255');tap(783,232);wait('fallCityState.uses===1')
+  hold(126);wait('fallCityState.flags===17');wait('fallCityState.room===5')
+  up()
+  print('belfry opens for the echo OK',flush=True)
  for room,n in [(2,1),(6,2)]:
   hold(126);wait('fallCityState.x>320');up();tap(696,335);wait('fallCityState.lifts==='+str(n)+'&&fallCityState.y===242')
   hold(50);wait('fallCityState.room==='+str(room))
@@ -182,5 +191,26 @@ with sync_playwright() as pw:
  assert saved() is None,saved()
  p.reload();menu(1);tap(318,219);menu(0);wait('fallCityState.room===2&&fallCityState.flags===0')
  print('settings and run survive reload, start over clears it OK',flush=True)
+ p.reload();menu(1)
+ # Combat training is available in production and leaves the real run alone.
+ tap(318,305);menu(8)
+ tap(265,150);wait('fallCityState.weapon===1')
+ tap(265,194);wait('fallCityState.weapon===2')
+ tap(265,237);wait('fallCityState.extras===0')
+ p.reload();menu(1);wait('fallCityState.weapon===2&&fallCityState.extras===0')
+ tap(318,305);menu(8);tap(265,237);tap(265,107)
+ wait('fallCityState.weapon===0&&fallCityState.extras===1')
+ tap(265,280);menu(0);wait('fallCityState.scenario===10')
+ contact('down',1,87,356);tap(778,319);wait('fallCityState.holding===1')
+ contact('up',1,87,356);wait('fallCityState.gaze===0')
+ tap(778,319);wait('!fallCityState.holding&&(fallCityState.moves&256)')
+ assert state()['enemy_hp']<=9
+ tap(792,43);menu(2);tap(276,314);menu(8)
+ tap(265,150);wait('fallCityState.weapon===1')
+ tap(265,280);menu(2);tap(276,108);menu(0)
+ wait('fallCityState.windup===7')
+ tap(792,43);menu(2);tap(276,278);menu(1)
+ assert saved() is None
+ print('armory, optional effects, grab, throw, collision, practice isolation OK',flush=True)
  assert not errors,errors
  print('OK',state());b.close()

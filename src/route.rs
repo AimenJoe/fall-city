@@ -11,6 +11,7 @@ pub const PAD: Aabb = Aabb::new(300., 480., 180., 6.);
 pub const BELFRY_DOOR: f32 = 190.;
 /// 종에서 문까지는 열린 동안 달려서 닿지 못하고, 잔상이 대신 쳐야 닿는다.
 pub const BELL: Aabb = Aabb::new(124., 404., 34., 62.);
+pub const LATCH: Aabb = Aabb::new(555., 365., 72., 18.);
 pub const GATE: Aabb = Aabb::new(674., 0., 16., 480.);
 const GATED: [Aabb; 4] = [TERRAIN[0], TERRAIN[1], TERRAIN[2], GATE];
 #[derive(Default, Copy, Clone, PartialEq, Debug)]
@@ -94,6 +95,7 @@ impl Route {
 impl World {
     fn enter(&mut self, room: Room, x: f32) {
         self.echo = Default::default();
+        self.fight.timer = 0;
         self.visited |= 1 << room as u16;
         let r = &mut self.route;
         r.room = room;
@@ -143,6 +145,14 @@ impl World {
         let ghost = self.echo.ghost.and_then(|g| g.hit);
         let r = &mut self.route;
         if r.room != F || r.gate {
+            return;
+        }
+        if self.player.aim > 0
+            && !self.player.grounded
+            && self.player.strike(t).is_some_and(|b| b.overlaps(LATCH))
+        {
+            r.gate = true;
+            self.events.push(Event::Unlock);
             return;
         }
         // 문턱에 들어선 순간 열어 두어 몸 위로 닫히지 않는다.
@@ -257,6 +267,11 @@ impl World {
             F if left => self.enter(C, 850.),
             F if right => self.enter(D, 140.),
             D if left => self.enter(F, 850.),
+            E if left && r.shortcut && r.reward => {
+                r.checkpoint = A;
+                self.enter(A, 140.);
+                self.route.notice = 90;
+            }
             E if x < 110. && !r.reward => {
                 r.beacon_tick = self.ticks;
                 r.reward = true;
@@ -347,6 +362,21 @@ mod tests {
             assert_eq!(w.route.lifts, 2);
             assert!(w.route.shortcut);
         }
+    }
+    #[test]
+    fn beacon_can_return_to_the_market_without_erasing_moves() {
+        let mut w = World::new(7);
+        w.route.ability = true;
+        w.route.shortcut = true;
+        w.fight.seen = 64;
+        w.enter(E, 140.);
+        drive(&mut w, -1., false, |w| w.route.reward);
+        drive(&mut w, -1., false, |w| w.route.room == A);
+        assert_eq!(w.route.checkpoint, A);
+        drive(&mut w, 1., false, |w| w.route.room == B);
+        w.respawn();
+        assert_eq!(w.fight.seen, 64);
+        assert!(w.route.reward);
     }
     #[test]
     fn two_curves_minimum_and_swept_landing() {
@@ -580,7 +610,7 @@ mod tests {
         assert!(reach + 40. < GATE.x, "{reach}");
     }
     #[test]
-    fn belfry_opens_only_for_the_echo() {
+    fn belfry_bell_route_needs_echo() {
         // 종만 치고 곧장 달리면 문이 먼저 닫히고, 대시를 써도 같다.
         for dodge in [false, true] {
             let mut w = World::new(9);

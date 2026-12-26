@@ -9,6 +9,7 @@ use crate::{
 pub enum Event {
     Hit,
     Hurt,
+    Parry,
     Win,
     Lift,
     Unlock,
@@ -43,11 +44,20 @@ pub struct World {
     pub ticks: u64,
     pub(crate) pending: Actions,
     pub cleared: bool,
+    pub weapon: crate::combat::Weapon,
+    pub fight: crate::combat::Fight,
+    pub extras: bool,
+    pub training: bool,
 }
 impl World {
     pub fn new(s: usize) -> Self {
         let kinds: &[(Kind, f32)] = match s {
             6..=9 => &[],
+            10 => &[
+                (Kind::Patrol, 190.),
+                (Kind::Patrol, 408.),
+                (Kind::Flyer, 720.),
+            ],
             0 => &[(Kind::Dummy, 310.)],
             1 => &[(Kind::Patrol, 550.)],
             2 => &[(Kind::Leaper, 550.)],
@@ -75,6 +85,10 @@ impl World {
             ticks: 0,
             pending: Actions::default(),
             cleared: false,
+            weapon: Default::default(),
+            fight: Default::default(),
+            extras: true,
+            training: s == 10,
         }
     }
     pub fn step(&mut self, a: Actions, t: Tuning) {
@@ -105,6 +119,8 @@ impl World {
         let mut a = self.pending;
         self.pending = Actions::default();
         self.ticks += 1;
+        self.fight.timer = self.fight.timer.saturating_sub(1);
+        let t = self.weapon.tune(t);
         if a.echo {
             self.recall();
         }
@@ -123,48 +139,17 @@ impl World {
             self.player.drop_through();
             a.jump = false;
         }
+        self.grip(&mut a);
         let before = self.player.body.bottom();
         self.player.tick(a, t, self.route.solids());
         if self.route.active() {
             self.surface(t, before);
         }
         // Enemy state and motion are updated before hit resolution so telegraphs and danger share the same phase.
-        for enemy in &mut self.enemies {
-            if let Some(p) = enemy.tick(self.player.body, &TERRAIN) {
-                self.projectiles.push(p);
-            }
-        }
+        self.enemies_step();
         self.record(t);
         self.toll(t);
-        if let Some(hit) = self.player.strike(t) {
-            for enemy in &mut self.enemies {
-                if hit.overlaps(enemy.body) && enemy.take_strike(self.player.attack_id) {
-                    self.events.push(Event::Hit);
-                    self.freeze = self.freeze.max(t.hitstop);
-                }
-            }
-        }
-        for enemy in &mut self.enemies {
-            if enemy.hp > 0
-                && !enemy.contacted
-                && enemy.danger().is_some_and(|d| d.overlaps(self.player.body))
-                && self.player.hurt_by(enemy.body.mid())
-            {
-                enemy.contacted = true;
-                self.events.push(Event::Hurt);
-                self.freeze = self.freeze.max(2);
-            }
-        }
-        self.projectiles.retain_mut(|p| {
-            p.body.x += p.vx;
-            p.life = p.life.saturating_sub(1);
-            if p.body.overlaps(self.player.body) && self.player.hurt_by(p.body.mid()) {
-                self.events.push(Event::Hurt);
-                self.freeze = self.freeze.max(2);
-                return false;
-            }
-            p.life > 0 && p.body.x > 0. && p.body.x < 960.
-        });
+        self.resolve_combat(t);
         if self.route.active() {
             if self.player.hp > 0 {
                 self.travel(a);

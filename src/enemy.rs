@@ -29,6 +29,7 @@ pub struct Projectile {
     pub body: Aabb,
     pub vx: f32,
     pub life: u8,
+    pub reflected: bool,
 }
 pub struct Enemy {
     pub kind: Kind,
@@ -46,6 +47,7 @@ pub struct Enemy {
     pub vx: f32,
     pub vy: f32,
     cycle: u8,
+    pub motion: crate::combat::Motion,
 }
 impl Enemy {
     pub fn new(kind: Kind, x: f32) -> Self {
@@ -72,6 +74,7 @@ impl Enemy {
             vx: 0.,
             vy: 0.,
             cycle: 0,
+            motion: Default::default(),
         }
     }
     pub fn take_strike(&mut self, id: u64) -> bool {
@@ -260,6 +263,7 @@ impl Enemy {
                                 body: Aabb::new(self.body.mid(), self.body.y + 12., 16., 10.),
                                 vx: self.face * 6.8,
                                 life: 120,
+                                reflected: false,
                             });
                         }
                         _ => {}

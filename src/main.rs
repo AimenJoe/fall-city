@@ -1,4 +1,5 @@
 mod art;
+mod combat;
 mod guide;
 mod interface;
 use interface::Page;
@@ -124,6 +125,11 @@ fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &inte
             dash_cut: u32,
             lesson: u32,
             tips: u32,
+            weapon: u32,
+            holding: u32,
+            moves: u32,
+            extras: u32,
+            enemy_age: u32,
         );
     }
     unsafe {
@@ -164,6 +170,11 @@ fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &inte
             world.player.dash_cut as u32,
             panel.guide.step(world) as u32,
             (!panel.hide_tips) as u32,
+            panel.weapon as u32,
+            world.holding() as u32,
+            world.fight.seen,
+            world.extras as u32,
+            world.enemies.first().map_or(0, |e| e.age as u32),
         );
     }
 }
@@ -172,10 +183,7 @@ async fn main() {
     macroquad::text::get_default_font().populate_font_cache(&Font::ascii_character_list(), 24);
     let mut input = Input::new();
     let mut latch = Latch::default();
-    #[cfg(feature = "dev")]
     let mut scenario = 7usize;
-    #[cfg(not(feature = "dev"))]
-    let scenario = 7usize;
     let mut world = World::new(scenario);
     #[cfg(feature = "dev")]
     let mut lab = lab::Lab::new();
@@ -221,6 +229,10 @@ async fn main() {
             modern = !modern;
         }
         let prev = scenario;
+        if ui.train {
+            scenario = 10;
+            ui.reset = true;
+        }
         #[cfg(feature = "dev")]
         {
             if ui.next {
@@ -235,15 +247,11 @@ async fn main() {
             lab.apply(&ui);
             lab.tuning = lab.tuning.motion(modern);
         }
-        #[cfg(feature = "dev")]
         if panel.page == Page::Title {
             scenario = 7;
         }
         if let Some(w) = opened {
-            #[cfg(feature = "dev")]
-            {
-                scenario = 7;
-            }
+            scenario = 7;
             world = w;
             panel.guide = Default::default();
             real = true;
@@ -282,6 +290,10 @@ async fn main() {
         let t = lab.tuning;
         #[cfg(not(feature = "dev"))]
         let t = Tuning::default().motion(modern);
+        world.extras = !panel.simple;
+        if world.player.attack_age.is_none() {
+            world.weapon = panel.weapon;
+        }
         if !paused && !rotated {
             acc += get_frame_time().min(0.1);
         }
@@ -296,6 +308,7 @@ async fn main() {
             }
             acc -= 1. / 60.;
         }
+        let t = world.weapon.tune(t);
         if real {
             stored &= saves.keep(&world);
         }
@@ -307,7 +320,7 @@ async fn main() {
         #[cfg(target_arch = "wasm32")]
         publish_state(scenario, &world, t, &panel);
         for e in world.events.drain(..) {
-            if !panel.quiet && matches!(e, Event::Lift | Event::Unlock) {
+            if !panel.quiet && matches!(e, Event::Lift | Event::Unlock | Event::Parry) {
                 if let Some(s) = &chime {
                     play_sound_once(s);
                 }
@@ -379,6 +392,19 @@ async fn main() {
                     Kind::Boss => Color::from_rgba(170, 91, 105, 255),
                 };
                 let b = e.body;
+                if e.flung() {
+                    for i in 1..=3 {
+                        let a = i as f32;
+                        draw_line(
+                            b.mid(),
+                            b.y + 9. * a,
+                            b.mid() - e.vx * 3.,
+                            b.y + 9. * a - e.vy * 3.,
+                            2.,
+                            GOLD,
+                        );
+                    }
+                }
                 let x = b.mid();
                 let bot = b.bottom();
                 let glow = if e.phase == Phase::Tell { YELLOW } else { c };
@@ -409,7 +435,7 @@ async fn main() {
                 );
             }
             for p in &world.projectiles {
-                rect(p.body, ORANGE);
+                rect(p.body, if p.reflected { SKYBLUE } else { ORANGE });
                 border(p.body, YELLOW);
             }
             if let Some(old) = world.echo.anchor() {
@@ -421,6 +447,15 @@ async fn main() {
             }
             if let Some(ghost) = world.echo.ghost {
                 art::afterimage(ghost, true);
+            }
+            if world.fight.timer > 30 {
+                let f = &world.fight;
+                let col = if matches!(f.last, combat::Move::Parry | combat::Move::Reflect) {
+                    SKYBLUE
+                } else {
+                    GOLD
+                };
+                draw_circle_lines(f.x, f.y, 20. + (43 - f.timer) as f32 * 2., 3., col);
             }
             let p = &world.player;
             let c = if p.hurt > 0 && p.hurt % 8 < 4 {
@@ -505,6 +540,7 @@ async fn main() {
 fn scene(w: &World, t: tuning::Tuning) {
     use route::Room::*;
     let r = &w.route;
+    art::district(w);
     let color = match r.room {
         A => SKYBLUE,
         B => ORANGE,
