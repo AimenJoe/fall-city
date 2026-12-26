@@ -132,21 +132,28 @@ with sync_playwright() as pw:
   p.evaluate("window.dispatchEvent(new Event('blur'))");wait('fallCityState.vx===0');fire('Cancel')
   print('drag, multitouch, blur, cancel OK',flush=True)
   hold(126)
-  for room in (3,4,5):wait('fallCityState.room==='+str(room))
+  for room in (3,4,8):wait('fallCityState.room==='+str(room))
+  # The belfry gate stops a plain run. Ring the bell, recall to the gate, and let the echo ring it again.
+  wait('fallCityState.x===646&&fallCityState.ready');up()
+  assert state()['flags']==1
+  hold(50);wait('fallCityState.x<198');up()
+  tap(778,319);wait('fallCityState.attack>=5&&fallCityState.attack!==255');tap(783,232);wait('fallCityState.uses===1')
+  hold(126);wait('fallCityState.flags===17');wait('fallCityState.room===5')
   up()
+  print('belfry opens for the echo OK',flush=True)
   for room,n in [(2,1),(6,2)]:
    hold(126);wait('fallCityState.x>320');up();tap(696,335);wait('fallCityState.lifts==='+str(n)+'&&fallCityState.y===242')
    hold(50);wait('fallCityState.room==='+str(room))
-   if room==6:wait('fallCityState.flags===7')
+   if room==6:wait('fallCityState.flags===23')
    up()
-  hold(126);wait('fallCityState.flags===15');up();menu(7)
+  hold(126);wait('fallCityState.flags===31');up();menu(7)
  key='fallcity.dev.save' if 'dev' in sys.argv else 'fallcity.save'
  def saved():return p.evaluate('k=>localStorage.getItem(k)',key)
  assert 'at=e' in saved() and 'beacon=1' in saved(),saved()
  # Finish, reload the page and continue: the run reopens where it last revived.
  tap(422,273);menu(1);p.reload();menu(1)
  p.screenshot(path='tests/continue-smoke.png')
- tap(318,213);menu(0);wait('fallCityState.room===6&&fallCityState.flags===7')
+ tap(318,213);menu(0);wait('fallCityState.room===6&&fallCityState.flags===23')
  # Starting over asks first, and then the old run must not come back.
  tap(792,43);menu(2);tap(422,278);menu(1)
  tap(318,258);menu(6);tap(422,224);menu(1);assert 'at=e' in saved()

@@ -92,9 +92,9 @@ with sync_playwright() as p:
     def reopen(text):
         page.evaluate("t=>localStorage.setItem('fallcity.dev.save',t)",text)
         page.reload();wait("fallCityState.menu===1");page.locator("#glcanvas").focus()
-    run="ability=1\nat=d\ndeaths=2\nseen=abcd\nv=1\nwon=bc\n"
+    run="ability=1\nat=d\ndeaths=2\ngate=1\nseen=abcdf\nv=1\nwon=bc\n"
     reopen(run)
-    press("Enter");wait("fallCityState.room===5&&fallCityState.flags===1&&fallCityState.deaths===2&&fallCityState.enemy_hp>0")
+    press("Enter");wait("fallCityState.room===5&&fallCityState.flags===17&&fallCityState.deaths===2&&fallCityState.enemy_hp>0")
     press("1");wait("fallCityState.scenario===0")
     press("8");wait("fallCityState.scenario===7&&fallCityState.room===2")
     page.keyboard.down("d");wait("fallCityState.room===3");page.keyboard.up("d")

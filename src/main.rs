@@ -139,7 +139,8 @@ fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &inte
             u32::from(world.route.ability)
                 + 2 * u32::from(world.route.shortcut)
                 + 4 * u32::from(world.route.reward)
-                + 8 * u32::from(world.cleared),
+                + 8 * u32::from(world.cleared)
+                + 16 * u32::from(world.route.gate),
             world.route.lifts,
             world.route.deaths,
             u32::from(t.modern),
@@ -351,7 +352,7 @@ async fn main() {
             draw_rectangle(left, 480., width, 260., Color::from_rgba(7, 17, 29, 255));
             art::viaduct(left, width);
             if world.route.active() {
-                scene(&world);
+                scene(&world, t);
             }
             for e in &world.enemies {
                 if e.hp == 0 {
@@ -508,7 +509,7 @@ async fn main() {
         next_frame().await;
     }
 }
-fn scene(w: &World) {
+fn scene(w: &World, t: tuning::Tuning) {
     use route::Room::*;
     let r = &w.route;
     let color = match r.room {
@@ -517,6 +518,7 @@ fn scene(w: &World) {
         C => GOLD,
         D => VIOLET,
         E => PINK,
+        F => GOLD,
         _ => LIME,
     };
     for (x, label) in [
@@ -527,7 +529,8 @@ fn scene(w: &World) {
                 A => "LOCKED",
                 B => "A",
                 C => "B",
-                D => "C",
+                D => "F",
+                F => "C",
                 E => "BEACON",
                 _ => "",
             },
@@ -537,7 +540,8 @@ fn scene(w: &World) {
             match r.room {
                 A => "B",
                 B => "C",
-                C => "D",
+                C => "F",
+                F => "D",
                 E => "EXIT",
                 _ => "",
             },
@@ -640,6 +644,9 @@ fn scene(w: &World) {
     if r.room == C && !r.ability {
         draw_poly(226., 438., 4, 21., 0., GOLD);
         draw_circle_lines(226., 438., 30., 2., GOLD);
+    }
+    if r.room == F {
+        art::belfry(r, w.ticks, t);
     }
     if r.room == E {
         draw_circle(

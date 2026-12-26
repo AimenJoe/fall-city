@@ -8,7 +8,7 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
-const ROOMS: [(char, Room); 5] = [('a', A), ('b', B), ('c', C), ('d', D), ('e', E)];
+const ROOMS: [(char, Room); 6] = [('a', A), ('b', B), ('c', C), ('d', D), ('e', E), ('f', F)];
 /// 지금 형식. 뒤에 키를 더하는 것으로는 올리지 않고, 있던 키의 뜻이 바뀔 때만 올린다.
 const FORMAT: u32 = 1;
 
@@ -43,17 +43,17 @@ impl Record {
         self.0.insert(k.into(), v.to_string());
     }
     /// 방 글자 묶음을 `Room` 비트로 읽는다.
-    fn rooms(&self, k: &str) -> u8 {
+    fn rooms(&self, k: &str) -> u16 {
         ROOMS
             .iter()
             .filter(|(c, _)| self.get(k).contains(*c))
-            .fold(0, |bits, (_, r)| bits | 1 << *r as u8)
+            .fold(0, |bits, (_, r)| bits | 1 << *r as u16)
     }
     /// 이 판이 모르는 방 글자는 뒤에 남긴다.
-    fn set_rooms(&mut self, k: &str, bits: u8) {
+    fn set_rooms(&mut self, k: &str, bits: u16) {
         let known = ROOMS
             .iter()
-            .filter(|(_, r)| bits & (1 << *r as u8) != 0)
+            .filter(|(_, r)| bits & (1 << *r as u16) != 0)
             .map(|(c, _)| *c);
         let newer = self
             .get(k)
@@ -71,8 +71,9 @@ pub struct Progress {
     ability: bool,
     shortcut: bool,
     reward: bool,
-    wins: u8,
-    visited: u8,
+    gate: bool,
+    wins: u16,
+    visited: u16,
     deaths: u32,
 }
 impl Progress {
@@ -83,6 +84,7 @@ impl Progress {
             ability: r.ability,
             shortcut: r.shortcut,
             reward: r.reward,
+            gate: r.gate,
             wins: r.wins,
             visited: w.visited,
             deaths: r.deaths,
@@ -109,8 +111,9 @@ impl Progress {
             ability: r.on("ability"),
             shortcut: r.on("shortcut"),
             reward: r.on("beacon"),
+            gate: r.on("gate"),
             wins: r.rooms("won"),
-            visited: r.rooms("seen") | 1 << A as u8 | 1 << checkpoint as u8,
+            visited: r.rooms("seen") | 1 << A as u16 | 1 << checkpoint as u16,
             deaths: r.get("deaths").parse().unwrap_or(0),
         })
     }
@@ -121,6 +124,7 @@ impl Progress {
         r.set("ability", self.ability as u8);
         r.set("shortcut", self.shortcut as u8);
         r.set("beacon", self.reward as u8);
+        r.set("gate", self.gate as u8);
         r.set_rooms("won", self.wins);
         r.set_rooms("seen", self.visited);
         r.set("deaths", self.deaths);
@@ -132,8 +136,9 @@ impl Progress {
         r.ability = self.ability;
         r.shortcut = self.shortcut;
         r.reward = self.reward;
+        r.gate = self.gate;
         r.wins = self.wins;
-        r.boss = self.wins & (1 << D as u8) != 0;
+        r.boss = self.wins & (1 << D as u16) != 0;
         r.deaths = self.deaths;
         r.checkpoint = self.checkpoint;
         w.wake();
@@ -430,14 +435,15 @@ mod tests {
         walk(&mut w, &mut s, 1., |w| w.route.room == B);
         assert_eq!(disk.writes(), 1);
         assert_eq!(disk.open().resume_room(), Some(B));
-        walk(&mut w, &mut s, 1., |w| w.route.room == D);
-        // C 방문, 장치 작동, D 도착.
-        assert_eq!(disk.writes(), 4);
+        walk(&mut w, &mut s, 1., |w| w.route.room == F);
+        crate::route::cross(&mut w, |w| assert!(s.keep(w)));
+        // C 방문, 장치 작동, F 방문, 문 열림, D 도착.
+        assert_eq!(disk.writes(), 6);
         w.player.hp = 2;
         for _ in 0..30 {
             s.keep(&w);
         }
-        assert_eq!(disk.writes(), 4);
+        assert_eq!(disk.writes(), 6);
         let mut back = disk.open().resume().unwrap();
         assert_eq!(back.route.room, D);
         assert_eq!((back.player.hp, back.player.body.x), (6, 140.));
@@ -449,7 +455,31 @@ mod tests {
         back.step(Actions::default(), Tuning::default());
         let mut again = disk.open();
         assert!(again.keep(&back));
-        assert_eq!(disk.writes(), 4);
+        assert_eq!(disk.writes(), 6);
+    }
+    /// 종탑이 없던 판의 저장. 수직로까지 갔던 사람을 문 뒤에 가두지 않는다.
+    #[test]
+    fn a_save_from_before_the_belfry_finds_the_gate_open() {
+        for (text, axis) in [
+            ("v=1\nat=d\nability=1\nseen=abcd\nwon=bcd\n", -1.),
+            (
+                "v=1\nat=a\nability=1\nshortcut=1\nseen=abcde\nwon=bcd\n",
+                -1.,
+            ),
+        ] {
+            let disk = Shared::with(text);
+            let mut s = disk.open();
+            let mut w = s.resume().unwrap();
+            walk(&mut w, &mut s, axis, |w| w.route.room == C);
+            assert!(w.route.gate);
+        }
+        let mut w = Shared::with("v=1\nat=c\nability=1\nseen=abc\n")
+            .open()
+            .resume()
+            .unwrap();
+        assert!(!w.route.gate);
+        w.step(Actions::default(), Tuning::default());
+        assert_eq!(w.route.room, C);
     }
     #[test]
     fn every_field_round_trips() {
@@ -459,8 +489,9 @@ mod tests {
                 ability: true,
                 shortcut: true,
                 reward: true,
-                wins: 1 << B as u8 | 1 << C as u8 | 1 << D as u8,
-                visited: ROOMS.iter().fold(0, |v, (_, r)| v | 1 << *r as u8),
+                gate: true,
+                wins: 1 << B as u16 | 1 << C as u16 | 1 << D as u16,
+                visited: ROOMS.iter().fold(0, |v, (_, r)| v | 1 << *r as u16),
                 deaths: u32::MAX,
             };
             let mut r = Record::default();
@@ -516,7 +547,7 @@ mod tests {
         assert_eq!((w.route.room, w.route.deaths, w.route.wins), (C, 0, 0));
         assert!(!w.route.ability);
         // C에서 이어도 처음 방과 지금 방은 지도에 있다.
-        assert_eq!(w.visited, 1 << A as u8 | 1 << C as u8);
+        assert_eq!(w.visited, 1 << A as u16 | 1 << C as u16);
     }
     #[test]
     fn a_newer_save_keeps_what_this_build_does_not_know() {
