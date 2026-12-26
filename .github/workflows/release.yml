@@ -1,0 +1,87 @@
+name: Release
+# 버전 올리기 = 릴리스. main의 Cargo.toml 버전이 새 값이고 docs/releases/v버전.md가 있으면 태그 v버전을 만들고,
+# Native가 만든 앱 다섯을 붙여 GitHub Release를 연다. 태그가 이미 있거나 본문이 없으면 아무것도 하지 않는다.
+# GITHUB_TOKEN으로 만든 태그는 다른 워크플로를 깨우지 않으므로 Native를 여기서 직접 부른다.
+on:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.toml
+      - 'docs/releases/**'
+      - .github/workflows/release.yml
+  workflow_dispatch:
+    inputs:
+      drop:
+        description: '지울 Release와 태그(예: v0.1.7). 잘못 낸 버전을 거둘 때만. 비우면 평소처럼 새 버전인지 본다'
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  drop:
+    if: github.event_name == 'workflow_dispatch' && inputs.drop != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.drop }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::태그 모양이 아니다"; exit 1; }
+          gh release delete "$TAG" --cleanup-tag --yes
+          echo "### $TAG Release와 태그를 지웠다" >> "$GITHUB_STEP_SUMMARY"
+  tag:
+    if: github.ref == 'refs/heads/main' && !inputs.drop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: |
+          tag="v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Cargo.toml 버전을 읽지 못했다"; exit 1; }
+          if [[ ! -f "docs/releases/$tag.md" ]]; then
+            echo "docs/releases/$tag.md 없음: 릴리스하지 않는다"
+            exit 0
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "$tag 이미 있음: 릴리스하지 않는다"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "$tag" -m "$tag (docs/releases/$tag.md)" "$GITHUB_SHA"
+          git push origin "refs/tags/$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+  native:
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    uses: ./.github/workflows/native.yml
+    secrets:
+      ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+  # 앱이 모두 만들어진 뒤 Release를 한 번에 연다. 실패하면 이 실행에서 실패한 작업만 다시 돌린다.
+  publish:
+    needs: [tag, native]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v7
+        with: {name: release-files, path: release}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: |
+          gh release create "$TAG" release/* --verify-tag --title "$TAG" --notes-file "docs/releases/$TAG.md" --generate-notes
+          echo "### $TAG Release를 열었다" >> "$GITHUB_STEP_SUMMARY"

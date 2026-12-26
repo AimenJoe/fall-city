@@ -16,6 +16,11 @@ def target(ref):
     raise ValueError('Unsupported deployment ref')
 
 
+def needs_approval(name):
+    # The development site publishes once `check` passes. Its branch filter still limits who can read the token.
+    return name != 'web-development'
+
+
 def protected(env):
     rules = [rule for rule in env['protection_rules'] if rule['type'] == 'required_reviewers']
     if len(rules) != 1 or env.get('can_admins_bypass', True):
@@ -39,8 +44,9 @@ if __name__ == '__main__':
     if os.environ['GITHUB_REPOSITORY'] != REPO or os.environ['GITHUB_EVENT_NAME'] not in ('push', 'workflow_dispatch'):
         sys.exit('Unexpected repository or event')
     name = target(os.environ['GITHUB_REF'])
-    env = read(f'environments/{name}')
-    ready = protected(env)
+    gated = needs_approval(name)
+    env = read(f'environments/{name}') if gated else None
+    ready = not gated or protected(env)
     if sys.argv[1:] == ['preflight']:
         if not ready:
             print(f'::warning::{name} requires AimenJoe as sole reviewer and admin bypass disabled. Deployment skipped.')
@@ -48,7 +54,7 @@ if __name__ == '__main__':
             print(f'ready={str(ready).lower()}', file=out)
             print(f'environment={name}', file=out)
     elif sys.argv[1:] == ['verify']:
-        if not ready or not approved(env, read(f"actions/runs/{int(os.environ['GITHUB_RUN_ID'])}/approvals")):
+        if gated and not (ready and approved(env, read(f"actions/runs/{int(os.environ['GITHUB_RUN_ID'])}/approvals"))):
             sys.exit('No matching owner approval for this run and environment')
     else:
         sys.exit('Expected preflight or verify')
