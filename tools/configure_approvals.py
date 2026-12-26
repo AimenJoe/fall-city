@@ -25,31 +25,35 @@ def require(ok, reason):
         sys.exit(reason)
 
 
-def environment(name, branch, apply):
+def environment(name, branch, approval, apply):
     path = BASE + '/environments/' + name
     env = api(path)
-    reviewers = [{'type': 'User', 'id': OWNER}]
+    reviewers = [{'type': 'User', 'id': OWNER}] if approval else []
     custom = {'protected_branches': False, 'custom_branch_policies': True}
     rules = env['protection_rules']
     if not rules and env['deployment_branch_policy'] is None:
         if not apply:
-            print(name, 'MISSING owner approval and branch filter')
+            print(name, 'MISSING branch filter' + (' and owner approval' if approval else ''))
             return False
         env = api(path, 'PUT', dict(reviewers=reviewers, prevent_self_review=False,
                                     deployment_branch_policy=custom))
     policy = [r for r in env['protection_rules'] if r['type'] == 'required_reviewers']
-    require(len(policy) == 1 and not policy[0]['prevent_self_review'] and
-            [{'type': r['type'], 'id': r['reviewer']['id']} for r in policy[0]['reviewers']] == reviewers
-            and env['deployment_branch_policy'] == custom,
-            name + ': different settings, refusing to overwrite')
+    require(env['deployment_branch_policy'] == custom, name + ': different settings, refusing to overwrite')
+    if approval:
+        require(len(policy) == 1 and not policy[0]['prevent_self_review'] and
+                [{'type': r['type'], 'id': r['reviewer']['id']} for r in policy[0]['reviewers']] == reviewers,
+                name + ': different settings, refusing to overwrite')
     filters = path + '/deployment-branch-policies'
     existing = api(filters)
     if existing['total_count'] == 0 and apply:
         api(filters, 'POST', dict(type='branch', name=branch))
         existing = api(filters)
     ok = existing['total_count'] == 1 and [(b['type'], b['name']) for b in existing['branch_policies']] == [('branch', branch)]
-    print(name, 'owner reviewer', 'branch OK' if ok else 'check branch filter', branch)
-    if env.get('can_admins_bypass', True):
+    print(name, 'owner reviewer' if approval else 'no approval needed', 'branch OK' if ok else 'check branch filter', branch)
+    if not approval and policy:
+        print(name, 'uncheck Required reviewers in Settings, every development deploy waits until then')
+        return False
+    if approval and env.get('can_admins_bypass', True):
         print(name, 'uncheck Allow administrators to bypass configured protection rules in Settings')
         return False
     return ok
@@ -81,7 +85,7 @@ if __name__ == '__main__':
     if apply:
         require(api('user')['id'] == OWNER and api(BASE)['owner']['id'] == OWNER,
                 'Expected AimenJoe on github.com')
-    results = [environment('web-production', 'main', apply),
-               environment('web-development', 'release/**', apply),
+    results = [environment('web-production', 'main', True, apply),
+               environment('web-development', 'release/**', False, apply),
                ruleset('main.json', apply), ruleset('release.json', apply)]
     sys.exit(0 if all(results) else 1)
