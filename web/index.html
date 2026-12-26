@@ -1,8 +1,55 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="icon" href="data:,"><title>추락하는 도시 · Fall City 0.1.8</title>
+<title>추락하는 도시 · Fall City 0.1.8</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#071621">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fall City">
 <style>
 html,body{margin:0;background:#071621;overflow:hidden;width:100%;height:100%;height:100dvh}
 canvas{display:block;position:fixed;inset:0;width:100%;height:100%;height:100dvh;outline:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* 로딩 화면은 첫 화면과 같은 자리에 같은 그림을 둔다. --u는 게임 좌표 1의 크기다(src/interface.rs의 width). */
+#cover{--u:min(100vw/960,100vh/540);position:fixed;inset:0;height:100%;height:100dvh;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;color:#fff;font:16px/1.6 system-ui,sans-serif;word-break:keep-all;text-align:center;
+background:linear-gradient(90deg,#030e1acf,#030e1a90 25%,#030e1a57 50%,#030e1a24 75%,#030e1a00),url(icons/sky.webp) 50% 34%/cover #071621;transition:opacity .45s,visibility 0s .45s}
+#stage{position:absolute;left:calc(50% - 145*var(--u));top:calc(50% - 186*var(--u));width:calc(460*var(--u));transform:translateX(-50%)}
+#stage img{display:block;width:100%;aspect-ratio:460/140;pointer-events:none}
+#bar{position:relative;width:calc(312*var(--u));height:2px;margin:calc(18*var(--u)) auto 0;background:#fad39240}
+#bar i,#bar b{position:absolute;inset:0;transition:transform var(--ms,.3s) cubic-bezier(.2,.7,.3,1)}
+#bar i{background:#fad392;transform-origin:0 50%;transform:scaleX(var(--p,0))}
+#bar b{transform:translateX(calc(var(--p,0)*100%))}
+#bar b::before{content:"";position:absolute;left:-6px;top:-5px;width:12px;height:12px;background:#ffeec8;transform:rotate(45deg);box-shadow:0 0 12px #fad392}
+/* 보라색 잔상이 한 박자 늦게 따라온다. */
+#bar b.echo{transition-delay:.4s}
+#bar b.echo::before{background:#b280ff;box-shadow:0 0 14px #b280ff;opacity:.85}
+#cover p{margin:calc(26*var(--u)) 0 0}
+#turn,#stop{display:none}
+#turn svg{display:block;width:46px;margin:0 auto 10px;fill:none;stroke:#fad392;stroke-width:3;animation:turn 2.6s ease-in-out infinite}
+@keyframes turn{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+#stop button{display:block;margin:12px auto 0;padding:10px 26px;border:1px solid #fad392;background:#132f3bf2;color:#fad392;font:inherit;touch-action:manipulation}
+#cover.stop #stop{display:block}
+#cover.stop #bar{visibility:hidden}
+#cover.done{opacity:0;visibility:hidden;pointer-events:none}
+/* 게임은 세로에서 멈춘다. 손에 든 기기에서는 같은 그림 위에서 돌려 달라고 알린다. */
+@media (orientation:portrait){
+#cover{--u:min(90vw/460,1.2px);background:linear-gradient(180deg,#05111f00 38%,#05111fe6 66%,#05111f),url(icons/sky.webp) 7% 0/cover #05111f}
+#stage{left:50%;top:55%}
+}
+@media (orientation:portrait) and (pointer:coarse){
+#cover.done{opacity:1;visibility:visible;pointer-events:auto}
+#cover.done #bar{visibility:hidden}
+#cover:not(.stop) #turn{display:block}
+}
+@supports (height:100dvh){@media (orientation:landscape){#cover{--u:min(100vw/960,100dvh/540)}}}
+/* iPhone 홈 화면 앱은 높이를 상태 막대만큼 짧게 알려서 아래에 띠가 남는다. 큰 뷰포트로 채운다. */
+@supports (-webkit-touch-callout:none){@media (display-mode:standalone),(display-mode:fullscreen){html,body,canvas,#cover{height:100vh;height:100lvh}}}
+@media (prefers-reduced-motion:reduce){#turn svg{animation:none;transform:rotate(-90deg)}}
 </style><canvas id="glcanvas" aria-label="추락하는 도시" tabindex="1"></canvas>
-<script src="mq_js_bundle.js"></script><script src="gamepads.js"></script><script src="touch.js"></script><script src="save.js"></script>
-<script>load("game.wasm");document.querySelector("canvas").focus();</script></html>
+<div id="cover"><div id="stage"><img src="icons/title.png" alt="추락하는 도시 · Fall City">
+<div id="bar" role="progressbar" aria-label="불러오는 중" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i><b class="echo"></b><b></b></div>
+<p id="turn"><svg viewBox="0 0 46 46" aria-hidden="true"><rect x="12" y="3" width="22" height="40" rx="4"/><path d="M20 37h6"/></svg>가로로 돌려 주세요</p>
+<div id="stop" role="alert"><p></p><button type="button">다시 시도</button></div></div></div>
+<script src="cover.js"></script><script src="mq_js_bundle.js"></script><script src="gamepads.js"></script><script src="touch.js"></script><script src="save.js"></script>
+<script src="boot.js"></script></html>

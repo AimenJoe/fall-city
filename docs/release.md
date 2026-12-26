@@ -4,6 +4,7 @@ Rust는 rust-toolchain.toml에 고정한다. Linux는 libasound2-dev, libudev-de
 
 - release/v0.1 및 PR은 개발판과 운영판을 빌드해 각각 검사한다. 개발판은 python3 tests/desktop.py 및 python3 -m http.server 8382 --directory dist 실행 후 python3 tests/mobile.py, WebKit은 webkit 인자를 쓴다. Python Playwright와 chromium이 필요하다.
 - 운영판 ZIP을 빈 out/worker로 풀고 python3 -m http.server 8389 --directory out/worker 실행 후 python3 tests/release.py http://127.0.0.1:8389/ 로 실제 터치 경로를 검사한다.
+- 로딩 화면, 설치 정보, 오프라인 실행은 python3 tests/pwa.py out/해당판.zip으로 검사한다. 아이콘과 로딩 그림은 python3 tools/icons/make_icons.py(Pillow 필요)로 다시 그려 커밋한다.
 - 개발 웹은 확인된 fall-city Netlify에 dev ZIP 내용만 배포한다. 운영판은 새 전용 Cloudflare Worker web-game-fall-city에 wrangler deploy로 올린다. 다른 게임과 도메인 설정은 공유하지 않는다. 운영 배포 전에 계정과 동일 이름의 기존 리소스 유무를 확인한다.
 - main 반영은 검토 후 진행한다. 태그와 GitHub Release는 아래 「버전 올리기 = 릴리스」가 만든다. 호스팅 자격 증명을 저장소나 빌드 아티팩트에 포함하지 않는다.
 
@@ -47,7 +48,7 @@ GitHub Settings → Environments에서 다음 환경별로 배포 브랜치를 �
 - web-development (release/**) — NETLIFY_AUTH_TOKEN. 기존 fall-city 사이트의 dev--fall-city.netlify.app을 먼저 검증한 뒤 fall-city.netlify.app에도 같은 개발판을 게시한다.
 - web-production (main) — CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN (해당 계정 Workers Scripts 편집). 기존 Worker와 /play 경로만 사용한다.
 
-인증이 없거나 HTTPS로 받은 touch.js, save.js, game.wasm이 ZIP과 다르면 deploy가 실패한다. 원인 해결 후 최신 실행에서 실패한 작업을 다시 실행한다. 이미 게시된 파일이 자동으로 롤백되지는 않는다.
+인증이 없거나 HTTPS로 받은 JS, game.wasm, 매니페스트, 아이콘이 ZIP과 다르면 deploy가 실패한다. 원인 해결 후 최신 실행에서 실패한 작업을 다시 실행한다. 이미 게시된 파일이 자동으로 롤백되지는 않는다.
 
 
 ### 관리자 최초 설정

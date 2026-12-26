@@ -28,6 +28,7 @@ jobs:
           trap 'kill $!' EXIT
           python tests/release.py http://127.0.0.1:8389/
           python tests/desktop.py
+          for flavor in production dev; do python tests/pwa.py out/*"$flavor"*.zip; done
       - uses: actions/upload-artifact@v7
         with:
           name: fall-city-web

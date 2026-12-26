@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "추락하는 도시 · Fall City",
+  "short_name": "Fall City",
+  "description": "달빛 아래 펼쳐진 도시를 가로지르며 길을 찾고 적과 맞서는 2D 액션 탐험 게임.",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#071621",
+  "theme_color": "#071621",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
