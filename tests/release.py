@@ -24,14 +24,17 @@ with sync_playwright() as pw:
  def menu(i):wait('fallCityState.menu==='+str(i))
  menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
- assert state()['version']=='0.1.7' and state()['dev']==int('dev' in sys.argv)
+ assert state()['version']=='0.1.8' and state()['dev']==int('dev' in sys.argv)
  tap(318,267);menu(4)
  tap(422,119);wait('fallCityState.swap===1')
  tap(422,167);wait('fallCityState.size===1')
+ tap(422,262);wait('fallCityState.tips===0')
  # Settings must survive a reload. The title menu has no saved run yet.
- p.reload();menu(1);wait('fallCityState.swap===1&&fallCityState.size===1');tap(318,267);menu(4)
+ p.reload();menu(1);wait('fallCityState.swap===1&&fallCityState.size===1&&fallCityState.tips===0');tap(318,267);menu(4)
  tap(422,119);tap(422,167);wait('fallCityState.swap===0&&fallCityState.size===0')
- tap(422,262);menu(1);tap(318,219);menu(0)
+ tap(422,262);wait('fallCityState.tips===1')
+ tap(422,310);menu(1);tap(318,219);menu(0)
+ wait('fallCityState.lesson===1')
  wait("fallCityState.ready")
  canvas=p.locator('canvas')
  def frames():
@@ -64,7 +67,7 @@ with sync_playwright() as pw:
  wait('fallCityState.attack===255')
  tap(709,260);wait('fallCityState.x>180')
  tap(792,43);menu(2)
- tap(422,235);menu(6);tap(422,274);menu(0)
+ tap(276,235);menu(6);tap(422,274);menu(0)
  wait('fallCityState.x===140')
  print('title, settings, map, echo, jump, attack, dodge, confirm OK',flush=True)
  # Keep jump down while steering changes hands. Use large IDs to exercise the
@@ -72,6 +75,13 @@ with sync_playwright() as pw:
  def contact(kind,i,x,y):
   px,py=point(x,y)
   canvas.dispatch_event('pointer'+kind,dict(pointerType='touch',pointerId=16777216+i,clientX=px,clientY=py))
+ contact('down',1,126,318);wait('fallCityState.lesson===2')
+ contact('up',1,126,318);tap(696,335);wait('fallCityState.lesson===3')
+ tap(778,319);wait('fallCityState.lesson===0')
+ wait('fallCityState.attack===255&&fallCityState.grounded')
+ tap(792,43);menu(2);tap(276,150);menu(3);tap(422,334);menu(2)
+ tap(276,235);menu(6);tap(422,274);menu(0);wait('fallCityState.lesson===1')
+ print('interactive guide, settings persistence and pause map return OK',flush=True)
  contact('down',1,87,273);wait('fallCityState.look===-1')
  tap(778,319);wait('fallCityState.attack!==255&&fallCityState.aim===-1&&fallCityState.look===0')
  contact('up',1,87,273);wait('fallCityState.attack===255')
@@ -83,7 +93,7 @@ with sync_playwright() as pw:
  for x,y,expr in [(778,319,'fallCityState.dashCut&&fallCityState.attack!==255'),(684,335,'!fallCityState.grounded&&fallCityState.vy<0')]:
   contact('down',3,695,244);contact('move',3,x,y);wait(expr)
   contact('up',3,x,y)
-  tap(792,43);menu(2);tap(422,235);menu(6);tap(422,274);menu(0)
+  tap(792,43);menu(2);tap(276,235);menu(6);tap(422,274);menu(0)
   wait('fallCityState.x===140')
  print('look, rising and downward cuts, dash slides OK',flush=True)
  contact('down',0,696,335);wait('fallCityState.y<425')
@@ -100,7 +110,7 @@ with sync_playwright() as pw:
  wait('fallCityState.vx<0')
  contact('up',1,50,318);wait('fallCityState.grounded&&fallCityState.vx===0')
  print('jump-first, overlapping thumbs, independent release and cancel OK',flush=True)
- tap(792,43);menu(2);tap(422,235);menu(6);tap(422,274);menu(0)
+ tap(792,43);menu(2);tap(276,235);menu(6);tap(422,274);menu(0)
  for w,h in [(390,844),(568,320),(844,390)]:
   p.set_viewport_size(dict(width=w,height=h));wait('innerWidth==='+str(w))
  if not wk:
@@ -131,31 +141,36 @@ with sync_playwright() as pw:
   hold(126);fire('Start',(126,318),(778,319));wait('fallCityState.attack!==255&&fallCityState.vx>0')
   p.evaluate("window.dispatchEvent(new Event('blur'))");wait('fallCityState.vx===0');fire('Cancel')
   print('drag, multitouch, blur, cancel OK',flush=True)
-  hold(126)
-  for room in (3,4,8):wait('fallCityState.room==='+str(room))
-  # The belfry gate stops a plain run. Ring the bell, recall to the gate, and let the echo ring it again.
-  wait('fallCityState.x===646&&fallCityState.ready');up()
-  assert state()['flags']==1
-  hold(50);wait('fallCityState.x<198');up()
-  tap(778,319);wait('fallCityState.attack>=5&&fallCityState.attack!==255');tap(783,232);wait('fallCityState.uses===1')
-  hold(126);wait('fallCityState.flags===17');wait('fallCityState.room===5')
+ else:
+  # WebKit has no CDP. Exercise the same route with the DOM pointer bridge.
+  def hold(x):contact('down',4,x,318)
+  def up():contact('up',4,126,318)
+ hold(126)
+ for room in (3,4,8):wait('fallCityState.room==='+str(room))
+ # The belfry gate stops a plain run. Ring the bell, recall to the gate, and let the echo ring it again.
+ wait('fallCityState.x===646&&fallCityState.ready');up()
+ assert state()['flags']==1
+ hold(50);wait('fallCityState.x<198');up()
+ tap(778,319);wait('fallCityState.attack>=5&&fallCityState.attack!==255');tap(783,232);wait('fallCityState.uses===1')
+ hold(126);wait('fallCityState.flags===17');wait('fallCityState.room===5')
+ up()
+ print('belfry opens for the echo OK',flush=True)
+ for room,n in [(2,1),(6,2)]:
+  hold(126);wait('fallCityState.x>320');up();tap(696,335);wait('fallCityState.lifts==='+str(n)+'&&fallCityState.y===242')
+  hold(50);wait('fallCityState.room==='+str(room))
+  if room==6:wait('fallCityState.flags===23')
   up()
-  print('belfry opens for the echo OK',flush=True)
-  for room,n in [(2,1),(6,2)]:
-   hold(126);wait('fallCityState.x>320');up();tap(696,335);wait('fallCityState.lifts==='+str(n)+'&&fallCityState.y===242')
-   hold(50);wait('fallCityState.room==='+str(room))
-   if room==6:wait('fallCityState.flags===23')
-   up()
-  hold(126);wait('fallCityState.flags===31');up();menu(7)
+ hold(126);wait('fallCityState.flags===31');up();menu(7)
  key='fallcity.dev.save' if 'dev' in sys.argv else 'fallcity.save'
  def saved():return p.evaluate('k=>localStorage.getItem(k)',key)
  assert 'at=e' in saved() and 'beacon=1' in saved(),saved()
+ tap(422,224);menu(6);tap(422,224);menu(7);assert 'at=e' in saved()
  # Finish, reload the page and continue: the run reopens where it last revived.
  tap(422,273);menu(1);p.reload();menu(1)
  p.screenshot(path='tests/continue-smoke.png')
  tap(318,213);menu(0);wait('fallCityState.room===6&&fallCityState.flags===23')
  # Starting over asks first, and then the old run must not come back.
- tap(792,43);menu(2);tap(422,278);menu(1)
+ tap(792,43);menu(2);tap(276,278);menu(1)
  tap(318,258);menu(6);tap(422,224);menu(1);assert 'at=e' in saved()
  tap(318,258);menu(6);tap(422,274);menu(0);wait('fallCityState.room===2&&fallCityState.flags===0')
  assert saved() is None,saved()

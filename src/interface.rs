@@ -18,6 +18,12 @@ const PLACES: [(Room, &str); 6] = [
     (Room::D, "수직로"),
     (Room::E, "전망대"),
 ];
+fn place_name(room: Room) -> &'static str {
+    PLACES
+        .iter()
+        .find(|p| p.0 == room)
+        .map_or("연습실", |p| p.1)
+}
 #[derive(Copy, Clone, PartialEq, Debug)]
 #[repr(u32)]
 pub enum Page {
@@ -42,6 +48,8 @@ pub struct Panel {
     pub swapped: bool,
     pub large: bool,
     pub quiet: bool,
+    pub hide_tips: bool,
+    pub guide: crate::guide::Guide,
     /// 이어 할 탐험이 다시 서는 방. 없으면 첫 화면에 이어하기가 없다.
     pub resume: Option<Room>,
     /// 저장하지 않는 연습 중인가.
@@ -101,6 +109,8 @@ impl Panel {
             swapped: false,
             large: false,
             quiet: false,
+            hide_tips: false,
+            guide: Default::default(),
             resume: None,
             practice: false,
             warning: 0.,
@@ -122,12 +132,14 @@ impl Panel {
             swapped: self.swapped,
             large: self.large,
             quiet: self.quiet,
+            hide_tips: self.hide_tips,
         }
     }
     pub fn apply(&mut self, s: Choices) {
         self.swapped = s.swapped;
         self.large = s.large;
         self.quiet = s.quiet;
+        self.hide_tips = s.hide_tips;
     }
     pub fn clear(&mut self) {
         self.held.clear();
@@ -150,7 +162,13 @@ impl Panel {
                 };
                 &all[..all.len() - !cfg!(feature = "dev") as usize]
             }
-            Settings => &["공격과 점프 위치", "터치 버튼 크기", "효과음", "돌아가기"],
+            Settings => &[
+                "공격과 점프 위치",
+                "터치 버튼 크기",
+                "효과음",
+                "플레이 안내",
+                "돌아가기",
+            ],
             Lab => &[
                 "훈련 인형",
                 "순찰자",
@@ -167,6 +185,7 @@ impl Panel {
                 "돌아가기",
             ],
             Confirm => &["취소", "처음부터 시작"],
+            Map if self.parent == Pause => &["메뉴로 돌아가기"],
             Map => &["계속하기"],
             End => &["다시 시작", "첫 화면"],
             Play => &[],
@@ -179,22 +198,22 @@ impl Panel {
             Title => (vec2(cx - 145., 304. + i as f32 * 66.), 270.),
             Pause => {
                 let top = if cfg!(feature = "dev") { 140. } else { 152. };
-                (vec2(cx, top + i as f32 * 60.), 390.)
+                (vec2(cx - 202., top + i as f32 * 60.), 301.)
             }
             Lab => (
                 vec2(
                     cx + (i % 3) as f32 * 210. - 210.,
-                    168. + (i / 3) as f32 * 68.,
+                    161. + (i / 3) as f32 * 69.,
                 ),
                 194.,
             ),
             Map => (vec2(cx, 463.), 245.),
             End | Confirm => (vec2(cx, 310. + i as f32 * 68.), 300.),
-            _ => (vec2(cx, 165. + i as f32 * 66.), 390.),
+            _ => (vec2(cx, 165. + i as f32 * 66.), 470.),
         }
     }
     fn activate(&mut self, i: usize, ui: &mut Ui) {
-        self.parent = if matches!(self.page, Settings | Lab | Confirm) {
+        self.parent = if matches!(self.page, Settings | Lab | Confirm | Map) {
             self.parent
         } else {
             self.page
@@ -218,6 +237,7 @@ impl Panel {
                 0 => self.swapped = !self.swapped,
                 1 => self.large = !self.large,
                 2 => self.quiet = !self.quiet,
+                3 => self.hide_tips = !self.hide_tips,
                 _ => self.open(self.parent),
             },
             Confirm => {
@@ -232,12 +252,7 @@ impl Panel {
                     self.open(Play)
                 }
             }
-            End => {
-                if i == 0 {
-                    ui.begin = Some(Begin::Again);
-                }
-                self.open(if i == 0 { Play } else { Title })
-            }
+            End => self.open(if i == 0 { Confirm } else { Title }),
             Lab =>
             {
                 #[cfg(feature = "dev")]
@@ -252,7 +267,7 @@ impl Panel {
                     _ => self.open(self.parent),
                 }
             }
-            Map => self.open(Play),
+            Map => self.open(self.parent),
             Play => {}
         }
     }
@@ -336,6 +351,7 @@ impl Panel {
             return;
         }
         if p.y < 105. && p.x > self.width - 193. {
+            self.parent = Play;
             self.open(if p.x > self.width - 100. { Pause } else { Map });
             return;
         }
@@ -370,6 +386,18 @@ impl Panel {
             self.touch = false;
             self.pad = ui.pad;
             self.clear();
+        }
+        if screen_height() > screen_width() {
+            self.clear();
+            #[cfg(target_arch = "wasm32")]
+            unsafe {
+                while pointer_sample(0) != 0. {
+                    pointer_sample(4);
+                }
+            }
+            *a = Actions::default();
+            *ui = Ui::default();
+            return;
         }
         let initial = self.page;
         #[cfg(target_arch = "wasm32")]
@@ -423,11 +451,14 @@ impl Panel {
         let vertical = ui.up || ui.down;
         if initial == self.page {
             if ui.back || ui.map {
+                if self.page == Play {
+                    self.parent = Play;
+                }
                 self.open(match self.page {
                     End => End,
                     Play if ui.map => Map,
                     Play => Pause,
-                    Settings | Lab | Confirm => self.parent,
+                    Settings | Lab | Confirm | Map => self.parent,
                     Title => Title,
                     _ => Play,
                 });
@@ -439,8 +470,9 @@ impl Panel {
                     self.activate(self.focus, ui)
                 } else if a.dodge {
                     self.open(match self.page {
-                        Settings | Lab | Confirm => self.parent,
+                        Settings | Lab | Confirm | Map => self.parent,
                         Title => Title,
+                        End => End,
                         _ => Play,
                     });
                 }
@@ -526,6 +558,256 @@ impl Panel {
             draw_circle(x, y, 1. + t.cos() * 0.6, Color::new(1., 0.85, 0.54, 0.62));
         }
     }
+    fn device<'a>(&self, touch: &'a str, pad: &'a str, keys: &'a str) -> &'a str {
+        if self.touch {
+            touch
+        } else if self.pad {
+            pad
+        } else {
+            keys
+        }
+    }
+    fn goal(w: &World) -> &'static str {
+        use Room::*;
+        let r = &w.route;
+        match r.room {
+            A if r.shortcut && w.player.body.y < 260. => "윗길을 따라 왼쪽 전망대로",
+            A if r.shortcut => "금빛 바닥에 착지해 왼쪽 윗길로",
+            A if w.player.body.x < 56. => "잠긴 지름길입니다. 오른쪽 시장으로",
+            A if r.ability => "오른쪽 시장을 지나 종탑으로",
+            A => "오른쪽 문을 지나 시장으로",
+            B if r.ability => "동력실 너머 종탑으로",
+            B => "오른쪽 동력실까지 이동하세요",
+            C if !r.ability => "금빛 마름모를 지나 장치를 켜세요",
+            C if r.notice > 0 => "금빛 빗금에 착지하면 솟아올라요",
+            C => "오른쪽 문 너머 종탑으로",
+            F if r.gate => "문이 열렸습니다. 오른쪽 수직로로",
+            F if w.echo.ghost.is_some() || r.chime > 0 && !w.echo.ready() => {
+                "오른쪽 문을 향해 달리세요"
+            }
+            F if r.chime > 0 => "지금 잔상을 쓰고 오른쪽으로!",
+            F if w.player.body.x > 300. => "왼쪽 종으로 돌아가 검으로 치세요",
+            F if !w.echo.ready() => "보라색 고리가 찰 때까지 기다리세요",
+            F => "왼쪽 종을 베고 바로 잔상을 쓰세요",
+            D if w.player.body.y < 260. => "왼쪽 윗길로 나가 지름길을 여세요",
+            D if w.player.body.x > 560. => "왼쪽 금빛 바닥으로 돌아가세요",
+            D => "금빛 바닥에 착지해 왼쪽 윗길로",
+            E if r.reward => "관측등을 켰습니다. 오른쪽 출구로",
+            E => "왼쪽 관측등은 선택, 출구는 오른쪽",
+            Lab => "금빛 빗금 위에 착지하세요",
+            Drill => "길게 누를수록 높이 뜹니다",
+            Arena => "",
+        }
+    }
+    fn hint(&self, w: &World) -> (&'static str, Option<usize>) {
+        use crate::guide::Step::*;
+        if w.route.room == Room::F && !w.route.gate && w.echo.ready() {
+            if w.route.chime > 0 {
+                return (
+                    self.device(
+                        "겹친 고리를 누르고 오른쪽으로!",
+                        "RT를 누르고 오른쪽으로!",
+                        "L을 누르고 오른쪽으로!",
+                    ),
+                    Some(3),
+                );
+            }
+            if w.player.body.x <= 300. {
+                return (Self::goal(w), Some(0));
+            }
+        }
+        match self.guide.step(w) {
+            Move => (
+                self.device(
+                    "왼쪽 원을 오른쪽으로 미세요",
+                    "왼쪽 스틱을 오른쪽으로",
+                    "D 또는 오른쪽 방향키로 이동",
+                ),
+                Some(4),
+            ),
+            Jump => (
+                self.device(
+                    "위쪽 화살표를 길게 눌러 점프",
+                    "A를 길게 눌러 높이 점프",
+                    "Space를 길게 눌러 높이 점프",
+                ),
+                Some(1),
+            ),
+            Attack => (
+                self.device(
+                    "검을 눌러 앞을 베세요",
+                    "X를 눌러 앞을 베세요",
+                    "J를 눌러 앞을 베세요",
+                ),
+                Some(0),
+            ),
+            Dodge => (
+                self.device(
+                    "겹친 꺾쇠를 눌러 회피",
+                    "B로 공격을 피하세요",
+                    "K로 공격을 피하세요",
+                ),
+                Some(2),
+            ),
+            Echo => (
+                self.device(
+                    "겹친 고리를 눌러 잔상으로 복귀",
+                    "RT로 잔상 위치로 돌아가세요",
+                    "L로 잔상 위치로 돌아가세요",
+                ),
+                Some(3),
+            ),
+            Return => ("마지막 거점에서 다시 시작합니다", None),
+            Route => (Self::goal(w), None),
+        }
+    }
+    fn guidebook(&self, w: &World) {
+        let x = self.width / 2. + 173.;
+        let entries = [
+            (
+                "이동",
+                self.device("왼쪽 원을 밀기", "왼쪽 스틱", "A / D 또는 방향키"),
+            ),
+            (
+                "높은 점프",
+                self.device("위쪽 화살표 길게", "A 길게", "Space 길게"),
+            ),
+            ("공격", self.device("검", "X", "J")),
+            ("회피", self.device("겹친 꺾쇠", "B", "K")),
+            ("잔상", self.device("겹친 고리", "RT", "L")),
+        ];
+        self.label("조작 안내", vec2(x, 133.), 25, BRASS, true);
+        for (i, (a, b)) in entries.iter().enumerate() {
+            let y = 175. + i as f32 * 36.;
+            self.label(a, vec2(x - 118., y), 20, ICE, false);
+            self.label(b, vec2(x + 53., y), 20, WHITE, false);
+        }
+        line(vec2(x - 174., 342.), vec2(x + 174., 342.), 1., BRASS);
+        for (i, s) in [
+            "위 + 공격   /   공중에서 아래 + 공격",
+            "얇은 발판에서 아래 + 점프로 내려가기",
+            self.device(
+                "회피에서 검이나 점프로 밀어 연계",
+                "회피 중 공격 또는 점프로 연계",
+                "회피 중 공격 또는 점프로 연계",
+            ),
+            "잔상은 이전 위치로 돌아가 공격을 반복합니다",
+        ]
+        .iter()
+        .enumerate()
+        {
+            self.label(
+                s,
+                vec2(x, 367. + i as f32 * 30.),
+                18,
+                if i == 3 { LILAC } else { WHITE },
+                false,
+            );
+        }
+        if !self.practice {
+            self.label(Self::goal(w), vec2(self.width * 0.5, 505.), 21, ICE, false);
+        }
+    }
+    fn chart(&self, w: &World) {
+        let x = self.width / 2.;
+        if !matches!(
+            w.route.room,
+            Room::A | Room::B | Room::C | Room::D | Room::E | Room::F
+        ) {
+            self.label(
+                "연습 장면에서는 지도를 사용할 수 없습니다",
+                vec2(x, 249.),
+                23,
+                WHITE,
+                false,
+            );
+            return;
+        }
+        let r = &w.route;
+        let seen = |i: usize| w.visited & (1 << PLACES[i].0 as u16) != 0;
+        let cur = PLACES.iter().position(|p| p.0 == r.room).unwrap();
+        let count = (0..PLACES.len()).filter(|&i| seen(i)).count();
+        let node = |i: usize| {
+            vec2(
+                x - 340. + (i % 5) as f32 * 170.,
+                if i == 5 { 150. } else { 255. },
+            )
+        };
+        for i in 0..4 {
+            if seen(i) && seen(i + 1) {
+                line(node(i), node(i + 1), 3., BRASS);
+            } else if seen(i) {
+                for j in 0..4 {
+                    let a = node(i) + vec2(68. + j as f32 * 10., 0.);
+                    line(a, a + vec2(5., 0.), 2., GRAY);
+                }
+            }
+        }
+        if r.shortcut {
+            let a = node(0);
+            let d = node(4);
+            line(node(5), a, 3., BRASS);
+            line(a, a + vec2(0., 76.), 2., BRASS);
+            line(d, d + vec2(0., 76.), 2., BRASS);
+            line(a + vec2(0., 76.), d + vec2(0., 76.), 2., BRASS);
+            draw_rectangle(x - 75., 311., 150., 40., INK);
+            self.label("지름길 열림", vec2(x, 331.), 19, BRASS, false);
+        }
+        for (i, (_, name)) in PLACES.iter().enumerate() {
+            if i == 5 && !r.shortcut {
+                continue;
+            }
+            let p = node(i);
+            let col = if i == cur {
+                ICE
+            } else if seen(i) {
+                BRASS
+            } else {
+                GRAY
+            };
+            draw_rectangle(
+                p.x - 65.,
+                p.y - 25.,
+                130.,
+                50.,
+                if i == cur {
+                    color_u8!(18, 78, 82, 255)
+                } else {
+                    INK
+                },
+            );
+            draw_rectangle_lines(
+                p.x - 65.,
+                p.y - 25.,
+                130.,
+                50.,
+                if i == cur { 4. } else { 2. },
+                col,
+            );
+            self.label(
+                if seen(i) { name } else { "?" },
+                p,
+                22,
+                if seen(i) { WHITE } else { LIGHTGRAY },
+                false,
+            );
+            if i == cur {
+                diamond(p.x, p.y - 26., 7., ICE);
+            }
+        }
+        self.label(
+            &format!(
+                "현재  {}     /     거점  {}     /     발견  {count} / 6",
+                PLACES[cur].1,
+                place_name(r.checkpoint)
+            ),
+            vec2(if r.shortcut { x + 92. } else { x }, 151.),
+            20,
+            ICE,
+            false,
+        );
+        self.label(Self::goal(w), vec2(x, 394.), 24, WHITE, false);
+    }
     fn hud(&self, w: &World) {
         let width = self.width;
         let x = width * 0.5;
@@ -572,27 +854,27 @@ impl Panel {
                 line(p + vec2(15., -7.), p + vec2(15., 13.), 2., BRASS);
             }
         }
-        use crate::route::Room::*;
-        let hint = match w.route.room {
-            A if !w.route.ability => "끊어진 회랑   ·   오른쪽으로 이동",
-            A if w.route.shortcut => "윗길을 따라 왼쪽 전망대로",
-            B => "잔상으로 돌아가면 공격이 반복됩니다",
-            C if !w.route.ability => "금빛 장치를 지나 바닥을 깨우세요",
-            C => "금빛 빗금 위에 착지하면 솟아오릅니다",
-            F if w.route.gate => "문이 열렸습니다",
-            F if w.route.rung => "잔상이 종을 다시 치는 동안 문으로",
-            F => "종을 치면 문이 잠깐 열립니다",
-            D => "금빛 바닥에서 뛰어올라 왼쪽 윗길로",
-            E => "왼쪽은 관측등   ·   오른쪽은 출구",
-            Lab => "금빛 바닥에 착지하세요",
-            Drill => "짧게 또는 길게 점프",
-            _ => "",
-        };
-        if !hint.is_empty() {
-            draw_rectangle(x - 185., 31., 370., 44., INK);
-            diamond(x - 185., 53., 5., BRASS);
-            diamond(x + 185., 53., 5., BRASS);
-            self.label(hint, vec2(x, 53.), 20, WHITE, false);
+        let (hint, key) = self.hint(w);
+        let show = !self.hide_tips && !hint.is_empty();
+        if show {
+            let room = place_name(w.route.room);
+            let header =
+                if w.route.notice > 0 && w.route.room == w.route.checkpoint && !self.practice {
+                    format!("{room}    /    거점 도착")
+                } else if key.is_some() {
+                    format!("{room}    /    조작 연습")
+                } else {
+                    room.to_owned()
+                };
+            draw_rectangle(x - 198., 16., 396., 80., INK);
+            line(vec2(x - 160., 39.), vec2(x - 100., 39.), 1., BRASS);
+            line(vec2(x + 100., 39.), vec2(x + 160., 39.), 1., BRASS);
+            self.label(&header, vec2(x, 38.), 18, BRASS, true);
+            self.label(hint, vec2(x, 71.), 22, WHITE, false);
+        }
+        let pulse = 0.5 + 0.5 * (w.ticks as f32 * 0.1).sin();
+        if w.echo.ready() {
+            ring(v, 37., 2., LILAC);
         }
         if !self.touch {
             return;
@@ -600,6 +882,9 @@ impl Panel {
         let (o, delta) = self
             .stick
             .map_or((vec2(120., 441.), Vec2::ZERO), |(_, o, x)| (o, x));
+        if show && key == Some(4) {
+            ring(o, 96., 3. + pulse * 4., ICE);
+        }
         circle(o, 94., Color::new(0.02, 0.06, 0.1, 0.47));
         ring(o, 91., 2., Color::new(0.9, 0.88, 0.72, 0.67));
         for d in [-1., 1.] {
@@ -638,6 +923,13 @@ impl Panel {
                     Color::new(0.02, 0.07, 0.12, 0.69)
                 },
             );
+            if show && key == Some(act) {
+                ring(p, r + 5., 3. + pulse * 4., WHITE);
+            }
+            if act == 2 && w.player.cooldown > 0 {
+                let h = 30. * (1. - w.player.cooldown as f32 / 30.).clamp(0., 1.);
+                line(p + vec2(-15., 29.), p + vec2(h - 15., 29.), 4., ICE);
+            }
             ring(p, r - 1., 3., c);
             ring(p, r - 6., 1., c);
             match act {
@@ -675,9 +967,24 @@ impl Panel {
         }
     }
     pub fn draw(&self, w: &World, modern: bool) {
+        if screen_height() > screen_width() {
+            let p = vec2(self.width / 2., 270.);
+            draw_rectangle(0., -3000., self.width, 6540., color_u8!(5, 18, 29, 243));
+            draw_rectangle_lines(p.x - 110., p.y - 180., 220., 120., 7., BRASS);
+            diamond(p.x + 87., p.y - 120., 7., ICE);
+            self.label("가로로 돌려 주세요", p, 50, WHITE, true);
+            self.label(
+                "돌아오면 이어서 플레이합니다",
+                p + vec2(0., 80.),
+                31,
+                ICE,
+                false,
+            );
+            return;
+        }
         self.screen(w, modern);
         if self.warning > 0. {
-            let p = vec2(self.width / 2., if self.page == Play { 112. } else { 30. });
+            let p = vec2(self.width / 2., if self.page == Play { 130. } else { 30. });
             draw_rectangle(p.x - 185., p.y - 20., 370., 40., INK);
             draw_rectangle_lines(p.x - 185., p.y - 20., 370., 40., 2., LILAC);
             self.label("이 기기에 저장하지 못했습니다", p, 20, WHITE, false);
@@ -700,19 +1007,19 @@ impl Panel {
                 );
             }
             let c = x - 145.;
-            self.label("F A L L    C I T Y", vec2(c, 105.), 24, BRASS, true);
-            self.label("추락하는 도시", vec2(c, 177.), 73, WHITE, true);
+            self.label("F A L L    C I T Y", vec2(c, 83.), 22, BRASS, true);
+            self.label("추락하는 도시", vec2(c, 151.), 72, WHITE, true);
             for d in [-1., 1.] {
-                draw_line(c + d * 20., 243., c + d * 156., 243., 1.4, BRASS);
-                diamond(c + d * 156., 243., 3., BRASS);
+                draw_line(c + d * 20., 219., c + d * 156., 219., 1.4, BRASS);
+                diamond(c + d * 156., 219., 3., BRASS);
             }
-            diamond(c, 243., 9., BRASS);
-            diamond(c, 243., 6., INK);
+            diamond(c, 219., 9., BRASS);
+            diamond(c, 219., 6., INK);
             self.label(
                 if cfg!(feature = "dev") {
-                    "0.1.7   /   LAB"
+                    "0.1.8   /   LAB"
                 } else {
-                    "0.1.7"
+                    "0.1.8"
                 },
                 vec2(self.width - 109., 501.),
                 18,
@@ -731,70 +1038,70 @@ impl Panel {
                 Map => "도시 지도",
                 Settings => "설정",
                 Lab => "연습실",
-                Confirm => "진행을 초기화할까요?",
+                Confirm => "다시 시작할까요?",
                 End if w.cleared => "첫 하강 완료",
                 End => "쓰러졌습니다",
                 _ => "잠시 멈춤",
             };
-            self.label(title, vec2(x, 85.), 43, BRASS, true);
-            if self.page == Map {
-                if w.route.shortcut {
-                    draw_line(x - 292., 174., x - 292., 340., 2., BRASS);
-                    draw_line(x - 292., 340., x + 292., 340., 2., BRASS);
-                    draw_line(x + 292., 340., x + 292., 276., 2., BRASS);
-                }
-                for (i, (room, place)) in PLACES.iter().enumerate() {
-                    let upper = *room == Room::E;
-                    if upper && !w.route.shortcut {
-                        continue;
-                    }
-                    let px = x - 292. + if upper { 0. } else { i as f32 * 146. };
-                    let y = if upper { 174. } else { 276. };
-                    if i > 0 && !upper {
-                        draw_line(px - 87., y, px - 59., y, 2., BRASS);
-                    }
-                    let cur = w.route.room == *room;
-                    draw_rectangle(px - 58., y - 27., 116., 54., INK);
-                    draw_rectangle_lines(
-                        px - 58.,
-                        y - 27.,
-                        116.,
-                        54.,
-                        if cur { 5. } else { 2. },
-                        if cur { ICE } else { BRASS },
+            let ty = if self.page == Pause { 66. } else { 74. };
+            self.label(title, vec2(x, ty), 40, BRASS, true);
+            let edge = if self.page == Confirm { 195. } else { 166. };
+            for d in [-1., 1.] {
+                line(vec2(x + d * edge, ty), vec2(x + d * 279., ty), 1., BRASS);
+                diamond(x + d * edge, ty, 4., BRASS);
+            }
+            match self.page {
+                Map => self.chart(w),
+                Pause => self.guidebook(w),
+                Confirm => {
+                    self.label(
+                        if self.practice && self.parent != Title {
+                            "이 연습 장면만 다시 시작합니다"
+                        } else {
+                            "이 기기의 탐험 기록이 지워집니다"
+                        },
+                        vec2(x, 187.),
+                        25,
+                        WHITE,
+                        false,
                     );
                     self.label(
-                        if w.visited & (1 << *room as u16) == 0 {
-                            "?"
-                        } else {
-                            place
-                        },
-                        vec2(px, y),
-                        22,
-                        if cur { ICE } else { WHITE },
+                        "조작과 소리 설정은 유지됩니다",
+                        vec2(x, 232.),
+                        20,
+                        ICE,
                         false,
                     );
                 }
-                self.label(
-                    "청록색은 현재 위치   ·   금색은 연결 통로",
-                    vec2(x, 386.),
-                    21,
-                    WHITE,
-                    false,
-                );
-            }
-            if self.page == End {
-                self.label(
-                    if w.route.reward {
-                        "관측등을 밝혔습니다"
-                    } else {
-                        "다시 도전해 보세요"
-                    },
-                    vec2(x, 200.),
-                    23,
-                    WHITE,
-                    false,
-                );
+                End => {
+                    self.label(
+                        if !w.cleared {
+                            "공격 예고를 보고 회피해 보세요"
+                        } else if w.route.reward {
+                            "관측등을 밝혔습니다"
+                        } else {
+                            "전망대 왼쪽에 관측등이 남아 있습니다"
+                        },
+                        vec2(x, 180.),
+                        24,
+                        WHITE,
+                        false,
+                    );
+                    if !self.practice {
+                        self.label(
+                            &format!(
+                                "발견한 방  {} / 6     ·     쓰러진 횟수  {}",
+                                w.visited.count_ones(),
+                                w.route.deaths
+                            ),
+                            vec2(x, 229.),
+                            21,
+                            ICE,
+                            false,
+                        );
+                    }
+                }
+                _ => {}
             }
         }
         for (i, name) in self.choices().iter().enumerate() {
@@ -830,10 +1137,7 @@ impl Panel {
                 }
             }
             let suffix = match (self.page, i) {
-                (Title, 0) => self
-                    .resume
-                    .and_then(|r| PLACES.iter().find(|(room, _)| *room == r))
-                    .map_or("", |(_, name)| name),
+                (Title, 0) => self.resume.map_or("", place_name),
                 (Settings, 0) => {
                     if self.swapped {
                         "   전환"
@@ -855,6 +1159,13 @@ impl Panel {
                         "   켬"
                     }
                 }
+                (Settings, 3) => {
+                    if self.hide_tips {
+                        "   끔"
+                    } else {
+                        "   켬"
+                    }
+                }
                 (Lab, 10) => {
                     if modern {
                         " NEW"
@@ -869,9 +1180,14 @@ impl Panel {
             } else {
                 ""
             };
-            self.label(&format!("{name}{gap}{suffix}"), p, 24, c, true);
+            if self.page == Settings && i < 4 {
+                self.label(name, p - vec2(86., 0.), 23, WHITE, false);
+                self.label(suffix.trim(), p + vec2(135., 0.), 22, ICE, false);
+            } else {
+                self.label(&format!("{name}{gap}{suffix}"), p, 24, c, true);
+            }
         }
-        if self.practice && !matches!(self.page, Title | Lab) {
+        if self.practice && !matches!(self.page, Title | Lab | Settings | Confirm) {
             self.label(
                 "연습 중에는 저장하지 않습니다",
                 vec2(x, 30.),
@@ -881,22 +1197,25 @@ impl Panel {
             );
         }
         if self.page == Pause {
-            self.label(
-                "위 + 공격   ·   공중 아래 + 공격   ·   발판 아래 + 점프   ·   대시 중 공격 / 점프",
-                vec2(x, 474.),
-                18,
-                ICE,
-                false,
-            );
+            return;
         }
-        let hint = if self.touch {
-            "왼쪽을 밀어 이동   ·   검 공격    》 회피    ↑ 점프    ◎ 잔상"
-        } else if self.pad {
-            "A 점프    X 공격    B 회피    RT 잔상    L3 지도    Start 메뉴"
-        } else {
-            "A D 이동    Space 점프    J 공격    K 회피    L 잔상    P 지도    Esc 메뉴"
+        let hint = match self.page {
+            Title if self.resume.is_some() => "이어하기는 마지막 거점에서 시작합니다",
+            Title if self.hide_tips => "설정에서 플레이 안내를 켤 수 있습니다",
+            Title => self.device(
+                "멈춤 메뉴에서 조작법을 다시 볼 수 있습니다",
+                "A로 선택   /   Start로 조작 안내 열기",
+                "Enter로 선택   /   Esc로 조작 안내 열기",
+            ),
+            Settings => "설정은 이 기기에 자동으로 저장됩니다",
+            Lab => "연습실에서 바꾼 진행은 탐험에 저장되지 않습니다",
+            Confirm | End | Map => "",
+            _ => "",
         };
-        self.label(hint, vec2(x, 510.), 18, WHITE, false);
+        if !hint.is_empty() {
+            draw_rectangle(x - 239., 486., 478., 42., INK);
+            self.label(hint, vec2(x, 507.), 19, WHITE, false);
+        }
     }
 }
 #[cfg(test)]

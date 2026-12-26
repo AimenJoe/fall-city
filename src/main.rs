@@ -1,4 +1,5 @@
 mod art;
+mod guide;
 mod interface;
 use interface::Page;
 
@@ -121,6 +122,8 @@ fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &inte
             aim: i32,
             look: f32,
             dash_cut: u32,
+            lesson: u32,
+            tips: u32,
         );
     }
     unsafe {
@@ -159,6 +162,8 @@ fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &inte
             world.player.aim as i32,
             world.player.look(),
             world.player.dash_cut as u32,
+            panel.guide.step(world) as u32,
+            (!panel.hide_tips) as u32,
         );
     }
 }
@@ -240,12 +245,14 @@ async fn main() {
                 scenario = 7;
             }
             world = w;
+            panel.guide = Default::default();
             real = true;
             panel.practice = false;
             latch = Latch::default();
             acc = 0.;
         } else if ui.reset || scenario != prev {
             world = World::new(scenario);
+            panel.guide = Default::default();
             real = false;
             panel.practice = panel.page != Page::Title;
             if panel.page != Page::Title {
@@ -282,6 +289,7 @@ async fn main() {
         while acc >= 1. / 60. {
             let x = world.player.body.x;
             world.step(latch.take(), t);
+            panel.guide.observe(&world);
             let distance = (world.player.body.x - x).abs();
             if world.player.grounded && world.player.dash == 0 && distance <= t.speed + 0.01 {
                 stride = (stride + distance) % 60.;
@@ -299,17 +307,14 @@ async fn main() {
         #[cfg(target_arch = "wasm32")]
         publish_state(scenario, &world, t, &panel);
         for e in world.events.drain(..) {
-            if panel.quiet {
-                continue;
-            }
-            if matches!(e, Event::Lift | Event::Unlock) {
+            if !panel.quiet && matches!(e, Event::Lift | Event::Unlock) {
                 if let Some(s) = &chime {
                     play_sound_once(s);
                 }
             }
             if e == Event::Hit {
                 flash = 0.09;
-                if let Some(s) = &hit {
+                if let Some(s) = hit.as_ref().filter(|_| !panel.quiet) {
                     play_sound_once(s);
                 }
             }
@@ -411,20 +416,11 @@ async fn main() {
                 if (old.body.x - world.player.body.x).abs() > 8.
                     || (old.body.y - world.player.body.y).abs() > 10.
                 {
-                    draw_circle_lines(old.body.mid(), old.body.y + 16., 13., 3., VIOLET);
-                    draw_triangle(
-                        vec2(old.body.mid(), old.body.y + 18.),
-                        vec2(old.body.x, old.body.bottom()),
-                        vec2(old.body.right(), old.body.bottom()),
-                        Color::new(0.74, 0.59, 1., 0.45),
-                    );
+                    art::afterimage(old, false);
                 }
             }
             if let Some(ghost) = world.echo.ghost {
-                rect(ghost.body, Color::new(0.7, 0.44, 1., 0.6));
-                if let Some(h) = ghost.hit {
-                    border(h, VIOLET);
-                }
+                art::afterimage(ghost, true);
             }
             let p = &world.player;
             let c = if p.hurt > 0 && p.hurt % 8 < 4 {
@@ -502,9 +498,6 @@ async fn main() {
         }
         set_camera(&screen);
         panel.draw(&world, modern);
-        if screen_height() > screen_width() {
-            text("Rotate to landscape", width / 2. - 140., -65., 30., WHITE);
-        }
         set_default_camera();
         next_frame().await;
     }
@@ -556,19 +549,22 @@ fn scene(w: &World, t: tuning::Tuning) {
         for d in [0., 65.] {
             draw_line(x + d, 382., x + d, 480., 3., color)
         }
-        text(
-            if label == "LOCKED" {
-                "-"
-            } else if x > 400. {
-                ">"
-            } else {
-                "<"
-            },
-            x + 25.,
-            394.,
-            28.,
-            color,
-        );
+        // Keep wayfinding above the mobile controls, even with large buttons.
+        let cx = x + 32.5;
+        draw_line(cx, 218., cx, 350., 2., color_u8!(35, 46, 58, 255));
+        draw_poly(cx, 195., 4, 24., 0., color);
+        draw_poly(cx, 195., 4, 21., 0., color_u8!(8, 15, 24, 255));
+        if label == "LOCKED" {
+            draw_circle_lines(cx, 192., 5., 3., color);
+            draw_rectangle(cx - 7., 193., 14., 9., color);
+        } else if label == "BEACON" {
+            draw_poly(cx, 195., 4, 9., 0., if r.reward { GOLD } else { PINK });
+        } else {
+            let d = if x > 400. { 1. } else { -1. };
+            for k in [-1., 1.] {
+                draw_line(cx + 5. * d, 195., cx - 4. * d, 195. + k * 9., 3., color);
+            }
+        }
         if label == "LOCKED" {
             for i in 0..4 {
                 draw_line(
