@@ -119,6 +119,13 @@ pub fn runner(w: &World, t: Tuning, c: Color, stride: f32, look: f32) {
     if let Some(r) = p.strike(t) {
         let progress = (p.attack_age.unwrap() - t.windup + 1) as f32 / t.active as f32;
         let arc = |a: f32, s: f32| {
+            if p.aim != 0 {
+                let base = if p.aim < 0 { r.bottom() } else { r.y };
+                return vec2(
+                    r.mid() + d * r.w * 0.5 * a.sin() * s,
+                    base + p.aim as f32 * r.h * (0.16 + 0.84 * a.cos()) * s,
+                );
+            }
             vec2(
                 x + d * (p.body.w * 0.5 + r.w * (0.16 + 0.84 * a.cos()) * s),
                 r.y + r.h * (0.5 + 0.5 * a.sin() * s),
@@ -146,7 +153,11 @@ pub fn runner(w: &World, t: Tuning, c: Color, stride: f32, look: f32) {
         }
     } else if let Some(age) = p.attack_age {
         if age < t.windup {
-            tip = at(-17., 3.);
+            tip = if p.aim == 0 {
+                at(-17., 3.)
+            } else {
+                at(18., 24. + p.aim as f32 * 24.)
+            };
         } else {
             tip = at(37., 39.);
         }

@@ -209,10 +209,10 @@ impl Panel {
     fn key(&self, i: usize) -> (Vec2, f32) {
         let s = if self.large { 1.12 } else { 1. };
         let (x, y, r) = [
-            (92., 98., 54.),
-            (205., 76., 43.),
-            (187., 180., 40.),
-            (84., 219., 38.),
+            (90., 96., 65.),
+            (223., 76., 57.),
+            (207., 204., 53.),
+            (80., 233., 50.),
         ][i];
         (vec2(self.width - 32. - (x - 32.) * s, 540. - y * s), r * s)
     }
@@ -231,12 +231,42 @@ impl Panel {
         if kind > 2 {
             self.held.retain(|(k, _)| *k != id);
             if self.stick.is_some_and(|s| s.0 == id) {
+                // A fast chord may end within one render frame. Keep its
+                // direction for the action only, never for movement or look.
+                if let Some((_, _, delta)) = self.stick {
+                    let direction = gaze(delta.y) as i8;
+                    if a.attack {
+                        a.aim = direction;
+                    }
+                    if a.jump {
+                        a.drop = direction > 0;
+                    }
+                }
                 self.stick = None;
                 self.gaze = 0.;
             }
             return;
         }
         if kind == 2 {
+            // Slide out of dash once, without releasing the steering thumb.
+            if let Some(j) = self
+                .held
+                .iter()
+                .position(|&(k, i)| k == id && self.action(i) == 2)
+            {
+                for i in 0..2 {
+                    let (c, r) = self.key(i);
+                    if p.distance(c) < r {
+                        self.held[j].1 = i;
+                        if self.action(i) == 1 {
+                            a.jump = true;
+                        } else {
+                            a.attack = true;
+                        }
+                        break;
+                    }
+                }
+            }
             if let Some((k, o, delta)) = &mut self.stick {
                 if *k == id {
                     *delta = p - *o;
@@ -384,6 +414,11 @@ impl Panel {
                 a.axis = axis(v.x);
                 self.gaze = gaze(v.y);
             }
+            a.vertical = self.gaze as i8;
+            if a.aim == 0 {
+                a.aim = a.vertical;
+            }
+            a.drop |= a.vertical > 0;
             a.jump_held |= self.held.iter().any(|(_, i)| self.action(*i) == 1);
         }
     }
@@ -514,8 +549,8 @@ impl Panel {
         let (o, delta) = self
             .stick
             .map_or((vec2(120., 441.), Vec2::ZERO), |(_, o, x)| (o, x));
-        circle(o, 81., Color::new(0.02, 0.06, 0.1, 0.47));
-        ring(o, 78., 2., Color::new(0.9, 0.88, 0.72, 0.67));
+        circle(o, 94., Color::new(0.02, 0.06, 0.1, 0.47));
+        ring(o, 91., 2., Color::new(0.9, 0.88, 0.72, 0.67));
         for d in [-1., 1.] {
             let p = o + vec2(d * 62., 0.);
             for h in [-1., 1.] {
@@ -529,8 +564,8 @@ impl Panel {
             }
         }
         let thumb = o + delta.clamp_length_max(44.);
-        circle(thumb, 31., INK);
-        ring(thumb, 29., 3., ICE);
+        circle(thumb, 37., INK);
+        ring(thumb, 35., 3., ICE);
         diamond(thumb.x, thumb.y, 8., ICE);
         for i in 0..4 {
             let (p, r) = self.key(i);
@@ -615,9 +650,9 @@ impl Panel {
             diamond(c, 243., 6., INK);
             self.label(
                 if cfg!(feature = "dev") {
-                    "0.1.6   /   LAB"
+                    "0.1.7   /   LAB"
                 } else {
-                    "0.1.6"
+                    "0.1.7"
                 },
                 vec2(self.width - 109., 501.),
                 18,
@@ -765,6 +800,15 @@ impl Panel {
                 _ => "",
             };
             self.label(&format!("{name}{suffix}"), p, 24, c, true);
+        }
+        if self.page == Pause {
+            self.label(
+                "위 + 공격   ·   공중 아래 + 공격   ·   발판 아래 + 점프   ·   대시 중 공격 / 점프",
+                vec2(x, 474.),
+                18,
+                ICE,
+                false,
+            );
         }
         let hint = if self.touch {
             "왼쪽을 밀어 이동   ·   검 공격    》 회피    ↑ 점프    ◎ 잔상"

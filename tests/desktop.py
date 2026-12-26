@@ -34,6 +34,10 @@ with sync_playwright() as p:
     page.evaluate("padAxes[1]=-1");wait('fallCityState.gaze===-1')
     page.evaluate("padAxes[1]=1");wait('fallCityState.gaze===1')
     page.evaluate("padAxes[1]=0");wait('fallCityState.gaze===0')
+    page.keyboard.down("ArrowUp");press("j");wait("fallCityState.aim===-1&&fallCityState.attack!==255");page.keyboard.up("ArrowUp")
+    wait("fallCityState.attack===255")
+    page.evaluate("padAxes[1]=-1;padButtons[2]=true");wait("fallCityState.attack!==255&&fallCityState.aim===-1")
+    page.evaluate("padAxes[1]=0;padButtons[2]=false")
     press("1");wait("fallCityState.scenario===0")
     page.locator("#glcanvas").focus()
     print("boot",state())
@@ -55,7 +59,7 @@ with sync_playwright() as p:
     press("k");wait("fallCityState.x>190");wait("fallCityState.dash===0")
     print("jump and dash",state())
     press("Tab");wait("fallCityState.windup===7")
-    press("ArrowUp");wait("fallCityState.windup===8")
+    press("ArrowUp");assert state()["windup"]==7;press("]");wait("fallCityState.windup===8")
     print("A/B and immediate tuning",state())
     # Inject a standard gamepad snapshot; this exercises browser plugin + action mapping,
     # not the physical device driver.

@@ -73,6 +73,13 @@ impl World {
         }
     }
     pub fn step(&mut self, a: Actions, t: Tuning) {
+        self.pending.vertical = a.vertical;
+        if a.attack {
+            self.pending.aim = a.aim;
+        }
+        if a.jump {
+            self.pending.drop = a.drop;
+        }
         self.pending.axis = a.axis;
         self.pending.jump_held = a.jump_held;
         self.pending.jump |= a.jump;
@@ -90,11 +97,26 @@ impl World {
         if self.player.hp == 0 || self.cleared {
             return;
         }
-        let a = self.pending;
+        let mut a = self.pending;
         self.pending = Actions::default();
         self.ticks += 1;
         if a.echo {
             self.recall();
+        }
+        // Cross only a one-way ledge, never the floor or a wall.
+        if a.jump
+            && a.drop
+            && self.player.grounded
+            && self.player.dash == 0
+            && !a.dodge
+            && self.route.ledge().is_some_and(|s| {
+                self.player.body.bottom() == s.y
+                    && self.player.body.right() > s.x
+                    && self.player.body.x < s.right()
+            })
+        {
+            self.player.drop_through();
+            a.jump = false;
         }
         let before = self.player.body.bottom();
         self.player.tick(a, t, &TERRAIN);

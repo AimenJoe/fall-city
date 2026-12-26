@@ -117,6 +117,9 @@ fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &inte
             swap: u32,
             size: u32,
             gaze: f32,
+            aim: i32,
+            look: f32,
+            dash_cut: u32,
         );
     }
     unsafe {
@@ -151,6 +154,9 @@ fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &inte
             panel.swapped as u32,
             panel.large as u32,
             panel.gaze,
+            world.player.aim as i32,
+            world.player.look(),
+            world.player.dash_cut as u32,
         );
     }
 }
@@ -224,8 +230,9 @@ async fn main() {
         }
         if panel.page != Page::Play || portrait || ui.reset {
             look = 0.;
+            world.player.look_ticks = 0;
         } else {
-            look += (panel.gaze - look) * (1. - (-10. * get_frame_time().min(0.1)).exp());
+            look += (world.player.look() - look) * (1. - (-10. * get_frame_time().min(0.1)).exp());
         }
         let paused = panel.page != Page::Play || portrait;
         if !paused {
@@ -443,7 +450,7 @@ async fn main() {
                         LIGHTGRAY,
                     );
                     text(
-                        "F/Select: row  Up/Down: tune  O: export",
+                        "F/Select: row  [] or R3+pad: tune  O: export",
                         12.,
                         122.,
                         17.,

@@ -3,6 +3,9 @@ use macroquad::prelude::*;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Actions {
     pub axis: f32,
+    pub vertical: i8,
+    pub aim: i8,
+    pub drop: bool,
     pub jump: bool,
     pub jump_held: bool,
     pub attack: bool,
@@ -17,6 +20,13 @@ impl Latch {
     pub fn push(&mut self, a: Actions) {
         // Continuous steering is independent of the buffered jump edge.
         self.pending.axis = a.axis;
+        self.pending.vertical = a.vertical;
+        if a.attack {
+            self.pending.aim = a.aim;
+        }
+        if a.jump {
+            self.pending.drop = a.drop;
+        }
         self.pending.jump_held = a.jump_held;
         self.pending.jump |= a.jump;
         self.pending.attack |= a.attack;
@@ -80,6 +90,7 @@ impl Input {
             attack: is_key_pressed(KeyCode::J),
             dodge: is_key_pressed(KeyCode::K) || is_key_pressed(KeyCode::LeftShift),
             echo: is_key_pressed(KeyCode::L),
+            ..Default::default()
         };
         let mut ui = Ui {
             gaze: (is_key_down(KeyCode::Down) || is_key_down(KeyCode::S)) as i32 as f32
@@ -101,9 +112,9 @@ impl Input {
             #[cfg(feature = "dev")]
             row: is_key_pressed(KeyCode::F),
             #[cfg(feature = "dev")]
-            increase: is_key_pressed(KeyCode::Up),
+            increase: is_key_pressed(KeyCode::RightBracket),
             #[cfg(feature = "dev")]
-            decrease: is_key_pressed(KeyCode::Down),
+            decrease: is_key_pressed(KeyCode::LeftBracket),
             #[cfg(feature = "dev")]
             export: is_key_pressed(KeyCode::O),
             #[cfg(feature = "dev")]
@@ -185,11 +196,13 @@ impl Input {
                 }
                 #[cfg(feature = "dev")]
                 {
-                    ui.increase |= pad.is_just_pressed(Button::DPadUp);
+                    ui.increase |= pad.is_currently_pressed(Button::RightStick)
+                        && pad.is_just_pressed(Button::DPadUp);
                 }
                 #[cfg(feature = "dev")]
                 {
-                    ui.decrease |= pad.is_just_pressed(Button::DPadDown);
+                    ui.decrease |= pad.is_currently_pressed(Button::RightStick)
+                        && pad.is_just_pressed(Button::DPadDown);
                 }
             }
         }

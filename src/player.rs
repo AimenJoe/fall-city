@@ -13,6 +13,10 @@ pub struct Player {
     pub grounded: bool,
     pub attack_age: Option<u8>,
     pub attack_id: u64,
+    pub aim: i8,
+    buffered_aim: i8,
+    pub dash_cut: bool,
+    pub look_ticks: i8,
     pub dash: u8,
     pub cooldown: u8,
     pub hurt: u8,
@@ -36,6 +40,10 @@ impl Player {
             grounded: true,
             attack_age: None,
             attack_id: 0,
+            aim: 0,
+            buffered_aim: 0,
+            dash_cut: false,
+            look_ticks: 0,
             dash: 0,
             cooldown: 0,
             hurt: 0,
@@ -48,6 +56,20 @@ impl Player {
             impact: 0.,
             dash_invul: 0,
         }
+    }
+    pub fn look(&self) -> f32 {
+        if self.look_ticks.abs() >= 18 {
+            self.look_ticks.signum() as f32
+        } else {
+            0.
+        }
+    }
+    pub fn drop_through(&mut self) {
+        self.body.y += 1.;
+        self.grounded = false;
+        self.coyote = 0;
+        self.jump_buffer = 0;
+        self.vy = 2.;
     }
     pub fn lift(&mut self, v: f32) {
         self.vy = -v;
@@ -65,12 +87,25 @@ impl Player {
         if age < t.windup || age >= t.windup + t.active {
             return None;
         }
+        if self.aim != 0 {
+            let y = if self.aim < 0 {
+                self.body.y - t.reach
+            } else {
+                self.body.bottom()
+            };
+            return Some(Aabb::new(self.body.mid() - 26., y, 52., t.reach));
+        }
+        let reach = if self.dash_cut {
+            t.reach + 16.
+        } else {
+            t.reach
+        };
         let x = if self.face > 0. {
             self.body.right()
         } else {
-            self.body.x - t.reach
+            self.body.x - reach
         };
-        Some(Aabb::new(x, self.body.y + 3., t.reach, self.body.h - 6.))
+        Some(Aabb::new(x, self.body.y + 3., reach, self.body.h - 6.))
     }
     pub fn hurt_by(&mut self, origin: f32) -> bool {
         if !self.can_be_hit() {
@@ -87,6 +122,14 @@ impl Player {
         true
     }
     pub fn tick(&mut self, a: Actions, t: Tuning, terrain: &[Aabb]) {
+        if a.vertical != self.look_ticks.signum() {
+            self.look_ticks = 0;
+        }
+        if a.attack || a.jump || a.dodge || self.attack_age.is_some() || self.dash > 0 {
+            self.look_ticks = 0;
+        } else {
+            self.look_ticks = (self.look_ticks + a.vertical).clamp(-18, 18);
+        }
         self.hurt = self.hurt.saturating_sub(1);
         self.cooldown = self.cooldown.saturating_sub(1);
         self.dash_invul = self.dash_invul.saturating_sub(1);
@@ -101,6 +144,7 @@ impl Player {
             self.jump_buffer.saturating_sub(1)
         };
         self.attack_buffer = if a.attack {
+            self.buffered_aim = a.aim;
             t.buffer
         } else {
             self.attack_buffer.saturating_sub(1)
@@ -136,15 +180,26 @@ impl Player {
             self.dodge_buffer = 0;
             self.vy = 0.;
         }
-        if self.jump_buffer > 0 && self.coyote > 0 && self.dash == 0 {
+        if self.jump_buffer > 0 && self.coyote > 0 {
+            if self.dash > 0 {
+                self.vx = self.face * t.dash_speed;
+                self.dash = 0;
+                self.dash_invul = 0;
+            }
             self.jumping = true;
             self.vy = -t.jump;
             self.grounded = false;
             self.coyote = 0;
             self.jump_buffer = 0;
         }
-        if self.attack_buffer > 0 && self.attack_age.is_none() && self.dash == 0 {
-            self.attack_age = Some(0);
+        if self.attack_buffer > 0 && self.attack_age.is_none() {
+            self.dash_cut = self.dash > 0;
+            self.aim = if self.dash_cut || (self.buffered_aim > 0 && self.grounded) {
+                0
+            } else {
+                self.buffered_aim
+            };
+            self.attack_age = Some(if self.dash_cut { t.windup } else { 0 });
             self.attack_id = self.attack_id.wrapping_add(1);
             self.attack_buffer = 0;
         }
