@@ -3,7 +3,7 @@ use crate::{
     input::Actions,
     tuning::Tuning,
 };
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Player {
     pub body: Aabb,
     pub vx: f32,

@@ -9,7 +9,15 @@ const INK: Color = color_u8!(7, 20, 34, 224);
 const BRASS: Color = color_u8!(250, 211, 146, 255);
 const ICE: Color = color_u8!(127, 250, 223, 255);
 const LILAC: Color = color_u8!(207, 175, 255, 255);
-const PLACES: [&str; 5] = ["회랑", "시장", "동력실", "수직로", "전망대"];
+/// 지도에 놓는 차례. 마지막 전망대만 윗줄이다.
+const PLACES: [(Room, &str); 6] = [
+    (Room::A, "회랑"),
+    (Room::B, "시장"),
+    (Room::C, "동력실"),
+    (Room::F, "종탑"),
+    (Room::D, "수직로"),
+    (Room::E, "전망대"),
+];
 #[derive(Copy, Clone, PartialEq, Debug)]
 #[repr(u32)]
 pub enum Page {
@@ -153,6 +161,7 @@ impl Panel {
                 "탄성 바닥",
                 "탐험",
                 "이동 연습",
+                "종탑",
                 "이동 비교",
                 "전투 비교",
                 "돌아가기",
@@ -175,7 +184,7 @@ impl Panel {
             Lab => (
                 vec2(
                     cx + (i % 3) as f32 * 210. - 210.,
-                    180. + (i / 3) as f32 * 76.,
+                    168. + (i / 3) as f32 * 68.,
                 ),
                 194.,
             ),
@@ -233,13 +242,13 @@ impl Panel {
             {
                 #[cfg(feature = "dev")]
                 match i {
-                    0..=8 => {
+                    0..=9 => {
                         ui.scenario = Some(i);
                         ui.reset = true;
                         self.open(Play)
                     }
-                    9 => ui.motion = true,
-                    10 => ui.toggle = true,
+                    10 => ui.motion = true,
+                    11 => ui.toggle = true,
                     _ => self.open(self.parent),
                 }
             }
@@ -570,6 +579,9 @@ impl Panel {
             B => "잔상으로 돌아가면 공격이 반복됩니다",
             C if !w.route.ability => "금빛 장치를 지나 바닥을 깨우세요",
             C => "금빛 빗금 위에 착지하면 솟아오릅니다",
+            F if w.route.gate => "문이 열렸습니다",
+            F if w.route.rung => "잔상이 종을 다시 치는 동안 문으로",
+            F => "종을 치면 문이 잠깐 열립니다",
             D => "금빛 바닥에서 뛰어올라 왼쪽 윗길로",
             E => "왼쪽은 관측등   ·   오른쪽은 출구",
             Lab => "금빛 바닥에 착지하세요",
@@ -726,32 +738,33 @@ impl Panel {
             };
             self.label(title, vec2(x, 85.), 43, BRASS, true);
             if self.page == Map {
-                for (i, place) in PLACES.iter().enumerate() {
-                    if i == 4 && !w.route.shortcut {
+                if w.route.shortcut {
+                    draw_line(x - 292., 174., x - 292., 340., 2., BRASS);
+                    draw_line(x - 292., 340., x + 292., 340., 2., BRASS);
+                    draw_line(x + 292., 340., x + 292., 276., 2., BRASS);
+                }
+                for (i, (room, place)) in PLACES.iter().enumerate() {
+                    let upper = *room == Room::E;
+                    if upper && !w.route.shortcut {
                         continue;
                     }
-                    let px = x - 270. + (i % 4) as f32 * 180.;
-                    let y = if i == 4 { 174. } else { 276. };
-                    if i > 0 && i < 4 {
-                        draw_line(px - 110., y, px - 70., y, 2., BRASS);
+                    let px = x - 292. + if upper { 0. } else { i as f32 * 146. };
+                    let y = if upper { 174. } else { 276. };
+                    if i > 0 && !upper {
+                        draw_line(px - 87., y, px - 59., y, 2., BRASS);
                     }
-                    if w.route.shortcut {
-                        draw_line(x - 270., 174., x - 270., 340., 2., BRASS);
-                        draw_line(x - 270., 340., x + 270., 340., 2., BRASS);
-                        draw_line(x + 270., 340., x + 270., 276., 2., BRASS);
-                    }
-                    let cur = w.route.room as usize == i + 2;
-                    draw_rectangle(px - 69., y - 27., 138., 54., INK);
+                    let cur = w.route.room == *room;
+                    draw_rectangle(px - 58., y - 27., 116., 54., INK);
                     draw_rectangle_lines(
-                        px - 69.,
+                        px - 58.,
                         y - 27.,
-                        138.,
+                        116.,
                         54.,
                         if cur { 5. } else { 2. },
                         if cur { ICE } else { BRASS },
                     );
                     self.label(
-                        if w.visited & (1 << (i + 2)) == 0 {
+                        if w.visited & (1 << *room as u16) == 0 {
                             "?"
                         } else {
                             place
@@ -819,7 +832,8 @@ impl Panel {
             let suffix = match (self.page, i) {
                 (Title, 0) => self
                     .resume
-                    .map_or("", |r| PLACES[(r as usize).saturating_sub(2) % 5]),
+                    .and_then(|r| PLACES.iter().find(|(room, _)| *room == r))
+                    .map_or("", |(_, name)| name),
                 (Settings, 0) => {
                     if self.swapped {
                         "   전환"
@@ -841,7 +855,7 @@ impl Panel {
                         "   켬"
                     }
                 }
-                (Lab, 9) => {
+                (Lab, 10) => {
                     if modern {
                         " NEW"
                     } else {

@@ -21,6 +21,8 @@ pub struct Tuning {
     pub dash_cooldown: u8,
     pub dash_speed: f32,
     pub reach: f32,
+    /// 종을 친 뒤 잔상 문이 열려 있는 틱. 바꾸면 docs/decisions/0008과 route의 시험도 다시 본다.
+    pub gate: u8,
 }
 impl Default for Tuning {
     fn default() -> Self {
@@ -75,6 +77,7 @@ impl Tuning {
             dash_cooldown: 30,
             dash_speed: 12.0,
             reach: 52.0,
+            gate: 40,
         }
     }
     #[cfg(feature = "dev")]
@@ -90,6 +93,6 @@ impl Tuning {
     }
     #[cfg(feature = "dev")]
     pub fn export(&self) -> String {
-        format!("modern={}\njump_buffer={}\nvariable={}\nlaunch={}\ncamera={}\nspeed={:.2}\naccel={:.2}\ngravity={:.2}\njump={:.2}\ncut_jump={:.2}\ncoyote={}\nbuffer={}\nwindup={}\nactive={}\nrecovery={}\nhitstop={}\ndash_ticks={}\ndash_invul={}\ndash_cooldown={}\ndash_speed={:.2}\nreach={:.2}\n", self.modern,self.jump_buffer,self.variable,self.launch,self.camera,self.speed,self.accel,self.gravity,self.jump,self.cut_jump,self.coyote,self.buffer,self.windup,self.active,self.recovery,self.hitstop,self.dash_ticks,self.dash_invul,self.dash_cooldown,self.dash_speed,self.reach)
+        format!("modern={}\njump_buffer={}\nvariable={}\nlaunch={}\ncamera={}\nspeed={:.2}\naccel={:.2}\ngravity={:.2}\njump={:.2}\ncut_jump={:.2}\ncoyote={}\nbuffer={}\nwindup={}\nactive={}\nrecovery={}\nhitstop={}\ndash_ticks={}\ndash_invul={}\ndash_cooldown={}\ndash_speed={:.2}\nreach={:.2}\ngate={}\n", self.modern,self.jump_buffer,self.variable,self.launch,self.camera,self.speed,self.accel,self.gravity,self.jump,self.cut_jump,self.coyote,self.buffer,self.windup,self.active,self.recovery,self.hitstop,self.dash_ticks,self.dash_invul,self.dash_cooldown,self.dash_speed,self.reach,self.gate)
     }
 }

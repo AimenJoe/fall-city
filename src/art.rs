@@ -1,4 +1,8 @@
-use crate::{tuning::Tuning, world::World};
+use crate::{
+    route::{Route, BELL, GATE},
+    tuning::Tuning,
+    world::World,
+};
 use macroquad::prelude::*;
 pub fn viaduct(left: f32, width: f32) {
     let ink = color_u8!(6, 16, 29, 255);
@@ -165,4 +169,89 @@ pub fn runner(w: &World, t: Tuning, c: Color, stride: f32, look: f32) {
     line(hand, tip, 6., ink);
     line(hand, tip, 3., WHITE);
     draw_circle(hand.x, hand.y, 4., GOLD);
+}
+/// 종탑의 종과 문. 문이 내려오는 높이가 곧 남은 시간이다.
+pub fn belfry(r: &Route, ticks: u64, t: Tuning) {
+    let ink = color_u8!(8, 18, 30, 255);
+    let brass = color_u8!(206, 160, 92, 255);
+    let wood = color_u8!(48, 61, 72, 255);
+    let x = BELL.mid();
+    let left = f32::from(r.chime) / f32::from(t.gate.max(1));
+    let lit = r.gate || r.chime > 0;
+    // 종을 매단 틀. 종은 치면 흔들리다 잦아든다.
+    for d in [-34., 34.] {
+        draw_rectangle(x + d - 4., 372., 8., 108., wood);
+        draw_line(x + d * 0.4, 368., x + d, 392., 4., wood);
+    }
+    draw_rectangle(x - 44., 362., 88., 10., wood);
+    draw_line(x - 44., 362., x + 44., 362., 2., brass);
+    let swing = (ticks as f32 * 0.7).sin() * 9. * left;
+    let top = vec2(x, 376.);
+    let at = |u: f32, v: f32| top + vec2(u + swing * v / 80., v);
+    draw_line(top.x, 370., at(0., 28.).x, at(0., 28.).y, 3., ink);
+    for (grow, c) in [(3., ink), (0., if lit { GOLD } else { brass })] {
+        let (a, b) = (at(-9. - grow, 28. - grow), at(9. + grow, 28. - grow));
+        let (d, e) = (at(-17. - grow, 84. + grow), at(17. + grow, 84. + grow));
+        draw_triangle(a, b, d, c);
+        draw_triangle(b, d, e, c);
+        draw_circle(at(0., 29.).x, at(0., 29.).y, 9. + grow, c);
+    }
+    draw_line(
+        at(-15., 74.).x,
+        at(0., 74.).y,
+        at(15., 74.).x,
+        at(0., 74.).y,
+        2.,
+        ink,
+    );
+    draw_circle(at(0., 90.).x, at(0., 90.).y, 5., brass);
+    if r.chime > 0 {
+        let spread = 1. - left;
+        draw_circle_lines(
+            x,
+            434.,
+            30. + 60. * spread,
+            3.,
+            Color::new(1., 0.84, 0.4, left),
+        );
+    }
+    // 빠르게 솟고 천천히 내려온다.
+    let gap = if r.gate {
+        132.
+    } else {
+        132. * left.min((1. - left) * 6.)
+    };
+    let foot = GATE.bottom() - gap;
+    let c = if lit { GOLD } else { brass };
+    let stone = color_u8!(34, 57, 69, 255);
+    // 문이 드나드는 벽.
+    let (l, w) = (GATE.x - 14., GATE.w + 28.);
+    draw_rectangle(l, -120., w, 446., ink);
+    for i in 0..14 {
+        let y = 290. - i as f32 * 30.;
+        draw_rectangle(l + 3., y, w - 6., 27., stone);
+        let seam = l + if i % 2 == 0 { 14. } else { 30. };
+        draw_line(seam, y, seam, y + 27., 2., ink);
+    }
+    draw_rectangle(l - 4., 318., w + 8., 10., brass);
+    // 통째로 내려오는 무거운 문짝.
+    let (l, w) = (GATE.x - 6., GATE.w + 12.);
+    draw_rectangle(l, 328., w, foot - 328., ink);
+    draw_rectangle(
+        l + 3.,
+        328.,
+        w - 6.,
+        foot - 331.,
+        color_u8!(74, 60, 58, 255),
+    );
+    draw_line(GATE.mid(), 328., GATE.mid(), foot - 3., 2., ink);
+    for up in [8., 72., 136.] {
+        let y = foot - up;
+        if y > 334. {
+            draw_rectangle(l - 2., y - 5., w + 4., 10., c);
+            for d in [-8., 8.] {
+                draw_circle(GATE.mid() + d, y, 2., ink);
+            }
+        }
+    }
 }

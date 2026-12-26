@@ -139,6 +139,7 @@ impl Input {
                 KeyCode::Key7,
                 KeyCode::Key8,
                 KeyCode::Key9,
+                KeyCode::Key0,
             ]
             .iter()
             .position(|k| is_key_pressed(*k)),
