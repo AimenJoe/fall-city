@@ -52,6 +52,7 @@ impl World {
         p.attack_age = None;
         self.echo.replay = std::mem::take(&mut self.echo.history);
         self.echo.uses += 1;
+        self.drop_grip();
         self.events.push(Event::Lift);
     }
     pub fn record(&mut self, t: Tuning) {

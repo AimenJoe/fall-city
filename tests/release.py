@@ -25,7 +25,7 @@ with sync_playwright() as pw:
  def menu(i):wait('document.querySelector("#cover.done")&&fallCityState.menu==='+str(i))
  menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
- assert state()['version']=='0.1.8' and state()['dev']==int('dev' in sys.argv)
+ assert state()['version']=='0.1.9' and state()['dev']==int('dev' in sys.argv)
  tap(318,267);menu(4)
  tap(422,119);wait('fallCityState.swap===1')
  tap(422,167);wait('fallCityState.size===1')
@@ -152,17 +152,46 @@ with sync_playwright() as pw:
   def hold(x):contact('down',4,x,318)
   def up():contact('up',4,126,318)
  hold(126)
- for room in (3,4,8):wait('fallCityState.room==='+str(room))
- # The belfry gate stops a plain run. Ring the bell, recall to the gate, and let the echo ring it again.
- wait('fallCityState.x===646&&fallCityState.ready');up()
- assert state()['flags']==1
- hold(50);wait('fallCityState.x<198');up()
- tap(778,319);wait('fallCityState.attack>=5&&fallCityState.attack!==255');tap(783,232);wait('fallCityState.uses===1')
- hold(126);wait('fallCityState.flags===17');wait('fallCityState.room===5')
- up()
- print('belfry opens for the echo OK',flush=True)
+ wait('fallCityState.room===3')
+ # Exercise an actual run, not the isolated training scene. Use the optional
+ # route to verify that learned skills follow a checkpoint across reloads.
+ skills=(1<<6)|(1<<7)|(1<<8)  # Grip, Throw, Crash
+ if 'latch' in sys.argv:
+  wait('fallCityState.x>=305');up();wait('fallCityState.vx===0')
+  contact('down',1,87,356);wait('fallCityState.gaze===1')
+  tap(778,319);wait('fallCityState.holding===1')
+  contact('up',1,87,356);wait('fallCityState.gaze===0')
+  tap(778,319);wait(f'(fallCityState.moves&{skills})==={skills}')
+  assert state()['enemy_hp']==6
+  p.reload();menu(1);tap(318,213);menu(0)
+  wait('fallCityState.room===3')
+  assert state()['moves']&skills==skills and not state()['holding']
+  hold(126)
+ for room in (4,8):wait('fallCityState.room==='+str(room))
+ if 'latch' in sys.argv:
+  wait('fallCityState.x>=559');up();wait('fallCityState.vx===0')
+  contact('down',0,696,335);wait('fallCityState.y<344')
+  contact('down',1,87,356);tap(778,319);wait('fallCityState.flags===17')
+  contact('up',0,696,335);contact('up',1,87,356)
+  assert state()['uses']==0
+  hold(126);wait('fallCityState.room===5');up()
+  print('belfry opens without echo OK',flush=True)
+ else:
+  # The belfry gate stops a plain run. Ring the bell, recall to the gate, and let the echo ring it again.
+  wait('fallCityState.x===646&&fallCityState.ready');up()
+  assert state()['flags']==1
+  hold(50);wait('fallCityState.x<198');up()
+  tap(778,319);wait('fallCityState.attack>=5&&fallCityState.attack!==255');tap(783,232);wait('fallCityState.uses===1')
+  hold(126);wait('fallCityState.flags===17');wait('fallCityState.room===5')
+  up()
+  print('belfry opens for the echo OK',flush=True)
  for room,n in [(2,1),(6,2)]:
-  hold(126);wait('fallCityState.x>320');up();tap(696,335);wait('fallCityState.lifts==='+str(n)+'&&fallCityState.y===242')
+  # Stop inside the near edge of the pad. A delayed release farther right
+  # can draw the gatekeeper's rush before the jump reaches the upper ledge.
+  hold(126);wait('fallCityState.x>=298');up();wait('fallCityState.vx===0')
+  assert 300<=state()['x']+14<=480,state()
+  tap(696,335)
+  wait(f'fallCityState.lifts==={n}&&fallCityState.grounded&&fallCityState.y===242')
   hold(50);wait('fallCityState.room==='+str(room))
   if room==6:wait('fallCityState.flags===23')
   up()
@@ -175,12 +204,44 @@ with sync_playwright() as pw:
  tap(422,273);menu(1);p.reload();menu(1)
  p.screenshot(path='tests/continue-smoke.png')
  tap(318,213);menu(0);wait('fallCityState.room===6&&fallCityState.flags===23')
+ # The lit beacon opens a way back. Resume at the new checkpoint before
+ # entering the market again and keep both the shortcut and the reward.
+ hold(50);wait('fallCityState.room===2');up()
+ assert 'at=a' in saved(),saved()
+ p.reload();menu(1);tap(318,213);menu(0)
+ wait('fallCityState.room===2&&fallCityState.flags===23')
+ hold(126);wait('fallCityState.room===3');up()
+ assert 'at=b' in saved() and state()['flags']==23,saved()
+ if 'latch' in sys.argv:
+  assert state()['moves']&skills==skills and f'moves={skills}' in saved(),saved()
+ print('beacon return, checkpoint change and revisit OK',flush=True)
  # Starting over asks first, and then the old run must not come back.
  tap(792,43);menu(2);tap(276,278);menu(1)
- tap(318,258);menu(6);tap(422,224);menu(1);assert 'at=e' in saved()
+ tap(318,258);menu(6);tap(422,224);menu(1);assert 'at=b' in saved()
  tap(318,258);menu(6);tap(422,274);menu(0);wait('fallCityState.room===2&&fallCityState.flags===0')
- assert saved() is None,saved()
+ assert saved() is None and state()['moves']==0,saved()
  p.reload();menu(1);tap(318,219);menu(0);wait('fallCityState.room===2&&fallCityState.flags===0')
  print('settings and run survive reload, start over clears it OK',flush=True)
+ p.reload();menu(1)
+ # Combat training is available in production and leaves the real run alone.
+ tap(318,305);menu(8)
+ tap(265,150);wait('fallCityState.weapon===1')
+ tap(265,194);wait('fallCityState.weapon===2')
+ tap(265,237);wait('fallCityState.extras===0')
+ p.reload();menu(1);wait('fallCityState.weapon===2&&fallCityState.extras===0')
+ tap(318,305);menu(8);tap(265,237);tap(265,107)
+ wait('fallCityState.weapon===0&&fallCityState.extras===1')
+ tap(265,280);menu(0);wait('fallCityState.scenario===10')
+ contact('down',1,87,356);tap(778,319);wait('fallCityState.holding===1')
+ contact('up',1,87,356);wait('fallCityState.gaze===0')
+ tap(778,319);wait('!fallCityState.holding&&(fallCityState.moves&256)')
+ assert state()['enemy_hp']<=9
+ tap(792,43);menu(2);tap(276,314);menu(8)
+ tap(265,150);wait('fallCityState.weapon===1')
+ tap(265,280);menu(2);tap(276,108);menu(0)
+ wait('fallCityState.windup===7')
+ tap(792,43);menu(2);tap(276,278);menu(1)
+ assert saved() is None
+ print('armory, optional effects, grab, throw, collision, practice isolation OK',flush=True)
  assert not errors,errors
  print('OK',state());b.close()

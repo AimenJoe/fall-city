@@ -75,6 +75,7 @@ pub struct Progress {
     wins: u16,
     visited: u16,
     deaths: u32,
+    moves: u32,
 }
 impl Progress {
     fn of(w: &World) -> Self {
@@ -88,6 +89,7 @@ impl Progress {
             wins: r.wins,
             visited: w.visited,
             deaths: r.deaths,
+            moves: w.fight.seen,
         }
     }
     fn fresh() -> Self {
@@ -115,6 +117,7 @@ impl Progress {
             wins: r.rooms("won"),
             visited: r.rooms("seen") | 1 << A as u16 | 1 << checkpoint as u16,
             deaths: r.get("deaths").parse().unwrap_or(0),
+            moves: r.get("moves").parse().unwrap_or(0),
         })
     }
     fn write(&self, r: &mut Record) {
@@ -128,10 +131,14 @@ impl Progress {
         r.set_rooms("won", self.wins);
         r.set_rooms("seen", self.visited);
         r.set("deaths", self.deaths);
+        if self.moves != 0 {
+            r.set("moves", self.moves);
+        }
     }
     fn world(&self) -> World {
         let mut w = World::new(7);
         w.visited = self.visited;
+        w.fight.seen = self.moves;
         let r = &mut w.route;
         r.ability = self.ability;
         r.shortcut = self.shortcut;
@@ -152,6 +159,8 @@ pub struct Settings {
     pub large: bool,
     pub quiet: bool,
     pub hide_tips: bool,
+    pub weapon: crate::combat::Weapon,
+    pub simple: bool,
 }
 impl Settings {
     fn read(r: &Record) -> Self {
@@ -160,11 +169,20 @@ impl Settings {
             large: r.on("large"),
             quiet: r.on("quiet"),
             hide_tips: r.on("hide_tips"),
+            simple: r.on("simple"),
+            weapon: crate::combat::Weapon::ALL
+                .get(r.get("weapon").parse::<usize>().unwrap_or(0))
+                .copied()
+                .unwrap_or_default(),
         }
     }
     /// 사람이 바꾼 칸만 적는다. 나중에 기본값을 바꿔도 고른 것과 기본을 가를 수 있다.
     fn write(&self, old: &Self, r: &mut Record) {
+        if old.weapon != self.weapon {
+            r.set("weapon", self.weapon as u8);
+        }
         for (k, new, old) in [
+            ("simple", self.simple, old.simple),
             ("swap", self.swapped, old.swapped),
             ("large", self.large, old.large),
             ("quiet", self.quiet, old.quiet),
@@ -496,6 +514,7 @@ mod tests {
                 wins: 1 << B as u16 | 1 << C as u16 | 1 << D as u16,
                 visited: ROOMS.iter().fold(0, |v, (_, r)| v | 1 << *r as u16),
                 deaths: u32::MAX,
+                moves: 726,
             };
             let mut r = Record::default();
             p.write(&mut r);
