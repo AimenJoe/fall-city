@@ -11,10 +11,13 @@ handlers.blur();assert.equal(pop()[0],5);fire('pointermove',2,500);assert.equal(
 // Adjacent large IDs collapse when sent directly as floats. Releasing either
 // contact must not interrupt the other, even if explicit capture fails.
 host.setPointerCapture=()=>{throw new Error('capture unavailable')};
-for(const x of [100,700]){
+assert.equal(Math.fround(16777216),Math.fround(16777217));
+for(const end of ['pointerup','pointercancel','lostpointercapture'])for(const x of [100,700]){
  fire('pointerdown',16777216,x);fire('pointerdown',16777217,800-x);
  const a=Math.fround(pop()[1]),b=Math.fround(pop()[1]);assert.notEqual(a,b);
- fire('pointerup',16777216,x);fire('pointermove',16777217,300);
- assert.equal(pop()[1],a);assert.equal(pop()[1],b);
+ fire(end,16777216,x);fire('pointermove',16777217,300);
+ assert.deepEqual(pop().slice(0,2),[end==='pointerup'?3:4,a]);assert.equal(pop()[1],b);
+ fire('pointerdown',16777218,x);assert.notEqual(pop()[1],b);
+ fire('pointerup',16777218,x);assert.equal(pop()[0],3);
  fire('pointercancel',16777217,300);assert.equal(pop()[1],b);
 }

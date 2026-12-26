@@ -91,7 +91,13 @@ with sync_playwright() as pw:
  contact('up',0,696,335)
  contact('move',2,126,318);wait('fallCityState.vx>0')
  contact('cancel',2,126,318);wait('fallCityState.grounded&&fallCityState.vx===0')
- print('jump-first, overlapping thumbs, independent release OK',flush=True)
+ # Cancelling jump must leave the other finger free to reverse.
+ contact('down',0,696,335);contact('down',1,126,318)
+ wait('!fallCityState.grounded&&fallCityState.vx>0')
+ contact('cancel',0,696,335);contact('move',1,50,318)
+ wait('fallCityState.vx<0')
+ contact('up',1,50,318);wait('fallCityState.grounded&&fallCityState.vx===0')
+ print('jump-first, overlapping thumbs, independent release and cancel OK',flush=True)
  tap(792,43);menu(2);tap(422,263);menu(6);tap(422,274);menu(0)
  for w,h in [(390,844),(568,320),(844,390)]:
   p.set_viewport_size(dict(width=w,height=h));wait('innerWidth==='+str(w))
