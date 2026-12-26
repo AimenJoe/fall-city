@@ -2,6 +2,8 @@
 set -euo pipefail
 cargo fmt --check
 node tests/touch.cjs
+node tests/save.cjs
+python3 tests/test_glyphs.py
 for flags in '' '--no-default-features'; do
   cargo test --locked $flags
   cargo clippy --locked --all-targets $flags -- -D warnings

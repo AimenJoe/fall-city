@@ -105,6 +105,10 @@ impl World {
     }
     pub fn respawn(&mut self) {
         self.route.deaths += 1;
+        self.wake();
+    }
+    /// 체크포인트에서 다시 선다. 이어하기도 되살아날 때와 같은 규칙을 쓴다.
+    pub fn wake(&mut self) {
         self.player.hp = 6;
         self.enter(self.route.checkpoint, 140.);
         self.route.notice = 90;

@@ -86,6 +86,30 @@ with sync_playwright() as p:
     # Resize narrow mobile-landscape viewport: actual canvas still renders, no state loss.
     page.set_viewport_size({"width":844,"height":390});prior=state()["tick"];wait(f"fallCityState.tick>{prior}")
     page.screenshot(path=str(ROOT/"tests/mobile-smoke.png"))
+    # A saved run resumes by keyboard, and practice never touches it.
+    page.set_viewport_size({"width":960,"height":540})
+    def saved(): return page.evaluate("localStorage.getItem('fallcity.dev.save')")
+    def reopen(text):
+        page.evaluate("t=>localStorage.setItem('fallcity.dev.save',t)",text)
+        page.reload();wait("fallCityState.menu===1");page.locator("#glcanvas").focus()
+    run="ability=1\nat=d\ndeaths=2\nseen=abcd\nv=1\nwon=bc\n"
+    reopen(run)
+    press("Enter");wait("fallCityState.room===5&&fallCityState.flags===1&&fallCityState.deaths===2&&fallCityState.enemy_hp>0")
+    press("1");wait("fallCityState.scenario===0")
+    press("8");wait("fallCityState.scenario===7&&fallCityState.room===2")
+    page.keyboard.down("d");wait("fallCityState.room===3");page.keyboard.up("d")
+    press("r");wait("fallCityState.room===2")
+    assert saved()==run,saved()
+    print("resume and separate practice",state())
+    # Damaged text falls back to a new run instead of stopping the game.
+    reopen("\u0000=\nat=zz\nv=?")
+    press("Enter");wait("fallCityState.menu===0&&fallCityState.room===2&&fallCityState.flags===0")
+    # A browser that refuses storage still lets the run go on.
+    page.add_init_script("Storage.prototype.setItem=Storage.prototype.getItem=Storage.prototype.removeItem=()=>{throw new DOMException('blocked','SecurityError')}")
+    page.reload();wait("fallCityState.menu===1");page.locator("#glcanvas").focus()
+    press("Enter");page.keyboard.down("d");wait("fallCityState.room===4");page.keyboard.up("d")
+    page.screenshot(path=str(ROOT/"tests/storage-smoke.png"))
+    print("damaged and blocked storage",state())
     assert not errors, errors
     print("browser smoke ok; no unexpected errors")
     browser.close()

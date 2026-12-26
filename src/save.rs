@@ -1,0 +1,593 @@
+//! 진행과 설정을 기기에 남긴다(docs/decisions/0007-persistent-save.md).
+//!
+//! 형식은 `키=값` 줄이다. 모르는 키와 모르는 방은 지우지 않고 그대로 다시 쓰고, 깨진 줄은 건너뛴다.
+//! 웹은 localStorage(web/save.js), 앱은 앱 전용 폴더의 파일에 둔다. 진행은 이어지는 탐험 하나뿐이라 칸도 하나다.
+use crate::{
+    route::Room::{self, *},
+    world::World,
+};
+use std::collections::BTreeMap;
+
+const ROOMS: [(char, Room); 5] = [('a', A), ('b', B), ('c', C), ('d', D), ('e', E)];
+/// 지금 형식. 뒤에 키를 더하는 것으로는 올리지 않고, 있던 키의 뜻이 바뀔 때만 올린다.
+const FORMAT: u32 = 1;
+
+#[derive(Clone, Copy, Debug)]
+pub enum Cell {
+    Progress,
+    Settings,
+}
+
+#[derive(Clone, Default, Debug, PartialEq)]
+struct Record(BTreeMap<String, String>);
+impl Record {
+    fn parse(text: &str) -> Self {
+        Self(
+            text.lines()
+                .filter_map(|l| l.split_once('='))
+                .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+                .filter(|(k, _)| !k.is_empty())
+                .collect(),
+        )
+    }
+    fn text(&self) -> String {
+        self.0.iter().map(|(k, v)| format!("{k}={v}\n")).collect()
+    }
+    fn get(&self, k: &str) -> &str {
+        self.0.get(k).map_or("", String::as_str)
+    }
+    fn on(&self, k: &str) -> bool {
+        self.get(k) == "1"
+    }
+    fn set(&mut self, k: &str, v: impl ToString) {
+        self.0.insert(k.into(), v.to_string());
+    }
+    /// 방 글자 묶음을 `Room` 비트로 읽는다.
+    fn rooms(&self, k: &str) -> u8 {
+        ROOMS
+            .iter()
+            .filter(|(c, _)| self.get(k).contains(*c))
+            .fold(0, |bits, (_, r)| bits | 1 << *r as u8)
+    }
+    /// 이 판이 모르는 방 글자는 뒤에 남긴다.
+    fn set_rooms(&mut self, k: &str, bits: u8) {
+        let known = ROOMS
+            .iter()
+            .filter(|(_, r)| bits & (1 << *r as u8) != 0)
+            .map(|(c, _)| *c);
+        let newer = self
+            .get(k)
+            .chars()
+            .filter(|c| ROOMS.iter().all(|(known, _)| known != c));
+        let v: String = known.chain(newer).collect();
+        self.set(k, v);
+    }
+}
+
+/// 탐험을 다시 세우는 데 필요한 것만. 체력·위치·적은 되살아날 때와 같은 규칙으로 다시 정해진다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Progress {
+    pub checkpoint: Room,
+    ability: bool,
+    shortcut: bool,
+    reward: bool,
+    wins: u8,
+    visited: u8,
+    deaths: u32,
+}
+impl Progress {
+    fn of(w: &World) -> Self {
+        let r = &w.route;
+        Self {
+            checkpoint: r.checkpoint,
+            ability: r.ability,
+            shortcut: r.shortcut,
+            reward: r.reward,
+            wins: r.wins,
+            visited: w.visited,
+            deaths: r.deaths,
+        }
+    }
+    fn fresh() -> Self {
+        Self::of(&World::new(7))
+    }
+    fn read(r: &Record) -> Option<Self> {
+        let at = ROOMS
+            .iter()
+            .find(|(c, _)| r.get("at") == c.to_string())
+            .map(|(_, r)| *r);
+        match r.get("v").parse::<u32>() {
+            Ok(FORMAT) => {}
+            // 형식 번호 줄만 깨졌으면 나머지를 살린다. 더 새로운 형식은 뜻을 모르니 읽지 않는다.
+            Err(_) if at.is_some() => {}
+            _ => return None,
+        }
+        // 없어진 방이면 처음 방에서 다시 선다. 얻은 것은 그대로다.
+        let checkpoint = at.unwrap_or(A);
+        Some(Self {
+            checkpoint,
+            ability: r.on("ability"),
+            shortcut: r.on("shortcut"),
+            reward: r.on("beacon"),
+            wins: r.rooms("won"),
+            visited: r.rooms("seen") | 1 << A as u8 | 1 << checkpoint as u8,
+            deaths: r.get("deaths").parse().unwrap_or(0),
+        })
+    }
+    fn write(&self, r: &mut Record) {
+        let at = ROOMS.iter().find(|(_, room)| *room == self.checkpoint);
+        r.set("v", FORMAT);
+        r.set("at", at.map_or('a', |(c, _)| *c));
+        r.set("ability", self.ability as u8);
+        r.set("shortcut", self.shortcut as u8);
+        r.set("beacon", self.reward as u8);
+        r.set_rooms("won", self.wins);
+        r.set_rooms("seen", self.visited);
+        r.set("deaths", self.deaths);
+    }
+    fn world(&self) -> World {
+        let mut w = World::new(7);
+        w.visited = self.visited;
+        let r = &mut w.route;
+        r.ability = self.ability;
+        r.shortcut = self.shortcut;
+        r.reward = self.reward;
+        r.wins = self.wins;
+        r.boss = self.wins & (1 << D as u8) != 0;
+        r.deaths = self.deaths;
+        r.checkpoint = self.checkpoint;
+        w.wake();
+        w
+    }
+}
+
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Settings {
+    pub swapped: bool,
+    pub large: bool,
+    pub quiet: bool,
+}
+impl Settings {
+    fn read(r: &Record) -> Self {
+        Self {
+            swapped: r.on("swap"),
+            large: r.on("large"),
+            quiet: r.on("quiet"),
+        }
+    }
+    /// 사람이 바꾼 칸만 적는다. 나중에 기본값을 바꿔도 고른 것과 기본을 가를 수 있다.
+    fn write(&self, old: &Self, r: &mut Record) {
+        for (k, new, old) in [
+            ("swap", self.swapped, old.swapped),
+            ("large", self.large, old.large),
+            ("quiet", self.quiet, old.quiet),
+        ] {
+            if new != old {
+                r.set(k, new as u8);
+            }
+        }
+    }
+}
+
+pub trait Disk {
+    /// 없거나 못 읽으면 빈 글.
+    fn read(&self, cell: Cell) -> String;
+    /// 빈 글이면 지운다. 남기지 못했으면 거짓.
+    fn write(&mut self, cell: Cell, text: &str) -> bool;
+}
+
+pub struct Saves<T: Disk = Device> {
+    disk: T,
+    progress: Record,
+    settings: Record,
+    /// 저장소에 있다고 아는 것. 같으면 쓰지 않으니 아무 때나 불러도 된다.
+    known: Option<Progress>,
+    chosen: Settings,
+    dirty: [bool; 2],
+    failing: bool,
+}
+impl<T: Disk> Saves<T> {
+    pub fn load(disk: T) -> Self {
+        let text = disk.read(Cell::Progress);
+        let progress = Record::parse(&text);
+        let settings = Record::parse(&disk.read(Cell::Settings));
+        Self {
+            known: Progress::read(&progress),
+            chosen: Settings::read(&settings),
+            progress,
+            settings,
+            disk,
+            dirty: [false; 2],
+            failing: false,
+        }
+    }
+    pub fn settings(&self) -> Settings {
+        self.chosen
+    }
+    /// 이어 할 탐험이 다시 서는 방.
+    pub fn resume_room(&self) -> Option<Room> {
+        self.known.map(|p| p.checkpoint)
+    }
+    pub fn resume(&self) -> Option<World> {
+        self.known.map(|p| p.world())
+    }
+    /// 새 탐험을 시작한다. 옛 진행을 그 자리에서 지워야 곧바로 꺼도 되살아나지 않는다.
+    pub fn restart(&mut self) -> bool {
+        self.known = None;
+        if self.progress != Record::default() {
+            self.progress = Record::default();
+            self.dirty[0] = true;
+        }
+        self.flush()
+    }
+    /// 달라진 것이 있을 때만 쓴다. 저장에 실패하기 시작한 순간에만 거짓을 돌려준다.
+    pub fn keep(&mut self, w: &World) -> bool {
+        let now = Progress::of(w);
+        // 첫 방만 본 새 탐험은 이어 할 것이 없다.
+        if self.known != Some(now) && (self.known.is_some() || now != Progress::fresh()) {
+            now.write(&mut self.progress);
+            self.known = Some(now);
+            self.dirty[0] = true;
+            return self.flush();
+        }
+        true
+    }
+    pub fn choose(&mut self, s: Settings) -> bool {
+        if s == self.chosen {
+            return true;
+        }
+        s.write(&self.chosen, &mut self.settings);
+        self.settings.set("v", FORMAT);
+        self.chosen = s;
+        self.dirty[1] = true;
+        self.flush()
+    }
+    /// 못 쓴 칸은 남겨 두었다가 다음에 무엇이든 쓸 때 다시 쓴다.
+    fn flush(&mut self) -> bool {
+        for (i, cell, record) in [
+            (0, Cell::Progress, &self.progress),
+            (1, Cell::Settings, &self.settings),
+        ] {
+            if self.dirty[i] {
+                self.dirty[i] = !self.disk.write(cell, &record.text());
+            }
+        }
+        let failed = self.dirty.contains(&true);
+        let news = failed && !self.failing;
+        self.failing = failed;
+        !news
+    }
+}
+
+/// 이 기기의 저장소. 개발판은 운영판과 다른 칸을 쓴다.
+pub struct Device;
+
+#[cfg(target_arch = "wasm32")]
+mod web {
+    use super::{Cell, Device, Disk};
+    extern "C" {
+        fn fall_city_save_len(cell: u32) -> u32;
+        fn fall_city_save_read(cell: u32, ptr: *mut u8, len: u32);
+        fn fall_city_save_write(cell: u32, ptr: *const u8, len: u32) -> u32;
+    }
+    #[no_mangle]
+    pub extern "C" fn fall_city_save_crate_version() -> u32 {
+        1
+    }
+    fn slot(cell: Cell) -> u32 {
+        cell as u32 + 2 * cfg!(feature = "dev") as u32
+    }
+    impl Disk for Device {
+        fn read(&self, cell: Cell) -> String {
+            // SAFETY: JS는 방금 알려 준 길이까지만 이 버퍼에 쓴다.
+            let bytes = unsafe {
+                let mut b = vec![0; fall_city_save_len(slot(cell)) as usize];
+                fall_city_save_read(slot(cell), b.as_mut_ptr(), b.len() as u32);
+                b
+            };
+            String::from_utf8_lossy(&bytes).into_owned()
+        }
+        fn write(&mut self, cell: Cell, text: &str) -> bool {
+            // SAFETY: JS는 이 범위를 읽기만 한다.
+            unsafe { fall_city_save_write(slot(cell), text.as_ptr(), text.len() as u32) == 1 }
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+mod native {
+    use super::{Cell, Device, Disk};
+    use std::{
+        env::var_os,
+        fs, io,
+        path::{Path, PathBuf},
+    };
+    /// 앱 전용 폴더. 두 게임(Naïl, Knellroot)과 같은 자리 고르기다.
+    fn folder() -> Option<PathBuf> {
+        if let Some(d) = var_os("FALL_CITY_SAVE_DIR") {
+            return Some(d.into());
+        }
+        if cfg!(target_os = "android") {
+            let line = fs::read_to_string("/proc/self/cmdline").ok()?;
+            let package = line.split(['\0', ':']).next()?.trim();
+            return (!package.is_empty()).then(|| format!("/data/data/{package}/files").into());
+        }
+        let base: PathBuf = if cfg!(target_os = "windows") {
+            var_os("APPDATA")?.into()
+        } else if cfg!(any(target_os = "macos", target_os = "ios")) {
+            PathBuf::from(var_os("HOME")?).join("Library/Application Support")
+        } else if let Some(d) = var_os("XDG_DATA_HOME") {
+            d.into()
+        } else {
+            PathBuf::from(var_os("HOME")?).join(".local/share")
+        };
+        Some(base.join("fall-city"))
+    }
+    fn path(cell: Cell) -> Option<PathBuf> {
+        let name = match (cell, cfg!(feature = "dev")) {
+            (Cell::Progress, false) => "save.txt",
+            (Cell::Settings, false) => "settings.txt",
+            (Cell::Progress, true) => "dev-save.txt",
+            (Cell::Settings, true) => "dev-settings.txt",
+        };
+        Some(folder()?.join(name))
+    }
+    pub fn read(p: &Path) -> String {
+        fs::read(p).map_or(String::new(), |b| String::from_utf8_lossy(&b).into_owned())
+    }
+    /// 임시 파일에 쓰고 이름을 바꾼다. 쓰다 꺼져도 옛 저장이 남는다.
+    pub fn write(p: &Path, text: &str) -> io::Result<()> {
+        if text.is_empty() {
+            return match fs::remove_file(p) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            };
+        }
+        if let Some(d) = p.parent() {
+            fs::create_dir_all(d)?;
+        }
+        let part = p.with_extension("part");
+        fs::write(&part, text)?;
+        fs::rename(&part, p)
+    }
+    impl Disk for Device {
+        fn read(&self, cell: Cell) -> String {
+            path(cell).map_or(String::new(), |p| read(&p))
+        }
+        fn write(&mut self, cell: Cell, text: &str) -> bool {
+            path(cell).is_some_and(|p| write(&p, text).is_ok())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{input::Actions, tuning::Tuning};
+    use std::{cell::RefCell, rc::Rc};
+    #[derive(Default)]
+    struct Memory {
+        text: [String; 2],
+        writes: usize,
+        broken: bool,
+    }
+    #[derive(Clone, Default)]
+    struct Shared(Rc<RefCell<Memory>>);
+    impl Disk for Shared {
+        fn read(&self, cell: Cell) -> String {
+            self.0.borrow().text[cell as usize].clone()
+        }
+        fn write(&mut self, cell: Cell, text: &str) -> bool {
+            let mut m = self.0.borrow_mut();
+            m.writes += 1;
+            if !m.broken {
+                m.text[cell as usize] = text.into();
+            }
+            !m.broken
+        }
+    }
+    impl Shared {
+        fn with(progress: &str) -> Self {
+            let s = Self::default();
+            s.0.borrow_mut().text[0] = progress.into();
+            s
+        }
+        fn progress(&self) -> String {
+            self.0.borrow().text[0].clone()
+        }
+        fn writes(&self) -> usize {
+            self.0.borrow().writes
+        }
+        fn open(&self) -> Saves<Shared> {
+            Saves::load(self.clone())
+        }
+    }
+    fn walk(w: &mut World, s: &mut Saves<Shared>, axis: f32, until: impl Fn(&World) -> bool) {
+        for _ in 0..900 {
+            w.step(
+                Actions {
+                    axis,
+                    ..Default::default()
+                },
+                Tuning::default(),
+            );
+            assert!(s.keep(w));
+            if until(w) {
+                return;
+            }
+        }
+        panic!("stalled {:?}", w.route);
+    }
+    #[test]
+    fn walking_saves_at_milestones_and_resumes_like_a_revival() {
+        let disk = Shared::default();
+        let mut s = disk.open();
+        assert!(s.resume().is_none() && s.restart());
+        let mut w = World::new(7);
+        walk(&mut w, &mut s, 1., |w| w.player.body.x > 700.);
+        assert_eq!(disk.writes(), 0);
+        assert!(disk.open().resume().is_none());
+        walk(&mut w, &mut s, 1., |w| w.route.room == B);
+        assert_eq!(disk.writes(), 1);
+        assert_eq!(disk.open().resume_room(), Some(B));
+        walk(&mut w, &mut s, 1., |w| w.route.room == D);
+        // C 방문, 장치 작동, D 도착.
+        assert_eq!(disk.writes(), 4);
+        w.player.hp = 2;
+        for _ in 0..30 {
+            s.keep(&w);
+        }
+        assert_eq!(disk.writes(), 4);
+        let mut back = disk.open().resume().unwrap();
+        assert_eq!(back.route.room, D);
+        assert_eq!((back.player.hp, back.player.body.x), (6, 140.));
+        assert_eq!((back.visited, back.route.wins), (w.visited, w.route.wins));
+        assert!(back.route.ability && !back.route.shortcut && !back.cleared);
+        assert_eq!(back.route.deaths, 0);
+        assert_eq!(back.enemies.len(), 1);
+        // 이어서 한 판을 그대로 다시 적으면 바뀐 것이 없다.
+        back.step(Actions::default(), Tuning::default());
+        let mut again = disk.open();
+        assert!(again.keep(&back));
+        assert_eq!(disk.writes(), 4);
+    }
+    #[test]
+    fn every_field_round_trips() {
+        for (_, checkpoint) in ROOMS {
+            let p = Progress {
+                checkpoint,
+                ability: true,
+                shortcut: true,
+                reward: true,
+                wins: 1 << B as u8 | 1 << C as u8 | 1 << D as u8,
+                visited: ROOMS.iter().fold(0, |v, (_, r)| v | 1 << *r as u8),
+                deaths: u32::MAX,
+            };
+            let mut r = Record::default();
+            p.write(&mut r);
+            assert_eq!(Progress::read(&Record::parse(&r.text())), Some(p));
+            let w = p.world();
+            assert_eq!(Progress::of(&w), p);
+            assert!(w.route.boss && w.enemies.is_empty());
+            assert_eq!(w.route.room, checkpoint);
+        }
+    }
+    #[test]
+    fn restart_forgets_the_old_run_at_once() {
+        let disk = Shared::with("v=1\nat=d\nability=1\nseen=abcd\nfuture=1\n");
+        let mut s = disk.open();
+        assert_eq!(s.resume_room(), Some(D));
+        assert!(s.restart());
+        assert_eq!(disk.progress(), "");
+        assert!(s.keep(&World::new(7)));
+        assert!(disk.open().resume().is_none());
+        let mut w = World::new(7);
+        walk(&mut w, &mut s, 1., |w| w.route.room == B);
+        assert!(!disk.progress().contains("future"));
+        assert!(!disk.open().resume().unwrap().route.ability);
+    }
+    #[test]
+    fn finishing_keeps_the_run_open() {
+        let disk = Shared::with("v=1\nat=e\nability=1\nshortcut=1\nseen=abcde\nwon=bcd\n");
+        let mut s = disk.open();
+        let mut w = s.resume().unwrap();
+        walk(&mut w, &mut s, 1., |w| w.cleared);
+        let w = disk.open().resume().unwrap();
+        assert!(!w.cleared && !w.route.reward);
+        assert_eq!(w.route.room, E);
+    }
+    #[test]
+    fn damaged_text_never_panics_and_keeps_what_it_can() {
+        for text in [
+            "",
+            "\0\u{fffd}",
+            "====\n=1\n",
+            "v=1",
+            "v=9\nat=d\nability=1",
+            "v=\nseen=abc",
+            "at",
+            "at=dd\n",
+        ] {
+            let s = Shared::with(text).open();
+            assert_eq!(s.resume().is_some(), text == "v=1", "{text:?}");
+        }
+        let s = Shared::with("v=\u{fffd}\nat=c\nability=yes\ndeaths=-3\nwon=zz\nseen=\n").open();
+        let w = s.resume().unwrap();
+        assert_eq!((w.route.room, w.route.deaths, w.route.wins), (C, 0, 0));
+        assert!(!w.route.ability);
+        // C에서 이어도 처음 방과 지금 방은 지도에 있다.
+        assert_eq!(w.visited, 1 << A as u8 | 1 << C as u8);
+    }
+    #[test]
+    fn a_newer_save_keeps_what_this_build_does_not_know() {
+        let disk = Shared::with("v=1\nat=q\nability=1\nseen=abcq\nwon=bq\nrelic=moon\n");
+        let mut s = disk.open();
+        let mut w = s.resume().unwrap();
+        assert_eq!(w.route.room, A);
+        assert!(w.route.ability);
+        walk(&mut w, &mut s, 1., |w| w.route.room == B);
+        let text = disk.progress();
+        for line in ["at=b\n", "seen=abcq\n", "won=bq\n", "relic=moon\n"] {
+            assert!(text.contains(line), "{text}");
+        }
+    }
+    #[test]
+    fn failure_is_told_once_and_retried() {
+        let disk = Shared::default();
+        let mut s = disk.open();
+        disk.0.borrow_mut().broken = true;
+        let mut w = World::new(7);
+        w.route.deaths = 1;
+        assert!(!s.keep(&w));
+        w.route.deaths = 2;
+        assert!(s.keep(&w));
+        let quiet = Settings {
+            quiet: true,
+            ..Default::default()
+        };
+        assert!(s.choose(quiet));
+        disk.0.borrow_mut().broken = false;
+        // 설정만 바뀌어도 밀린 진행까지 쓴다.
+        assert!(s.choose(Settings::default()));
+        assert!(disk.progress().contains("deaths=2\n"));
+        disk.0.borrow_mut().broken = true;
+        w.route.deaths = 3;
+        assert!(!s.keep(&w));
+    }
+    #[test]
+    fn settings_write_only_what_was_chosen() {
+        let disk = Shared::default();
+        let mut s = disk.open();
+        assert!(s.choose(Settings::default()));
+        assert_eq!(disk.writes(), 0);
+        let large = Settings {
+            large: true,
+            ..Default::default()
+        };
+        assert!(s.choose(large));
+        assert_eq!(disk.0.borrow().text[1], "large=1\nv=1\n");
+        assert_eq!(disk.open().settings(), large);
+        assert!(s.restart());
+        assert_eq!(disk.open().settings(), large);
+        assert!(s.choose(Settings::default()));
+        assert_eq!(disk.0.borrow().text[1], "large=0\nv=1\n");
+    }
+    #[test]
+    fn files_replace_and_remove_and_report_errors() {
+        let dir = std::env::temp_dir().join(format!("fall-city-{}", std::process::id()));
+        let p = dir.join("deep/save.txt");
+        assert_eq!(native::read(&p), "");
+        native::write(&p, "").unwrap();
+        native::write(&p, "v=1\n").unwrap();
+        native::write(&p, "v=1\nat=b\n").unwrap();
+        assert_eq!(native::read(&p), "v=1\nat=b\n");
+        assert!(!p.with_extension("part").exists());
+        std::fs::write(&p, b"at=c\n\xff\xfe\n").unwrap();
+        assert!(native::read(&p).starts_with("at=c\n"));
+        // 파일이 있어야 할 폴더 자리에 파일이 있으면 실패로 알린다.
+        assert!(native::write(&p.join("save.txt"), "v=1\n").is_err());
+        native::write(&p, "").unwrap();
+        assert!(!p.exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

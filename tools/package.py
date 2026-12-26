@@ -11,7 +11,7 @@ out.mkdir(exist_ok=True)
 prefix=f'fall-city-{flavor}-v{version}'
 d=Path('dist')
 with ZipFile(out/(prefix+'.zip'),'w',ZIP_DEFLATED,strict_timestamps=False) as z:
- for f in ['index.html','game.wasm','touch.js','gamepads.js','mq_js_bundle.js','_headers','robots.txt']:
+ for f in ['index.html','game.wasm','touch.js','save.js','gamepads.js','mq_js_bundle.js','_headers','robots.txt']:
   if f=='index.html':
    html=(d/f).read_text()
    if flavor=='dev':

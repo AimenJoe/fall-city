@@ -42,8 +42,18 @@ impl Latch {
         a
     }
 }
+/// 저장되는 탐험을 여는 방법. 연습은 `Ui::reset`과 `Ui::scenario`만 쓴다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Begin {
+    /// 옛 진행을 지우고 처음부터.
+    Fresh,
+    Resume,
+    /// 지금 하던 것을 처음부터. 연습 중이면 연습만 다시 한다.
+    Again,
+}
 #[derive(Default)]
 pub struct Ui {
+    pub begin: Option<Begin>,
     pub gaze: f32,
     pub up: bool,
     pub down: bool,
@@ -93,6 +103,7 @@ impl Input {
             ..Default::default()
         };
         let mut ui = Ui {
+            begin: None,
             gaze: (is_key_down(KeyCode::Down) || is_key_down(KeyCode::S)) as i32 as f32
                 - (is_key_down(KeyCode::Up) || is_key_down(KeyCode::W)) as i32 as f32,
             up: is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W),

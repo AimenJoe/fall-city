@@ -28,6 +28,8 @@ with sync_playwright() as pw:
  tap(318,267);menu(4)
  tap(422,119);wait('fallCityState.swap===1')
  tap(422,167);wait('fallCityState.size===1')
+ # Settings must survive a reload. The title menu has no saved run yet.
+ p.reload();menu(1);wait('fallCityState.swap===1&&fallCityState.size===1');tap(318,267);menu(4)
  tap(422,119);tap(422,167);wait('fallCityState.swap===0&&fallCityState.size===0')
  tap(422,262);menu(1);tap(318,219);menu(0)
  wait("fallCityState.ready")
@@ -62,7 +64,7 @@ with sync_playwright() as pw:
  wait('fallCityState.attack===255')
  tap(709,260);wait('fallCityState.x>180')
  tap(792,43);menu(2)
- tap(422,263);menu(6);tap(422,274);menu(0)
+ tap(422,235);menu(6);tap(422,274);menu(0)
  wait('fallCityState.x===140')
  print('title, settings, map, echo, jump, attack, dodge, confirm OK',flush=True)
  # Keep jump down while steering changes hands. Use large IDs to exercise the
@@ -81,7 +83,7 @@ with sync_playwright() as pw:
  for x,y,expr in [(778,319,'fallCityState.dashCut&&fallCityState.attack!==255'),(684,335,'!fallCityState.grounded&&fallCityState.vy<0')]:
   contact('down',3,695,244);contact('move',3,x,y);wait(expr)
   contact('up',3,x,y)
-  tap(792,43);menu(2);tap(422,263);menu(6);tap(422,274);menu(0)
+  tap(792,43);menu(2);tap(422,235);menu(6);tap(422,274);menu(0)
   wait('fallCityState.x===140')
  print('look, rising and downward cuts, dash slides OK',flush=True)
  contact('down',0,696,335);wait('fallCityState.y<425')
@@ -98,7 +100,7 @@ with sync_playwright() as pw:
  wait('fallCityState.vx<0')
  contact('up',1,50,318);wait('fallCityState.grounded&&fallCityState.vx===0')
  print('jump-first, overlapping thumbs, independent release and cancel OK',flush=True)
- tap(792,43);menu(2);tap(422,263);menu(6);tap(422,274);menu(0)
+ tap(792,43);menu(2);tap(422,235);menu(6);tap(422,274);menu(0)
  for w,h in [(390,844),(568,320),(844,390)]:
   p.set_viewport_size(dict(width=w,height=h));wait('innerWidth==='+str(w))
  if not wk:
@@ -138,5 +140,19 @@ with sync_playwright() as pw:
    if room==6:wait('fallCityState.flags===7')
    up()
   hold(126);wait('fallCityState.flags===15');up();menu(7)
+ key='fallcity.dev.save' if 'dev' in sys.argv else 'fallcity.save'
+ def saved():return p.evaluate('k=>localStorage.getItem(k)',key)
+ assert 'at=e' in saved() and 'beacon=1' in saved(),saved()
+ # Finish, reload the page and continue: the run reopens where it last revived.
+ tap(422,273);menu(1);p.reload();menu(1)
+ p.screenshot(path='tests/continue-smoke.png')
+ tap(318,213);menu(0);wait('fallCityState.room===6&&fallCityState.flags===7')
+ # Starting over asks first, and then the old run must not come back.
+ tap(792,43);menu(2);tap(422,278);menu(1)
+ tap(318,258);menu(6);tap(422,224);menu(1);assert 'at=e' in saved()
+ tap(318,258);menu(6);tap(422,274);menu(0);wait('fallCityState.room===2&&fallCityState.flags===0')
+ assert saved() is None,saved()
+ p.reload();menu(1);tap(318,219);menu(0);wait('fallCityState.room===2&&fallCityState.flags===0')
+ print('settings and run survive reload, start over clears it OK',flush=True)
  assert not errors,errors
  print('OK',state());b.close()

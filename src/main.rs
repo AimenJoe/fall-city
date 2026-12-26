@@ -10,11 +10,12 @@ mod input;
 mod lab;
 mod player;
 mod route;
+mod save;
 mod tuning;
 mod world;
 use collision::Aabb;
 use enemy::{Kind, Phase};
-use input::{Input, Latch};
+use input::{Begin, Input, Latch};
 use macroquad::audio::{load_sound_from_bytes, play_sound_once};
 use macroquad::prelude::*;
 #[cfg(not(feature = "dev"))]
@@ -174,6 +175,10 @@ async fn main() {
     let mut lab = lab::Lab::new();
     simulate_mouse_with_touch(false);
     let mut panel = interface::Panel::new();
+    let mut saves = save::Saves::load(save::Device);
+    panel.apply(saves.settings());
+    // 첫 화면에서 연 탐험만 저장한다. 연습실과 개발용 키로 바꾼 장면은 저장을 건드리지 않는다.
+    let mut real = false;
     let mut modern = true;
     let mut acc = 0.;
     let mut flash = 0.;
@@ -185,7 +190,22 @@ async fn main() {
     loop {
         let (mut a, mut ui) = input.poll();
         let old = panel.page;
+        panel.resume = saves.resume_room();
         panel.poll(&mut a, &mut ui);
+        let mut stored = saves.choose(panel.settings());
+        // 탐험은 늘 장면 7이다.
+        let opened = match ui.begin {
+            Some(Begin::Resume) => saves.resume(),
+            Some(Begin::Again) if !real => {
+                ui.reset = true;
+                None
+            }
+            Some(_) => {
+                stored &= saves.restart();
+                Some(World::new(7))
+            }
+            None => None,
+        };
         if old != panel.page {
             latch = Latch::default();
             acc = 0.;
@@ -213,8 +233,20 @@ async fn main() {
         if panel.page == Page::Title {
             scenario = 7;
         }
-        if ui.reset || scenario != prev {
+        if let Some(w) = opened {
+            #[cfg(feature = "dev")]
+            {
+                scenario = 7;
+            }
+            world = w;
+            real = true;
+            panel.practice = false;
+            latch = Latch::default();
+            acc = 0.;
+        } else if ui.reset || scenario != prev {
             world = World::new(scenario);
+            real = false;
+            panel.practice = panel.page != Page::Title;
             if panel.page != Page::Title {
                 panel.open(Page::Play);
             }
@@ -255,6 +287,14 @@ async fn main() {
             }
             acc -= 1. / 60.;
         }
+        if real {
+            stored &= saves.keep(&world);
+        }
+        panel.warning = if stored {
+            (panel.warning - get_frame_time()).max(0.)
+        } else {
+            4.
+        };
         #[cfg(target_arch = "wasm32")]
         publish_state(scenario, &world, t, &panel);
         for e in world.events.drain(..) {
