@@ -113,6 +113,11 @@ with sync_playwright() as pw:
  tap(792,43);menu(2);tap(276,235);menu(6);tap(422,274);menu(0)
  for w,h in [(390,844),(568,320),(844,390)]:
   p.set_viewport_size(dict(width=w,height=h));wait('innerWidth==='+str(w))
+  # Let the canvas resize and discard the old orientation's pointer IDs
+  # before dispatching a new contact to WebKit or Chromium.
+  frames()
+  assert abs(sizes()[2]-w)<2
+ wait('!fallCityState.paused')
  if not wk:
   c=p.context.new_cdp_session(p)
   def fire(kind,*points):c.send('Input.dispatchTouchEvent',dict(type='touch'+kind,touchPoints=[dict(x=point(x,y)[0],y=point(x,y)[1],id=i) for i,(x,y) in enumerate(points)]))
