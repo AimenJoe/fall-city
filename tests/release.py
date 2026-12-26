@@ -21,7 +21,8 @@ with sync_playwright() as pw:
   a=0 if x<160 else (844 if x>620 else 422)
   return a+(x-a)*scale,y*scale
  def tap(x,y):p.touchscreen.tap(*point(x,y))
- def menu(i):wait('fallCityState.menu==='+str(i))
+ # The loading cover takes taps until the first frame is on screen.
+ def menu(i):wait('document.querySelector("#cover.done")&&fallCityState.menu==='+str(i))
  menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
  assert state()['version']=='0.1.8' and state()['dev']==int('dev' in sys.argv)
