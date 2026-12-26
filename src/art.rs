@@ -255,3 +255,35 @@ pub fn belfry(r: &Route, ticks: u64, t: Tuning) {
         }
     }
 }
+
+/// The faint silhouette marks the return point. The brighter one replays the recorded attack.
+pub fn afterimage(pose: crate::echo::Pose, replay: bool) {
+    let b = pose.body;
+    let d = pose.face;
+    let at = |x: f32, y: f32| vec2(b.mid() + x * d, b.y + y);
+    let tint = Color::new(0.67, 0.48, 1., if replay { 0.78 } else { 0.44 });
+    let rim = Color::new(0.9, 0.78, 1., if replay { 1. } else { 0.83 });
+    let line = |a: Vec2, b: Vec2, w: f32, c: Color| draw_line(a.x, a.y, b.x, b.y, w, c);
+    for dir in [-1., 1.] {
+        line(at(dir * 5., 34.), at(dir * 7., 46.), 5., tint);
+    }
+    draw_triangle(at(0., 9.), at(-16., 38.), at(13., 38.), tint);
+    draw_triangle(at(3., 18.), at(-15., 25.), at(-38., 20.), tint);
+    line(at(-10., 18.), at(-38., 20.), 1.8, rim);
+    draw_circle(b.mid(), b.y + 10., 13., tint);
+    draw_circle_lines(b.mid(), b.y + 10., 13., 2., rim);
+    draw_triangle(at(-4., 10.), at(-20., -4.), at(3., -3.), tint);
+    for x in [3., 9.] {
+        line(at(x, 7.), at(x, 12.), 2., rim);
+    }
+    if replay {
+        if let Some(h) = pose.hit {
+            let tip = vec2(h.mid(), h.y + h.h / 2.);
+            line(at(8., 26.), tip, 4., rim);
+            draw_rectangle(h.x, h.y, h.w, h.h, Color::new(0.76, 0.56, 1., 0.22));
+            draw_rectangle_lines(h.x, h.y, h.w, h.h, 2., rim);
+        }
+    } else {
+        draw_line(b.x, b.bottom(), b.right(), b.bottom(), 2.5, rim);
+    }
+}

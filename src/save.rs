@@ -151,6 +151,7 @@ pub struct Settings {
     pub swapped: bool,
     pub large: bool,
     pub quiet: bool,
+    pub hide_tips: bool,
 }
 impl Settings {
     fn read(r: &Record) -> Self {
@@ -158,6 +159,7 @@ impl Settings {
             swapped: r.on("swap"),
             large: r.on("large"),
             quiet: r.on("quiet"),
+            hide_tips: r.on("hide_tips"),
         }
     }
     /// 사람이 바꾼 칸만 적는다. 나중에 기본값을 바꿔도 고른 것과 기본을 가를 수 있다.
@@ -166,6 +168,7 @@ impl Settings {
             ("swap", self.swapped, old.swapped),
             ("large", self.large, old.large),
             ("quiet", self.quiet, old.quiet),
+            ("hide_tips", self.hide_tips, old.hide_tips),
         ] {
             if new != old {
                 r.set(k, new as u8);

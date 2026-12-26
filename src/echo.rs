@@ -11,7 +11,7 @@ pub struct Pose {
     pub body: Aabb,
     pub hit: Option<Aabb>,
     id: u64,
-    face: f32,
+    pub(crate) face: f32,
     grounded: bool,
 }
 #[derive(Default)]
