@@ -47,7 +47,7 @@ GitHub Settings → Environments에서 다음 환경별로 배포 브랜치를 �
 - web-development (release/**) — NETLIFY_AUTH_TOKEN. 기존 fall-city 사이트의 dev--fall-city.netlify.app을 먼저 검증한 뒤 fall-city.netlify.app에도 같은 개발판을 게시한다.
 - web-production (main) — CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN (해당 계정 Workers Scripts 편집). 기존 Worker와 /play 경로만 사용한다.
 
-인증이 없거나 HTTPS로 받은 touch.js 및 game.wasm이 ZIP과 다르면 deploy가 실패한다. 원인 해결 후 최신 실행에서 실패한 작업을 다시 실행한다. 이미 게시된 파일이 자동으로 롤백되지는 않는다.
+인증이 없거나 HTTPS로 받은 touch.js, save.js, game.wasm이 ZIP과 다르면 deploy가 실패한다. 원인 해결 후 최신 실행에서 실패한 작업을 다시 실행한다. 이미 게시된 파일이 자동으로 롤백되지는 않는다.
 
 
 ### 관리자 최초 설정
