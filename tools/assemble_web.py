@@ -48,9 +48,9 @@ print("Assembled", out)
 
 # Self-contained offline browser build: same exact WASM and glue, no server or CDN.
 html = (out / "index.html").read_text()
-for extra in ("touch.js","robots.txt","_headers"):
+for extra in ("touch.js","save.js","robots.txt","_headers"):
     shutil.copy2(root / "web" / extra,out)
-for src in ("mq_js_bundle.js", "gamepads.js","touch.js"):
+for src in ("mq_js_bundle.js", "gamepads.js","touch.js","save.js"):
     js = (out / src).read_text()
     assert "</script" not in js.lower()
     html = html.replace(f'<script src="{src}"></script>', f'<script>{js}</script>')

@@ -1,5 +1,7 @@
 use crate::{
-    input::{Actions, Ui},
+    input::{Actions, Begin, Ui},
+    route::Room,
+    save::Settings as Choices,
     world::World,
 };
 use macroquad::prelude::*;
@@ -7,6 +9,7 @@ const INK: Color = color_u8!(7, 20, 34, 224);
 const BRASS: Color = color_u8!(250, 211, 146, 255);
 const ICE: Color = color_u8!(127, 250, 223, 255);
 const LILAC: Color = color_u8!(207, 175, 255, 255);
+const PLACES: [&str; 5] = ["회랑", "시장", "동력실", "수직로", "전망대"];
 #[derive(Copy, Clone, PartialEq, Debug)]
 #[repr(u32)]
 pub enum Page {
@@ -31,6 +34,12 @@ pub struct Panel {
     pub swapped: bool,
     pub large: bool,
     pub quiet: bool,
+    /// 이어 할 탐험이 다시 서는 방. 없으면 첫 화면에 이어하기가 없다.
+    pub resume: Option<Room>,
+    /// 저장하지 않는 연습 중인가.
+    pub practice: bool,
+    /// 저장 실패 알림이 남은 시간(초).
+    pub warning: f32,
     pub gaze: f32,
     stick: Option<(u64, Vec2, Vec2)>,
     held: Vec<(u64, usize)>,
@@ -84,6 +93,9 @@ impl Panel {
             swapped: false,
             large: false,
             quiet: false,
+            resume: None,
+            practice: false,
+            warning: 0.,
             gaze: 0.,
             stick: None,
             held: vec![],
@@ -97,6 +109,18 @@ impl Panel {
             body: load_ttf_font_from_bytes(include_bytes!("../assets/type/body.ttf")).unwrap(),
         }
     }
+    pub fn settings(&self) -> Choices {
+        Choices {
+            swapped: self.swapped,
+            large: self.large,
+            quiet: self.quiet,
+        }
+    }
+    pub fn apply(&mut self, s: Choices) {
+        self.swapped = s.swapped;
+        self.large = s.large;
+        self.quiet = s.quiet;
+    }
     pub fn clear(&mut self) {
         self.held.clear();
         self.stick = None;
@@ -109,10 +133,15 @@ impl Panel {
     }
     fn choices(&self) -> &'static [&'static str] {
         match self.page {
-            Title if cfg!(feature = "dev") => &["탐험 시작", "설정", "연습실"],
-            Title => &["탐험 시작", "설정"],
-            Pause if cfg!(feature = "dev") => &["계속하기", "지도", "설정", "처음부터", "연습실"],
-            Pause => &["계속하기", "지도", "설정", "처음부터"],
+            // 연습실은 늘 맨 뒤이고 개발판에만 있다.
+            Title | Pause => {
+                let all: &[&str] = match (self.page, self.resume) {
+                    (Pause, _) => &["계속하기", "지도", "설정", "처음부터", "첫 화면", "연습실"],
+                    (_, Some(_)) => &["이어하기", "처음부터", "설정", "연습실"],
+                    _ => &["탐험 시작", "설정", "연습실"],
+                };
+                &all[..all.len() - !cfg!(feature = "dev") as usize]
+            }
             Settings => &["공격과 점프 위치", "터치 버튼 크기", "효과음", "돌아가기"],
             Lab => &[
                 "훈련 인형",
@@ -137,7 +166,12 @@ impl Panel {
     fn place(&self, i: usize) -> (Vec2, f32) {
         let cx = self.width * 0.5;
         match self.page {
+            Title if self.choices().len() > 3 => (vec2(cx - 145., 288. + i as f32 * 57.), 270.),
             Title => (vec2(cx - 145., 304. + i as f32 * 66.), 270.),
+            Pause => {
+                let top = if cfg!(feature = "dev") { 140. } else { 152. };
+                (vec2(cx, top + i as f32 * 60.), 390.)
+            }
             Lab => (
                 vec2(
                     cx + (i % 3) as f32 * 210. - 210.,
@@ -151,25 +185,26 @@ impl Panel {
         }
     }
     fn activate(&mut self, i: usize, ui: &mut Ui) {
-        self.parent = if self.page == Settings || self.page == Lab {
+        self.parent = if matches!(self.page, Settings | Lab | Confirm) {
             self.parent
         } else {
             self.page
         };
         match self.page {
-            Title => match i {
-                0 => {
-                    #[cfg(feature = "dev")]
-                    {
-                        ui.scenario = Some(7);
-                    }
-                    ui.reset = true;
+            Title => match (i, self.resume) {
+                (0, None) => {
+                    ui.begin = Some(Begin::Fresh);
                     self.open(Play)
                 }
-                1 => self.open(Settings),
+                (0, _) => {
+                    ui.begin = Some(Begin::Resume);
+                    self.open(Play)
+                }
+                (1, Some(_)) => self.open(Confirm),
+                (1, None) | (2, Some(_)) => self.open(Settings),
                 _ => self.open(Lab),
             },
-            Pause => self.open([Play, Map, Settings, Confirm, Lab][i]),
+            Pause => self.open([Play, Map, Settings, Confirm, Title, Lab][i]),
             Settings => match i {
                 0 => self.swapped = !self.swapped,
                 1 => self.large = !self.large,
@@ -178,14 +213,20 @@ impl Panel {
             },
             Confirm => {
                 if i == 0 {
-                    self.open(Pause)
+                    self.open(self.parent)
                 } else {
-                    ui.reset = true;
+                    ui.begin = Some(if self.parent == Title {
+                        Begin::Fresh
+                    } else {
+                        Begin::Again
+                    });
                     self.open(Play)
                 }
             }
             End => {
-                ui.reset = true;
+                if i == 0 {
+                    ui.begin = Some(Begin::Again);
+                }
                 self.open(if i == 0 { Play } else { Title })
             }
             Lab =>
@@ -377,8 +418,7 @@ impl Panel {
                     End => End,
                     Play if ui.map => Map,
                     Play => Pause,
-                    Settings | Lab => self.parent,
-                    Confirm => Pause,
+                    Settings | Lab | Confirm => self.parent,
                     Title => Title,
                     _ => Play,
                 });
@@ -390,8 +430,7 @@ impl Panel {
                     self.activate(self.focus, ui)
                 } else if a.dodge {
                     self.open(match self.page {
-                        Settings | Lab => self.parent,
-                        Confirm => Pause,
+                        Settings | Lab | Confirm => self.parent,
                         Title => Title,
                         _ => Play,
                     });
@@ -624,6 +663,15 @@ impl Panel {
         }
     }
     pub fn draw(&self, w: &World, modern: bool) {
+        self.screen(w, modern);
+        if self.warning > 0. {
+            let p = vec2(self.width / 2., if self.page == Play { 112. } else { 30. });
+            draw_rectangle(p.x - 185., p.y - 20., 370., 40., INK);
+            draw_rectangle_lines(p.x - 185., p.y - 20., 370., 40., 2., LILAC);
+            self.label("이 기기에 저장하지 못했습니다", p, 20, WHITE, false);
+        }
+    }
+    fn screen(&self, w: &World, modern: bool) {
         let x = self.width / 2.;
         if self.page == Play {
             self.hud(w);
@@ -678,7 +726,7 @@ impl Panel {
             };
             self.label(title, vec2(x, 85.), 43, BRASS, true);
             if self.page == Map {
-                for i in 0..5 {
+                for (i, place) in PLACES.iter().enumerate() {
                     if i == 4 && !w.route.shortcut {
                         continue;
                     }
@@ -706,7 +754,7 @@ impl Panel {
                         if w.visited & (1 << (i + 2)) == 0 {
                             "?"
                         } else {
-                            ["회랑", "시장", "동력실", "수직로", "전망대"][i]
+                            place
                         },
                         vec2(px, y),
                         22,
@@ -769,6 +817,9 @@ impl Panel {
                 }
             }
             let suffix = match (self.page, i) {
+                (Title, 0) => self
+                    .resume
+                    .map_or("", |r| PLACES[(r as usize).saturating_sub(2) % 5]),
                 (Settings, 0) => {
                     if self.swapped {
                         "   전환"
@@ -799,7 +850,21 @@ impl Panel {
                 }
                 _ => "",
             };
-            self.label(&format!("{name}{suffix}"), p, 24, c, true);
+            let gap = if self.page == Title && !suffix.is_empty() {
+                "   "
+            } else {
+                ""
+            };
+            self.label(&format!("{name}{gap}{suffix}"), p, 24, c, true);
+        }
+        if self.practice && !matches!(self.page, Title | Lab) {
+            self.label(
+                "연습 중에는 저장하지 않습니다",
+                vec2(x, 30.),
+                18,
+                LILAC,
+                false,
+            );
         }
         if self.page == Pause {
             self.label(
