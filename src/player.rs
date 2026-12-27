@@ -16,6 +16,7 @@ pub struct Player {
     pub aim: i8,
     buffered_aim: i8,
     pub dash_cut: bool,
+    pub link: bool,
     pub look_ticks: i8,
     pub dash: u8,
     pub cooldown: u8,
@@ -43,6 +44,7 @@ impl Player {
             aim: 0,
             buffered_aim: 0,
             dash_cut: false,
+            link: false,
             look_ticks: 0,
             dash: 0,
             cooldown: 0,
@@ -118,6 +120,7 @@ impl Player {
         self.vx = if self.body.mid() < origin { -5. } else { 5. };
         self.vy = -5.;
         self.attack_age = None;
+        self.link = false;
         self.dash = 0;
         true
     }
@@ -154,6 +157,10 @@ impl Player {
         } else {
             self.dodge_buffer.saturating_sub(1)
         };
+        if self.link && (a.jump || !self.grounded && a.attack) {
+            self.attack_age = None;
+            self.link = false;
+        }
         if let Some(age) = self.attack_age {
             self.attack_age = if age + 1 >= t.windup + t.active + t.recovery {
                 None
@@ -193,6 +200,7 @@ impl Player {
             self.jump_buffer = 0;
         }
         if self.attack_buffer > 0 && self.attack_age.is_none() {
+            self.link = false;
             self.dash_cut = self.dash > 0;
             self.aim = if self.dash_cut || (self.buffered_aim > 0 && self.grounded) {
                 0

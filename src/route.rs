@@ -1,5 +1,6 @@
 use crate::{
     collision::Aabb,
+    combat::Weapon,
     enemy::{Enemy, Kind},
     input::Actions,
     player::Player,
@@ -11,6 +12,7 @@ pub const PAD: Aabb = Aabb::new(300., 480., 180., 6.);
 pub const BELFRY_DOOR: f32 = 190.;
 /// 종에서 문까지는 열린 동안 달려서 닿지 못하고, 잔상이 대신 쳐야 닿는다.
 pub const BELL: Aabb = Aabb::new(124., 404., 34., 62.);
+pub const LATCH: Aabb = Aabb::new(555., 365., 72., 18.);
 pub const GATE: Aabb = Aabb::new(674., 0., 16., 480.);
 const GATED: [Aabb; 4] = [TERRAIN[0], TERRAIN[1], TERRAIN[2], GATE];
 #[derive(Default, Copy, Clone, PartialEq, Debug)]
@@ -95,9 +97,27 @@ impl Route {
         }
     }
 }
+/// 종이 `n`틱 뒤에 울리면 문은 이만큼 뒤에 닫힌다.
+fn gate_shuts(n: usize) -> usize {
+    n + Tuning::default().gate as usize
+}
+/// 회피 없이 오른쪽으로 달리기만 해서 `ticks`틱 안에 문턱에 닿는가. 안내가 지킬 수 있는 말만 하게 한다.
+/// 하던 공격이 끝날 때까지는 느리므로 무기의 수치로 센다.
+fn runs_to_gate(mut p: Player, weapon: Weapon, ticks: usize) -> bool {
+    let t = weapon.tune(Tuning::default());
+    let run = Actions {
+        axis: 1.,
+        ..Default::default()
+    };
+    (0..ticks).any(|_| {
+        p.tick(run, t, &TERRAIN);
+        p.body.right() > GATE.x
+    })
+}
 impl World {
     fn enter(&mut self, room: Room, x: f32) {
         self.echo = Default::default();
+        self.fight.timer = 0;
         self.visited |= 1 << room as u16;
         let r = &mut self.route;
         r.room = room;
@@ -161,6 +181,14 @@ impl World {
         if r.room != F || r.gate {
             return;
         }
+        if self.player.aim > 0
+            && !self.player.grounded
+            && self.player.strike(t).is_some_and(|b| b.overlaps(LATCH))
+        {
+            r.gate = true;
+            self.events.push(Event::Unlock);
+            return;
+        }
         // 문턱에 들어선 순간 열어 두어 몸 위로 닫히지 않는다.
         if self.player.body.right() > GATE.x {
             r.gate = true;
@@ -180,9 +208,21 @@ impl World {
             r.by_echo = by_echo;
         }
     }
-    /// 잔상이 종을 칠 예정이거나 방금 쳐서, 지금 문으로 달리면 되는가.
+    /// 잔상이 종을 칠 예정이거나 방금 쳐서, 지금 문으로 달리면 닫히기 전에 닿는가.
     pub fn echo_opens(&self) -> bool {
-        self.route.chime > 0 && self.route.by_echo || self.echo.will_strike(BELL)
+        let r = &self.route;
+        let rung = (r.by_echo && r.chime > 0).then_some(r.chime as usize);
+        let open = self.echo.last_strike(BELL).map(gate_shuts).or(rung);
+        open.is_some_and(|n| runs_to_gate(self.player.clone(), self.weapon, n))
+    }
+    /// 지금 잔상을 쓰고 곧장 달리면 문이 닫히기 전에 닿는가.
+    pub fn echo_would_open(&self) -> bool {
+        self.echo.next_strike(BELL).is_some_and(|(pose, n)| {
+            let mut p = self.player.clone();
+            p.resume_pose(&pose);
+            // 누른 다음 틱부터 달린다고 친다.
+            runs_to_gate(p, self.weapon, gate_shuts(n) - 1)
+        })
     }
     pub fn surface(&mut self, t: Tuning, before: f32) {
         let r = &mut self.route;
@@ -283,10 +323,17 @@ impl World {
             F if left => self.enter(C, 850.),
             F if right => self.enter(D, 140.),
             D if left => self.enter(F, 850.),
+            E if left && r.shortcut && r.reward => {
+                r.checkpoint = A;
+                self.enter(A, 140.);
+                self.route.notice = 90;
+            }
             E if x < 110. && !r.reward => {
                 r.beacon_tick = self.ticks;
                 r.reward = true;
                 self.events.push(Event::Unlock);
+                // 바로 옆이 나가는 문이다. 등을 켜러 온 걸음 그대로 나가지 않게 한다.
+                self.land(a.axis);
             }
             E if right => {
                 self.cleared = true;
@@ -413,6 +460,33 @@ mod tests {
         for room in [F, C, B, A] {
             drive(&mut w, -1., false, |w| w.route.room == room);
         }
+    }
+    #[test]
+    fn beacon_can_return_to_the_market_without_erasing_moves() {
+        let mut w = World::new(7);
+        w.route.ability = true;
+        w.route.shortcut = true;
+        w.fight.seen = 64;
+        w.enter(E, 140.);
+        drive(&mut w, -1., false, |w| w.route.reward);
+        // 켜러 온 걸음 그대로는 머물고, 한 번 뗐다 다시 가면 회랑이다.
+        for _ in 0..300 {
+            w.step(
+                Actions {
+                    axis: -1.,
+                    ..Default::default()
+                },
+                Tuning::default(),
+            );
+            assert_eq!((w.route.room, w.route.checkpoint), (E, E));
+        }
+        w.step(Actions::default(), Tuning::default());
+        drive(&mut w, -1., false, |w| w.route.room == A);
+        assert_eq!(w.route.checkpoint, A);
+        drive(&mut w, 1., false, |w| w.route.room == B);
+        w.respawn();
+        assert_eq!(w.fight.seen, 64);
+        assert!(w.route.reward);
     }
     #[test]
     fn two_curves_minimum_and_swept_landing() {
@@ -594,8 +668,14 @@ mod tests {
     /// 대시의 속도와 다시 쓸 수 있는 대시까지 쥐고 떠난다고 후하게 친다.
     #[test]
     fn belfry_gate_outruns_every_move_without_the_echo() {
+        // 무기마다 문까지 남는 거리. docs/decisions/0008에 적은 값이다.
+        for (weapon, spare) in Weapon::ALL.into_iter().zip([45., 12., 55.]) {
+            let reach = farthest(weapon.tune(Tuning::default()));
+            assert!(reach + spare < GATE.x, "{weapon:?} {reach}");
+        }
+    }
+    fn farthest(t: Tuning) -> f32 {
         use std::collections::HashMap;
-        let t = Tuning::default();
         let ground = [Aabb::new(-2000., 480., 6000., 60.)];
         let mut beam = vec![];
         for face in [-1., 1.] {
@@ -642,14 +722,17 @@ mod tests {
             beam.sort_by(|a, b| b.body.x.total_cmp(&a.body.x));
             beam.truncate(1200);
         }
-        let reach = beam[0].body.right();
-        assert!(reach + 40. < GATE.x, "{reach}");
+        beam[0].body.right()
     }
     #[test]
-    fn belfry_opens_only_for_the_echo() {
+    fn belfry_bell_route_needs_echo() {
         // 종만 치고 곧장 달리면 문이 먼저 닫히고, 대시를 써도 같다.
-        for dodge in [false, true] {
+        for (weapon, dodge) in Weapon::ALL
+            .into_iter()
+            .flat_map(|w| [(w, false), (w, true)])
+        {
             let mut w = World::new(9);
+            w.weapon = weapon;
             for i in 0..1200 {
                 let near = w.player.body.x < BELL.right() + 30.;
                 let run = w.route.chime > 0;
@@ -681,8 +764,9 @@ mod tests {
     /// 종을 친 뒤 잔상을 `wait`틱 늦게 눌러도 대시 없이 걸어서 지난다.
     #[test]
     fn belfry_forgives_a_late_echo() {
-        let ok = |from_gate: bool, wait: i32| {
+        let ok = |weapon, from_gate: bool, wait: i32| {
             let mut w = World::new(9);
+            w.weapon = weapon;
             let mut since = None;
             for i in 0..900 {
                 let x = w.player.body.x;
@@ -708,13 +792,15 @@ mod tests {
             }
             false
         };
-        for wait in 1..=45 {
-            assert!(ok(true, wait), "from gate {wait}");
+        for weapon in Weapon::ALL {
+            for wait in 1..=45 {
+                assert!(ok(weapon, true, wait), "{weapon:?} from gate {wait}");
+            }
+            for wait in 1..=20 {
+                assert!(ok(weapon, false, wait), "{weapon:?} by the bell {wait}");
+            }
+            assert!(!ok(weapon, false, 80));
         }
-        for wait in 1..=20 {
-            assert!(ok(false, wait), "by the bell {wait}");
-        }
-        assert!(!ok(false, 80));
     }
     #[test]
     fn belfry_can_always_be_left_and_retried() {

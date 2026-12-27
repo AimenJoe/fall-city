@@ -53,6 +53,7 @@ pub enum Begin {
 }
 #[derive(Default)]
 pub struct Ui {
+    pub train: bool,
     pub begin: Option<Begin>,
     pub gaze: f32,
     pub up: bool,
@@ -103,6 +104,7 @@ impl Input {
             ..Default::default()
         };
         let mut ui = Ui {
+            train: false,
             begin: None,
             gaze: (is_key_down(KeyCode::Down) || is_key_down(KeyCode::S)) as i32 as f32
                 - (is_key_down(KeyCode::Up) || is_key_down(KeyCode::W)) as i32 as f32,

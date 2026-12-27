@@ -9,6 +9,8 @@ const INK: Color = color_u8!(7, 20, 34, 224);
 const BRASS: Color = color_u8!(250, 211, 146, 255);
 const ICE: Color = color_u8!(127, 250, 223, 255);
 const LILAC: Color = color_u8!(207, 175, 255, 255);
+/// 지금 든 무기나 방금 쓴 기술의 이름 칸. 체력 위에 두어 터치 화면에서 왼쪽 문 표지를 비킨다.
+const BADGE: Rect = Rect::new(114., 5., 154., 28.);
 /// 지도에 놓는 차례. 마지막 전망대만 윗줄이다.
 const PLACES: [(Room, &str); 6] = [
     (Room::A, "회랑"),
@@ -35,6 +37,7 @@ pub enum Page {
     Lab,
     Confirm,
     End,
+    Armory,
 }
 use Page::*;
 pub struct Panel {
@@ -49,6 +52,8 @@ pub struct Panel {
     pub large: bool,
     pub quiet: bool,
     pub hide_tips: bool,
+    pub weapon: crate::combat::Weapon,
+    pub simple: bool,
     pub guide: crate::guide::Guide,
     /// 이어 할 탐험이 다시 서는 방. 없으면 첫 화면에 이어하기가 없다.
     pub resume: Option<Room>,
@@ -116,6 +121,13 @@ fn thumb_shift(x: f32, width: f32, large: bool) -> f32 {
         over - EASE
     }
 }
+/// 감시자의 탄은 선 사람의 머리 위로 지나간다. 뛰어올라 정면으로 베어야 닿는다.
+fn shot_tip(w: &World) -> (&'static str, usize) {
+    (
+        "점프해서 날아오는 탄을 정면으로 베기",
+        w.player.grounded as usize,
+    )
+}
 impl Panel {
     pub fn new() -> Self {
         #[cfg(target_arch = "wasm32")]
@@ -134,6 +146,8 @@ impl Panel {
             large: false,
             quiet: false,
             hide_tips: false,
+            weapon: Default::default(),
+            simple: false,
             guide: Default::default(),
             resume: None,
             practice: false,
@@ -157,6 +171,8 @@ impl Panel {
             large: self.large,
             quiet: self.quiet,
             hide_tips: self.hide_tips,
+            weapon: self.weapon,
+            simple: self.simple,
         }
     }
     pub fn apply(&mut self, s: Choices) {
@@ -164,6 +180,8 @@ impl Panel {
         self.large = s.large;
         self.quiet = s.quiet;
         self.hide_tips = s.hide_tips;
+        self.weapon = s.weapon;
+        self.simple = s.simple;
     }
     pub fn clear(&mut self) {
         self.held.clear();
@@ -180,12 +198,24 @@ impl Panel {
             // 연습실은 늘 맨 뒤이고 개발판에만 있다.
             Title | Pause => {
                 let all: &[&str] = match (self.page, self.resume) {
-                    (Pause, _) => &["계속하기", "지도", "설정", "처음부터", "첫 화면", "연습실"],
-                    (_, Some(_)) => &["이어하기", "처음부터", "설정", "연습실"],
-                    _ => &["탐험 시작", "설정", "연습실"],
+                    (Pause, _) => &[
+                        "계속하기",
+                        "지도",
+                        "설정",
+                        "처음부터",
+                        "첫 화면",
+                        "무기와 기술",
+                        "연습실",
+                    ],
+                    (_, Some(_)) => &["이어하기", "처음부터", "설정", "무기와 연습", "연습실"],
+                    _ => &["탐험 시작", "설정", "무기와 연습", "연습실"],
                 };
                 &all[..all.len() - !cfg!(feature = "dev") as usize]
             }
+            Armory if self.parent == Title => {
+                &["검", "창", "망치", "추가 효과", "연습 시작", "돌아가기"]
+            }
+            Armory => &["검", "창", "망치", "추가 효과", "돌아가기"],
             Settings => &[
                 "공격과 점프 위치",
                 "터치 버튼 크기",
@@ -218,11 +248,13 @@ impl Panel {
     fn place(&self, i: usize) -> (Vec2, f32) {
         let cx = self.width * 0.5;
         match self.page {
+            Title if i == 4 => (vec2(cx + 164., 459.), 250.),
+            Armory => (vec2(cx - 218., 148. + i as f32 * 60.), 248.),
             Title if self.choices().len() > 3 => (vec2(cx - 145., 288. + i as f32 * 57.), 270.),
             Title => (vec2(cx - 145., 304. + i as f32 * 66.), 270.),
             Pause => {
-                let top = if cfg!(feature = "dev") { 140. } else { 152. };
-                (vec2(cx - 202., top + i as f32 * 60.), 301.)
+                let top = 145.;
+                (vec2(cx - 202., top + i as f32 * 58.), 301.)
             }
             Lab => (
                 vec2(
@@ -237,7 +269,7 @@ impl Panel {
         }
     }
     fn activate(&mut self, i: usize, ui: &mut Ui) {
-        self.parent = if matches!(self.page, Settings | Lab | Confirm | Map) {
+        self.parent = if matches!(self.page, Settings | Lab | Confirm | Map | Armory) {
             self.parent
         } else {
             self.page
@@ -254,9 +286,19 @@ impl Panel {
                 }
                 (1, Some(_)) => self.open(Confirm),
                 (1, None) | (2, Some(_)) => self.open(Settings),
+                (2, None) | (3, Some(_)) => self.open(Armory),
                 _ => self.open(Lab),
             },
-            Pause => self.open([Play, Map, Settings, Confirm, Title, Lab][i]),
+            Pause => self.open([Play, Map, Settings, Confirm, Title, Armory, Lab][i]),
+            Armory => match i {
+                0..=2 => self.weapon = crate::combat::Weapon::ALL[i],
+                3 => self.simple = !self.simple,
+                4 if self.parent == Title => {
+                    ui.train = true;
+                    self.open(Play)
+                }
+                _ => self.open(self.parent),
+            },
             Settings => match i {
                 0 => self.swapped = !self.swapped,
                 1 => self.large = !self.large,
@@ -495,7 +537,7 @@ impl Panel {
                     End => End,
                     Play if ui.map => Map,
                     Play => Pause,
-                    Settings | Lab | Confirm | Map => self.parent,
+                    Settings | Lab | Confirm | Map | Armory => self.parent,
                     Title => Title,
                     _ => Play,
                 });
@@ -507,7 +549,7 @@ impl Panel {
                     self.activate(self.focus, ui)
                 } else if a.dodge {
                     self.open(match self.page {
-                        Settings | Lab | Confirm | Map => self.parent,
+                        Settings | Lab | Confirm | Map | Armory => self.parent,
                         Title => Title,
                         End => End,
                         _ => Play,
@@ -621,24 +663,95 @@ impl Panel {
             F if r.gate => "문이 열렸습니다. 오른쪽 수직로로",
             F if w.echo_opens() => "오른쪽 문을 향해 달리세요",
             F if r.chime > 0 && !w.echo.ready() => "고리가 찰 때까지 기다렸다 다시 치세요",
-            F if r.chime > 0 => "지금 잔상을 쓰고 오른쪽으로!",
-            F if w.player.body.x > 300. => "왼쪽 종으로 돌아가 검으로 치세요",
-            F if !w.echo.ready() => "보라색 고리가 찰 때까지 기다리세요",
-            F => "왼쪽 종을 베고 바로 잔상을 쓰세요",
+            F if r.chime > 0 && w.echo_would_open() => "지금 잔상을 쓰고 오른쪽으로!",
+            F if w.player.body.x > 300. => "금빛 걸쇠 위로 점프한 뒤 아래 + 공격",
+            F if !w.echo.ready() => "오른쪽 걸쇠 또는 왼쪽 종과 잔상",
+            F => "왼쪽 종과 잔상 또는 오른쪽 걸쇠",
             D if w.player.body.y < 260. => "왼쪽 윗길로 나가 지름길을 여세요",
             D if w.player.body.x > 560. => "왼쪽 금빛 바닥으로 돌아가세요",
             D => "금빛 바닥에 착지해 왼쪽 윗길로",
-            E if r.reward => "관측등을 켰습니다. 오른쪽 출구로",
+            E if r.reward => "점등 완료   /   왼쪽 회랑 · 오른쪽 출구",
             E => "왼쪽 관측등은 선택, 출구는 오른쪽",
             Lab => "금빛 빗금 위에 착지하세요",
             Drill => "길게 누를수록 높이 뜹니다",
             Arena => "",
         }
     }
+    /// 싸움과 종탑에서 먼저 띄우는 한 줄과, 함께 밝힐 버튼.
+    fn tip(w: &World) -> Option<(&'static str, usize)> {
+        use crate::combat::Move;
+        let learned = |skill: Move| w.fight.seen & (1 << skill as u32) != 0;
+        if w.holding() {
+            return Some(("공격으로 던지기  /  아래 + 공격은 찍기", 0));
+        }
+        if w.enemies
+            .iter()
+            .any(|e| e.motion == crate::combat::Motion::Air && e.hp > 0)
+        {
+            return Some(("점프로 따라가 공중에서 공격하세요", 1));
+        }
+        if w.training || w.route.room == Room::B && w.enemies.iter().any(|e| e.hp > 0) {
+            if w.enemies.iter().any(|e| {
+                e.hp > 0
+                    && e.phase == crate::enemy::Phase::Tell
+                    && e.age + 12 >= e.tell_ticks()
+                    && e.kind == crate::enemy::Kind::Patrol
+            }) {
+                return Some(("정면 공격이 닿기 직전에 공격으로 쳐내기", 0));
+            }
+            if w.enemies.iter().any(|e| {
+                e.hp > 0
+                    && matches!(
+                        e.kind,
+                        crate::enemy::Kind::Patrol | crate::enemy::Kind::Leaper
+                    )
+            }) {
+                if !learned(Move::Grip) && !learned(Move::Launch) {
+                    return Some(("적 가까이서 아래 + 공격으로 들기", 0));
+                }
+                if !learned(Move::Launch) {
+                    return Some(("위 + 공격으로 적 띄우기", 0));
+                }
+                if !learned(Move::Crash) {
+                    return Some(("적을 다른 적 쪽으로 던져 보세요", 0));
+                }
+            } else if w.training {
+                return Some(shot_tip(w));
+            }
+        }
+        if w.route.room == Room::C
+            && w.route.ability
+            && w.route.notice == 0
+            && w.projectiles
+                .iter()
+                .any(|p| !p.reflected && (p.body.mid() - w.player.body.mid()).abs() < 180.)
+        {
+            return Some(shot_tip(w));
+        }
+        if w.route.room == Room::D
+            && !w.route.boss
+            && w.player.body.x > 510.
+            && w.player.body.y > 300.
+        {
+            return Some(("문지기는 선택입니다. 땅울림은 점프", 1));
+        }
+        if w.route.room == Room::F && !w.route.gate && !w.echo_opens() && w.player.body.x > 430. {
+            return Some(("금빛 걸쇠 위로 점프한 뒤 아래 + 공격", 0));
+        }
+        None
+    }
     fn hint(&self, w: &World) -> (&'static str, Option<usize>) {
         use crate::guide::Step::*;
-        if w.route.room == Room::F && !w.route.gate && w.echo.ready() && !w.echo_opens() {
-            if w.route.chime > 0 {
+        if let Some((tip, key)) = Self::tip(w) {
+            return (tip, Some(key));
+        }
+        if w.route.room == Room::F
+            && !w.route.gate
+            && w.echo.ready()
+            && !w.echo_opens()
+            && (w.route.rung || w.player.body.x < 175.)
+        {
+            if w.route.chime > 0 && w.echo_would_open() {
                 return (
                     self.device(
                         "겹친 고리를 누르고 오른쪽으로!",
@@ -890,10 +1003,40 @@ impl Panel {
                 line(p + vec2(15., -7.), p + vec2(15., 13.), 2., BRASS);
             }
         }
+        let skill = match w.fight.last {
+            crate::combat::Move::Launch => "띄우기",
+            crate::combat::Move::Follow => "공중 추격",
+            crate::combat::Move::Grip => "들기",
+            crate::combat::Move::Throw => "던지기",
+            crate::combat::Move::Slam => "내리꽂기",
+            crate::combat::Move::Crash => "연쇄 충돌",
+            crate::combat::Move::Wall => "벽 충돌",
+            crate::combat::Move::Reflect => "되받아치기",
+            crate::combat::Move::Bounce => "아래 베기 도약",
+            crate::combat::Move::Parry => "쳐내기",
+            _ => "",
+        };
+        let badge = if w.fight.timer > 0 {
+            skill
+        } else {
+            ["검", "창", "망치"][w.weapon as usize]
+        };
+        draw_rectangle(BADGE.x, BADGE.y, BADGE.w, BADGE.h, INK);
+        self.label(
+            badge,
+            vec2(BADGE.x + BADGE.w * 0.5, BADGE.y + BADGE.h * 0.5),
+            18,
+            if w.fight.timer > 0 { BRASS } else { ICE },
+            false,
+        );
         let (hint, key) = self.hint(w);
         let show = !self.hide_tips && !hint.is_empty();
         if show {
-            let room = place_name(w.route.room);
+            let room = if w.training {
+                "훈련장"
+            } else {
+                place_name(w.route.room)
+            };
             let header =
                 if w.route.notice > 0 && w.route.room == w.route.checkpoint && !self.practice {
                     format!("{room}    /    거점 도착")
@@ -1053,9 +1196,9 @@ impl Panel {
             diamond(c, 219., 6., INK);
             self.label(
                 if cfg!(feature = "dev") {
-                    "0.1.8   /   LAB"
+                    "0.1.9   /   LAB"
                 } else {
-                    "0.1.8"
+                    "0.1.9"
                 },
                 vec2(self.width - 109., 501.),
                 18,
@@ -1073,9 +1216,11 @@ impl Panel {
             let title = match self.page {
                 Map => "도시 지도",
                 Settings => "설정",
+                Armory => "무기와 기술",
                 Lab => "연습실",
                 Confirm => "다시 시작할까요?",
-                End if w.cleared => "첫 하강 완료",
+                End if w.cleared && self.practice => "연습 완료",
+                End if w.cleared => "첫 도시 완료",
                 End => "쓰러졌습니다",
                 _ => "잠시 멈춤",
             };
@@ -1087,6 +1232,57 @@ impl Panel {
                 diamond(x + d * edge, ty, 4., BRASS);
             }
             match self.page {
+                Armory => {
+                    let xx = x + 139.;
+                    let pick = if self.focus < 3 {
+                        self.focus
+                    } else {
+                        self.weapon as usize
+                    };
+                    self.label(
+                        [
+                            "검   /   빠른 연계",
+                            "창   /   긴 사거리",
+                            "망치   /   강한 타격",
+                        ][pick],
+                        vec2(xx, 134.),
+                        26,
+                        BRASS,
+                        true,
+                    );
+                    self.label(
+                        [
+                            "빠르게 베고 점프로 추격하세요",
+                            "먼저 찔러 적과 거리를 유지하세요",
+                            "두 배 피해를 주고 일반 적을 날립니다",
+                        ][pick],
+                        vec2(xx, 171.),
+                        19,
+                        WHITE,
+                        false,
+                    );
+                    line(vec2(xx - 205., 197.), vec2(xx + 205., 197.), 1., BRASS);
+                    for (j, s) in [
+                        "위 + 공격으로 띄운 뒤 점프하고 다시 공격",
+                        "지상에서 아래 + 공격으로 가까운 적 들기",
+                        "공격으로 던지기   /   위로 띄우거나 아래로 찍기",
+                        "공격이 닿기 직전 정면 공격으로 쳐내기",
+                        "회피 중 공격으로 적끼리 충돌시키기",
+                        "추가 효과   /   벽 피해 · 찍기 충격파 · 탄 반사",
+                        "공중 아래 베기 적중 시 다시 도약",
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
+                        self.label(
+                            s,
+                            vec2(xx, 225. + j as f32 * 35.),
+                            18,
+                            if j >= 5 { ICE } else { WHITE },
+                            false,
+                        );
+                    }
+                }
                 Map => self.chart(w),
                 Pause => self.guidebook(w),
                 Confirm => {
@@ -1113,6 +1309,8 @@ impl Panel {
                     self.label(
                         if !w.cleared {
                             "공격 예고를 보고 회피해 보세요"
+                        } else if self.practice {
+                            "무기를 바꾸고 다시 도전하세요"
                         } else if w.route.reward {
                             "관측등을 밝혔습니다"
                         } else {
@@ -1124,6 +1322,17 @@ impl Panel {
                         false,
                     );
                     if !self.practice {
+                        self.label(
+                            if w.route.boss {
+                                "문지기 격파"
+                            } else {
+                                "선택 과제   /   문지기 격파 남음"
+                            },
+                            vec2(x, 132.),
+                            20,
+                            BRASS,
+                            false,
+                        );
                         self.label(
                             &format!(
                                 "발견한 방  {} / 6     ·     쓰러진 횟수  {}",
@@ -1138,6 +1347,34 @@ impl Panel {
                     }
                 }
                 _ => {}
+            }
+        }
+        if self.page == End {
+            let names = [
+                "띄우기",
+                "공중 추격",
+                "재도약",
+                "쳐내기",
+                "반사",
+                "들기",
+                "던지기",
+                "충돌",
+                "벽 타격",
+                "찍기",
+            ];
+            self.label("이번에 해 본 기술", vec2(x, 431.), 20, BRASS, true);
+            for (j, n) in names.iter().enumerate() {
+                let done = w.fight.seen & (1 << (j + 1)) != 0;
+                self.label(
+                    n,
+                    vec2(
+                        x - 250. + (j % 5) as f32 * 125.,
+                        467. + (j / 5) as f32 * 32.,
+                    ),
+                    20,
+                    if done { ICE } else { GRAY },
+                    false,
+                );
             }
         }
         for (i, name) in self.choices().iter().enumerate() {
@@ -1174,6 +1411,14 @@ impl Panel {
             }
             let suffix = match (self.page, i) {
                 (Title, 0) => self.resume.map_or("", place_name),
+                (Armory, 0..=2) if i == self.weapon as usize => "   장착",
+                (Armory, 3) => {
+                    if self.simple {
+                        "   끔"
+                    } else {
+                        "   켬"
+                    }
+                }
                 (Settings, 0) => {
                     if self.swapped {
                         "   전환"
@@ -1223,7 +1468,7 @@ impl Panel {
                 self.label(&format!("{name}{gap}{suffix}"), p, 24, c, true);
             }
         }
-        if self.practice && !matches!(self.page, Title | Lab | Settings | Confirm) {
+        if self.practice && !matches!(self.page, Title | Lab | Settings | Confirm | Armory) {
             self.label(
                 "연습 중에는 저장하지 않습니다",
                 vec2(x, 30.),
@@ -1243,6 +1488,8 @@ impl Panel {
                 "A로 선택   /   Start로 조작 안내 열기",
                 "Enter로 선택   /   Esc로 조작 안내 열기",
             ),
+            Armory if self.parent == Title => "연습은 탐험 기록을 바꾸지 않습니다",
+            Armory => "무기는 공격이 끝난 뒤 바뀝니다",
             Settings => "설정은 이 기기에 자동으로 저장됩니다",
             Lab => "연습실에서 바꾼 진행은 탐험에 저장되지 않습니다",
             Confirm | End | Map => "",
@@ -1257,6 +1504,7 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{combat::Weapon, route::BELL};
     /// 종탑에서 `act`가 고른 대로 움직이며 안내가 바뀔 때마다 모은다.
     fn belfry(ticks: usize, act: impl Fn(&World, usize) -> Actions) -> (World, Vec<&'static str>) {
         let mut w = World::new(9);
@@ -1271,6 +1519,7 @@ mod tests {
         (w, told)
     }
     const RUN: &str = "오른쪽 문을 향해 달리세요";
+    const NOW: &str = "지금 잔상을 쓰고 오른쪽으로!";
     const AGAIN: &str = "고리가 찰 때까지 기다렸다 다시 치세요";
     #[test]
     fn belfry_says_run_only_when_the_echo_rings() {
@@ -1309,6 +1558,76 @@ mod tests {
                 assert_eq!(Panel::goal(w), RUN);
             }
         });
+    }
+    /// 종을 친 뒤 언제 잔상을 써도, 안내가 달리라고 하면 걸어서 닿고 닿지 못하면 말하지 않는다.
+    #[test]
+    fn belfry_never_says_run_when_the_gate_will_shut_first() {
+        for weapon in Weapon::ALL {
+            for from_gate in [false, true] {
+                let mut seen = [false; 2];
+                for wait in 1..90 {
+                    let mut w = World::new(9);
+                    w.weapon = weapon;
+                    let (mut since, mut asked, mut told) = (None, false, false);
+                    for i in 0..700 {
+                        let x = w.player.body.x;
+                        let mut a = Actions::default();
+                        if let Some(n) = since {
+                            a.echo = n == wait;
+                            a.axis = if n > wait { 1. } else { 0. };
+                            since = Some(n + 1);
+                        } else if i < 150 {
+                            a.axis = if from_gate { 1. } else { 0. };
+                        } else if x > BELL.right() + 30. || w.player.face > 0. {
+                            a.axis = -1.;
+                        } else if w.player.attack_age.is_none() {
+                            a.attack = true;
+                        }
+                        let now = Panel::goal(&w) == NOW;
+                        asked |= a.echo && now;
+                        w.step(a, Default::default());
+                        if since.is_none() && w.route.chime > 0 {
+                            since = Some(0);
+                        }
+                        if w.route.gate {
+                            break;
+                        }
+                        if w.echo.uses > 0 && w.echo_opens() {
+                            told = true;
+                            // 걸쇠 안내가 달리라는 말을 덮지 않는다.
+                            assert_eq!((Panel::goal(&w), Panel::tip(&w)), (RUN, None));
+                        }
+                    }
+                    let at = format!("{weapon:?} {from_gate} {wait}");
+                    assert_eq!(told, w.route.gate, "{at}");
+                    assert!(!asked || w.route.gate, "{at}");
+                    seen[told as usize] = true;
+                }
+                assert!(seen[1] && (from_gate || seen[0]));
+            }
+        }
+    }
+    /// 852×393에서도 무기 이름이 왼쪽 문 표지를 가리지 않는다.
+    #[test]
+    fn weapon_name_stays_clear_of_the_left_door_sign() {
+        // main.rs scene()의 표지: 가운데 (44.5, 195), 반지름 24. 터치에서는 화면이 84 올라간다.
+        let (top, bottom) = (BADGE.y, BADGE.y + BADGE.h);
+        for lift in [0., 84.] {
+            assert!(bottom <= 195. - 24. - lift);
+        }
+        // 이름 아래의 체력도 비킨다.
+        assert!(top >= 0. && bottom <= 51. - 14.);
+    }
+    /// 땅에서는 안 되는 쳐내기를 시키지 않는다.
+    #[test]
+    fn shot_tip_asks_for_a_jump_first() {
+        let mut w = World::new(3);
+        w.training = true;
+        assert_eq!(Panel::tip(&w), Some(shot_tip(&w)));
+        let (tip, key) = shot_tip(&w);
+        assert!(tip.contains("점프") && key == 1);
+        w.player.grounded = false;
+        assert_eq!(shot_tip(&w).1, 0);
     }
     /// 오른쪽 문으로 들어오는 자리(x 850)를 포함해 어디에 서도 회피 버튼과 떨어져 있다.
     #[test]

@@ -1,6 +1,7 @@
 //! A room-local queue of poses. Inventory, damage and world time never rewind.
 use crate::{
     collision::Aabb,
+    player::Player,
     tuning::Tuning,
     world::{Event, World, TERRAIN},
 };
@@ -28,13 +29,34 @@ impl Echo {
     pub fn anchor(&self) -> Option<Pose> {
         self.history.front().copied().filter(|_| self.ready())
     }
-    /// 재현할 기록에 이 자리를 베는 공격이 남아 있는가.
-    pub fn will_strike(&self, area: Aabb) -> bool {
-        let hit = |p: &Pose| p.hit.is_some_and(|h| h.overlaps(area));
-        self.replay.iter().any(hit)
+    /// 재현하는 잔상이 이 자리를 마지막으로 베기까지 남은 틱.
+    pub fn last_strike(&self, area: Aabb) -> Option<usize> {
+        last_hit(&self.replay, area)
+    }
+    /// 지금 잔상을 쓰면 돌아갈 자세와, 거기서부터 이 자리를 마지막으로 베기까지 걸릴 틱.
+    pub fn next_strike(&self, area: Aabb) -> Option<(Pose, usize)> {
+        Some((self.anchor()?, last_hit(&self.history, area)?))
     }
     pub fn charge(&self) -> f32 {
         self.history.len() as f32 / DELAY as f32
+    }
+}
+fn last_hit(poses: &VecDeque<Pose>, area: Aabb) -> Option<usize> {
+    let hit = |p: &Pose| p.hit.is_some_and(|h| h.overlaps(area));
+    poses.iter().rposition(hit).map(|i| i + 1)
+}
+impl Player {
+    /// 기록한 자세로 돌아간다. 속도와 하던 동작은 잇지 않는다.
+    pub fn resume_pose(&mut self, old: &Pose) {
+        self.body = old.body;
+        self.face = old.face;
+        self.vx = 0.;
+        self.vy = 0.;
+        self.grounded = old.grounded;
+        self.coyote = 0;
+        self.jumping = false;
+        self.rising = false;
+        self.attack_age = None;
     }
 }
 impl World {
@@ -46,17 +68,10 @@ impl World {
         if p.dash > 0 || TERRAIN.iter().any(|r| r.overlaps(old.body)) {
             return;
         }
-        p.body = old.body;
-        p.face = old.face;
-        p.vx = 0.;
-        p.vy = 0.;
-        p.grounded = old.grounded;
-        p.coyote = 0;
-        p.jumping = false;
-        p.rising = false;
-        p.attack_age = None;
+        p.resume_pose(&old);
         self.echo.replay = std::mem::take(&mut self.echo.history);
         self.echo.uses += 1;
+        self.drop_grip();
         self.events.push(Event::Lift);
     }
     pub fn record(&mut self, t: Tuning) {
