@@ -356,15 +356,29 @@ impl Stage {
                 }
             }
         }
+        // 몸에 닿은 벽을 겨누면 걸려도 제자리다. 그때는 위로 더 벌려, 벽 저 위나 벽 너머를 찾는다.
+        let good = |at: Vec2, near: f32| {
+            let far = (at - from).length();
+            let side = (at.x / TILE - (at.x / TILE).round()).abs() < 0.01;
+            let hug = side && (at.x - from.x).abs() < T.hug;
+            far >= if hug { near.max(T.climb) } else { near }
+        };
+        let blocked = self
+            .map
+            .ray(from, dir, T.range)
+            .is_some_and(|(at, _)| !good(at, 50.));
         for near in if loose { [150., 50.] } else { [50., 50.] } {
-            for k in 0..=13 {
+            for k in 0..=if blocked { 24 } else { 13 } {
                 for side in [-1., 1.] {
+                    if side > 0. && k > 13 {
+                        continue;
+                    }
                     let a = k as f32 * 0.07 * side * dir.x.signum();
                     let d = Vec2::from_angle(a).rotate(dir);
                     let Some((at, c)) = self.map.ray(from, d, T.range) else {
                         continue;
                     };
-                    if (at - from).length() < near {
+                    if !good(at, near) {
                         continue;
                     }
                     let crack = self.map.get(c) == Tile::Crack;

@@ -169,7 +169,16 @@ impl Input {
                 }
                 #[cfg(feature = "dev")]
                 {
-                    let v = vec2(lx, -ly);
+                    // 십자키를 누르면 스틱이 조금 쏠려 있어도 십자키를 따른다.
+                    let cross = [
+                        Button::DPadUp,
+                        Button::DPadDown,
+                        Button::DPadLeft,
+                        Button::DPadRight,
+                    ]
+                    .into_iter()
+                    .any(|b| pad.is_currently_pressed(b));
+                    let v = if cross { Vec2::ZERO } else { vec2(lx, -ly) };
                     if v.length() > a.lean.length().max(0.25) {
                         a.lean = v;
                     }
