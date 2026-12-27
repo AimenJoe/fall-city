@@ -212,7 +212,8 @@ impl Enemy {
             Phase::Approach => {
                 self.face = if distance >= 0. { 1. } else { -1. };
                 let threshold = match self.kind {
-                    Kind::Patrol => 100.,
+                    // 칼끝은 중심에서 96까지 닿는다. 더 멀리서 멈추면 가만히 선 사람을 늘 놓친다.
+                    Kind::Patrol => 90.,
                     Kind::Leaper => 185.,
                     Kind::Flyer => 340.,
                     Kind::Boss => 250.,

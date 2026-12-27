@@ -16,7 +16,8 @@
  };
  for(const [name,type] of [['pointerdown',1],['pointermove',2],['pointerup',3],['pointercancel',4],['lostpointercapture',4]]){
   canvas.addEventListener(name,e=>{
-   if(e.pointerType==='mouse')return;
+   // Only a physical mouse opens a mouse pointer. Emulated clicks after a touch never get here.
+   if(e.pointerType==='mouse'){if(type===1)points.push([6,0,0,0]);return}
    if(type===1){
     if(ids.has(e.pointerId))return;
     acquire(e.pointerId);

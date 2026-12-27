@@ -341,9 +341,7 @@ async fn main() {
             if panel.touch {
                 camera.target.y += 84.;
                 // Reserve thumb space at the room exits without shrinking the player.
-                let margin = (760. - width * 0.5).clamp(0., 260.);
-                let edge = ((world.player.body.mid() - 580.) / 360.).clamp(0., 1.);
-                camera.target.x += margin * edge * edge;
+                camera.target.x += panel.thumb_shift(world.player.body.mid());
             }
             let offset = if world.route.active() && scenario != 8 {
                 t.camera * ((432. - world.player.body.y) / 300.).clamp(0., 1.)

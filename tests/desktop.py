@@ -110,6 +110,21 @@ with sync_playwright() as p:
     press("Enter");page.keyboard.down("d");wait("fallCityState.room===4");page.keyboard.up("d")
     page.screenshot(path=str(ROOT/"tests/storage-smoke.png"))
     print("damaged and blocked storage",state())
+    # A laptop with a touch screen starts in the touch layout. A real mouse must still press
+    # the first menu, while a tap and the emulated click after it stay one touch.
+    page=browser.new_page(viewport={"width":960,"height":540},has_touch=True)
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    page.goto(f"http://127.0.0.1:{server.server_port}")
+    wait("document.querySelector('#cover.done')&&fallCityState.menu===1&&fallCityState.touch===1")
+    page.mouse.click(335,304);wait("fallCityState.menu===0&&fallCityState.touch===0")
+    cdp=page.context.new_cdp_session(page)
+    def tap(x,y):
+        cdp.send("Input.synthesizeTapGesture",{"x":x,"y":y,"gestureSourceType":"touch"})
+        page.wait_for_timeout(600)
+    tap(888,60);assert state()["menu"]==2 and state()["touch"]==1,state()
+    tap(278,140);assert state()["menu"]==0 and state()["touch"]==1,state()
+    page.mouse.click(888,60);wait("fallCityState.menu===2&&fallCityState.touch===0")
+    print("mouse on a touch laptop",state())
     assert not errors, errors
     print("browser smoke ok; no unexpected errors")
     browser.close()
