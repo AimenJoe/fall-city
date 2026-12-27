@@ -491,6 +491,9 @@ mod tests {
             let disk = Shared::with(text);
             let mut s = disk.open();
             let mut w = s.resume().unwrap();
+            // 회랑에서 왔다면 수직로에 내린 뒤 한 번 떼야 종탑으로 이어진다.
+            walk(&mut w, &mut s, axis, |w| w.route.room == D);
+            w.step(Actions::default(), Tuning::default());
             walk(&mut w, &mut s, axis, |w| w.route.room == C);
             assert!(w.route.gate);
         }

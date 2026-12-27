@@ -110,7 +110,9 @@ impl World {
             return;
         }
         if self.player.hp == 0 && self.route.active() {
+            let axis = self.pending.axis;
             self.respawn();
+            self.land(axis);
             return;
         }
         if self.player.hp == 0 || self.cleared {
@@ -183,6 +185,19 @@ mod tests {
             w.step(Actions::default(), t);
         }
         assert_eq!(w.enemies[0].hp, 98);
+    }
+    /// 예고를 보고도 그 자리에 서 있으면 맞아야 예고를 믿게 된다.
+    #[test]
+    fn patrol_reaches_someone_who_stands_still() {
+        for i in 0..90 {
+            let mut w = World::new(1);
+            w.player.body.x = i as f32 * 4.;
+            w.enemies[0].body.x = 560. + (i % 7) as f32 * 0.37;
+            for _ in 0..600 {
+                w.step(Actions::default(), Tuning::default());
+            }
+            assert!(w.player.hp < 6, "{i}");
+        }
     }
     #[test]
     fn hitstop_keeps_pending_attack() {

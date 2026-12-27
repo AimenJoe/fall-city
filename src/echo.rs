@@ -28,6 +28,11 @@ impl Echo {
     pub fn anchor(&self) -> Option<Pose> {
         self.history.front().copied().filter(|_| self.ready())
     }
+    /// 재현할 기록에 이 자리를 베는 공격이 남아 있는가.
+    pub fn will_strike(&self, area: Aabb) -> bool {
+        let hit = |p: &Pose| p.hit.is_some_and(|h| h.overlaps(area));
+        self.replay.iter().any(hit)
+    }
     pub fn charge(&self) -> f32 {
         self.history.len() as f32 / DELAY as f32
     }
