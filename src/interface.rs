@@ -92,6 +92,11 @@ fn ring(p: Vec2, r: f32, w: f32, c: Color) {
 fn axis(dx: f32) -> f32 {
     dx.signum() * ((dx.abs() - 8.) / 26.).clamp(0., 1.)
 }
+/// 패드 스틱의 방향은 그대로 두고, 가운데의 헐거운 자리와 끝까지 안 밀리는 자리만 걷어 낸다.
+#[cfg(feature = "dev")]
+fn lean(v: Vec2) -> Vec2 {
+    v.normalize_or_zero() * ((v.length() - 0.15) / 0.7).clamp(0., 1.)
+}
 fn gaze(dy: f32) -> f32 {
     if dy.abs() >= 26. {
         dy.signum()
@@ -1067,7 +1072,7 @@ impl Panel {
             }
         }
     }
-    /// 갈고리 구간이 읽는 스틱. 터치에서는 기울인 만큼 모든 쪽으로 준다.
+    /// 갈고리 구간이 읽는 스틱. 터치와 패드에서는 기울인 만큼 모든 쪽으로 준다.
     #[cfg(feature = "dev")]
     pub fn tilt(&self, a: &Actions) -> Vec2 {
         match self.stick {
@@ -1075,6 +1080,7 @@ impl Panel {
                 let n = d.length();
                 d.normalize_or_zero() * ((n - 9.) / 24.).clamp(0., 1.)
             }
+            _ if a.lean != Vec2::ZERO => lean(a.lean),
             _ => vec2(a.axis, self.gaze).clamp_length_max(1.),
         }
     }
@@ -1748,6 +1754,16 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "dev")]
+    #[test]
+    fn a_pad_stick_keeps_its_direction() {
+        for deg in [0f32, 20., 50., 80., 170., 260., 340.] {
+            let v = Vec2::from_angle(deg.to_radians());
+            assert!((lean(v * 0.9) - v).length() < 1e-3);
+            assert!(lean(v * 0.5).normalize().distance(v) < 1e-3);
+        }
+        assert_eq!(lean(vec2(0.1, 0.05)), Vec2::ZERO);
+    }
     use crate::{combat::Weapon, route::BELL};
     /// 종탑에서 `act`가 고른 대로 움직이며 안내가 바뀔 때마다 모은다.
     fn belfry(ticks: usize, act: impl Fn(&World, usize) -> Actions) -> (World, Vec<&'static str>) {

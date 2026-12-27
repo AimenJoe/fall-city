@@ -13,6 +13,9 @@ pub struct Actions {
     pub echo: bool,
     /// 회피나 잔상 버튼을 누르고 있는가. 갈고리 구간만 읽는다.
     pub hook_held: bool,
+    /// 패드 스틱을 기울인 그대로. 갈고리를 겨눌 때 쓴다.
+    #[cfg(feature = "dev")]
+    pub lean: Vec2,
 }
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Latch {
@@ -164,6 +167,22 @@ impl Input {
                 } else if ly.abs() > 0.45 {
                     ui.gaze = -ly.signum();
                 }
+                #[cfg(feature = "dev")]
+                {
+                    // 십자키를 누르면 스틱이 조금 쏠려 있어도 십자키를 따른다.
+                    let cross = [
+                        Button::DPadUp,
+                        Button::DPadDown,
+                        Button::DPadLeft,
+                        Button::DPadRight,
+                    ]
+                    .into_iter()
+                    .any(|b| pad.is_currently_pressed(b));
+                    let v = if cross { Vec2::ZERO } else { vec2(lx, -ly) };
+                    if v.length() > a.lean.length().max(0.25) {
+                        a.lean = v;
+                    }
+                }
                 ui.up |= ly > 0.65;
                 ui.down |= ly < -0.65;
                 let x = if pad.is_currently_pressed(Button::DPadLeft) {
@@ -238,6 +257,13 @@ impl Input {
             };
             if x.abs() > 0.25 {
                 a.axis = x;
+            }
+            #[cfg(feature = "dev")]
+            {
+                let v = vec2(axis[0], axis[1]);
+                if v.length() > 0.25 {
+                    a.lean = v;
+                }
             }
             let y = if axis[5].abs() > 0.5 {
                 axis[5]

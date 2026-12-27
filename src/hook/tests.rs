@@ -79,15 +79,15 @@ fn a_clear_shot_lands_exactly_where_it_points() {
     s.foes.clear();
     for at in places(&s).into_iter().step_by(7) {
         s.hero.at = at;
+        s.hero.ground = false;
         for k in 0..12 {
             let dir = Vec2::from_angle(0.6 + k as f32 * 0.5);
-            if dir.y.abs() < 0.4 {
-                continue;
-            }
             s.stick = dir;
             let from = s.hero.chest();
             if let Some((p, _)) = s.map.ray(from, dir, T.range) {
-                if (p - from).length() >= 50. {
+                // 몸에 닿은 벽을 겨누면 위로 돌린다. 그것은 아래 시험이 본다.
+                let hug = (p.x - from.x).abs() < T.hug;
+                if (p - from).length() >= if hug { T.climb } else { 50. } {
                     let aim = s.aim();
                     if aim.mark == Mark::Crack {
                         // 금 간 기둥만 조금 끌어당긴다.
@@ -97,6 +97,111 @@ fn a_clear_shot_lands_exactly_where_it_points() {
                     }
                 }
             }
+        }
+    }
+}
+/// 공중에서는 옆도 비스듬한 아래도, 떨리는 엄지로 겨눈 쪽에 걸린다.
+#[test]
+fn a_shaky_thumb_still_hits_what_it_means_in_the_air() {
+    let mut d = Dice(5);
+    let mut s = Stage::new();
+    s.foes.clear();
+    let (mut hit, mut all) = (0, 0);
+    for at in places(&s) {
+        s.hero.at = at;
+        s.hero.ground = false;
+        for k in -7..=7 {
+            for side in [-1., 1.] {
+                let to = |deg: f32| {
+                    let v = Vec2::from_angle(deg.to_radians());
+                    vec2(v.x * side, v.y)
+                };
+                let want = k as f32 * 5.;
+                s.stick = to(want + (d.pick(-1., 1.) + d.pick(-1., 1.)) * 5.);
+                let got = s.aim().at - s.hero.chest();
+                hit += (got.angle_between(to(want)).abs() < 0.21) as i32;
+                all += 1;
+            }
+        }
+    }
+    let rate = hit as f32 / all as f32;
+    println!("옆으로 겨눈 뜻대로 {rate:.3}");
+    assert!(rate > 0.85, "{rate}");
+}
+/// 땅에서 옆으로만 밀고 누르는 서툰 손도 앞 위로 날아, 첫 벽을 곧 넘고 1분 안에 종 하나는 울린다.
+#[test]
+fn pushing_only_sideways_still_travels() {
+    let (mut late, mut quiet) = (0, 0);
+    for seed in 0..60 {
+        let mut d = Dice(seed * 7919 + 13);
+        let mut s = Stage::new();
+        let (mut face, mut tilt, mut last, mut over) = (1., 0f32, s.hero.at, None);
+        for i in 0..3600 {
+            if i % 42 == 0 {
+                // 조금 처진 채 평균 아홉 도쯤 흔들린다.
+                tilt = 3. + (0..6).map(|_| d.pick(-1., 1.)).sum::<f32>() * 6.4;
+            }
+            if i % 120 == 119 {
+                if (s.hero.at - last).length() < 60. || d.unit() < 0.1 {
+                    face = -face;
+                }
+                last = s.hero.at;
+            }
+            let v = Vec2::from_angle(tilt.to_radians());
+            s.step(Input {
+                hook: i % 42 == 20,
+                ..push(v.x * face, v.y)
+            });
+            if s.hero.at.x > 12. * TILE {
+                over.get_or_insert(i);
+            }
+        }
+        late += over.is_none_or(|t| t > 600) as i32;
+        quiet += (s.rung() == 0) as i32;
+    }
+    // 종은 우연히 만난다. 300판으로 재면 열에 하나가 안 되게 못 울리고, 60판에서는 그 두 배까지 흔들린다.
+    println!("첫 벽 10초 넘긴 판 {late}, 종 못 울린 판 {quiet} / 60");
+    assert!(late == 0 && quiet <= 12, "{late} {quiet}");
+}
+/// 땅에서 벽에 막힌 채로도, 옆부터 가파른 위까지 어느 쪽으로 밀고 눌러도 첫 벽을 넘는다.
+#[test]
+fn a_wall_in_the_face_never_stops_the_hook() {
+    for deg in (-20..=72).step_by(4) {
+        let mut stuck = 0;
+        for seed in 0..12 {
+            let mut d = Dice(seed * 7919 + 13);
+            let mut s = Stage::new();
+            let phase = (d.unit() * 42.) as usize;
+            let mut tilt = 0.;
+            let over = (0..600).any(|i| {
+                if i % 42 == 0 {
+                    tilt = deg as f32 + d.pick(-3., 3.);
+                }
+                let v = Vec2::from_angle(-f32::to_radians(tilt));
+                s.step(Input {
+                    hook: i % 42 == phase,
+                    ..push(v.x, v.y)
+                });
+                s.hero.at.x > 12. * TILE
+            });
+            stuck += !over as i32;
+        }
+        assert_eq!(stuck, 0, "{deg}도");
+    }
+}
+/// 벽에 붙어 그 벽을 겨눠도 헛손질하지 않고, 제자리가 아니라 한참 위에 건다.
+#[test]
+fn hugging_a_wall_hooks_higher_up() {
+    let mut s = Stage::with(&hall(30, 14, "P"));
+    for y in [120., 240., 360.] {
+        s.hero.at = vec2(TILE + 1., y);
+        s.hero.ground = false;
+        for deg in (0..=80).step_by(10) {
+            let v = Vec2::from_angle(f32::to_radians(deg as f32));
+            s.stick = vec2(-v.x, -v.y);
+            let aim = s.aim();
+            assert_eq!(aim.mark, Mark::Wall, "{y} {deg}도");
+            assert!(s.hero.chest().y - aim.at.y > 50., "{y} {deg}도");
         }
     }
 }
@@ -134,7 +239,12 @@ fn letting_go_keeps_the_speed() {
             hook_held: true,
             ..push(1., 0.)
         };
-        s.step(Input { hook: true, ..hold });
+        // 공중에서 다시 앞 위로 건다.
+        s.step(Input {
+            stick: vec2(0.72, -0.69),
+            hook: true,
+            ..hold
+        });
         run(&mut s, 24, hold);
         assert!(s.hanging());
         let v = s.hero.v;
@@ -218,7 +328,8 @@ impl Dice {
 #[test]
 fn careless_play_roams_wide_and_never_sticks() {
     let mut spread = vec![];
-    for seed in 0..12 {
+    // 한 판의 넓이는 여덟 칸쯤 흔들린다. 판이 적으면 고친 것이 없어도 결과가 바뀐다.
+    for seed in 0..40 {
         let mut d = Dice(seed * 7919 + 13);
         let mut s = Stage::new();
         let (mut stick, mut seen) = (Vec2::X, std::collections::HashSet::new());
@@ -249,7 +360,6 @@ fn careless_play_roams_wide_and_never_sticks() {
         }
         spread.push((seen.len(), path / 3600., worst, s.rung()));
     }
-    println!("칸, 평균 속도, 가장 오래 멈춘 틱, 종 {spread:?}");
     let n = spread.len() as f32;
     let open = places(&Stage::new())
         .iter()
