@@ -129,10 +129,14 @@ with sync_playwright() as p:
     def hook(expr):
         page.wait_for_function("() => window.fallCityHook && ("+expr+")",timeout=15000)
     hook("fallCityHook.tick>20&&fallCityHook.ground===1&&fallCityHook.hp===5")
-    # The badge cycles the three sheets and the existing art without restarting.
+    # Outfit selection lives in pause only. Empty sky must not change the hero.
+    page.mouse.click(807,56)
+    hook("fallCityHook.tick>32&&!fallCityHook.paused")
     hook("fallCityHook.costume===0")
     for costume in (1,2,3,0):
-        page.mouse.click(807,56)
+        page.mouse.click(898,56)
+        hook("fallCityHook.paused===1")
+        page.mouse.click(278,377)
         hook(f"fallCityHook.costume==={costume}&&fallCityHook.tick>20&&!fallCityHook.paused")
     # One tap goes up and forward, holds without the key, and a second tap hooks again in the air.
     press("k");hook("fallCityHook.hanging===1");press("k");hook("fallCityHook.hooks>=2&&fallCityHook.hanging===1&&fallCityHook.ground===0")

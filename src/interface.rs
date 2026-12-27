@@ -9,7 +9,7 @@ const INK: Color = color_u8!(7, 20, 34, 224);
 const BRASS: Color = color_u8!(250, 211, 146, 255);
 const ICE: Color = color_u8!(127, 250, 223, 255);
 const LILAC: Color = color_u8!(207, 175, 255, 255);
-/// 지금 든 무기나 방금 쓴 기술의 이름 칸. 체력 위에 두어 터치 화면에서 왼쪽 문 표지를 비킨다.
+/// 방금 쓴 기술의 이름 칸. 체력 위에 두어 터치 화면에서 왼쪽 문 표지를 비킨다.
 const BADGE: Rect = Rect::new(114., 5., 154., 28.);
 /// 지도에 놓는 차례. 마지막 전망대만 윗줄이다.
 const PLACES: [(Room, &str); 6] = [
@@ -323,10 +323,14 @@ impl Panel {
     fn place(&self, i: usize) -> (Vec2, f32) {
         let cx = self.width * 0.5;
         match self.page {
-            Title if cfg!(feature = "dev") && i + 1 == self.choices().len() => {
-                (vec2(cx + 262., 300.), 330.)
+            Title if cfg!(feature = "dev") && i + 2 >= self.choices().len() => {
+                let y = if i + 1 == self.choices().len() {
+                    288.
+                } else {
+                    345.
+                };
+                (vec2(cx + 232., y), 270.)
             }
-            Title if i == 4 => (vec2(cx + 164., 459.), 250.),
             Armory => (vec2(cx - 218., 148. + i as f32 * 60.), 248.),
             Title if self.choices().len() > 3 => (vec2(cx - 145., 288. + i as f32 * 57.), 270.),
             Title => (vec2(cx - 145., 304. + i as f32 * 66.), 270.),
@@ -470,6 +474,9 @@ impl Panel {
             i
         }
     }
+    fn menu_hit(&self, p: Vec2) -> bool {
+        p.y < 105. && p.x > self.width - if self.hook { 116. } else { 193. }
+    }
     fn pointer(&mut self, kind: u32, id: u64, p: Vec2, a: &mut Actions, ui: &mut Ui) {
         if kind == 5 {
             self.clear();
@@ -532,11 +539,7 @@ impl Panel {
             }
             return;
         }
-        if self.hook && p.distance(vec2(self.width - 153., 56.)) <= 44. {
-            self.cycle_costume();
-            return;
-        }
-        if p.y < 105. && p.x > self.width - if self.hook { 116. } else { 193. } {
+        if self.menu_hit(p) {
             self.parent = Play;
             self.open(if self.hook || p.x > self.width - 100. {
                 Pause
@@ -638,7 +641,7 @@ impl Panel {
         }
         if is_mouse_button_pressed(MouseButton::Left) && !self.touch {
             let p = from_screen(mouse_position().into());
-            if self.page != Play || (p.y < 105. && p.x > self.width - 193.) {
+            if self.page != Play || self.menu_hit(p) {
                 self.pointer(1, u64::MAX, p, a, ui)
             } else {
                 a.attack = true;
@@ -969,27 +972,15 @@ impl Panel {
     #[cfg(feature = "dev")]
     fn hook_hint(&self, s: &crate::hook::Stage, time: u32) -> &'static str {
         if s.hero.holding.is_some() && s.throws == 0 {
-            return self.device(
-                "도망가기 전에 한 번 더 눌러 던지세요",
-                "도망가기 전에 B로 던지세요",
-                "도망가기 전에 K로 던지세요",
-            );
+            return self.device("갈고리로 던지기", "B   던지기", "K   던지기");
         }
-        if s.hooks == 0 && time > 80 {
-            return self.device(
-                "가장 큰 버튼을 눌러 보세요",
-                "B를 눌러 보세요",
-                "K를 눌러 보세요",
-            );
+        if s.hooks == 0 && (80..380).contains(&time) {
+            return self.device("갈고리를 눌러 보세요", "B를 눌러 보세요", "K를 눌러 보세요");
         }
         if s.hanging() && s.flings == 0 {
-            return self.device(
-                "위쪽 화살표로 줄을 놓고 날아가세요",
-                "A로 줄을 놓고 날아가세요",
-                "Space로 줄을 놓고 날아가세요",
-            );
+            return self.device("점프로 줄 놓기", "A   줄 놓기", "Space   줄 놓기");
         }
-        if s.rung() == 0 && (1..4).contains(&s.flings) {
+        if s.rung() == 0 && s.flings == 1 && !s.hanging() && s.hero.ground {
             return "종 셋을 찾아 울려 보세요";
         }
         ""
@@ -1006,10 +997,6 @@ impl Panel {
         for a in [-5., 5.] {
             draw_rectangle(p.x + a - 2., p.y - 9., 4., 18., BRASS);
         }
-        let swap = vec2(self.width - 153., 56.);
-        circle(swap, 34., INK);
-        ring(swap, 33., 1.6, BRASS);
-        self.label(["A", "B", "C", "기본"][self.costume], swap, 25, BRASS, true);
         let clock = |t: u32| format!("{}:{:02}", t / 3600, t / 60 % 60);
         if cheer > 0 {
             draw_rectangle(x - 230., 92., 460., 104., INK);
@@ -1028,9 +1015,7 @@ impl Panel {
         } else {
             let hint = self.hook_hint(s, time);
             if !hint.is_empty() && !self.hide_tips {
-                let wide = measure_text(hint, Some(&self.body), 23, 1.).width + 56.;
-                draw_rectangle(x - wide * 0.5, 20., wide, 46., INK);
-                self.label(hint, vec2(x, 43.), 23, WHITE, false);
+                self.caption(hint, x, 485.);
             }
         }
         if !self.touch {
@@ -1056,15 +1041,18 @@ impl Panel {
                 if held {
                     color_u8!(41, 103, 117, 240)
                 } else {
-                    Color::new(0.02, 0.07, 0.12, 0.6)
+                    Color::new(0.02, 0.07, 0.12, 0.46)
                 },
             );
-            ring(p, r - 1., 3., c);
+            ring(p, r - 1., 2., Color { a: 0.68, ..c });
             // 아직 안 해 본 일의 버튼만 부른다.
-            let call = act == 3 && (s.hooks == 0 || s.hero.holding.is_some() && s.throws == 0)
-                || act == 1 && s.hanging() && s.flings == 0;
+            let call = !self.hide_tips
+                && (act == 3
+                    && (s.hooks == 0 && (80..380).contains(&time)
+                        || s.hero.holding.is_some() && s.throws == 0)
+                    || act == 1 && s.hanging() && s.flings == 0);
             if call {
-                ring(p, r + 5. + pulse * 4., 3. + pulse * 4., WHITE);
+                ring(p, r - 2., 2. + pulse * 3., WHITE);
             }
             if act == 3 {
                 // 실이 달린 바늘.
@@ -1254,17 +1242,20 @@ impl Panel {
         );
         self.label(Self::goal(w), vec2(x, 394.), 24, WHITE, false);
     }
+    fn caption(&self, hint: &str, x: f32, y: f32) {
+        let half = measure_text(hint, Some(&self.body), 22, 1.).width * 0.5 + 6.;
+        for edge in [x - half, x + half] {
+            circle(vec2(edge, y), 21., INK);
+        }
+        draw_rectangle(x - half, y - 21., 2. * half, 42., INK);
+        self.label(hint, vec2(x, y), 22, WHITE, false);
+    }
     fn hud(&self, w: &World) {
         let width = self.width;
         let x = width * 0.5;
         let v = vec2(80., 61.);
         circle(v, 36., INK);
         ring(v, 33., 2., BRASS);
-        for i in 0..12 {
-            let dir = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 12.);
-            line(v + dir * 25., v + dir * 30., 2., BRASS);
-        }
-        line(v, v + vec2(0., -21.), 3., WHITE);
         line(
             v,
             v + Vec2::from_angle(
@@ -1279,8 +1270,6 @@ impl Panel {
             diamond(x, 51., 14., INK);
             diamond(x, 51., 10., if j < w.player.hp { ICE } else { DARKGRAY });
         }
-        draw_rectangle(118., 73., 145., 8., INK);
-        draw_rectangle(120., 75., 141. * w.echo.charge(), 4., LILAC);
         for i in 0..2 {
             let p = vec2(width - 72. - i as f32 * 78., 60.);
             circle(p, 31., INK);
@@ -1313,45 +1302,20 @@ impl Panel {
             crate::combat::Move::Parry => "쳐내기",
             _ => "",
         };
-        let badge = if w.fight.timer > 0 {
-            skill
-        } else {
-            ["검", "창", "망치"][w.weapon as usize]
-        };
         let (hint, key) = self.hint(w);
         let show = !self.hide_tips && !hint.is_empty();
-        // A newly visited room can grow the body font atlas. Resolve the hint
-        // before queuing the badge so that both draws use the same texture.
-        if show {
-            measure_text(hint, Some(&self.body), 22, 1.);
+        if w.fight.timer > 0 && !skill.is_empty() {
+            draw_rectangle(BADGE.x, BADGE.y, BADGE.w, BADGE.h, INK);
+            self.label(
+                skill,
+                vec2(BADGE.x + BADGE.w * 0.5, BADGE.y + BADGE.h * 0.5),
+                18,
+                BRASS,
+                false,
+            );
         }
-        draw_rectangle(BADGE.x, BADGE.y, BADGE.w, BADGE.h, INK);
-        self.label(
-            badge,
-            vec2(BADGE.x + BADGE.w * 0.5, BADGE.y + BADGE.h * 0.5),
-            18,
-            if w.fight.timer > 0 { BRASS } else { ICE },
-            false,
-        );
         if show {
-            let room = if w.training {
-                "훈련장"
-            } else {
-                place_name(w.route.room)
-            };
-            let header =
-                if w.route.notice > 0 && w.route.room == w.route.checkpoint && !self.practice {
-                    format!("{room}    /    거점 도착")
-                } else if key.is_some() {
-                    format!("{room}    /    조작 연습")
-                } else {
-                    room.to_owned()
-                };
-            draw_rectangle(x - 198., 16., 396., 80., INK);
-            line(vec2(x - 160., 39.), vec2(x - 100., 39.), 1., BRASS);
-            line(vec2(x + 100., 39.), vec2(x + 160., 39.), 1., BRASS);
-            self.label(&header, vec2(x, 38.), 18, BRASS, true);
-            self.label(hint, vec2(x, 71.), 22, WHITE, false);
+            self.caption(hint, x, 52.);
         }
         let pulse = 0.5 + 0.5 * (w.ticks as f32 * 0.1).sin();
         if w.echo.ready() {
@@ -1401,18 +1365,18 @@ impl Panel {
                 if self.held.iter().any(|(_, k)| *k == i) {
                     color_u8!(41, 103, 117, 240)
                 } else {
-                    Color::new(0.02, 0.07, 0.12, 0.69)
+                    Color::new(0.02, 0.07, 0.12, 0.46)
                 },
             );
             if show && key == Some(act) {
-                ring(p, r + 5., 3. + pulse * 4., WHITE);
+                ring(p, r - 2., 2. + pulse * 3., WHITE);
             }
             if act == 2 && w.player.cooldown > 0 {
                 let h = 30. * (1. - w.player.cooldown as f32 / 30.).clamp(0., 1.);
                 line(p + vec2(-15., 29.), p + vec2(h - 15., 29.), 4., ICE);
             }
-            ring(p, r - 1., 3., c);
-            ring(p, r - 6., 1., c);
+            ring(p, r - 1., 2., Color { a: 0.68, ..c });
+
             emblem(act, p, c);
         }
     }
@@ -1683,6 +1647,7 @@ impl Panel {
                 }
             }
             let suffix = match (self.page, i) {
+                (Pause, 4) if self.hook => ["   A", "   B", "   C", "   기본"][self.costume],
                 (Title, 0) => self.resume.map_or("", place_name),
                 (Armory, 0..=2) if i == self.weapon as usize => "   장착",
                 (Armory, 3) => {
@@ -1754,6 +1719,7 @@ impl Panel {
             return;
         }
         let hint = match self.page {
+            Title if self.touch && self.resume.is_none() => "",
             Title if self.resume.is_some() => "이어하기는 마지막 거점에서 시작합니다",
             Title if self.hide_tips => "설정에서 플레이 안내를 켤 수 있습니다",
             Title => self.device(
@@ -1892,7 +1858,7 @@ mod tests {
     }
     /// 852×393에서도 무기 이름이 왼쪽 문 표지를 가리지 않는다.
     #[test]
-    fn weapon_name_stays_clear_of_the_left_door_sign() {
+    fn skill_name_stays_clear_of_the_left_door_sign() {
         // main.rs scene()의 표지: 가운데 (44.5, 195), 반지름 24. 터치에서는 화면이 84 올라간다.
         let (top, bottom) = (BADGE.y, BADGE.y + BADGE.h);
         for lift in [0., 84.] {

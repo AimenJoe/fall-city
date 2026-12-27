@@ -53,6 +53,7 @@ pub struct Show {
     costume: usize,
     sprite: Option<(Texture2D, Texture2D)>,
     travel: f32,
+    idle: u32,
     landing: u8,
     grabbing: u8,
     recoil: u8,
@@ -121,6 +122,7 @@ impl Show {
             costume: 3,
             sprite: None,
             travel: 0.,
+            idle: 0,
             landing: 0,
             grabbing: 0,
             recoil: 0,
@@ -163,6 +165,10 @@ impl Show {
     }
     pub fn reset(&mut self, s: &Stage) {
         self.travel = 0.;
+        self.idle = 0;
+        self.time = 0;
+        self.lean = 0.;
+        self.squash = 0.;
         self.landing = 0;
         self.grabbing = 0;
         self.recoil = 0;
@@ -349,6 +355,16 @@ impl Show {
             self.travel = (self.travel + (h.at.x - h.was.x).abs()) % STRIDE;
             self.stride = (self.stride + h.v.x.abs()) % 148.;
         }
+        self.idle = if h.ground
+            && h.v.x.abs() <= 0.8
+            && h.swing.is_none()
+            && h.holding.is_none()
+            && !s.hanging()
+        {
+            (self.idle + 1) % 72
+        } else {
+            0
+        };
         self.lean += ((h.v.x * 0.018).clamp(-0.3, 0.3) - self.lean) * 0.25;
         self.cam_was = self.cam;
         let speed = h.v.length();
@@ -1034,7 +1050,7 @@ impl Show {
             // Compress into the last jump pose, then extend from the crouch.
             64 + [31, 31, 30, 30, 29, 28, 27, 26][self.landing as usize - 1]
         } else {
-            t * 32 / 72 % 32
+            self.idle as usize * 32 / 72
         }
     }
     fn stride_frame(&self, s: &Stage, alpha: f32) -> usize {
@@ -1064,7 +1080,20 @@ impl Show {
             };
             let scale = 1. / 1.2;
             // Rotate around the gripping hand. Rope and sprite share the same pivot.
-            let pivot = foot + vec2(25. * h.face, -47.);
+            // Keep soles planted on acceleration, and compress without stopping the stride.
+            let free = matches!(index, 0..=95 | 256..=303);
+            let pivot = if free {
+                foot
+            } else {
+                foot + vec2(25. * h.face, -47.)
+            };
+            let load = if free {
+                self.squash.clamp(-0.15, 0.32) * 0.36
+            } else {
+                0.
+            };
+            let size = vec2(1. + load * 0.45, 1. - load) * scale;
+
             let swing = match s.rope {
                 Rope::Stuck { at, age, .. } if (96..128).contains(&frame) => {
                     let d = at - pivot;
@@ -1073,12 +1102,16 @@ impl Show {
                     let trail = (h.v.x * 0.023).clamp(-0.31, 0.31);
                     (h.face * (slope - 0.63) * 0.52 - trail).clamp(-0.65, 0.65) * catch
                 }
+                _ if free => {
+                    let drive = h.v.x * 0.018;
+                    ((drive - self.lean) * 0.55 + self.lean * 0.24).clamp(-0.13, 0.13)
+                }
                 _ => 0.,
             };
             draw_texture_ex(
                 sprite,
-                foot.x - 64. * scale,
-                foot.y - 110. * scale,
+                foot.x - 64. * size.x,
+                foot.y - 110. * size.y,
                 tint,
                 DrawTextureParams {
                     source: Some(Rect::new(
@@ -1087,7 +1120,7 @@ impl Show {
                         128.,
                         128.,
                     )),
-                    dest_size: Some(Vec2::splat(128. * scale)),
+                    dest_size: Some(size * 128.),
                     rotation: swing,
                     pivot: Some(pivot),
                     flip_x: h.face < 0.,
@@ -1276,8 +1309,14 @@ impl Show {
     }
     /// 체력과 종. 글 대신 그림으로 센다.
     pub fn gauges(&self, s: &Stage) {
+        let bg = fade(INK, 0.77);
+        draw_rectangle(39., 20., 214., 42., bg);
+        for x in [39., 253.] {
+            draw_circle(x, 41., 21., bg);
+        }
+        draw_line(157., 29., 157., 53., 1., fade(PALE, 0.4));
         for i in 0..HP {
-            let p = vec2(40. + i as f32 * 30., 40.);
+            let p = vec2(40. + i as f32 * 25., 41.);
             let on = i < s.hero.hp;
             for (g, c) in [
                 (3., INK),
@@ -1304,13 +1343,16 @@ impl Show {
             }
         }
         for (i, b) in s.bells.iter().enumerate() {
-            let p = vec2(43. + i as f32 * 40., 66.);
+            let p = vec2(179. + i as f32 * 32., 30.);
             let c = if b.rung {
                 WHITE
             } else {
-                color_u8!(56, 66, 84, 255)
+                color_u8!(122, 152, 182, 164)
             };
-            self.part(sheet::BELL, p, 0., false, Vec2::splat(0.52), c);
+            if b.rung {
+                draw_circle(p.x, 41., 14., fade(BRASS, 0.26));
+            }
+            self.part(sheet::BELL, p, 0., false, Vec2::splat(0.42), c);
         }
     }
 }
