@@ -1,0 +1,338 @@
+//! 집게(작다, 끌려와 던져진다)와 문지기(크다, 앞에서는 검이 튕긴다).
+use super::{map::Map, Event, Stage, BODY, T};
+use macroquad::math::{vec2, Vec2};
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Crab,
+    Guard,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Mood {
+    Walk,
+    Tell,
+    Strike,
+    Rest,
+    Stunned,
+    Pulled,
+    Held,
+    Flung,
+    Dead,
+}
+#[derive(Clone, Debug)]
+pub struct Foe {
+    pub kind: Kind,
+    pub at: Vec2,
+    pub was: Vec2,
+    pub v: Vec2,
+    pub face: f32,
+    pub mood: Mood,
+    pub age: u16,
+    pub hp: u8,
+    pub flash: u8,
+    pub ground: bool,
+    pub last_hit: u32,
+    /// 돌아서기까지 남은 시간. 문지기는 굼떠서 등 뒤를 내준다.
+    turn: u8,
+    home: Vec2,
+}
+/// 던진 적이 처지는 정도.
+pub const DROP: f32 = 0.22;
+/// 집게가 다시 나올 때까지. 던질 것이 떨어지지 않게 한다.
+const RETURN: u16 = 420;
+impl Foe {
+    pub fn new(kind: Kind, foot: Vec2) -> Self {
+        let mut f = Self {
+            kind,
+            at: foot,
+            was: foot,
+            v: Vec2::ZERO,
+            face: -1.,
+            mood: Mood::Walk,
+            age: 0,
+            hp: 0,
+            flash: 0,
+            ground: true,
+            last_hit: 0,
+            turn: 0,
+            home: foot,
+        };
+        f.reset();
+        f
+    }
+    fn reset(&mut self) {
+        let s = self.size();
+        self.at = self.home - vec2(s.x * 0.5, s.y);
+        self.was = self.at;
+        self.v = Vec2::ZERO;
+        self.mood = Mood::Walk;
+        self.age = 0;
+        self.hp = self.full();
+    }
+    pub fn full(&self) -> u8 {
+        match self.kind {
+            Kind::Crab => 3,
+            Kind::Guard => 8,
+        }
+    }
+    pub fn size(&self) -> Vec2 {
+        match self.kind {
+            Kind::Crab => vec2(46., 34.),
+            Kind::Guard => vec2(80., 104.),
+        }
+    }
+    pub fn mid(&self) -> Vec2 {
+        self.at + self.size() * 0.5
+    }
+    pub fn alive(&self) -> bool {
+        self.mood != Mood::Dead
+    }
+    /// 부딪치고 맞을 수 있는가.
+    pub fn solid(&self) -> bool {
+        !matches!(self.mood, Mood::Dead | Mood::Held | Mood::Pulled)
+    }
+    fn go(&mut self, mood: Mood) {
+        self.mood = mood;
+        self.age = 0;
+    }
+    pub fn die(&mut self) {
+        self.go(Mood::Dead);
+        self.hp = 0;
+    }
+    /// 피해를 준다. 죽으면 참. 예고와 돌진은 맞아도 멈추지 않는다.
+    pub fn wound(&mut self, n: u8, push: f32) -> bool {
+        self.hp = self.hp.saturating_sub(n);
+        self.flash = 7;
+        if self.kind == Kind::Crab && !matches!(self.mood, Mood::Tell | Mood::Strike) {
+            self.v.x = push;
+        }
+        self.hp == 0
+    }
+    /// 막힌 검에는 곧바로 되받아친다.
+    pub fn provoke(&mut self) {
+        if matches!(self.mood, Mood::Walk | Mood::Rest) {
+            self.go(Mood::Tell);
+            self.age = 22;
+        }
+    }
+    pub fn tell(&self) -> u16 {
+        match self.kind {
+            Kind::Crab => 26,
+            Kind::Guard => 44,
+        }
+    }
+}
+impl Stage {
+    pub(super) fn foes_tick(&mut self) {
+        for i in 0..self.foes.len() {
+            let f = &mut self.foes[i];
+            f.age = f.age.saturating_add(1);
+            f.flash = f.flash.saturating_sub(1);
+            match f.mood {
+                Mood::Dead => {
+                    let far = (f.home - self.hero.at).length() > 420.;
+                    if f.kind == Kind::Crab && f.age > RETURN && far {
+                        f.reset();
+                    }
+                }
+                Mood::Held | Mood::Pulled => {}
+                Mood::Flung => self.flying(i),
+                _ => self.think(i),
+            }
+        }
+    }
+    fn flying(&mut self, i: usize) {
+        let f = &mut self.foes[i];
+        f.v.y += DROP;
+        let (size, v) = (f.size(), f.v);
+        let (hx, hy, _) = self.map.slide(&mut f.at, size, v, false);
+        let (p, age) = (f.mid(), f.age);
+        if hx || hy || age > 90 || p.y > self.map.size().y + 100. {
+            self.freeze = self.freeze.max(3);
+            self.burst(i);
+            return;
+        }
+        for j in 0..self.bells.len() {
+            if (self.bells[j].at - p).length() < 46. {
+                self.ring(j);
+                self.burst(i);
+                return;
+            }
+        }
+        for c in Map::cover(self.foes[i].at, size) {
+            if self.map.get(c) == super::Tile::Crack {
+                self.collapse(c);
+            }
+        }
+        for j in 0..self.foes.len() {
+            let (a, b) = (&self.foes[i], &self.foes[j]);
+            if i == j || !b.solid() || b.mood == Mood::Flung {
+                continue;
+            }
+            let d = (a.mid() - b.mid()).abs();
+            let s = (a.size() + b.size()) * 0.5 + Vec2::splat(6.);
+            if d.x > s.x || d.y > s.y {
+                continue;
+            }
+            let at = b.mid();
+            self.events.push(Event::Smash(at));
+            if b.kind == Kind::Crab {
+                // 작은 것은 줄줄이 뚫고 간다.
+                self.freeze = 4;
+                self.burst(j);
+                continue;
+            }
+            self.freeze = 9;
+            let g = &mut self.foes[j];
+            g.go(Mood::Stunned);
+            if g.wound(4, 0.) {
+                self.burst(j);
+            }
+            self.burst(i);
+            return;
+        }
+    }
+    fn think(&mut self, i: usize) {
+        let hero = self.hero.at + BODY * 0.5;
+        let up = self.hero.down == 0;
+        let f = &mut self.foes[i];
+        let size = f.size();
+        let to = hero - f.mid();
+        let mut events = vec![];
+        match (f.kind, f.mood) {
+            (_, Mood::Stunned) => {
+                f.v.x *= 0.85;
+                let long = if f.kind == Kind::Guard { 130 } else { 70 };
+                if f.age > long {
+                    f.go(Mood::Walk);
+                }
+            }
+            (Kind::Crab, Mood::Walk) => {
+                let near = up && to.x.abs() < 230. && to.y.abs() < 70.;
+                if near && to.x * f.face < 0. {
+                    f.face = to.x.signum();
+                }
+                if near && f.ground && f.age > 30 && self.map.sees(f.mid(), hero) {
+                    f.go(Mood::Tell);
+                    events.push(Event::Tell(f.mid()));
+                } else if f.ground {
+                    let want = f.face * if near { 2.1 } else { 1.1 };
+                    f.v.x += (want - f.v.x).clamp(-0.4, 0.4);
+                }
+            }
+            (Kind::Crab, Mood::Tell) => {
+                f.v.x *= 0.7;
+                if f.age >= f.tell() {
+                    f.go(Mood::Strike);
+                    f.v = vec2(f.face * 9., -5.2);
+                }
+            }
+            (Kind::Crab, Mood::Strike) => {
+                if f.ground && f.age > 6 {
+                    f.go(Mood::Rest);
+                }
+            }
+            (Kind::Crab, _) => {
+                f.v.x *= 0.8;
+                if f.age > 34 {
+                    f.go(Mood::Walk);
+                }
+            }
+            (Kind::Guard, Mood::Walk) => {
+                let near = up && to.x.abs() < 420. && to.y.abs() < 230.;
+                if near && to.x * f.face < 0. {
+                    f.turn += 1;
+                    if f.turn > 34 {
+                        f.face = -f.face;
+                        f.turn = 0;
+                    }
+                } else {
+                    f.turn = 0;
+                }
+                let ahead = to.x * f.face;
+                if near && (0. ..170.).contains(&ahead) && f.age > 40 && to.y > -90. {
+                    f.go(Mood::Tell);
+                    events.push(Event::Tell(f.mid()));
+                }
+                let want = if near && ahead > 110. {
+                    f.face * 1.5
+                } else {
+                    0.
+                };
+                f.v.x += (want - f.v.x).clamp(-0.2, 0.2);
+            }
+            (Kind::Guard, Mood::Tell) => {
+                f.v.x *= 0.6;
+                if f.age >= f.tell() {
+                    f.go(Mood::Strike);
+                    let foot = f.at + vec2(size.x * (0.5 + 0.9 * f.face), size.y);
+                    events.push(Event::Slam(foot));
+                }
+            }
+            (Kind::Guard, Mood::Strike) => {
+                if f.age > 12 {
+                    f.go(Mood::Rest);
+                }
+            }
+            (Kind::Guard, _) => {
+                if f.age > 46 {
+                    f.go(Mood::Walk);
+                }
+            }
+        }
+        // 걷다가 낭떠러지와 벽에서 돌아선다.
+        if f.ground && f.mood == Mood::Walk && f.v.x != 0. {
+            let ahead = f.at + vec2(if f.v.x > 0. { size.x + 4. } else { -8. }, size.y + 4.);
+            let edge = Map::cover(ahead, vec2(4., 4.)).all(|c| {
+                let t = self.map.get(c);
+                !t.blocks() && t != super::Tile::Plank
+            });
+            if edge {
+                f.v.x = 0.;
+                if f.kind == Kind::Crab {
+                    f.face = -f.face;
+                }
+            }
+        }
+        f.v.y = (f.v.y + 0.6).min(16.);
+        let v = f.v;
+        let (hx, hy, ground) = self.map.slide(&mut f.at, size, v, true);
+        if hx {
+            f.v.x = 0.;
+            if f.kind == Kind::Crab && f.mood == Mood::Walk {
+                f.face = -f.face;
+            }
+        }
+        if hy {
+            f.v.y = 0.;
+        }
+        f.ground = ground;
+        let (at, mood, kind, face, age, mid) = (f.at, f.mood, f.kind, f.face, f.age, f.mid());
+        self.events.extend(events);
+        if at.y > self.map.size().y + 100. {
+            self.foes[i].die();
+            return;
+        }
+        // 닿으면 아픈 것은 돌진과 내려찍기뿐이다. 스치기만 해서는 다치지 않는다.
+        let harm = match (kind, mood) {
+            (Kind::Crab, Mood::Strike) => Some((at, size)),
+            (Kind::Guard, Mood::Strike) if age < 9 => {
+                let reach = 150.;
+                let x = if face > 0. {
+                    at.x + size.x * 0.6
+                } else {
+                    at.x + size.x * 0.4 - reach
+                };
+                // 바닥을 타는 충격. 뛰거나 매달리면 피한다.
+                Some((vec2(x, at.y + size.y - 46.), vec2(reach, 46.)))
+            }
+            _ => None,
+        };
+        if let Some((p, s)) = harm {
+            let h = self.hero.at;
+            if p.x < h.x + BODY.x && p.x + s.x > h.x && p.y < h.y + BODY.y && p.y + s.y > h.y {
+                self.hurt(mid);
+            }
+        }
+        let _ = T.top;
+    }
+}

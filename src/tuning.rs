@@ -96,3 +96,80 @@ impl Tuning {
         format!("modern={}\njump_buffer={}\nvariable={}\nlaunch={}\ncamera={}\nspeed={:.2}\naccel={:.2}\ngravity={:.2}\njump={:.2}\ncut_jump={:.2}\ncoyote={}\nbuffer={}\nwindup={}\nactive={}\nrecovery={}\nhitstop={}\ndash_ticks={}\ndash_invul={}\ndash_cooldown={}\ndash_speed={:.2}\nreach={:.2}\ngate={}\n", self.modern,self.jump_buffer,self.variable,self.launch,self.camera,self.speed,self.accel,self.gravity,self.jump,self.cut_jump,self.coyote,self.buffer,self.windup,self.active,self.recovery,self.hitstop,self.dash_ticks,self.dash_invul,self.dash_cooldown,self.dash_speed,self.reach,self.gate)
     }
 }
+
+/// 갈고리 구간의 수치. 길이는 화면 단위(한 칸 40), 시간은 틱(1/60초)이다.
+#[cfg(feature = "dev")]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hook {
+    pub run: f32,
+    pub run_accel: f32,
+    pub run_brake: f32,
+    /// 공중에서 스틱만으로 내는 속도. 줄로 얻은 더 빠른 속도는 깎지 않는다.
+    pub air: f32,
+    pub air_accel: f32,
+    pub jump: f32,
+    pub jump_cut: f32,
+    pub gravity_up: f32,
+    pub gravity_down: f32,
+    pub fall: f32,
+    pub coyote: u8,
+    pub buffer: u8,
+    /// 갈고리가 닿는 거리와 날아가는 빠르기.
+    pub range: f32,
+    pub shot: f32,
+    /// 걸리는 순간 몸이 튀어 나가는 속도.
+    pub kick: f32,
+    /// 줄이 쉬는 길이보다 멀 때 당기는 힘.
+    pub pull: f32,
+    /// 걸렸을 때 줄의 쉬는 길이가 거리의 얼마인가.
+    pub slack: f32,
+    pub short: f32,
+    pub reel: f32,
+    /// 매달려 좌우로 미는 힘.
+    pub pump: f32,
+    pub top: f32,
+    /// 이보다 오래 누르다 떼면 줄을 놓는다. 톡 치면 매달린 채 남는다.
+    pub hold: u16,
+    /// 점프로 끊을 때 적어도 이만큼은 위로 난다.
+    pub hop: f32,
+    /// 금 간 기둥이 버티는 시간.
+    pub strain: u8,
+    pub throw: f32,
+    pub windup: u8,
+    pub active: u8,
+    pub recovery: u8,
+    /// 이보다 빠르면 검이 두 배로 들어가고 벽돌을 뚫고 지나간다.
+    pub rush: f32,
+}
+#[cfg(feature = "dev")]
+pub const HOOK: Hook = Hook {
+    run: 5.8,
+    run_accel: 0.9,
+    run_brake: 0.7,
+    air: 6.0,
+    air_accel: 0.42,
+    jump: 12.8,
+    jump_cut: 0.5,
+    gravity_up: 0.52,
+    gravity_down: 0.62,
+    fall: 17.,
+    coyote: 7,
+    buffer: 8,
+    range: 470.,
+    shot: 60.,
+    kick: 4.5,
+    pull: 1.45,
+    slack: 0.45,
+    short: 46.,
+    reel: 7.,
+    pump: 0.34,
+    top: 19.,
+    hold: 24,
+    hop: 9.5,
+    strain: 24,
+    throw: 20.,
+    windup: 3,
+    active: 6,
+    recovery: 8,
+    rush: 10.5,
+};

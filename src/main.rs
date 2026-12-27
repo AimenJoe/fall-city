@@ -7,6 +7,8 @@ use interface::Page;
 mod collision;
 mod echo;
 mod enemy;
+#[cfg(feature = "dev")]
+mod hook;
 mod input;
 #[cfg(feature = "dev")]
 mod lab;
@@ -50,6 +52,8 @@ fn config() -> Conf {
         window_width: 960,
         window_height: 540,
         window_resizable: true,
+        // 개발판에서 먼저 폰의 촘촘한 화면을 그대로 쓴다.
+        high_dpi: cfg!(feature = "dev"),
         ..Default::default()
     }
 }
@@ -199,6 +203,8 @@ async fn main() {
     let mut stride = 0_f32;
     let mut rotated = false;
     let mut look = 0_f32;
+    #[cfg(feature = "dev")]
+    let mut hook = hook::Play::new().await;
     let hit = load_sound_from_bytes(&tone(false)).await.ok();
     let chime = load_sound_from_bytes(&tone(true)).await.ok();
     loop {
@@ -208,6 +214,17 @@ async fn main() {
         panel.resume = saves.resume_room();
         panel.poll(&mut a, &mut ui);
         let mut stored = saves.choose(panel.settings());
+        #[cfg(feature = "dev")]
+        if hook.frame(&mut panel, &a, ui.reset) {
+            latch = Latch::default();
+            acc = 0.;
+            #[cfg(target_arch = "wasm32")]
+            publish_state(scenario, &world, lab.tuning, &panel);
+            panel.draw(&world, modern);
+            set_default_camera();
+            next_frame().await;
+            continue;
+        }
         // 탐험은 늘 장면 7이다.
         let opened = match ui.begin {
             Some(Begin::Resume) => saves.resume(),

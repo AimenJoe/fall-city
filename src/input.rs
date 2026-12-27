@@ -11,6 +11,8 @@ pub struct Actions {
     pub attack: bool,
     pub dodge: bool,
     pub echo: bool,
+    /// 회피나 잔상 버튼을 누르고 있는가. 갈고리 구간만 읽는다.
+    pub hook_held: bool,
 }
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Latch {
@@ -101,6 +103,9 @@ impl Input {
             attack: is_key_pressed(KeyCode::J),
             dodge: is_key_pressed(KeyCode::K) || is_key_pressed(KeyCode::LeftShift),
             echo: is_key_pressed(KeyCode::L),
+            hook_held: is_key_down(KeyCode::L)
+                || is_key_down(KeyCode::K)
+                || is_key_down(KeyCode::LeftShift),
             ..Default::default()
         };
         let mut ui = Ui {
@@ -178,6 +183,8 @@ impl Input {
                 a.attack |= pad.is_just_pressed(Button::ActionLeft);
                 a.dodge |= pad.is_just_pressed(Button::ActionRight);
                 a.echo |= pad.is_just_pressed(Button::FrontRightLower);
+                a.hook_held |= pad.is_currently_pressed(Button::FrontRightLower)
+                    || pad.is_currently_pressed(Button::ActionRight);
                 ui.map |= pad.is_just_pressed(Button::LeftStick);
                 ui.motion |= pad.is_just_pressed(Button::FrontLeftLower);
                 ui.back |= pad.is_just_pressed(Button::RightCenterCluster);
@@ -247,6 +254,7 @@ impl Input {
             a.dodge |= is_key_pressed(F14);
             a.attack |= is_key_pressed(F15);
             a.echo |= is_key_pressed(F20);
+            a.hook_held |= is_key_down(F14) || is_key_down(F20);
             ui.back |= is_key_pressed(F23);
             ui.map |= is_key_pressed(F21);
             ui.pad = x.abs() > 0.25

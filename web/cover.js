@@ -22,7 +22,7 @@
   if(!/\.wasm$/.test(String(input))||!res.ok||!res.body||!window.TransformStream)return res;
   let got=0;
   const count=new TransformStream({
-   transform(chunk,out){got+=chunk.byteLength;go(.6*Math.min(1,got/Math.max(wasmBytes,got)),200);out.enqueue(chunk)},
+   transform(chunk,out){got+=chunk.byteLength;go(.03+.57*Math.min(1,got/Math.max(wasmBytes,got)),200);out.enqueue(chunk)},
    flush(){go(.96,6000)},
   });
   return new Response(res.body.pipeThrough(count),{status:res.status,headers:res.headers});

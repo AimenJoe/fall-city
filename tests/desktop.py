@@ -119,6 +119,24 @@ with sync_playwright() as p:
     press("Enter");page.keyboard.down("d");wait("fallCityState.room===4");page.keyboard.up("d")
     page.screenshot(path=str(ROOT/"tests/storage-smoke.png"))
     print("damaged and blocked storage",state())
+    # The hook playground opens from the title of a development build and leaves the save alone.
+    page=browser.new_page(viewport={"width":960,"height":540})
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    page.goto(f"http://127.0.0.1:{server.server_port}");wait("document.querySelector('#cover.done')&&fallCityState.menu===1")
+    before=saved()
+    page.locator("#glcanvas").focus();page.mouse.click(742,300)
+    def hook(expr):
+        page.wait_for_function("() => window.fallCityHook && ("+expr+")",timeout=15000)
+    hook("fallCityHook.tick>20&&fallCityHook.ground===1&&fallCityHook.hp===5")
+    # One tap goes up and forward, holds without the key, and a second tap hooks again in the air.
+    press("k");hook("fallCityHook.hanging===1");press("k");hook("fallCityHook.hooks>=2&&fallCityHook.hanging===1&&fallCityHook.ground===0")
+    press("Space");hook("fallCityHook.hanging===0&&fallCityHook.flings>=1&&fallCityHook.vy<0")
+    page.screenshot(path=str(ROOT/"tests/hook-smoke.png"))
+    press("Escape");hook("fallCityHook.paused===1");held=page.evaluate("fallCityHook.tick")
+    page.wait_for_timeout(300);assert page.evaluate("fallCityHook.tick")==held
+    press("Enter");hook(f"fallCityHook.paused===0&&fallCityHook.tick>{held}")
+    assert saved()==before,saved()
+    print("hook playground",page.evaluate("fallCityHook"))
     # A laptop with a touch screen starts in the touch layout. A real mouse must still press
     # the first menu, while a tap and the emulated click after it stay one touch.
     page=browser.new_page(viewport={"width":960,"height":540},has_touch=True)

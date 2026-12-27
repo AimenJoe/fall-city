@@ -54,5 +54,9 @@
   env.fall_city_state=(scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips,weapon,holding,moves,extras,enemyAge)=>{
    window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips,weapon,holding,moves,extras,enemyAge,version:"0.1.9"};
   };
+  // Development build only: the open hook stage reports itself apart from the old route.
+  env.fall_city_hook=(tick,x,y,vx,vy,ground,hanging,hooks,flings,throws,bells,hp,holding,paused)=>{
+   window.fallCityHook={tick,x,y,vx,vy,ground,hanging,hooks,flings,throws,bells,hp,holding,paused};
+  };
  }});
 })();

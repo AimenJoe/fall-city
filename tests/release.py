@@ -26,6 +26,10 @@ with sync_playwright() as pw:
  menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
  assert state()['version']=='0.1.9' and state()['dev']==int('dev' in sys.argv)
+ # The hook playground is a development-only entry; the same spot does nothing here.
+ if 'dev' not in sys.argv:
+  tap(611,217);p.wait_for_timeout(500)
+  assert state()['menu']==1 and p.evaluate('window.fallCityHook===undefined')
  tap(318,267);menu(4)
  tap(422,119);wait('fallCityState.swap===1')
  tap(422,167);wait('fallCityState.size===1')
