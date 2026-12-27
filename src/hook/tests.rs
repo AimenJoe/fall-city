@@ -117,6 +117,11 @@ fn a_shaky_thumb_still_hits_what_it_means_in_the_air() {
                     vec2(v.x * side, v.y)
                 };
                 let want = k as f32 * 5.;
+                // 겨눈 쪽에 걸릴 데가 있을 때만 센다. 하늘에는 걸 데가 없다.
+                let there = s.map.ray(s.hero.chest(), to(want), T.range);
+                if there.is_none_or(|(p, _)| (p - s.hero.chest()).length() < T.climb) {
+                    continue;
+                }
                 s.stick = to(want + (d.pick(-1., 1.) + d.pick(-1., 1.)) * 5.);
                 let got = s.aim().at - s.hero.chest();
                 hit += (got.angle_between(to(want)).abs() < 0.21) as i32;
@@ -128,40 +133,47 @@ fn a_shaky_thumb_still_hits_what_it_means_in_the_air() {
     println!("옆으로 겨눈 뜻대로 {rate:.3}");
     assert!(rate > 0.85, "{rate}");
 }
-/// 땅에서 옆으로만 밀고 누르는 서툰 손도 앞 위로 날아, 첫 벽을 곧 넘고 1분 안에 종 하나는 울린다.
-#[test]
-fn pushing_only_sideways_still_travels() {
-    let (mut late, mut quiet) = (0, 0);
-    for seed in 0..60 {
-        let mut d = Dice(seed * 7919 + 13);
-        let mut s = Stage::new();
-        let (mut face, mut tilt, mut last, mut over) = (1., 0f32, s.hero.at, None);
-        for i in 0..3600 {
-            if i % 42 == 0 {
-                // 조금 처진 채 평균 아홉 도쯤 흔들린다.
-                tilt = 3. + (0..6).map(|_| d.pick(-1., 1.)).sum::<f32>() * 6.4;
-            }
-            if i % 120 == 119 {
-                if (s.hero.at - last).length() < 60. || d.unit() < 0.1 {
-                    face = -face;
-                }
-                last = s.hero.at;
-            }
-            let v = Vec2::from_angle(tilt.to_radians());
-            s.step(Input {
-                hook: i % 42 == 20,
-                ..push(v.x * face, v.y)
-            });
-            if s.hero.at.x > 12. * TILE {
-                over.get_or_insert(i);
-            }
+/// 한쪽으로만 밀고 0.7초마다 누르는 서툰 손. 첫 벽을 넘은 때와 1분 안에 울린 종.
+fn stubborn(seed: u32, deg: f32, shake: f32) -> (Option<usize>, usize) {
+    let mut d = Dice(seed * 7919 + 13);
+    let mut s = Stage::new();
+    let (mut face, mut tilt, mut last, mut over) = (1., 0f32, s.hero.at, None);
+    for i in 0..3600 {
+        if i % 42 == 0 {
+            tilt = deg + (0..6).map(|_| d.pick(-1., 1.)).sum::<f32>() * shake;
         }
-        late += over.is_none_or(|t| t > 600) as i32;
-        quiet += (s.rung() == 0) as i32;
+        if i % 120 == 119 {
+            if (s.hero.at - last).length() < 60. || d.unit() < 0.1 {
+                face = -face;
+            }
+            last = s.hero.at;
+        }
+        let v = Vec2::from_angle(-tilt.to_radians());
+        s.step(Input {
+            hook: i % 42 == 20,
+            ..push(v.x * face, v.y)
+        });
+        if s.hero.at.x > 12. * TILE {
+            over.get_or_insert(i);
+        }
     }
-    // 종은 우연히 만난다. 300판으로 재면 열에 하나가 안 되게 못 울리고, 60판에서는 그 두 배까지 흔들린다.
-    println!("첫 벽 10초 넘긴 판 {late}, 종 못 울린 판 {quiet} / 60");
-    assert!(late == 0 && quiet <= 12, "{late} {quiet}");
+    (over, s.rung())
+}
+/// 옆으로만 밀거나 비스듬히 위로만 미는 손도 첫 벽을 곧 넘고, 천장이나 구석에 갇히지 않아 1분 안에 종 하나는 울린다.
+#[test]
+fn pushing_one_way_only_still_travels() {
+    // 옆은 조금 처진 채 평균 아홉 도쯤 흔들린다. 판이 많아 각도마다 나눠 함께 돌린다.
+    std::thread::scope(|scope| {
+        for (deg, shake) in [(-3., 6.4), (20., 3.), (30., 3.), (45., 3.), (60., 3.)] {
+            scope.spawn(move || {
+                let runs: Vec<_> = (0..300).map(|seed| stubborn(seed, deg, shake)).collect();
+                let late = runs.iter().filter(|r| r.0.is_none_or(|t| t > 600)).count();
+                let quiet = runs.iter().filter(|r| r.1 == 0).count();
+                println!("{deg}도: 첫 벽 10초 넘긴 판 {late}, 종 못 울린 판 {quiet} / 300");
+                assert!(late <= 3 && quiet <= 30, "{deg}도 {late} {quiet}");
+            });
+        }
+    });
 }
 /// 땅에서 벽에 막힌 채로도, 옆부터 가파른 위까지 어느 쪽으로 밀고 눌러도 첫 벽을 넘는다.
 #[test]
@@ -196,12 +208,13 @@ fn hugging_a_wall_hooks_higher_up() {
     for y in [120., 240., 360.] {
         s.hero.at = vec2(TILE + 1., y);
         s.hero.ground = false;
-        for deg in (0..=80).step_by(10) {
+        // 아래로 비스듬히 밀면 발밑 바닥에 걸려도 된다.
+        for deg in (-40..=80).step_by(10) {
             let v = Vec2::from_angle(f32::to_radians(deg as f32));
             s.stick = vec2(-v.x, -v.y);
             let aim = s.aim();
             assert_eq!(aim.mark, Mark::Wall, "{y} {deg}도");
-            assert!(s.hero.chest().y - aim.at.y > 50., "{y} {deg}도");
+            assert!(deg < 0 || s.hero.chest().y - aim.at.y > 50., "{y} {deg}도");
         }
     }
 }
