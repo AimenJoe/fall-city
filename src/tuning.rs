@@ -114,6 +114,9 @@ pub struct Hook {
     pub fall: f32,
     pub coyote: u8,
     pub buffer: u8,
+    /// 땅에서 스틱이 수평보다 이만큼(도) 위나 아래까지면 옆이 아니라 앞 위로 쏜다. 공중에서는 겨눈 그대로다.
+    pub flat_up: f32,
+    pub flat_down: f32,
     /// 갈고리가 닿는 거리와 날아가는 빠르기.
     pub range: f32,
     pub shot: f32,
@@ -155,6 +158,8 @@ pub const HOOK: Hook = Hook {
     fall: 17.,
     coyote: 7,
     buffer: 8,
+    flat_up: 12.,
+    flat_down: 21.,
     range: 470.,
     shot: 60.,
     kick: 4.5,

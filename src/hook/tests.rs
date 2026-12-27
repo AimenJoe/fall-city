@@ -79,11 +79,9 @@ fn a_clear_shot_lands_exactly_where_it_points() {
     s.foes.clear();
     for at in places(&s).into_iter().step_by(7) {
         s.hero.at = at;
+        s.hero.ground = false;
         for k in 0..12 {
             let dir = Vec2::from_angle(0.6 + k as f32 * 0.5);
-            if dir.y.abs() < 0.4 {
-                continue;
-            }
             s.stick = dir;
             let from = s.hero.chest();
             if let Some((p, _)) = s.map.ray(from, dir, T.range) {
@@ -99,6 +97,68 @@ fn a_clear_shot_lands_exactly_where_it_points() {
             }
         }
     }
+}
+/// 공중에서는 옆도 비스듬한 아래도, 떨리는 엄지로 겨눈 쪽에 걸린다.
+#[test]
+fn a_shaky_thumb_still_hits_what_it_means_in_the_air() {
+    let mut d = Dice(5);
+    let mut s = Stage::new();
+    s.foes.clear();
+    let (mut hit, mut all) = (0, 0);
+    for at in places(&s) {
+        s.hero.at = at;
+        s.hero.ground = false;
+        for k in -7..=7 {
+            for side in [-1., 1.] {
+                let to = |deg: f32| {
+                    let v = Vec2::from_angle(deg.to_radians());
+                    vec2(v.x * side, v.y)
+                };
+                let want = k as f32 * 5.;
+                s.stick = to(want + (d.pick(-1., 1.) + d.pick(-1., 1.)) * 5.);
+                let got = s.aim().at - s.hero.chest();
+                hit += (got.angle_between(to(want)).abs() < 0.21) as i32;
+                all += 1;
+            }
+        }
+    }
+    let rate = hit as f32 / all as f32;
+    println!("옆으로 겨눈 뜻대로 {rate:.3}");
+    assert!(rate > 0.85, "{rate}");
+}
+/// 땅에서 옆으로만 밀고 누르는 서툰 손도 앞 위로 날아, 첫 벽을 곧 넘고 1분 안에 종 하나는 울린다.
+#[test]
+fn pushing_only_sideways_still_travels() {
+    let (mut late, mut quiet) = (0, 0);
+    for seed in 0..60 {
+        let mut d = Dice(seed * 7919 + 13);
+        let mut s = Stage::new();
+        let (mut face, mut tilt, mut last, mut over) = (1., 0f32, s.hero.at, None);
+        for i in 0..3600 {
+            if i % 42 == 0 {
+                // 조금 처진 채 평균 아홉 도쯤 흔들린다.
+                tilt = 3. + (0..6).map(|_| d.pick(-1., 1.)).sum::<f32>() * 6.4;
+            }
+            if i % 120 == 119 {
+                if (s.hero.at - last).length() < 60. || d.unit() < 0.1 {
+                    face = -face;
+                }
+                last = s.hero.at;
+            }
+            let v = Vec2::from_angle(tilt.to_radians());
+            s.step(Input {
+                hook: i % 42 == 20,
+                ..push(v.x * face, v.y)
+            });
+            if s.hero.at.x > 12. * TILE {
+                over.get_or_insert(i);
+            }
+        }
+        late += over.is_none_or(|t| t > 600) as i32;
+        quiet += (s.rung() == 0) as i32;
+    }
+    println!("첫 벽 10초 넘긴 판 {late}, 종 못 울린 판 {quiet} / 60");
+    assert!(late <= 3 && quiet <= 6, "{late} {quiet}");
 }
 /// 기준 2. 벽, 천장, 발판, 적에 모두 걸린다.
 #[test]
@@ -134,7 +194,12 @@ fn letting_go_keeps_the_speed() {
             hook_held: true,
             ..push(1., 0.)
         };
-        s.step(Input { hook: true, ..hold });
+        // 공중에서 다시 앞 위로 건다.
+        s.step(Input {
+            stick: vec2(0.72, -0.69),
+            hook: true,
+            ..hold
+        });
         run(&mut s, 24, hold);
         assert!(s.hanging());
         let v = s.hero.v;

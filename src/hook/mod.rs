@@ -255,18 +255,20 @@ impl Stage {
     pub fn hanging(&self) -> bool {
         matches!(self.rope, Rope::Stuck { .. })
     }
-    /// 스틱이 가리키는 쪽. 스틱을 놓았거나 옆으로만 밀면 앞 위 대각선이다.
+    /// 스틱이 가리키는 쪽. 스틱을 놓았거나, 땅에서 옆으로 밀면 앞 위 대각선이다.
     /// 둘째 값은 정확히 겨눈 것이 아니라는 뜻이라, 앞의 적을 더 너그럽게 잡는다.
     fn heading(&self) -> (Vec2, bool) {
         let s = self.stick;
         let n = s.length();
-        if n < 0.35 || s.y.abs() < 0.36 * n {
-            let x = if n < 0.35 {
-                self.hero.face
-            } else {
-                s.x.signum()
-            };
-            (vec2(x * 0.72, -0.69), true)
+        let front = |x: f32| (vec2(x * 0.72, -0.69), true);
+        if n < 0.35 {
+            return front(self.hero.face);
+        }
+        // 땅에서는 옆으로 달리며 누르는 일이 많고 발밑을 겨눌 일은 없어서, 엄지가 조금 처지거나 들려도 봐준다.
+        // 공중에서는 옆도 아래도 겨눈 그대로 나간다.
+        let tilt = (s.y / s.x.abs().max(1e-4)).atan().to_degrees();
+        if self.hero.ground && (-T.flat_up..=T.flat_down).contains(&tilt) {
+            front(s.x.signum())
         } else {
             (s / n, false)
         }
