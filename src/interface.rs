@@ -59,6 +59,8 @@ pub struct Panel {
     pub resume: Option<Room>,
     /// 저장하지 않는 연습 중인가.
     pub practice: bool,
+    /// 갈고리 구간을 하는 중인가. 개발판에서만 켜진다.
+    pub hook: bool,
     /// 저장 실패 알림이 남은 시간(초).
     pub warning: f32,
     pub gaze: f32,
@@ -108,6 +110,47 @@ fn button(width: f32, large: bool, i: usize) -> (Vec2, f32) {
     ][i];
     (vec2(width - 32. - (x - 32.) * s, 540. - y * s), r * s)
 }
+/// 터치 버튼 안의 그림. 차례는 공격, 점프, 회피, 잔상이다.
+fn emblem(act: usize, p: Vec2, c: Color) {
+    match act {
+        0 => {
+            let d = vec2(1., -1.);
+            let a = p - d * 9.;
+            draw_triangle(a + vec2(-5., -5.), a + vec2(5., 5.), p + d * 25., c);
+            line(a, p - d * 21., 5., c);
+            line(a - vec2(10., 10.), a + vec2(10., 10.), 4., c);
+            diamond(p.x - 22., p.y + 22., 4., c);
+        }
+        1 => {
+            for dy in [-7., 6.] {
+                let a = p + vec2(0., dy - 9.);
+                for d in [-1., 1.] {
+                    line(a, a + vec2(d * 15., 15.), 4., c)
+                }
+            }
+        }
+        2 => {
+            for dx in [-10., 4.] {
+                let a = p + vec2(dx + 9., 0.);
+                for d in [-1., 1.] {
+                    line(a, a + vec2(-12., d * 15.), 4., c)
+                }
+            }
+        }
+        _ => {
+            for dx in [-7., 7.] {
+                ring(p + vec2(dx, 0.), 13., 4., c)
+            }
+            diamond(p.x, p.y, 5., c);
+        }
+    }
+}
+/// 갈고리 구간의 버튼. 갈고리가 엄지가 쉬는 자리에 가장 크게 놓인다.
+fn hook_button(width: f32, large: bool, i: usize) -> (Vec2, f32) {
+    let s = if large { 1.12 } else { 1. };
+    let (x, y, r) = [(100., 104., 72.), (242., 74., 54.), (86., 246., 54.)][i];
+    (vec2(width - 32. - (x - 32.) * s, 540. - y * s), r * s)
+}
 /// 오른쪽 끝으로 갈수록 카메라가 더 따라가는 거리. 주인공이 회피 버튼 밑에 들어가지 않게 한다.
 fn thumb_shift(x: f32, width: f32, large: bool) -> f32 {
     const EASE: f32 = 200.;
@@ -151,6 +194,7 @@ impl Panel {
             guide: Default::default(),
             resume: None,
             practice: false,
+            hook: false,
             warning: 0.,
             gaze: 0.,
             stick: None,
@@ -195,7 +239,8 @@ impl Panel {
     }
     fn choices(&self) -> &'static [&'static str] {
         match self.page {
-            // 연습실은 늘 맨 뒤이고 개발판에만 있다.
+            Pause if self.hook => &["계속하기", "처음부터", "설정", "첫 화면"],
+            // 연습실은 늘 맨 뒤이고 개발판에만 있다. 첫 화면에는 갈고리 구간도 함께 있다.
             Title | Pause => {
                 let all: &[&str] = match (self.page, self.resume) {
                     (Pause, _) => &[
@@ -207,10 +252,30 @@ impl Panel {
                         "무기와 기술",
                         "연습실",
                     ],
-                    (_, Some(_)) => &["이어하기", "처음부터", "설정", "무기와 연습", "연습실"],
-                    _ => &["탐험 시작", "설정", "무기와 연습", "연습실"],
+                    (_, Some(_)) => &[
+                        "이어하기",
+                        "처음부터",
+                        "설정",
+                        "무기와 연습",
+                        "연습실",
+                        "갈고리로 놀기",
+                    ],
+                    _ => &[
+                        "탐험 시작",
+                        "설정",
+                        "무기와 연습",
+                        "연습실",
+                        "갈고리로 놀기",
+                    ],
                 };
-                &all[..all.len() - !cfg!(feature = "dev") as usize]
+                let hidden = if cfg!(feature = "dev") {
+                    0
+                } else if self.page == Title {
+                    2
+                } else {
+                    1
+                };
+                &all[..all.len() - hidden]
             }
             Armory if self.parent == Title => {
                 &["검", "창", "망치", "추가 효과", "연습 시작", "돌아가기"]
@@ -248,6 +313,9 @@ impl Panel {
     fn place(&self, i: usize) -> (Vec2, f32) {
         let cx = self.width * 0.5;
         match self.page {
+            Title if cfg!(feature = "dev") && i + 1 == self.choices().len() => {
+                (vec2(cx + 262., 300.), 330.)
+            }
             Title if i == 4 => (vec2(cx + 164., 459.), 250.),
             Armory => (vec2(cx - 218., 148. + i as f32 * 60.), 248.),
             Title if self.choices().len() > 3 => (vec2(cx - 145., 288. + i as f32 * 57.), 270.),
@@ -274,7 +342,19 @@ impl Panel {
         } else {
             self.page
         };
+        if self.page == Title {
+            self.hook = cfg!(feature = "dev") && i + 1 == self.choices().len();
+            if self.hook {
+                self.open(Play);
+                return;
+            }
+        }
         match self.page {
+            Pause if self.hook => {
+                ui.reset = i == 1;
+                self.open([Play, Play, Settings, Title][i]);
+                self.hook = i != 3;
+            }
             Title => match (i, self.resume) {
                 (0, None) => {
                     ui.begin = Some(Begin::Fresh);
@@ -338,7 +418,22 @@ impl Panel {
         }
     }
     fn key(&self, i: usize) -> (Vec2, f32) {
+        if self.hook {
+            return hook_button(self.width, self.large, i);
+        }
         button(self.width, self.large, i)
+    }
+    /// 화면에 놓인 터치 버튼의 수.
+    fn keys(&self) -> usize {
+        if self.hook {
+            3
+        } else {
+            4
+        }
+    }
+    #[cfg(feature = "dev")]
+    pub fn playing(&self) -> bool {
+        self.page == Play
     }
     pub fn thumb_shift(&self, x: f32) -> f32 {
         thumb_shift(x, self.width, self.large)
@@ -351,7 +446,10 @@ impl Panel {
         }
     }
     fn action(&self, i: usize) -> usize {
-        if self.swapped && i < 2 {
+        // 갈고리 구간의 버튼은 갈고리(잔상 자리), 점프, 공격이다.
+        if self.hook {
+            [3, 1, 0][i]
+        } else if self.swapped && i < 2 {
             1 - i
         } else {
             i
@@ -419,9 +517,13 @@ impl Panel {
             }
             return;
         }
-        if p.y < 105. && p.x > self.width - 193. {
+        if p.y < 105. && p.x > self.width - if self.hook { 116. } else { 193. } {
             self.parent = Play;
-            self.open(if p.x > self.width - 100. { Pause } else { Map });
+            self.open(if self.hook || p.x > self.width - 100. {
+                Pause
+            } else {
+                Map
+            });
             return;
         }
         // A replacement thumb can arrive before the old contact ends.
@@ -432,7 +534,7 @@ impl Panel {
             self.stick = Some((id, o, p - o));
             return;
         }
-        for i in 0..4 {
+        for i in 0..self.keys() {
             let (q, r) = self.key(i);
             if p.distance(q) <= r + 9. {
                 self.held.push((id, i));
@@ -524,12 +626,13 @@ impl Panel {
             }
         }
         if !self.touch {
+            a.hook_held |= is_mouse_button_down(MouseButton::Right);
             a.dodge |= is_mouse_button_pressed(MouseButton::Right);
         }
         let n = self.choices().len();
         let vertical = ui.up || ui.down;
         if initial == self.page {
-            if ui.back || ui.map {
+            if ui.back || ui.map && !self.hook {
                 if self.page == Play {
                     self.parent = Play;
                 }
@@ -579,6 +682,7 @@ impl Panel {
             }
             a.drop |= a.vertical > 0;
             a.jump_held |= self.held.iter().any(|(_, i)| self.action(*i) == 1);
+            a.hook_held |= self.held.iter().any(|(_, i)| self.action(*i) == 3);
         }
     }
     fn label(&self, s: &str, p: Vec2, size: u16, c: Color, ornate: bool) {
@@ -810,7 +914,176 @@ impl Panel {
             Route => (Self::goal(w), None),
         }
     }
+    #[cfg(feature = "dev")]
+    fn hook_book(&self) {
+        let x = self.width / 2. + 173.;
+        self.label("조작 안내", vec2(x, 133.), 25, BRASS, true);
+        let entries = [
+            (
+                "갈고리",
+                self.device("가장 큰 버튼", "B 또는 RT", "K, L 또는 오른쪽 마우스"),
+            ),
+            ("줄 놓기", self.device("위쪽 화살표", "A", "Space")),
+            ("공격", self.device("검", "X", "J 또는 왼쪽 마우스")),
+        ];
+        for (i, (a, b)) in entries.iter().enumerate() {
+            let y = 175. + i as f32 * 36.;
+            self.label(a, vec2(x - 118., y), 20, ICE, false);
+            self.label(b, vec2(x + 53., y), 20, WHITE, false);
+        }
+        line(vec2(x - 174., 278.), vec2(x + 174., 278.), 1., BRASS);
+        for (i, s) in [
+            "스틱이 가리키는 쪽에 걸립니다",
+            "매달려 위로 밀면 줄이 짧아집니다",
+            "걸린 채 다시 누르면 다른 곳에 겁니다",
+            "길게 누르다 떼어도 줄을 놓습니다",
+            "작은 적은 끌어와 한 번 더 눌러 던집니다",
+            "금 간 기둥은 걸어 두면 무너집니다",
+        ]
+        .iter()
+        .enumerate()
+        {
+            self.label(s, vec2(x, 304. + i as f32 * 29.), 18, WHITE, false);
+        }
+    }
+    /// 갈고리 구간의 한 줄 안내. 해 본 것은 다시 말하지 않는다.
+    #[cfg(feature = "dev")]
+    fn hook_hint(&self, s: &crate::hook::Stage, time: u32) -> &'static str {
+        if s.hero.holding.is_some() && s.throws == 0 {
+            return self.device(
+                "한 번 더 누르면 던집니다",
+                "한 번 더 누르면 던집니다",
+                "한 번 더 누르면 던집니다",
+            );
+        }
+        if s.hooks == 0 && time > 80 {
+            return self.device(
+                "가장 큰 버튼을 눌러 보세요",
+                "B를 눌러 보세요",
+                "K를 눌러 보세요",
+            );
+        }
+        if s.hanging() && s.flings == 0 {
+            return self.device(
+                "위쪽 화살표로 줄을 놓고 날아가세요",
+                "A로 줄을 놓고 날아가세요",
+                "Space로 줄을 놓고 날아가세요",
+            );
+        }
+        if s.rung() == 0 && (1..6).contains(&s.flings) {
+            return "종 셋을 찾아 울려 보세요";
+        }
+        ""
+    }
+    #[cfg(feature = "dev")]
+    pub fn hook_hud(&self, s: &crate::hook::Stage, cheer: u16, time: u32) {
+        if self.page != Play || screen_height() > screen_width() {
+            return;
+        }
+        let x = self.width * 0.5;
+        let p = vec2(self.width - 62., 56.);
+        circle(p, 31., INK);
+        ring(p, 30., 1.6, BRASS);
+        for a in [-5., 5.] {
+            draw_rectangle(p.x + a - 2., p.y - 9., 4., 18., BRASS);
+        }
+        let clock = |t: u32| format!("{}:{:02}", t / 3600, t / 60 % 60);
+        if cheer > 0 {
+            draw_rectangle(x - 230., 92., 460., 104., INK);
+            for y in [92., 196.] {
+                line(vec2(x - 230., y), vec2(x + 230., y), 2., BRASS);
+            }
+            self.label("종 셋을 모두 울렸습니다", vec2(x, 126.), 32, BRASS, true);
+            let time = s.done.map_or(String::new(), clock);
+            self.label(
+                &format!("걸린 시간  {time}"),
+                vec2(x, 168.),
+                24,
+                WHITE,
+                false,
+            );
+        } else {
+            let hint = self.hook_hint(s, time);
+            if !hint.is_empty() && !self.hide_tips {
+                let wide = measure_text(hint, Some(&self.body), 23, 1.).width + 56.;
+                draw_rectangle(x - wide * 0.5, 20., wide, 46., INK);
+                self.label(hint, vec2(x, 43.), 23, WHITE, false);
+            }
+        }
+        if !self.touch {
+            return;
+        }
+        let (o, delta) = self
+            .stick
+            .map_or((vec2(120., 441.), Vec2::ZERO), |(_, o, x)| (o, x));
+        circle(o, 88., Color::new(0.02, 0.06, 0.1, 0.34));
+        ring(o, 86., 2., Color::new(0.9, 0.88, 0.72, 0.6));
+        let thumb = o + delta.clamp_length_max(46.);
+        circle(thumb, 36., INK);
+        ring(thumb, 34., 3., ICE);
+        let pulse = 0.5 + 0.5 * (time as f32 * 0.1).sin();
+        for i in 0..self.keys() {
+            let (p, r) = self.key(i);
+            let act = self.action(i);
+            let c = [BRASS, ICE, WHITE, Color::from_rgba(255, 150, 122, 255)][act];
+            let held = self.held.iter().any(|(_, k)| *k == i);
+            circle(
+                p,
+                r,
+                if held {
+                    color_u8!(41, 103, 117, 240)
+                } else {
+                    Color::new(0.02, 0.07, 0.12, 0.6)
+                },
+            );
+            ring(p, r - 1., 3., c);
+            // 아직 안 해 본 일의 버튼만 부른다.
+            let call = act == 3 && (s.hooks == 0 || s.hero.holding.is_some() && s.throws == 0)
+                || act == 1 && s.hanging() && s.flings == 0;
+            if call {
+                ring(p, r + 5. + pulse * 4., 3. + pulse * 4., WHITE);
+            }
+            if act == 3 {
+                // 실이 달린 바늘.
+                let d = vec2(1., -1.) * std::f32::consts::FRAC_1_SQRT_2;
+                let n = vec2(-d.y, d.x);
+                let eye = p + d * 2.;
+                draw_triangle(
+                    eye + d * 8. + n * 7.,
+                    eye + d * 8. - n * 7.,
+                    eye + d * 42.,
+                    c,
+                );
+                ring(eye, 9., 5., c);
+                let mut q = eye - d * 9.;
+                for k in 1..=12 {
+                    let u = k as f32 / 12.;
+                    let e = eye - d * (9. + 34. * u) + n * 11. * (u * 7.).sin();
+                    line(q, e, 4., WHITE);
+                    q = e;
+                }
+            } else {
+                emblem(act, p, c);
+            }
+        }
+    }
+    /// 갈고리 구간이 읽는 스틱. 터치에서는 기울인 만큼 모든 쪽으로 준다.
+    #[cfg(feature = "dev")]
+    pub fn tilt(&self, a: &Actions) -> Vec2 {
+        match self.stick {
+            Some((_, _, d)) if self.touch => {
+                let n = d.length();
+                d.normalize_or_zero() * ((n - 9.) / 24.).clamp(0., 1.)
+            }
+            _ => vec2(a.axis, self.gaze).clamp_length_max(1.),
+        }
+    }
     fn guidebook(&self, w: &World) {
+        #[cfg(feature = "dev")]
+        if self.hook {
+            self.hook_book();
+            return;
+        }
         let x = self.width / 2. + 173.;
         let entries = [
             (
@@ -1111,38 +1384,7 @@ impl Panel {
             }
             ring(p, r - 1., 3., c);
             ring(p, r - 6., 1., c);
-            match act {
-                0 => {
-                    let d = vec2(1., -1.);
-                    let a = p - d * 9.;
-                    draw_triangle(a + vec2(-5., -5.), a + vec2(5., 5.), p + d * 25., c);
-                    line(a, p - d * 21., 5., c);
-                    line(a - vec2(10., 10.), a + vec2(10., 10.), 4., c);
-                    diamond(p.x - 22., p.y + 22., 4., c);
-                }
-                1 => {
-                    for dy in [-7., 6.] {
-                        let a = p + vec2(0., dy - 9.);
-                        for d in [-1., 1.] {
-                            line(a, a + vec2(d * 15., 15.), 4., c)
-                        }
-                    }
-                }
-                2 => {
-                    for dx in [-10., 4.] {
-                        let a = p + vec2(dx + 9., 0.);
-                        for d in [-1., 1.] {
-                            line(a, a + vec2(-12., d * 15.), 4., c)
-                        }
-                    }
-                }
-                _ => {
-                    for dx in [-7., 7.] {
-                        ring(p + vec2(dx, 0.), 13., 4., c)
-                    }
-                    diamond(p.x, p.y, 5., c);
-                }
-            }
+            emblem(act, p, c);
         }
     }
     pub fn draw(&self, w: &World, modern: bool) {
@@ -1172,7 +1414,9 @@ impl Panel {
     fn screen(&self, w: &World, modern: bool) {
         let x = self.width / 2.;
         if self.page == Play {
-            self.hud(w);
+            if !self.hook {
+                self.hud(w);
+            }
             return;
         }
         if self.page == Title {
