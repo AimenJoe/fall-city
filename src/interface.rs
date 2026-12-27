@@ -247,7 +247,7 @@ impl Panel {
         self.page = page;
     }
     fn cycle_costume(&mut self) {
-        self.costume = (self.costume + 1) % 4;
+        self.costume = (self.costume + 1) % 6;
     }
     fn choices(&self) -> &'static [&'static str] {
         match self.page {
@@ -1668,7 +1668,9 @@ impl Panel {
                 }
             }
             let suffix = match (self.page, i) {
-                (Pause, 4) if self.hook => ["   A", "   B", "   C", "   기본"][self.costume],
+                (Pause, 4) if self.hook => {
+                    ["   CEL", "   NEW", "   A", "   B", "   C", "   기본"][self.costume]
+                }
                 (Title, 0) => self.resume.map_or("", place_name),
                 (Armory, 0..=2) if i == self.weapon as usize => "   장착",
                 (Armory, 3) => {

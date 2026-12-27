@@ -11,7 +11,7 @@ const clips = [
   ["hurt", 4, 4, false],
   ["dash", 8, 2, false],
 ].map(([key, n, t, loop]) => [key, n * 4, t / 4, loop]);
-const names = ["guide", "lamp", "sail"];
+const names = ["guide", "lamp", "sail", "action"];
 const ink = "#10182c",
   navy = "#1b3047",
   blue = "#29516a",
@@ -26,7 +26,8 @@ const ink = "#10182c",
   light = "#fffad2";
 const rad = Math.PI / 180;
 function drawHero(c, skin, action, f) {
-  const a = skin === 0,
+  const sharp = skin === 3,
+    a = skin === 0 || sharp,
     b = skin === 1,
     d = skin === 2;
   c.lineJoin = c.lineCap = "round";
@@ -84,6 +85,36 @@ function drawHero(c, skin, action, f) {
     pose.feet = sample("jump", 7 + f).feet;
     pose.spread = 0.7;
   }
+  // Articulate the taller guide around the existing foot and grip targets.
+  if (sharp) {
+    const loaded = grab || hold || toss;
+    pose.hip -= loaded ? 4 : hook ? 7 : hit ? 5 : 8;
+    pose.lean += action === "run" ? 8 : hit ? pose.lean * 0.22 : 0;
+    pose.tilt -= action === "run" ? 6 : 0;
+    if (!loaded) {
+      pose.arm[0] *= 1.23;
+      pose.arm[1] -= 7;
+      if (!hook) pose.front[1] -= 7;
+      if (action === "idle") {
+        pose.feet = [
+          [-12, 0, 0],
+          [11, 0, 0],
+        ];
+        pose.front[0] += 4;
+        pose.lean += 6;
+      }
+      if (hit) {
+        pose.feet = [
+          [-21, 0, 0],
+          [19, 0, 0],
+        ];
+        pose.arm[0] *= 0.82;
+      }
+      if (air || hook) {
+        for (const foot of pose.feet) foot[0] *= 1.32;
+      }
+    }
+  }
   const { hip, lean, tilt, spread, feet, arm, front, angle, crab, s, q, wave } =
     pose;
   function boot([x, y, r], near) {
@@ -91,6 +122,47 @@ function drawHero(c, skin, action, f) {
       x * 0.55 + Math.min(11, Math.max(3, 21 - (y - hip) * 0.85)),
       (y + hip) * 0.5 - 1,
     ];
+    if (sharp) {
+      const [kx, ky] = knee;
+      const top = near ? -4 : 3;
+      path([[top, hip], knee, [x, y - 5]], ink, 10);
+      shape(
+        `M${top - 6} ${hip - 2}L${top + 5} ${hip - 3}L${kx + 6} ${ky - 2}L${kx + 3} ${ky + 3}L${kx - 5} ${ky + 2}Z`,
+        near ? "#484666" : navy,
+        1.4,
+      );
+      path(
+        [
+          [kx, ky],
+          [x, y - 5],
+        ],
+        near ? "#59353b" : soot,
+        6,
+      );
+      path(
+        [
+          [kx - 3, ky + 2],
+          [kx + 3, ky],
+        ],
+        tan,
+        2,
+      );
+      line(
+        `M${top + 2} ${hip}L${kx + 4} ${ky - 2}l-5 -2`,
+        near ? "#aba4bb" : blue,
+        1.3,
+      );
+      group(x, y, r, () => {
+        shape(
+          "M-5 -10L3 -11L4 -5L10 -3L11 -0.8H-5Z",
+          near ? "#583735" : soot,
+          1.6,
+        );
+        line("M-4 -8L3 -9M4 -4L8 -3", near ? gold : tan, 1.4);
+        line("M-4 -2L5 -2", ink, 2);
+      });
+      return;
+    }
     let u = near ? shade : navy;
     path([[near ? -3 : 3, hip], knee, [x, y - 5]], ink, 10);
     path([[near ? -3 : 3, hip], knee], u, 9);
@@ -101,10 +173,18 @@ function drawHero(c, skin, action, f) {
       if (near) oval(0, -6, 1.3, 1.3, brass);
     });
   }
-  const hx = 14 * Math.sin(lean * rad),
-    hy = hip - 14 * Math.cos(lean * rad);
+  const torso = sharp ? 18 : 14,
+    hx = torso * Math.sin(lean * rad),
+    hy = hip - torso * Math.cos(lean * rad);
   function blade([x, y]) {
     group(x, y, angle, () => {
+      if (sharp) {
+        shape("M0 -2L8 -3L23 -1L24 0L9 3L0 2Z", brass, 1.6);
+        shape("M6 -2L24 0L6 0Z", light, 0);
+        line("M4 -5L3 4", ink, 3);
+        line("M4 -5L3 4", gold, 1.4);
+        return;
+      }
       shape("M1 -1.6L13 -2L23 0L13 2L1 1.6Z", brass);
       line("M5 -1H14L20 0", light, 1.4);
       oval(4, 0, 3.4, 3.4, gold, 1.3);
@@ -125,6 +205,15 @@ function drawHero(c, skin, action, f) {
     path(pts, d ? cream : b ? tan : near ? blue : navy, 6);
     const cuff = [(el[0] + hand[0] * 2) / 3, (el[1] + hand[1] * 2) / 3];
     path([el, cuff], d ? tan : cream, 6);
+    if (sharp) {
+      group(...hand, Math.atan2(hand[1] - el[1], hand[0] - el[0]) / rad, () => {
+        shape("M-11 -5L-3 -4L2 0L-4 4L-12 5Z", navy);
+        line("M-10 -5L-11 4M-9 -4L-4 -3", gold, 2);
+        shape("M-5 -4L1 -5L5 -2L4 3L-2 5L-5 1Z", "#5c3c42");
+        line("M-3 -3L1 -4L3 -2", tan, 1.4);
+      });
+      return;
+    }
     oval(...hand, 4, 4, soot, 1.3);
     oval(hand[0] + 0.4, hand[1] - 1, 2.8, 1.7, "#51404a");
   }
@@ -135,6 +224,10 @@ function drawHero(c, skin, action, f) {
       for (let k of [1, 0]) {
         let y = 6 + k * 9 + wave * 4 + q * k * 2 - rise * (1 + 0.7 * k),
           x = -back - 4 * k;
+        if (sharp) {
+          x = Math.max(-47 - hx, x - 8);
+          y -= 7 + 5 * spread;
+        }
         if (air) y += s * 10;
         const m = y * 0.42 - 3 + s * 3;
         shape(
@@ -142,11 +235,18 @@ function drawHero(c, skin, action, f) {
           k ? "#bc2820" : red,
           1.4,
         );
+        if (sharp && !k)
+          line(
+            `M-4 -1Q-19 ${m - 10} -25 ${m - 4}L${x + 5} ${y}`,
+            "#ff9860",
+            1.6,
+          );
         if (k) shape(`M${x + 1} ${y}l7 -1l2 2l-6 3l3 -3Z`, cream, 0);
       }
     });
   }
   function helm() {
+    if (sharp) c.scale(0.58, 0.56);
     if (a) {
       shape("M-14 2Q-16 -14 -1 -15Q10 -15 13 -3L8 9L-10 11Z", cream, 2);
       shape("M-13 -2L-4 -7L8 3L-7 10L-12 6Z", tan, 0);
@@ -184,6 +284,19 @@ function drawHero(c, skin, action, f) {
       line("M-15 -4L-11 -5M-12 -1L-8 -2", red, 1.6);
       oval(8, 3, 2.3, 3.3, light);
     }
+  }
+  if (sharp) {
+    group(0, hip, 0, () => {
+      const tip = -22 - 13 * spread;
+      const lift = 12 - 13 * spread + wave * 3;
+      shape(
+        `M-5 -11L${tip} ${lift}L${tip + 11} ${lift + 1}l-3 5L7 1Z`,
+        navy,
+        2,
+      );
+      shape(`M-4 -7L${tip + 4} ${lift - 1}L-6 2Z`, cream, 0);
+      line(`M-6 -4L${tip + 7} ${lift + 3}`, red, 1.5);
+    });
   }
   boot(feet[0], false);
   boot(feet[1], true);
@@ -228,8 +341,19 @@ function drawHero(c, skin, action, f) {
     }
     oval(4, -8, 1.6, 1.6, brass, 0.7);
     oval(4, -3, 1.5, 1.5, brass, 0.7);
-    group(1, b ? -22 : -25, tilt, helm);
-    if (!b)
+    if (sharp) {
+      shape("M-9 -16L-5 -22L7 -21L11 -13L6 -4L-6 -5Z", navy);
+      shape("M-8 -16L-6 -20L4 -20L-1 -13Z", cream, 0);
+      line("M7 -18L-6 -3", ink, 5);
+      line("M7 -18L-6 -3", tan, 2.5);
+      oval(2, -12, 2.5, 2.5, brass, 1);
+      shape("M-2 0L8 -3L14 6L8 4L9 8Z", cream, 1.2);
+    }
+    group(1, sharp ? -27 : b ? -22 : -25, tilt, helm);
+    if (sharp) {
+      shape("M-10 -22L-2 -19L9 -21L8 -16L1 -13L-10 -16Z", red, 1.5);
+      line("M-8 -20L1 -17L7 -19", "#ff9d54", 1.5);
+    } else if (!b)
       shape("M-10 -17Q-3 -13 9 -17L10 -11L3 -8L-9 -12Z", a ? red : cream, 1.6);
     if (a) {
       oval(3, -12, 1.5, 1.5, brass, 0.8);
@@ -242,6 +366,11 @@ function drawHero(c, skin, action, f) {
   else if (!hook && !hold && !grab && !toss) blade(front);
   if (crab)
     group(...crab, toss ? 10 : hold ? 10 * s : 0, () => {
+      if (sharp) {
+        c.scale(0.67, 0.62);
+        clampBeast(c, (f * Math.PI) / 4, 0.45 + 0.35 * s, true);
+        return;
+      }
       for (let dx of [-13, -7, 8, 14])
         path(
           [
@@ -496,4 +625,78 @@ function sample(action, frame) {
     result.spread = 0.6 * (1 - j / 5);
   }
   return result;
+}
+
+// Hinged salvage clamp. Origin is the centre of its shell, facing left.
+function clampBeast(c, phase, open, carried = false) {
+  c.save();
+  c.lineJoin = c.lineCap = "round";
+  const paint = (path, fill, edge = ink, width = 1.6) => {
+    const p = new Path2D(path);
+    if (fill) {
+      c.fillStyle = fill;
+      c.fill(p);
+    }
+    if (width) {
+      c.lineWidth = width;
+      c.strokeStyle = edge;
+      c.stroke(p);
+    }
+  };
+  const disc = (x, y, r, color) => {
+    c.beginPath();
+    c.arc(x, y, r, 0, 2 * Math.PI);
+    c.fillStyle = color;
+    c.fill();
+  };
+  for (let i = 0; i < 4; ++i) {
+    const side = i % 2 ? 1 : -1;
+    const swing = phase + (i * Math.PI) / 2;
+    const x = side * (i < 2 ? 10 : 19) + Math.cos(swing) * 4;
+    const y = 19 - Math.max(0, Math.sin(swing)) * (carried ? 18 : 5);
+    const k = x + side * 3;
+    paint(
+      `M${side * 7} -1L${k} 4L${x + side * 4} ${y}L${k - side * 4} 8L0 3Z`,
+      navy,
+    );
+    disc(k, 5, 3, ink);
+    disc(k, 5, 1.8, brass);
+  }
+  if (!carried) {
+    for (const [color, w] of [
+      [ink, 6],
+      [tan, 3.5],
+      [light, 1],
+    ])
+      paint("M10 -10C5 -27 24 -27 18 -10", null, color, w);
+  }
+  paint("M-15 3L-4 -11L16 -13L28 -6L21 6L9 9Z", navy);
+  paint("M17 -10L27 -6L19 -5L12 0Z", red);
+  for (let i = 0; i < 4; i++) {
+    const x = i * 4;
+    paint(`M${x - 4} -6l5 -8l3 1l-4 8Z`, brass, ink, 1);
+  }
+  for (const side of [-1, 1]) {
+    c.save();
+    c.translate(9, 0);
+    c.scale(1, side);
+    c.rotate(-open * 0.42);
+    paint(
+      "M2 0L-6 6L-29 11L-41 10L-35 4L-33 6L-30 3L-28 5L-22 2L-21 4L-8 0Z",
+      tan,
+    );
+    paint("M-5 5L-29 10L-39 9L-27 7Z", cream, ink, 0);
+    paint("M-34 5L-31 10M-30 5L-27 10", null, red, 2);
+    c.restore();
+  }
+  for (const [x, y, r, color] of [
+    [9, 0, 7, ink],
+    [9, 0, 5.5, brass],
+    [9, 0, 3, rust],
+    [-10, -1, 6, ink],
+    [-10, -1, 4.4, red],
+    [-11, -2, 2.4, light],
+  ])
+    disc(x, y, r, color);
+  c.restore();
 }
