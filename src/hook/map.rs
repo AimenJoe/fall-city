@@ -170,11 +170,18 @@ impl Map {
                 c.1 += step(dir.y);
                 ty += TILE / dir.y.abs();
             }
-            // 바닥 밑과 하늘에는 걸 데가 없다. 하늘의 벽에 걸리면 끝없이 올라간다.
-            if t > range || c.1 >= self.h || c.1 < 0 {
+            if t > range || c.1 >= self.h {
                 return None;
             }
-            if self.get(c).hookable() {
+            let hit = self.get(c).hookable();
+            if c.1 < 0 {
+                // 하늘의 벽에 걸리면 끝없이 올라간다. 내려다보고 쏠 때만 하늘을 지나 아래에 닿는다.
+                if hit || dir.y <= 0. {
+                    return None;
+                }
+                continue;
+            }
+            if hit {
                 return Some((from + dir * t, c));
             }
         }

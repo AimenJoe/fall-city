@@ -584,12 +584,28 @@ impl Show {
         let sway = b.sway as f32 / 120.;
         let turn = (b.sway as f32 * 0.32).sin() * 0.5 * sway;
         let top = b.at - vec2(0., 24.);
-        let up = s
-            .map
-            .ray(top, vec2(0., -1.), 360.)
-            .map_or(top.y - 40., |r| r.0.y);
+        let wood = color_u8!(186, 142, 74, 255);
+        let hung = s.map.ray(top, vec2(0., -1.), 360.);
+        if hung.is_none() {
+            // 위가 하늘이면 발밑에 종틀을 세워 건다.
+            let foot = s
+                .map
+                .ray(b.at, vec2(0., 1.), 200.)
+                .map_or(b.at.y + 20., |r| r.0.y);
+            let (beam, half) = (top.y - 34., 50.);
+            for (w, c) in [(12., INK), (6., wood)] {
+                let over = half + w * 0.5 + 8.;
+                draw_line(top.x - over, beam, top.x + over, beam, w, c);
+                for side in [-1., 1.] {
+                    let x = top.x + half * side;
+                    draw_line(x, beam, x, foot, w, c);
+                    draw_line(x, beam + 26., x - 24. * side, beam, w * 0.7, c);
+                }
+            }
+        }
+        let up = hung.map_or(top.y - 34., |r| r.0.y);
         draw_line(top.x, up, top.x, top.y, 7., INK);
-        draw_line(top.x, up, top.x, top.y, 3., color_u8!(186, 142, 74, 255));
+        draw_line(top.x, up, top.x, top.y, 3., wood);
         if !b.rung {
             // 아직 울리지 않은 종은 숨 쉬듯 빛난다.
             let k = 0.5 + 0.5 * (self.time as f32 * 0.07).sin();

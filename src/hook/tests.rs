@@ -131,7 +131,7 @@ fn a_shaky_thumb_still_hits_what_it_means_in_the_air() {
     }
     let rate = hit as f32 / all as f32;
     println!("옆으로 겨눈 뜻대로 {rate:.3}");
-    assert!(rate > 0.85, "{rate}");
+    assert!(rate > 0.95, "{rate}");
 }
 /// 한쪽으로만 밀고 0.7초마다 누르는 서툰 손. 첫 벽을 넘은 때와 1분 안에 울린 종.
 fn stubborn(seed: u32, deg: f32, shake: f32) -> (Option<usize>, usize) {
@@ -174,6 +174,72 @@ fn pushing_one_way_only_still_travels() {
             });
         }
     });
+}
+/// 방향을 한 번도 바꾸지 않고 위 구석으로만 밀어도, 그 구석에 매달려 멈추지 않는다.
+#[test]
+fn a_corner_never_holds_a_stubborn_hand() {
+    for (deg, face) in [
+        (30f32, 1.),
+        (45., 1.),
+        (60., 1.),
+        (30., -1.),
+        (45., -1.),
+        (60., -1.),
+    ] {
+        let mut stuck = 0;
+        for seed in 0..50 {
+            let mut d = Dice(seed * 7919 + 13);
+            let mut s = Stage::new();
+            let mut tilt = 0f32;
+            let (mut low, mut high) = (Vec2::MAX, Vec2::MIN);
+            for i in 0..3600 {
+                if i % 24 == 0 {
+                    tilt = deg + d.pick(-5., 5.);
+                }
+                let v = Vec2::from_angle(-tilt.to_radians());
+                s.step(Input {
+                    hook: i % 24 == 12,
+                    ..push(v.x * face, v.y)
+                });
+                if i > 1800 {
+                    low = low.min(s.hero.at);
+                    high = high.max(s.hero.at);
+                }
+            }
+            stuck += ((high - low).length() < 120.) as i32;
+        }
+        println!("{deg}도 {face}: 뒤 30초를 한자리에서 보낸 판 {stuck} / 50");
+        assert!(stuck <= 10, "{deg}도 {face} {stuck}");
+    }
+}
+/// 하늘로 솟구친 동안에도 아래로 겨누면 걸린다. 위나 옆의 하늘에는 걸리지 않는다.
+#[test]
+fn from_the_sky_only_a_downward_shot_bites() {
+    let mut s = Stage::new();
+    s.foes.clear();
+    let (mut n, mut hit) = (0, 0);
+    for x in 1..s.map.w - 1 {
+        for y in [-60., -140., -220.] {
+            s.hero.at = vec2(x as f32 * TILE + 5., y);
+            for side in [-1., 1.] {
+                for deg in [30f32, 60., 90.] {
+                    let v = Vec2::from_angle(deg.to_radians());
+                    s.stick = vec2(v.x * side, v.y);
+                    let aim = s.aim();
+                    n += 1;
+                    hit += (aim.mark != Mark::Empty) as i32;
+                    let inside = aim.at.x >= 0. && aim.at.x <= s.map.size().x;
+                    assert!(aim.mark == Mark::Empty || aim.at.y >= 0. && inside);
+                }
+                s.stick = vec2(0.7 * side, -0.7);
+                let aim = s.aim();
+                assert!(aim.mark == Mark::Empty || aim.at.y >= 0.);
+            }
+        }
+    }
+    let rate = hit as f32 / n as f32;
+    println!("하늘에서 아래로 걸리는 비율 {rate:.3}");
+    assert!(rate > 0.85, "{rate}");
 }
 /// 땅에서 벽에 막힌 채로도, 옆부터 가파른 위까지 어느 쪽으로 밀고 눌러도 첫 벽을 넘는다.
 #[test]
