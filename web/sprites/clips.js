@@ -1,0 +1,1 @@
+const clips = [["idle", 32, 2.25, true], ["run", 32, 1, true], ["jump", 32, 1, false], ["hook", 32, 1.25, true], ["slash", 32, 0.75, false], ["grab", 16, 0.75, false], ["hold", 16, 1.75, true], ["throw", 16, 0.75, false], ["hurt", 16, 1, false], ["dash", 32, 0.5, false]];

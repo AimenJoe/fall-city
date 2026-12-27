@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" href="../icons/icon-192.png" />
+  <title>추락하는 도시 · 주인공 동작 비교</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #0c1621;
+      color: #f6eed6;
+      font:
+        16px/1.5 system-ui,
+        sans-serif;
+      margin: 0;
+    }
+    main {
+      max-width: 824px;
+      margin: 5vh auto;
+      padding: 16px;
+    }
+    small {
+      font: bold 13px monospace;
+      letter-spacing: 0.16em;
+      color: #f3ba63;
+    }
+    h1 {
+      font-size: clamp(22px, 4vw, 34px);
+      margin: 5px 0 20px;
+      letter-spacing: -0.04em;
+    }
+    canvas {
+      width: 100%;
+      display: block;
+      border-radius: 12px;
+    }
+    .labels {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      text-align: center;
+      margin: 10px 0 24px;
+      font-weight: 650;
+      font-size: clamp(14px, 2.5vw, 18px);
+    }
+    nav {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+    button,
+    select {
+      font: inherit;
+      color: inherit;
+      background: #1d3040;
+      border: 1px solid #345367;
+      border-radius: 8px;
+      min-height: 44px;
+      cursor: pointer;
+      padding: 0 9px;
+      touch-action: manipulation;
+    }
+    button[aria-pressed="true"] {
+      background: #ffcb77;
+      color: #112131;
+      border-color: #ffcb77;
+    }
+    footer,
+    section {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 16px 0;
+    }
+    input {
+      min-width: 64px;
+      flex: 1;
+      accent-color: #f3ba63;
+      height: 36px;
+    }
+    output {
+      font: 15px monospace;
+      color: #ffcb77;
+    }
+    aside {
+      color: #aac3cc;
+      font-size: 14px;
+    }
+    @media (max-width: 580px) {
+      main {
+        margin: 0 auto;
+        padding: 12px;
+      }
+      nav {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      button,
+      select {
+        font-size: 14px;
+        padding: 0 6px;
+      }
+      footer {
+        gap: 5px;
+      }
+      .labels {
+        margin-bottom: 16px;
+      }
+    }
+    select {
+      color-scheme: dark;
+      appearance: none;
+      background: #1d3040;
+      padding: 0 10px;
+    }
+    @media (max-width: 580px) {
+      nav {
+        grid-template-columns: repeat(5, 1fr);
+      }
+      nav button {
+        padding: 0 1px;
+        font-size: 13px;
+      }
+    }
+    @media (max-width: 350px) {
+      nav {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+  </style>
+  <main>
+    <small>FALL CITY　 /　 02</small>
+    <h1>주인공 동작 비교</h1>
+    <a
+      style="color: #ffcb77; display: inline-block; padding: 0 0 14px"
+      href="../"
+      >게임 열기 · 갈고리로 놀기에서 A를 눌러 교체</a
+    >
+    <canvas
+      width="768"
+      height="272"
+      aria-label="왼쪽부터 길잡이, 등불지기, 돛 수선공"
+    ></canvas>
+    <div class="labels">
+      <span>길잡이</span><span>등불지기</span><span>돛 수선공</span>
+    </div>
+    <nav aria-label="동작"></nav>
+    <section>
+      <button id="play">정지</button>
+      <button id="prev" aria-label="이전 프레임">◀</button>
+      <input type="range" min="0" max="7" value="0" aria-label="프레임" />
+      <button id="next" aria-label="다음 프레임">▶</button>
+      <output></output>
+    </section>
+    <footer>
+      <button id="flip" aria-pressed="false">좌우 반전</button>
+      <button id="light" aria-pressed="false">밝은 배경</button>
+      <select aria-label="캐릭터 크기" id="zoom">
+        <option value="2.4">확대 2.4×</option>
+        <option value="1">게임 1×</option>
+      </select>
+      <select aria-label="재생 속도" id="speed">
+        <option value="1">1배속</option>
+        <option value=".5">½배속</option>
+        <option value=".25">¼배속</option>
+      </select>
+    </footer>
+    <aside>
+      동작을 누르면 반복 재생합니다. 화살표로 한 장씩 넘겨 보세요. 점프 높이와
+      줄은 비교용 연출입니다.
+    </aside>
+  </main>
+  <script src="clips.js"></script>
+  <script src="viewer.js"></script>
+</html>
