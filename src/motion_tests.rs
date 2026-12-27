@@ -222,3 +222,152 @@ fn jump_edge_never_locks_continuous_steering() {
         assert_eq!(next.axis, axis);
     }
 }
+
+#[test]
+fn look_requires_uninterrupted_hold_but_cut_is_immediate() {
+    let t = Tuning::default();
+    let mut p = Player::new();
+    let mut a = input(0.);
+    a.vertical = -1;
+    for _ in 0..17 {
+        p.tick(a, t, &TERRAIN);
+        assert_eq!(p.look(), 0.);
+    }
+    p.tick(a, t, &TERRAIN);
+    assert_eq!(p.look(), -1.);
+    a.vertical = 1;
+    p.tick(a, t, &TERRAIN);
+    assert_eq!(p.look(), 0.);
+    a.attack = true;
+    a.aim = -1;
+    p.tick(a, t, &TERRAIN);
+    for _ in 0..t.windup {
+        p.tick(input(0.), t, &TERRAIN);
+    }
+    assert_eq!(p.strike(t).unwrap().bottom(), p.body.y);
+    assert_eq!(p.look(), 0.);
+}
+
+#[test]
+fn air_cuts_keep_their_direction_through_hitstop() {
+    let t = Tuning::default();
+    for aim in [-1, 0, 1] {
+        let mut w = World::new(0);
+        w.player.body.y = 250.;
+        w.player.grounded = false;
+        w.freeze = 2;
+        w.step(
+            Actions {
+                attack: true,
+                aim,
+                ..input(0.)
+            },
+            t,
+        );
+        for _ in 0..t.windup + 2 {
+            w.step(input(0.), t);
+        }
+        let p = &w.player;
+        let r = p.strike(t).unwrap();
+        match aim {
+            -1 => assert_eq!(r.bottom(), p.body.y),
+            1 => assert_eq!(r.y, p.body.bottom()),
+            _ => assert_eq!(r.x, p.body.right()),
+        }
+    }
+}
+#[test]
+fn dash_cut_and_jump_do_not_refresh_dodge() {
+    let t = Tuning::default();
+    for jump in [true, false] {
+        let mut p = Player::new();
+        p.tick(
+            Actions {
+                dodge: true,
+                ..input(-1.)
+            },
+            t,
+            &TERRAIN,
+        );
+        p.tick(
+            Actions {
+                jump,
+                jump_held: jump,
+                attack: !jump,
+                ..input(-1.)
+            },
+            t,
+            &TERRAIN,
+        );
+        assert_eq!(p.cooldown, t.dash_cooldown - 1);
+        assert!(p.vx < -t.speed);
+        if jump {
+            assert!(p.vy < 0. && p.dash == 0 && p.dash_invul == 0);
+        } else {
+            assert!(p.strike(t).unwrap().w > t.reach && p.dash > 0);
+        }
+    }
+    let mut p = Player::new();
+    p.grounded = false;
+    p.body.y = 250.;
+    p.tick(
+        Actions {
+            jump: true,
+            dodge: true,
+            ..input(1.)
+        },
+        t,
+        &TERRAIN,
+    );
+    assert_eq!(p.vy, 0.);
+}
+#[test]
+fn down_jump_crosses_only_a_ledge() {
+    let t = Tuning::default();
+    let mut w = World::new(7);
+    w.player.body.x = 230.;
+    w.player.body.y = 242.;
+    let a = Actions {
+        jump: true,
+        drop: true,
+        vertical: 1,
+        ..input(0.)
+    };
+    w.step(a, t);
+    assert!(w.player.vy > 0. && w.player.body.y > 242.);
+    for _ in 0..36 {
+        w.step(input(0.), t);
+    }
+    assert_eq!(w.player.body.y, 432.);
+    w.step(a, t);
+    assert!(w.player.vy < 0.);
+}
+
+#[test]
+fn directional_and_dash_hits_deal_damage_once() {
+    for (aim, dodge, y, enemy_y) in [
+        (-1, false, 432., 350.),
+        (1, false, 340., 424.),
+        (0, true, 432., 424.),
+    ] {
+        let mut w = World::new(0);
+        w.player.body.x = if dodge { 215. } else { 310. };
+        w.player.body.y = y;
+        w.player.grounded = y == 432.;
+        w.enemies[0].body.y = enemy_y;
+        let t = Tuning::default();
+        w.step(
+            Actions {
+                attack: true,
+                aim,
+                dodge,
+                ..input(0.)
+            },
+            t,
+        );
+        for _ in 0..24 {
+            w.step(input(0.), t);
+        }
+        assert_eq!(w.enemies[0].hp, 98, "aim={aim}");
+    }
+}

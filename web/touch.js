@@ -16,7 +16,8 @@
  };
  for(const [name,type] of [['pointerdown',1],['pointermove',2],['pointerup',3],['pointercancel',4],['lostpointercapture',4]]){
   canvas.addEventListener(name,e=>{
-   if(e.pointerType==='mouse')return;
+   // Only a physical mouse opens a mouse pointer. Emulated clicks after a touch never get here.
+   if(e.pointerType==='mouse'){if(type===1)points.push([6,0,0,0]);return}
    if(type===1){
     if(ids.has(e.pointerId))return;
     acquire(e.pointerId);
@@ -50,8 +51,8 @@
   const env=i.env;
   env.pointer_sample=k=>k===4?(points.shift(),0):points[0]?.[k]??0;
   env.has_touch=()=>navigator.maxTouchPoints>0?1:0;
-  env.fall_city_state=(scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze)=>{
-   window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,version:"0.1.6"};
+  env.fall_city_state=(scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips)=>{
+   window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,modern,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips,version:"0.1.8"};
   };
  }});
 })();

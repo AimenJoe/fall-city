@@ -2,3 +2,4 @@
 - descent.png is an original generated background for this game, encoded as an indexed PNG. Character, UI and enemy vector shapes are drawn in Rust. Effects are synthesized.
 - Gowun Batang Bold and Gowun Dodum Regular, glyph subsets under SIL OFL 1.1. See type/*OFL.txt. Sources https://github.com/google/fonts/tree/main/ofl/gowunbatang and https://github.com/google/fonts/tree/main/ofl/gowundodum .
 - miniquad 0.4.11 includes the Android/iOS controller patch reused from AimenJoe/knellroot (1786ce5b), MIT or Apache-2.0. See third_party/miniquad/PATCHED.md and license files.
+- web/icons is drawn by tools/icons/make_icons.py. sky.webp is descent.png re-encoded and title.png is set in Gowun Batang.

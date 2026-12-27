@@ -1,0 +1,122 @@
+"""Loading cover, install data and offline start of a packaged ZIP, served with its own _headers."""
+import shutil
+import sys
+import tempfile
+import time
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from zipfile import ZipFile
+
+from playwright.sync_api import sync_playwright
+
+root = Path(tempfile.mkdtemp())
+ZipFile(sys.argv[1]).extractall(root)
+play = '/play/' if (root / 'play').is_dir() else '/'
+rules = {}
+for line in (root / '_headers').read_text().splitlines():
+    if line.startswith('/'):
+        path = line
+    elif line.strip():
+        rules.setdefault(path, []).append(line.strip().split(': ', 1))
+
+
+class Handler(SimpleHTTPRequestHandler):
+    slow = True
+
+    def log_message(self, *_):
+        pass
+
+    def end_headers(self):
+        for path in ('/*', self.path.split('?')[0]):
+            for name, value in rules.get(path, []):
+                if name != 'Content-Type':
+                    self.send_header(name, value)
+        super().end_headers()
+
+    def copyfile(self, source, target):
+        # A slow line, so the bar can be seen moving.
+        if not (self.path.endswith('.wasm') and Handler.slow):
+            return super().copyfile(source, target)
+        while part := source.read(65536):
+            target.write(part)
+            time.sleep(.02)
+
+
+server = ThreadingHTTPServer(('127.0.0.1', 0), lambda *a: Handler(*a, directory=root))
+Thread(target=server.serve_forever, daemon=True).start()
+url = f'http://127.0.0.1:{server.server_port}{play}'
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=shutil.which('chromium') or pw.chromium.executable_path,
+                                 args=['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+    context = browser.new_context(viewport=dict(width=844, height=390), has_touch=True, is_mobile=True)
+    page = context.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    page.add_init_script("""window.seen=[];(function look(){const b=document.getElementById('bar');
+      if(b)seen.push(+b.getAttribute('aria-valuenow'));requestAnimationFrame(look)})()""")
+
+    def ready():
+        page.wait_for_function("()=>document.querySelector('#cover.done')&&fallCityState.menu===1", timeout=60000)
+
+    def box(name):
+        return page.locator(name).bounding_box()
+
+    page.goto(url, wait_until='commit')
+    page.wait_for_function('()=>window.seen?.at(-1)>=15')
+    page.screenshot(path=f'tests/loading-{play.strip("/") or "dev"}.png')
+    assert page.evaluate("()=>document.querySelector('#stage img').naturalWidth") == 1380
+    # Same place as the title in src/interface.rs: 145 left of the middle, from 84 down.
+    title, u = box('#stage img'), 390 / 540
+    assert abs(title['x'] + title['width'] / 2 - (422 - 145 * u)) < 1 and abs(title['y'] - 84 * u) < 1, title
+    assert abs(box('#bar')['y'] + 1 - 243 * u) < 2 and not page.locator('#turn').is_visible()
+    ready()
+    seen = page.evaluate('()=>seen')
+    assert seen == sorted(seen) and len({v for v in seen if 0 < v < 60}) > 5, seen
+    page.wait_for_function("()=>getComputedStyle(document.getElementById('cover')).visibility==='hidden'")
+    # Held upright, the finished cover comes back to ask for landscape, and leaves again.
+    page.set_viewport_size(dict(width=390, height=844))
+    page.wait_for_function("()=>getComputedStyle(document.getElementById('cover')).visibility==='visible'")
+    page.wait_for_timeout(600)
+    page.screenshot(path='tests/portrait.png')
+    title, turn = box('#stage img'), box('#turn')
+    assert title['x'] >= 0 and title['x'] + title['width'] <= 390 and turn['y'] + turn['height'] <= 844, (title, turn)
+    page.set_viewport_size(dict(width=844, height=390))
+    page.wait_for_function("()=>getComputedStyle(document.getElementById('cover')).visibility==='hidden'")
+    print('loading cover OK', len(seen))
+
+    data = page.evaluate("""async()=>{
+      const at=document.querySelector('link[rel=manifest]').href,r=await fetch(at),m=await r.json(),out=[];
+      const touch=document.querySelector('link[rel=apple-touch-icon]').href;
+      for(const [src,size] of [...m.icons.map(i=>[new URL(i.src,at).href,i.sizes]),[touch,'180x180']]){
+       const i=await createImageBitmap(await (await fetch(src)).blob());out.push([`${i.width}x${i.height}`,size]);}
+      return {name:m.short_name,title:document.querySelector('[name=apple-mobile-web-app-title]').content,
+       display:m.display,orientation:m.orientation,start:new URL(m.start_url,at).pathname,scope:new URL(m.scope,at).pathname,out}}""")
+    assert data['name'] == data['title'] == ('Fall City' if play == '/play/' else 'Fall City dev'), data
+    assert (data['display'], data['orientation'], data['start'], data['scope']) == ('fullscreen', 'landscape', play, play), data
+    assert len(data['out']) == 4 and all(a == b for a, b in data['out']), data
+    print('install data OK', data['name'])
+
+    # The first visit alone is enough to start offline, and saved text stays where it is.
+    page.evaluate("()=>localStorage.setItem('kept','1')")
+    page.evaluate('()=>navigator.serviceWorker.ready.then(()=>1)')
+    page.wait_for_function("p=>caches.match(p+'game.wasm').then(Boolean)", arg=play)
+    context.set_offline(True)
+    page.reload()
+    ready()
+    assert page.evaluate("()=>localStorage.getItem('kept')") == '1'
+    context.set_offline(False)
+    assert not errors, errors
+    print('offline start OK')
+
+    # A browser without WebGL gets words instead of a bar that never ends.
+    blind = context.new_page()
+    blind.add_init_script('HTMLCanvasElement.prototype.getContext=()=>null')
+    blind.goto(url)
+    blind.locator('#stop button').wait_for()
+    assert 'WebGL' in blind.locator('#stop').inner_text() and not blind.locator('#bar').is_visible()
+    blind.screenshot(path='tests/no-webgl.png')
+    print('no WebGL OK')
+    browser.close()
+server.shutdown()

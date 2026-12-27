@@ -34,6 +34,10 @@ with sync_playwright() as p:
     page.evaluate("padAxes[1]=-1");wait('fallCityState.gaze===-1')
     page.evaluate("padAxes[1]=1");wait('fallCityState.gaze===1')
     page.evaluate("padAxes[1]=0");wait('fallCityState.gaze===0')
+    page.keyboard.down("ArrowUp");press("j");wait("fallCityState.aim===-1&&fallCityState.attack!==255");page.keyboard.up("ArrowUp")
+    wait("fallCityState.attack===255")
+    page.evaluate("padAxes[1]=-1;padButtons[2]=true");wait("fallCityState.attack!==255&&fallCityState.aim===-1")
+    page.evaluate("padAxes[1]=0;padButtons[2]=false")
     press("1");wait("fallCityState.scenario===0")
     page.locator("#glcanvas").focus()
     print("boot",state())
@@ -55,7 +59,7 @@ with sync_playwright() as p:
     press("k");wait("fallCityState.x>190");wait("fallCityState.dash===0")
     print("jump and dash",state())
     press("Tab");wait("fallCityState.windup===7")
-    press("ArrowUp");wait("fallCityState.windup===8")
+    press("ArrowUp");assert state()["windup"]==7;press("]");wait("fallCityState.windup===8")
     print("A/B and immediate tuning",state())
     # Inject a standard gamepad snapshot; this exercises browser plugin + action mapping,
     # not the physical device driver.
@@ -82,6 +86,45 @@ with sync_playwright() as p:
     # Resize narrow mobile-landscape viewport: actual canvas still renders, no state loss.
     page.set_viewport_size({"width":844,"height":390});prior=state()["tick"];wait(f"fallCityState.tick>{prior}")
     page.screenshot(path=str(ROOT/"tests/mobile-smoke.png"))
+    # A saved run resumes by keyboard, and practice never touches it.
+    page.set_viewport_size({"width":960,"height":540})
+    def saved(): return page.evaluate("localStorage.getItem('fallcity.dev.save')")
+    def reopen(text):
+        page.evaluate("t=>localStorage.setItem('fallcity.dev.save',t)",text)
+        page.reload();wait("fallCityState.menu===1");page.locator("#glcanvas").focus()
+    run="ability=1\nat=d\ndeaths=2\ngate=1\nseen=abcdf\nv=1\nwon=bc\n"
+    reopen(run)
+    press("Enter");wait("fallCityState.room===5&&fallCityState.flags===17&&fallCityState.deaths===2&&fallCityState.enemy_hp>0")
+    press("1");wait("fallCityState.scenario===0")
+    press("8");wait("fallCityState.scenario===7&&fallCityState.room===2")
+    page.keyboard.down("d");wait("fallCityState.room===3");page.keyboard.up("d")
+    press("r");wait("fallCityState.room===2")
+    assert saved()==run,saved()
+    print("resume and separate practice",state())
+    # Damaged text falls back to a new run instead of stopping the game.
+    reopen("\u0000=\nat=zz\nv=?")
+    press("Enter");wait("fallCityState.menu===0&&fallCityState.room===2&&fallCityState.flags===0")
+    # A browser that refuses storage still lets the run go on.
+    page.add_init_script("Storage.prototype.setItem=Storage.prototype.getItem=Storage.prototype.removeItem=()=>{throw new DOMException('blocked','SecurityError')}")
+    page.reload();wait("fallCityState.menu===1");page.locator("#glcanvas").focus()
+    press("Enter");page.keyboard.down("d");wait("fallCityState.room===4");page.keyboard.up("d")
+    page.screenshot(path=str(ROOT/"tests/storage-smoke.png"))
+    print("damaged and blocked storage",state())
+    # A laptop with a touch screen starts in the touch layout. A real mouse must still press
+    # the first menu, while a tap and the emulated click after it stay one touch.
+    page=browser.new_page(viewport={"width":960,"height":540},has_touch=True)
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    page.goto(f"http://127.0.0.1:{server.server_port}")
+    wait("document.querySelector('#cover.done')&&fallCityState.menu===1&&fallCityState.touch===1")
+    page.mouse.click(335,304);wait("fallCityState.menu===0&&fallCityState.touch===0")
+    cdp=page.context.new_cdp_session(page)
+    def tap(x,y):
+        cdp.send("Input.synthesizeTapGesture",{"x":x,"y":y,"gestureSourceType":"touch"})
+        page.wait_for_timeout(600)
+    tap(888,60);assert state()["menu"]==2 and state()["touch"]==1,state()
+    tap(278,140);assert state()["menu"]==0 and state()["touch"]==1,state()
+    page.mouse.click(888,60);wait("fallCityState.menu===2&&fallCityState.touch===0")
+    print("mouse on a touch laptop",state())
     assert not errors, errors
     print("browser smoke ok; no unexpected errors")
     browser.close()
