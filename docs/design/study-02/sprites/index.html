@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>추락하는 도시 · 주인공 동작 비교</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #0c1621;
+      color: #f6eed6;
+      font:
+        16px/1.5 system-ui,
+        sans-serif;
+      margin: 0;
+    }
+    main {
+      max-width: 824px;
+      margin: 5vh auto;
+      padding: 16px;
+    }
+    small {
+      font: bold 13px monospace;
+      letter-spacing: 0.16em;
+      color: #f3ba63;
+    }
+    h1 {
+      font-size: clamp(22px, 4vw, 34px);
+      margin: 5px 0 20px;
+      letter-spacing: -0.04em;
+    }
+    canvas {
+      width: 100%;
+      display: block;
+      border-radius: 12px;
+    }
+    .labels {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      text-align: center;
+      margin: 10px 0 24px;
+      font-weight: 650;
+      font-size: clamp(14px, 2.5vw, 18px);
+    }
+    nav {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+    button,
+    select {
+      font: inherit;
+      color: inherit;
+      background: #1d3040;
+      border: 1px solid #345367;
+      border-radius: 8px;
+      min-height: 44px;
+      cursor: pointer;
+      padding: 0 9px;
+      touch-action: manipulation;
+    }
+    button[aria-pressed="true"] {
+      background: #ffcb77;
+      color: #112131;
+      border-color: #ffcb77;
+    }
+    footer,
+    section {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 16px 0;
+    }
+    input {
+      min-width: 64px;
+      flex: 1;
+      accent-color: #f3ba63;
+      height: 36px;
+    }
+    output {
+      font: 15px monospace;
+      color: #ffcb77;
+    }
+    aside {
+      color: #aac3cc;
+      font-size: 14px;
+    }
+    @media (max-width: 580px) {
+      main {
+        margin: 0 auto;
+        padding: 12px;
+      }
+      nav {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      button,
+      select {
+        font-size: 14px;
+        padding: 0 6px;
+      }
+      footer {
+        gap: 5px;
+      }
+      .labels {
+        margin-bottom: 16px;
+      }
+    }
+    select {
+      color-scheme: dark;
+      appearance: none;
+      background: #1d3040;
+      padding: 0 10px;
+    }
+    @media (max-width: 580px) {
+      nav {
+        grid-template-columns: repeat(5, 1fr);
+      }
+      nav button {
+        padding: 0 1px;
+        font-size: 13px;
+      }
+    }
+    @media (max-width: 350px) {
+      nav {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+  </style>
+  <main>
+    <small>FALL CITY　 /　 01</small>
+    <h1>주인공 동작 비교</h1>
+    <canvas
+      width="768"
+      height="272"
+      aria-label="왼쪽부터 길잡이, 등불지기, 돛 수선공"
+    ></canvas>
+    <div class="labels">
+      <span>길잡이</span><span>등불지기</span><span>돛 수선공</span>
+    </div>
+    <nav aria-label="동작"></nav>
+    <section>
+      <button id="play">정지</button>
+      <button id="prev" aria-label="이전 프레임">◀</button>
+      <input type="range" min="0" max="7" value="0" aria-label="프레임" />
+      <button id="next" aria-label="다음 프레임">▶</button>
+      <output></output>
+    </section>
+    <footer>
+      <button id="flip" aria-pressed="false">좌우 반전</button>
+      <button id="light" aria-pressed="false">밝은 배경</button>
+      <select aria-label="캐릭터 크기" id="zoom">
+        <option value="2.4">시트 원본</option>
+        <option value="1">게임 1×</option>
+      </select>
+      <select aria-label="재생 속도" id="speed">
+        <option value="1">1배속</option>
+        <option value=".5">½배속</option>
+        <option value=".25">¼배속</option>
+      </select>
+    </footer>
+    <aside>
+      동작을 누르면 반복 재생합니다. 화살표로 한 장씩 넘겨 보세요. 점프 높이와
+      줄은 비교용 연출입니다.
+    </aside>
+  </main>
+  <script src="draw.js"></script>
+  <script>
+    const $ = (s) => document.querySelector(s),
+      canvas = $("canvas"),
+      c = canvas.getContext("2d");
+    const sheets = names.map((n) => {
+      const im = new Image();
+      im.src = n + ".png";
+      return im;
+    });
+    const labels = [
+      "대기",
+      "달리기",
+      "점프",
+      "매달리기",
+      "베기",
+      "잡기",
+      "들기",
+      "던지기",
+      "피격",
+      "돌진",
+    ];
+    let action = 1,
+      frame = 0,
+      playing = false,
+      since = 0;
+    const active = (id) => $(id).getAttribute("aria-pressed") === "true";
+    function render(k, f) {
+      const bright = active("#light"),
+        dir = active("#flip") ? -1 : 1,
+        size = Number($("#zoom").value);
+      const id = clips.slice(0, k).reduce((a, b) => a + b[1], 0) + f;
+      const g = c.createLinearGradient(0, 0, 0, 220);
+      g.addColorStop(0, bright ? "#ecd2a7" : "#14253a");
+      g.addColorStop(1, bright ? "#ffeed7" : "#40707a");
+      c.fillStyle = g;
+      c.fillRect(0, 0, 768, 272);
+      c.fillStyle = bright ? "#a86e48" : "#eac68e";
+      for (let i = 0; i < 44; i++)
+        c.fillRect((i * 193) % 768, ((i * 61) % 197) + 5, i % 3 ? 1 : 2, 2);
+      c.fillStyle = bright ? "#edd3b5" : "#2f5363";
+      for (let i = 0; i < 23; i++) {
+        let x = i * 36 - 20,
+          y = 140 + ((i * 53) % 76);
+        c.fillRect(x, y, 27, 220 - y);
+        c.fillRect(x + 6, y - 15, 15, 18);
+        c.fillRect(x + 12, y - 24, 2, 10);
+      }
+      c.fillStyle = bright ? "#d2ae90" : "#233f50";
+      for (let x = 0; x < 768; x += 64) {
+        c.fillRect(x, 180, 64, 7);
+        c.fillRect(x + 26, 187, 12, 34);
+      }
+      c.fillStyle = "#132433";
+      c.fillRect(0, 220, 768, 52);
+      c.fillStyle = "#c4aa7d";
+      c.fillRect(0, 220, 768, 2);
+      for (let i = 0; i < 3; i++) {
+        const x = i * 256 + 128;
+        c.fillStyle = "#f9d59d";
+        c.font = "bold 20px sans-serif";
+        c.textAlign = "center";
+        c.fillText("ABC"[i], x, 253);
+        c.fillStyle = "#0c122570";
+        c.beginPath();
+        c.ellipse(x, 219, size * 22, 5, 0, 0, Math.PI * 2);
+        c.fill();
+        const y =
+          220 -
+          (k === 2
+            ? Math.round(Math.sin((f * Math.PI) / 7) * size * 21)
+            : k === 3
+              ? Math.round(size * 13)
+              : 0);
+        c.save();
+        c.translate(x, y);
+        c.scale((dir * size) / 2.4, size / 2.4);
+        if (k === 3) {
+          c.beginPath();
+          c.moveTo(60, -113);
+          c.lineTo(94, -500);
+          for (const [w, color] of [
+            [9, ink],
+            [5, red],
+            [1, cream],
+          ]) {
+            c.lineWidth = w;
+            c.strokeStyle = color;
+            c.stroke();
+          }
+        }
+        c.drawImage(
+          sheets[i],
+          (id % 8) * 256,
+          Math.floor(id / 8) * 256,
+          256,
+          256,
+          -128,
+          -220,
+          256,
+          256,
+        );
+        c.restore();
+      }
+    }
+    function show() {
+      render(action, frame);
+      $("input").value = frame;
+      $("output").textContent = 1 + frame + " / " + clips[action][1];
+    }
+    function toggle(on) {
+      playing = on;
+      since = performance.now();
+      $("#play").textContent = playing ? "정지" : "재생";
+    }
+    function choose(i) {
+      action = i;
+      frame = 0;
+      $("input").max = clips[i][1] - 1;
+      Array.from($("nav").children).forEach((b, j) =>
+        b.setAttribute("aria-pressed", j === i),
+      );
+      toggle(true);
+      show();
+    }
+    function step(n) {
+      toggle(false);
+      const count = clips[action][1];
+      frame = (n + count) % count;
+      show();
+    }
+    function loop(time) {
+      if (playing) {
+        const wait = (1000 * clips[action][2]) / 60 / Number($("#speed").value);
+        if (time - since >= wait) {
+          const elapsed = Math.floor((time - since) / wait);
+          since += elapsed * wait;
+          frame = (frame + elapsed) % clips[action][1];
+          show();
+        }
+      }
+      requestAnimationFrame(loop);
+    }
+    Promise.all(sheets.map((im) => im.decode()))
+      .then(() => {
+        labels.forEach((text, i) => {
+          const b = document.createElement("button");
+          b.textContent = text;
+          b.onclick = () => choose(i);
+          $("nav").append(b);
+        });
+        $("#play").onclick = () => toggle(!playing);
+        $("#prev").onclick = () => step(frame - 1);
+        $("#next").onclick = () => step(frame + 1);
+        $("input").oninput = (e) => step(Number(e.target.value));
+        for (const id of ["#light", "#flip"])
+          $(id).onclick = () => {
+            $(id).setAttribute("aria-pressed", !active(id));
+            show();
+          };
+        $("#zoom").onchange = show;
+        choose(1);
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+          toggle(false);
+        requestAnimationFrame(loop);
+      })
+      .catch(() => {
+        $("aside").textContent =
+          "PNG 3개와 draw.js를 HTML과 같은 폴더에 두세요.";
+      });
+  </script>
+</html>
