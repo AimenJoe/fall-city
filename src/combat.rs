@@ -400,6 +400,8 @@ mod tests {
     fn spar() -> World {
         let mut w = World::new(10);
         w.enemies.truncate(2);
+        w.enemies[0].body.x = 190.;
+        w.enemies[1].body.x = 408.;
         w
     }
     #[test]
@@ -523,6 +525,41 @@ mod tests {
             wait(&mut w, 5);
             assert_eq!(w.player.hp, if attack { 6 } else { 5 });
             assert!(!w.holding());
+        }
+    }
+    /// 감시자의 탄은 선 자리에서는 아무 때나 베어도 안 닿고, 안내대로 뛰어올라 베면 튕긴다.
+    #[test]
+    fn flyer_shot_is_parried_only_by_jumping_at_it() {
+        for weapon in Weapon::ALL {
+            for jump in [false, true] {
+                let mut parried = 0;
+                for wait in 0..60 {
+                    let mut w = World::new(3);
+                    w.weapon = weapon;
+                    w.player.body.x = 300.;
+                    for i in 0..400 {
+                        let p = w.player.body;
+                        let gap = w.projectiles.first().map(|s| s.body.mid() - p.mid());
+                        let near = |d: f32| gap.is_some_and(|g| (0.0..d).contains(&g));
+                        let a = Actions {
+                            jump: jump && w.player.grounded && near(150.),
+                            jump_held: true,
+                            attack: if jump {
+                                !w.player.grounded && near(70.)
+                            } else {
+                                i % 60 == wait
+                            },
+                            ..Default::default()
+                        };
+                        step(&mut w, a);
+                        if w.fight.last == Move::Reflect {
+                            parried += 1;
+                            break;
+                        }
+                    }
+                }
+                assert_eq!(parried, if jump { 60 } else { 0 }, "{weapon:?}");
+            }
         }
     }
     #[test]

@@ -53,9 +53,10 @@ impl World {
     pub fn new(s: usize) -> Self {
         let kinds: &[(Kind, f32)] = match s {
             6..=9 => &[],
+            // 첫 안내를 읽는 동안은 닿지 않게 멀리서 걸어온다.
             10 => &[
-                (Kind::Patrol, 190.),
-                (Kind::Patrol, 408.),
+                (Kind::Patrol, 552.),
+                (Kind::Patrol, 770.),
                 (Kind::Flyer, 720.),
             ],
             0 => &[(Kind::Dummy, 310.)],
@@ -198,6 +199,19 @@ mod tests {
             }
             assert!(w.player.hp < 6, "{i}");
         }
+    }
+    /// 연습을 시작하고 3초는 가만히 안내를 읽어도 맞지 않는다.
+    #[test]
+    fn training_leaves_time_to_read() {
+        let mut w = World::new(10);
+        for i in 0..180 {
+            w.step(Actions::default(), Tuning::default());
+            assert_eq!(w.player.hp, 6, "{i}");
+        }
+        for _ in 0..180 {
+            w.step(Actions::default(), Tuning::default());
+        }
+        assert!(w.player.hp < 6);
     }
     #[test]
     fn hitstop_keeps_pending_attack() {

@@ -203,6 +203,7 @@ async fn main() {
     let chime = load_sound_from_bytes(&tone(true)).await.ok();
     loop {
         let (mut a, mut ui) = input.poll();
+        let steer = a.axis;
         let old = panel.page;
         panel.resume = saves.resume_room();
         panel.poll(&mut a, &mut ui);
@@ -253,6 +254,9 @@ async fn main() {
         if let Some(w) = opened {
             scenario = 7;
             world = w;
+            // 메뉴에서부터 누르던 방향이다. 방에 내릴 때처럼 곁의 문은 뗄 때까지 받지 않는다.
+            a.axis = steer;
+            world.land(steer);
             panel.guide = Default::default();
             real = true;
             panel.practice = false;

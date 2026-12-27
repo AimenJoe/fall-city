@@ -193,7 +193,10 @@ with sync_playwright() as pw:
   tap(696,335)
   wait(f'fallCityState.lifts==={n}&&fallCityState.grounded&&fallCityState.y===242')
   hold(50);wait('fallCityState.room==='+str(room))
-  if room==6:wait('fallCityState.flags===23')
+  if room==6:
+   # Lighting the beacon must not walk on through the door beside it.
+   wait('fallCityState.flags===23');tick=state()['tick'];wait(f'fallCityState.tick>{tick+60}')
+   assert state()['room']==6,state()
   up()
  hold(126);wait('fallCityState.flags===31');up();menu(7)
  key='fallcity.dev.save' if 'dev' in sys.argv else 'fallcity.save'
@@ -232,10 +235,18 @@ with sync_playwright() as pw:
  tap(318,305);menu(8);tap(265,237);tap(265,107)
  wait('fallCityState.weapon===0&&fallCityState.extras===1')
  tap(265,280);menu(0);wait('fallCityState.scenario===10')
- contact('down',1,87,356);tap(778,319);wait('fallCityState.holding===1')
- contact('up',1,87,356);wait('fallCityState.gaze===0')
- tap(778,319);wait('!fallCityState.holding&&(fallCityState.moves&256)')
- assert state()['enemy_hp']<=9
+ # The patrols walk in from afar. Meet the first one, lift it and throw it at the
+ # second. The gap closes in real time, so a slow runner may restart and try again.
+ for _ in range(6):
+  contact('down',1,126,352);wait('fallCityState.x>=385')
+  tap(778,319);p.wait_for_timeout(150);held=state()['holding']
+  contact('up',1,126,352);wait('fallCityState.gaze===0')
+  if held:
+   tap(778,319);wait('!fallCityState.holding');p.wait_for_timeout(700)
+   if state()['moves']&256:break
+  tap(792,43);menu(2);tap(276,235);menu(6);tap(422,274);menu(0)
+  wait('fallCityState.enemy_hp===11&&fallCityState.x===140')
+ assert state()['moves']&(1<<6) and state()['moves']&256 and state()['enemy_hp']<=9,state()
  tap(792,43);menu(2);tap(276,314);menu(8)
  tap(265,150);wait('fallCityState.weapon===1')
  tap(265,280);menu(2);tap(276,108);menu(0)

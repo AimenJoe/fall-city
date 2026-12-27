@@ -101,6 +101,15 @@ with sync_playwright() as p:
     press("r");wait("fallCityState.room===2")
     assert saved()==run,saved()
     print("resume and separate practice",state())
+    # Resuming with left already held stays in the corridor until the key is released once.
+    def ticks(n):
+        tick=state()["tick"];wait(f"fallCityState.tick>{tick+n}")
+    reopen("ability=1\nat=a\ngate=1\nseen=abcdef\nshortcut=1\nv=1\nwon=bcd\n")
+    page.keyboard.down("a");press("Enter");wait("fallCityState.menu===0&&fallCityState.x===0")
+    ticks(40);assert state()["room"]==2,state()
+    page.keyboard.up("a");ticks(3)
+    page.keyboard.down("a");wait("fallCityState.room===5");page.keyboard.up("a")
+    print("resume with a held direction",state())
     # Damaged text falls back to a new run instead of stopping the game.
     reopen("\u0000=\nat=zz\nv=?")
     press("Enter");wait("fallCityState.menu===0&&fallCityState.room===2&&fallCityState.flags===0")

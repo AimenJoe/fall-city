@@ -9,6 +9,8 @@ const INK: Color = color_u8!(7, 20, 34, 224);
 const BRASS: Color = color_u8!(250, 211, 146, 255);
 const ICE: Color = color_u8!(127, 250, 223, 255);
 const LILAC: Color = color_u8!(207, 175, 255, 255);
+/// 지금 든 무기나 방금 쓴 기술의 이름 칸. 체력 위에 두어 터치 화면에서 왼쪽 문 표지를 비킨다.
+const BADGE: Rect = Rect::new(114., 5., 154., 28.);
 /// 지도에 놓는 차례. 마지막 전망대만 윗줄이다.
 const PLACES: [(Room, &str); 6] = [
     (Room::A, "회랑"),
@@ -118,6 +120,13 @@ fn thumb_shift(x: f32, width: f32, large: bool) -> f32 {
     } else {
         over - EASE
     }
+}
+/// 감시자의 탄은 선 사람의 머리 위로 지나간다. 뛰어올라 정면으로 베어야 닿는다.
+fn shot_tip(w: &World) -> (&'static str, usize) {
+    (
+        "점프해서 날아오는 탄을 정면으로 베기",
+        w.player.grounded as usize,
+    )
 }
 impl Panel {
     pub fn new() -> Self {
@@ -654,7 +663,7 @@ impl Panel {
             F if r.gate => "문이 열렸습니다. 오른쪽 수직로로",
             F if w.echo_opens() => "오른쪽 문을 향해 달리세요",
             F if r.chime > 0 && !w.echo.ready() => "고리가 찰 때까지 기다렸다 다시 치세요",
-            F if r.chime > 0 => "지금 잔상을 쓰고 오른쪽으로!",
+            F if r.chime > 0 && w.echo_would_open() => "지금 잔상을 쓰고 오른쪽으로!",
             F if w.player.body.x > 300. => "금빛 걸쇠 위로 점프한 뒤 아래 + 공격",
             F if !w.echo.ready() => "오른쪽 걸쇠 또는 왼쪽 종과 잔상",
             F => "왼쪽 종과 잔상 또는 오른쪽 걸쇠",
@@ -668,18 +677,18 @@ impl Panel {
             Arena => "",
         }
     }
-    fn hint(&self, w: &World) -> (&'static str, Option<usize>) {
+    /// 싸움과 종탑에서 먼저 띄우는 한 줄과, 함께 밝힐 버튼.
+    fn tip(w: &World) -> Option<(&'static str, usize)> {
         use crate::combat::Move;
-        use crate::guide::Step::*;
         let learned = |skill: Move| w.fight.seen & (1 << skill as u32) != 0;
         if w.holding() {
-            return ("공격으로 던지기  /  아래 + 공격은 찍기", Some(0));
+            return Some(("공격으로 던지기  /  아래 + 공격은 찍기", 0));
         }
         if w.enemies
             .iter()
             .any(|e| e.motion == crate::combat::Motion::Air && e.hp > 0)
         {
-            return ("점프로 따라가 공중에서 공격하세요", Some(1));
+            return Some(("점프로 따라가 공중에서 공격하세요", 1));
         }
         if w.training || w.route.room == Room::B && w.enemies.iter().any(|e| e.hp > 0) {
             if w.enemies.iter().any(|e| {
@@ -688,7 +697,7 @@ impl Panel {
                     && e.age + 12 >= e.tell_ticks()
                     && e.kind == crate::enemy::Kind::Patrol
             }) {
-                return ("정면 공격이 닿기 직전에 공격으로 쳐내기", Some(0));
+                return Some(("정면 공격이 닿기 직전에 공격으로 쳐내기", 0));
             }
             if w.enemies.iter().any(|e| {
                 e.hp > 0
@@ -698,16 +707,16 @@ impl Panel {
                     )
             }) {
                 if !learned(Move::Grip) && !learned(Move::Launch) {
-                    return ("적 가까이서 아래 + 공격으로 들기", Some(0));
+                    return Some(("적 가까이서 아래 + 공격으로 들기", 0));
                 }
                 if !learned(Move::Launch) {
-                    return ("위 + 공격으로 적 띄우기", Some(0));
+                    return Some(("위 + 공격으로 적 띄우기", 0));
                 }
                 if !learned(Move::Crash) {
-                    return ("적을 다른 적 쪽으로 던져 보세요", Some(0));
+                    return Some(("적을 다른 적 쪽으로 던져 보세요", 0));
                 }
             } else if w.training {
-                return ("날아오는 탄을 정면 공격으로 쳐내기", Some(0));
+                return Some(shot_tip(w));
             }
         }
         if w.route.room == Room::C
@@ -717,26 +726,32 @@ impl Panel {
                 .iter()
                 .any(|p| !p.reflected && (p.body.mid() - w.player.body.mid()).abs() < 180.)
         {
-            return ("탄이 닿기 직전 정면으로 공격하세요", Some(0));
+            return Some(shot_tip(w));
         }
         if w.route.room == Room::D
             && !w.route.boss
             && w.player.body.x > 510.
             && w.player.body.y > 300.
         {
-            return ("문지기는 선택입니다. 땅울림은 점프", Some(1));
+            return Some(("문지기는 선택입니다. 땅울림은 점프", 1));
         }
-        if w.route.room == Room::F && !w.route.gate && w.player.body.x > 430. {
-            return ("금빛 걸쇠 위로 점프한 뒤 아래 + 공격", Some(0));
+        if w.route.room == Room::F && !w.route.gate && !w.echo_opens() && w.player.body.x > 430. {
+            return Some(("금빛 걸쇠 위로 점프한 뒤 아래 + 공격", 0));
         }
-
+        None
+    }
+    fn hint(&self, w: &World) -> (&'static str, Option<usize>) {
+        use crate::guide::Step::*;
+        if let Some((tip, key)) = Self::tip(w) {
+            return (tip, Some(key));
+        }
         if w.route.room == Room::F
             && !w.route.gate
             && w.echo.ready()
             && !w.echo_opens()
             && (w.route.rung || w.player.body.x < 175.)
         {
-            if w.route.chime > 0 {
+            if w.route.chime > 0 && w.echo_would_open() {
                 return (
                     self.device(
                         "겹친 고리를 누르고 오른쪽으로!",
@@ -1006,10 +1021,10 @@ impl Panel {
         } else {
             ["검", "창", "망치"][w.weapon as usize]
         };
-        draw_rectangle(114., 88., 154., 30., INK);
+        draw_rectangle(BADGE.x, BADGE.y, BADGE.w, BADGE.h, INK);
         self.label(
             badge,
-            vec2(191., 103.),
+            vec2(BADGE.x + BADGE.w * 0.5, BADGE.y + BADGE.h * 0.5),
             18,
             if w.fight.timer > 0 { BRASS } else { ICE },
             false,
@@ -1489,6 +1504,7 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{combat::Weapon, route::BELL};
     /// 종탑에서 `act`가 고른 대로 움직이며 안내가 바뀔 때마다 모은다.
     fn belfry(ticks: usize, act: impl Fn(&World, usize) -> Actions) -> (World, Vec<&'static str>) {
         let mut w = World::new(9);
@@ -1503,6 +1519,7 @@ mod tests {
         (w, told)
     }
     const RUN: &str = "오른쪽 문을 향해 달리세요";
+    const NOW: &str = "지금 잔상을 쓰고 오른쪽으로!";
     const AGAIN: &str = "고리가 찰 때까지 기다렸다 다시 치세요";
     #[test]
     fn belfry_says_run_only_when_the_echo_rings() {
@@ -1541,6 +1558,76 @@ mod tests {
                 assert_eq!(Panel::goal(w), RUN);
             }
         });
+    }
+    /// 종을 친 뒤 언제 잔상을 써도, 안내가 달리라고 하면 걸어서 닿고 닿지 못하면 말하지 않는다.
+    #[test]
+    fn belfry_never_says_run_when_the_gate_will_shut_first() {
+        for weapon in Weapon::ALL {
+            for from_gate in [false, true] {
+                let mut seen = [false; 2];
+                for wait in 1..90 {
+                    let mut w = World::new(9);
+                    w.weapon = weapon;
+                    let (mut since, mut asked, mut told) = (None, false, false);
+                    for i in 0..700 {
+                        let x = w.player.body.x;
+                        let mut a = Actions::default();
+                        if let Some(n) = since {
+                            a.echo = n == wait;
+                            a.axis = if n > wait { 1. } else { 0. };
+                            since = Some(n + 1);
+                        } else if i < 150 {
+                            a.axis = if from_gate { 1. } else { 0. };
+                        } else if x > BELL.right() + 30. || w.player.face > 0. {
+                            a.axis = -1.;
+                        } else if w.player.attack_age.is_none() {
+                            a.attack = true;
+                        }
+                        let now = Panel::goal(&w) == NOW;
+                        asked |= a.echo && now;
+                        w.step(a, Default::default());
+                        if since.is_none() && w.route.chime > 0 {
+                            since = Some(0);
+                        }
+                        if w.route.gate {
+                            break;
+                        }
+                        if w.echo.uses > 0 && w.echo_opens() {
+                            told = true;
+                            // 걸쇠 안내가 달리라는 말을 덮지 않는다.
+                            assert_eq!((Panel::goal(&w), Panel::tip(&w)), (RUN, None));
+                        }
+                    }
+                    let at = format!("{weapon:?} {from_gate} {wait}");
+                    assert_eq!(told, w.route.gate, "{at}");
+                    assert!(!asked || w.route.gate, "{at}");
+                    seen[told as usize] = true;
+                }
+                assert!(seen[1] && (from_gate || seen[0]));
+            }
+        }
+    }
+    /// 852×393에서도 무기 이름이 왼쪽 문 표지를 가리지 않는다.
+    #[test]
+    fn weapon_name_stays_clear_of_the_left_door_sign() {
+        // main.rs scene()의 표지: 가운데 (44.5, 195), 반지름 24. 터치에서는 화면이 84 올라간다.
+        let (top, bottom) = (BADGE.y, BADGE.y + BADGE.h);
+        for lift in [0., 84.] {
+            assert!(bottom <= 195. - 24. - lift);
+        }
+        // 이름 아래의 체력도 비킨다.
+        assert!(top >= 0. && bottom <= 51. - 14.);
+    }
+    /// 땅에서는 안 되는 쳐내기를 시키지 않는다.
+    #[test]
+    fn shot_tip_asks_for_a_jump_first() {
+        let mut w = World::new(3);
+        w.training = true;
+        assert_eq!(Panel::tip(&w), Some(shot_tip(&w)));
+        let (tip, key) = shot_tip(&w);
+        assert!(tip.contains("점프") && key == 1);
+        w.player.grounded = false;
+        assert_eq!(shot_tip(&w).1, 0);
     }
     /// 오른쪽 문으로 들어오는 자리(x 850)를 포함해 어디에 서도 회피 버튼과 떨어져 있다.
     #[test]
