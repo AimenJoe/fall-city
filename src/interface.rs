@@ -92,6 +92,30 @@ fn gaze(dy: f32) -> f32 {
         0.
     }
 }
+/// 터치 버튼의 자리와 반지름. 차례는 공격, 점프, 회피, 잔상이다.
+fn button(width: f32, large: bool, i: usize) -> (Vec2, f32) {
+    let s = if large { 1.12 } else { 1. };
+    let (x, y, r) = [
+        (90., 96., 65.),
+        (223., 76., 57.),
+        (207., 204., 53.),
+        (80., 233., 50.),
+    ][i];
+    (vec2(width - 32. - (x - 32.) * s, 540. - y * s), r * s)
+}
+/// 오른쪽 끝으로 갈수록 카메라가 더 따라가는 거리. 주인공이 회피 버튼 밑에 들어가지 않게 한다.
+fn thumb_shift(x: f32, width: f32, large: bool) -> f32 {
+    const EASE: f32 = 200.;
+    let (dodge, r) = button(width, large, 2);
+    // 몸의 반폭 14에 여유 20을 둔다.
+    let limit = dodge.x - r - 34.;
+    let over = (x - 480. + width * 0.5 - limit + EASE).max(0.);
+    if over < 2. * EASE {
+        over * over / (4. * EASE)
+    } else {
+        over - EASE
+    }
+}
 impl Panel {
     pub fn new() -> Self {
         #[cfg(target_arch = "wasm32")]
@@ -272,14 +296,17 @@ impl Panel {
         }
     }
     fn key(&self, i: usize) -> (Vec2, f32) {
-        let s = if self.large { 1.12 } else { 1. };
-        let (x, y, r) = [
-            (90., 96., 65.),
-            (223., 76., 57.),
-            (207., 204., 53.),
-            (80., 233., 50.),
-        ][i];
-        (vec2(self.width - 32. - (x - 32.) * s, 540. - y * s), r * s)
+        button(self.width, self.large, i)
+    }
+    pub fn thumb_shift(&self, x: f32) -> f32 {
+        thumb_shift(x, self.width, self.large)
+    }
+    /// 진짜 마우스를 누르면 터치 화면을 거둔다. 다시 손가락을 대면 돌아온다.
+    fn use_mouse(&mut self) {
+        if self.touch {
+            self.touch = false;
+            self.clear();
+        }
     }
     fn action(&self, i: usize) -> usize {
         if self.swapped && i < 2 {
@@ -413,6 +440,11 @@ impl Panel {
                     pointer_sample(3) * screen_height(),
                 );
                 pointer_sample(4);
+                // 손가락 뒤에 따라오는 가짜 마우스는 touch.js가 거르므로 6은 진짜 마우스다.
+                if kind == 6 {
+                    self.use_mouse();
+                    continue;
+                }
                 if kind == 1 {
                     self.touch = true;
                     self.pad = false
@@ -435,6 +467,11 @@ impl Panel {
                 self.pad = false
             }
             self.pointer(k, t.id, from_screen(t.position / screen_dpi_scale()), a, ui);
+        }
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        if is_mouse_button_pressed(MouseButton::Left) || is_mouse_button_pressed(MouseButton::Right)
+        {
+            self.use_mouse();
         }
         if is_mouse_button_pressed(MouseButton::Left) && !self.touch {
             let p = from_screen(mouse_position().into());
@@ -582,9 +619,8 @@ impl Panel {
             C if r.notice > 0 => "금빛 빗금에 착지하면 솟아올라요",
             C => "오른쪽 문 너머 종탑으로",
             F if r.gate => "문이 열렸습니다. 오른쪽 수직로로",
-            F if w.echo.ghost.is_some() || r.chime > 0 && !w.echo.ready() => {
-                "오른쪽 문을 향해 달리세요"
-            }
+            F if w.echo_opens() => "오른쪽 문을 향해 달리세요",
+            F if r.chime > 0 && !w.echo.ready() => "고리가 찰 때까지 기다렸다 다시 치세요",
             F if r.chime > 0 => "지금 잔상을 쓰고 오른쪽으로!",
             F if w.player.body.x > 300. => "왼쪽 종으로 돌아가 검으로 치세요",
             F if !w.echo.ready() => "보라색 고리가 찰 때까지 기다리세요",
@@ -601,7 +637,7 @@ impl Panel {
     }
     fn hint(&self, w: &World) -> (&'static str, Option<usize>) {
         use crate::guide::Step::*;
-        if w.route.room == Room::F && !w.route.gate && w.echo.ready() {
+        if w.route.room == Room::F && !w.route.gate && w.echo.ready() && !w.echo_opens() {
             if w.route.chime > 0 {
                 return (
                     self.device(
@@ -1221,6 +1257,80 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// 종탑에서 `act`가 고른 대로 움직이며 안내가 바뀔 때마다 모은다.
+    fn belfry(ticks: usize, act: impl Fn(&World, usize) -> Actions) -> (World, Vec<&'static str>) {
+        let mut w = World::new(9);
+        let mut told = vec![Panel::goal(&w)];
+        for i in 0..ticks {
+            w.step(act(&w, i), Default::default());
+            let now = Panel::goal(&w);
+            if told.last() != Some(&now) {
+                told.push(now);
+            }
+        }
+        (w, told)
+    }
+    const RUN: &str = "오른쪽 문을 향해 달리세요";
+    const AGAIN: &str = "고리가 찰 때까지 기다렸다 다시 치세요";
+    #[test]
+    fn belfry_says_run_only_when_the_echo_rings() {
+        // 고리가 차기 전에 종을 치면 다시 치라고 한다.
+        let (w, told) = belfry(80, |w, _| Actions {
+            axis: if w.player.face > 0. { -1. } else { 0. },
+            attack: w.player.face < 0. && !w.route.rung,
+            ..Default::default()
+        });
+        assert!(w.route.rung && told.contains(&AGAIN) && !told.contains(&RUN));
+        // 종을 치지 않고 잔상만 쓰면 달리라고 하지 않는다.
+        let (w, told) = belfry(200, |w, i| Actions {
+            axis: if i < 40 { 1. } else { 0. },
+            echo: w.echo.uses == 0,
+            ..Default::default()
+        });
+        assert!(w.echo.uses == 1 && !told.contains(&RUN));
+        // 잔상만 쓴 동안 내가 종을 쳐도 마찬가지다.
+        let (w, told) = belfry(160, |w, _| Actions {
+            axis: if w.echo.uses > 0 && w.player.face > 0. {
+                -1.
+            } else {
+                0.
+            },
+            attack: w.player.face < 0. && !w.route.rung,
+            echo: w.echo.uses == 0,
+            ..Default::default()
+        });
+        assert!(w.route.rung && told.contains(&AGAIN) && !told.contains(&RUN));
+    }
+    #[test]
+    fn belfry_keeps_saying_run_until_the_gate() {
+        let mut w = World::new(9);
+        crate::route::cross(&mut w, |w| {
+            if w.route.room == Room::F && !w.route.gate && w.echo.uses > 0 {
+                assert_eq!(Panel::goal(w), RUN);
+            }
+        });
+    }
+    /// 오른쪽 문으로 들어오는 자리(x 850)를 포함해 어디에 서도 회피 버튼과 떨어져 있다.
+    #[test]
+    fn runner_stays_clear_of_the_dodge_button() {
+        for width in (960..=1500).step_by(10) {
+            for large in [false, true] {
+                let width = width as f32;
+                let (dodge, r) = button(width, large, 2);
+                let mut last = 0.;
+                for x in 14..=946 {
+                    let x = x as f32;
+                    let screen = x - 480. - thumb_shift(x, width, large) + width * 0.5;
+                    assert!(screen + 14. <= dodge.x - r - 19.9, "{width} {large} {x}");
+                    // 오른쪽으로 걷는데 화면에서 왼쪽으로 밀리지 않는다.
+                    assert!(screen >= last, "{width} {large} {x}");
+                    last = screen;
+                }
+            }
+        }
+        // 852×393에서는 방 가운데까지 화면이 움직이지 않는다.
+        assert_eq!(thumb_shift(480., 1170., false), 0.);
+    }
     #[test]
     fn vertical_gaze_has_neutral_zone() {
         assert_eq!(gaze(-50.), -1.);

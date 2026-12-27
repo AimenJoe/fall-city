@@ -41,6 +41,8 @@ pub struct Route {
     pub chime: u8,
     /// 이 방에 들어와 종을 친 적이 있다.
     pub rung: bool,
+    /// 마지막으로 종을 울린 것이 잔상인가.
+    by_echo: bool,
     pub wins: u16,
     pub deaths: u32,
     pub lifts: u32,
@@ -48,6 +50,8 @@ pub struct Route {
     pub apex: f32,
     pub impact: f32,
     spent: bool,
+    /// 방에 내릴 때 바로 곁의 문 쪽으로 누르고 있던 방향. 한 번 뗄 때까지 그 문을 받지 않는다.
+    held: f32,
     pub checkpoint: Room,
     pub notice: u8,
     pub unlock_tick: u64,
@@ -99,8 +103,10 @@ impl World {
         r.room = room;
         r.notice = 0;
         r.spent = false;
+        r.held = 0.;
         r.chime = 0;
         r.rung = false;
+        r.by_echo = false;
         // 수직로에 있다면 문을 이미 지난 것이다. 문이 없던 때의 저장도 여기서 맞는다.
         r.gate |= room == D;
         self.pending = Actions::default();
@@ -128,6 +134,16 @@ impl World {
                 .extend(mob.iter().map(|&(k, x)| Enemy::new(k, x)));
         }
     }
+    /// 방에 막 내렸을 때 부른다. 누르던 방향의 문이 가까운 쪽이면 떼기 전까지 닫아 둔다.
+    /// 그러지 않으면 0.5초 만에 왔던 길로 되돌아간다.
+    pub fn land(&mut self, axis: f32) {
+        let near = if self.player.body.mid() < 480. {
+            -1.
+        } else {
+            1.
+        };
+        self.route.held = if axis * near > 0. { near } else { 0. };
+    }
     pub fn respawn(&mut self) {
         self.route.deaths += 1;
         self.wake();
@@ -153,14 +169,20 @@ impl World {
         }
         r.chime = r.chime.saturating_sub(1);
         let hit = |h: Aabb| h.overlaps(BELL);
-        if self.player.strike(t).is_some_and(hit) || ghost.is_some_and(hit) {
+        let by_echo = ghost.is_some_and(hit);
+        if self.player.strike(t).is_some_and(hit) || by_echo {
             // 한 번 휘두르는 동안에는 한 번만 울린다.
             if r.chime.saturating_add(t.active) < t.gate {
                 self.events.push(Event::Lift);
             }
             r.chime = t.gate;
             r.rung = true;
+            r.by_echo = by_echo;
         }
+    }
+    /// 잔상이 종을 칠 예정이거나 방금 쳐서, 지금 문으로 달리면 되는가.
+    pub fn echo_opens(&self) -> bool {
+        self.route.chime > 0 && self.route.by_echo || self.echo.will_strike(BELL)
     }
     pub fn surface(&mut self, t: Tuning, before: f32) {
         let r = &mut self.route;
@@ -234,8 +256,12 @@ impl World {
         }
         let upper =
             self.player.grounded && self.player.body.bottom() == 290. && x < 290. && a.axis < 0.;
-        let left = x <= 22. && a.axis < 0.;
-        let right = x >= 938. && a.axis > 0.;
+        if a.axis * r.held <= 0. {
+            r.held = 0.;
+        }
+        let left = x <= 22. && a.axis < 0. && r.held == 0.;
+        let right = x >= 938. && a.axis > 0. && r.held == 0.;
+        let from = r.room;
         match r.room {
             D if upper => {
                 r.shortcut = true;
@@ -267,6 +293,9 @@ impl World {
                 self.events.push(Event::Win);
             }
             _ => {}
+        }
+        if self.route.room != from {
+            self.land(a.axis);
         }
     }
 }
@@ -346,6 +375,43 @@ mod tests {
             assert_eq!(w.route.deaths, 0);
             assert_eq!(w.route.lifts, 2);
             assert!(w.route.shortcut);
+        }
+    }
+    /// 왼쪽을 누른 채 방에 내리면 곁의 왼쪽 문은 한 번 뗄 때까지 열리지 않는다.
+    #[test]
+    fn arriving_with_the_door_held_waits_for_a_release() {
+        let hold = |w: &mut World, room: Room| {
+            for _ in 0..600 {
+                w.step(
+                    Actions {
+                        axis: -1.,
+                        ..Default::default()
+                    },
+                    Tuning::default(),
+                );
+                assert_eq!(w.route.room, room);
+            }
+            assert_eq!(w.player.body.x, 0.);
+        };
+        let mut w = World::new(7);
+        descend(&mut w);
+        drive(&mut w, 1., true, |w| w.player.rising);
+        drive(&mut w, 0., false, |w| w.player.grounded);
+        // 지름길을 연 회랑, 회랑 왼쪽 문으로 간 수직로에서 모두 멈춘다.
+        drive(&mut w, -1., false, |w| w.route.room == A);
+        hold(&mut w, A);
+        assert_eq!(w.route.checkpoint, A);
+        w.step(Actions::default(), Tuning::default());
+        drive(&mut w, -1., false, |w| w.route.room == D);
+        hold(&mut w, D);
+        // 되살아날 때도 같다.
+        w.player.hp = 0;
+        hold(&mut w, D);
+        assert_eq!(w.route.deaths, 1);
+        // 떼었다 누르면 지나가고, 먼 쪽 문에 내렸을 때는 누른 채로 방을 가로지른다.
+        w.step(Actions::default(), Tuning::default());
+        for room in [F, C, B, A] {
+            drive(&mut w, -1., false, |w| w.route.room == room);
         }
     }
     #[test]
