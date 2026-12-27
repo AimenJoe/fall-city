@@ -59,7 +59,7 @@ impl Foe {
         f.reset();
         f
     }
-    fn reset(&mut self) {
+    pub(super) fn reset(&mut self) {
         let s = self.size();
         self.at = self.home - vec2(s.x * 0.5, s.y);
         self.was = self.at;

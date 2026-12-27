@@ -49,9 +49,9 @@ struct Bit {
 }
 const STRIDE: f32 = 88.;
 pub struct Show {
-    // Keep one sheet resident. The original hero remains a control for comparison.
+    // Keep one costume resident. The original hero remains a control for comparison.
     costume: usize,
-    sprite: Option<Texture2D>,
+    sprite: Option<(Texture2D, Texture2D)>,
     travel: f32,
     landing: u8,
     grabbing: u8,
@@ -149,11 +149,17 @@ impl Show {
             include_bytes!("../../assets/hook/lamp.png"),
             include_bytes!("../../assets/hook/sail.png"),
         ];
-        self.sprite = sheets.get(index).map(|png| {
+        let carry: [&[u8]; 3] = [
+            include_bytes!("../../assets/hook/guide-carry.png"),
+            include_bytes!("../../assets/hook/lamp-carry.png"),
+            include_bytes!("../../assets/hook/sail-carry.png"),
+        ];
+        let load = |png: &[u8]| {
             let tex = Texture2D::from_file_with_format(png, Some(ImageFormat::Png));
             tex.set_filter(FilterMode::Linear);
             tex
-        });
+        };
+        self.sprite = sheets.get(index).map(|png| (load(png), load(carry[index])));
     }
     pub fn reset(&mut self, s: &Stage) {
         self.travel = 0.;
@@ -490,19 +496,33 @@ impl Show {
         let b = Cell::at(left + size);
         self.behind(s, a, b);
         self.tiles(s, a, b);
-        for b in &s.bells {
+        let visible = |p: Vec2| (p - c).abs().cmple(size * 0.5 + Vec2::splat(220.)).all();
+        for b in s.bells.iter().filter(|b| visible(b.at)) {
             self.bell(s, b);
         }
         for q in s.slabs.iter().filter(|q| q.falling) {
             let at = mix(q.was, q.at, alpha);
             self.slab(at, q.size);
         }
-        for f in &s.foes {
+        for f in s.foes.iter().filter(|f| visible(f.mid())) {
             self.foe(f, alpha);
         }
         self.sight(s, alpha);
         self.rope(s, alpha);
         self.hero(s, alpha);
+        if let Some(i) = s.hero.holding {
+            let k = s.foes[i].age as f32 / super::BREAK_FREE as f32;
+            let at = mix(s.hero.was, s.hero.at, alpha) + vec2(BODY.x * 0.5, -41.);
+            let color = if k >= 0.7 { THREAD } else { BRASS };
+            draw_rectangle(at.x - 24., at.y - 2., 48., 7., INK);
+            draw_rectangle(at.x - 22., at.y, 44. * (1. - k).max(0.), 3., color);
+            if k >= 0.7 {
+                for side in [-1., 1.] {
+                    let x = at.x + side * (27. + 3. * (k * 65.).sin());
+                    draw_line(x, at.y + 24., x + side * 7., at.y + 15., 3., HOT);
+                }
+            }
+        }
         self.pieces();
     }
     fn far(&self, s: &Stage, sky: &Texture2D, c: Vec2, size: Vec2) {
@@ -855,6 +875,17 @@ impl Show {
         let d = to - from;
         let far = d.length().max(1.);
         let n = d / far;
+        // A short gold notch shows manual aim when assistance bends the dotted line.
+        let (intent, loose) = s.heading();
+        if !loose && intent.dot(n) < 0.99 {
+            let u = vec2(-intent.y, intent.x);
+            let tip = from + intent * 49.;
+            for side in [-1., 1.] {
+                let end = tip - intent * 8. + u * side * 5.;
+                draw_line(tip.x, tip.y, end.x, end.y, 5., INK);
+                draw_line(tip.x, tip.y, end.x, end.y, 2., BRASS);
+            }
+        }
         let mut q = 44. + (self.time % 24) as f32 / 24. * 24.;
         while q < far - 16. {
             let p = from + n * q;
@@ -970,11 +1001,16 @@ impl Show {
         let t = self.time as usize;
         if h.down > 0 {
             212
-        } else if h.holding.is_some() {
+        } else if let Some(held) = h.holding {
             if self.grabbing > 0 {
                 160 + (11 - self.grabbing as usize) * 15 / 11
+            } else if !h.ground {
+                288 + s.foes[held].age as usize % 16
+            } else if h.v.x.abs() > 0.8 {
+                256 + self.stride_frame(s, alpha)
             } else {
-                176 + t * 16 / 28 % 16
+                let age = s.foes[held].age as usize;
+                176 + (age / 2 + age * age / 160) % 16
             }
         } else if h.thrown > 0 {
             // The simulation owns the projectile from the first tick of release.
@@ -993,8 +1029,7 @@ impl Show {
             let fall = h.v.y.max(0.) / T.fall;
             64 + (14. + rise * 11. + fall * 11.).clamp(3., 25.).round() as usize
         } else if h.v.x.abs() > 0.8 {
-            let distance = self.travel - (1. - alpha) * (h.at.x - h.was.x).abs();
-            32 + (distance.rem_euclid(STRIDE) * 32. / STRIDE).round() as usize % 32
+            32 + self.stride_frame(s, alpha)
         } else if self.landing > 0 {
             // Compress into the last jump pose, then extend from the crouch.
             64 + [31, 31, 30, 30, 29, 28, 27, 26][self.landing as usize - 1]
@@ -1002,23 +1037,44 @@ impl Show {
             t * 32 / 72 % 32
         }
     }
+    fn stride_frame(&self, s: &Stage, alpha: f32) -> usize {
+        let distance = self.travel - (1. - alpha) * (s.hero.at.x - s.hero.was.x).abs();
+        (distance.rem_euclid(STRIDE) * 32. / STRIDE).round() as usize % 32
+    }
     fn hero(&self, s: &Stage, alpha: f32) {
         let h = &s.hero;
         let at = mix(h.was, h.at, alpha);
         let foot = at + vec2(BODY.x * 0.5, BODY.y);
         let mid = at + BODY * 0.5;
-        if let Some(sprite) = &self.sprite {
+        if let Some((sprite, carry)) = &self.sprite {
             if h.ground {
                 self.shadow(foot, 25.);
             }
             self.slash(s, mid);
-            let frame = self.pose(s, alpha);
+            let index = self.pose(s, alpha);
+            let (sprite, frame) = if index >= 256 {
+                (carry, index - 256)
+            } else {
+                (sprite, index)
+            };
             let tint = if h.hurt > 0 && h.hurt % 10 < 5 {
                 Color::new(1., 0.75, 0.7, 0.6)
             } else {
                 WHITE
             };
             let scale = 1. / 1.2;
+            // Rotate around the gripping hand. Rope and sprite share the same pivot.
+            let pivot = foot + vec2(25. * h.face, -47.);
+            let swing = match s.rope {
+                Rope::Stuck { at, age, .. } if (96..128).contains(&frame) => {
+                    let d = at - pivot;
+                    let slope = (d.x * h.face).atan2((-d.y).max(12.));
+                    let catch = (age as f32 / 9.).min(1.);
+                    let trail = (h.v.x * 0.023).clamp(-0.31, 0.31);
+                    (h.face * (slope - 0.63) * 0.52 - trail).clamp(-0.65, 0.65) * catch
+                }
+                _ => 0.,
+            };
             draw_texture_ex(
                 sprite,
                 foot.x - 64. * scale,
@@ -1032,6 +1088,8 @@ impl Show {
                         128.,
                     )),
                     dest_size: Some(Vec2::splat(128. * scale)),
+                    rotation: swing,
+                    pivot: Some(pivot),
                     flip_x: h.face < 0.,
                     ..Default::default()
                 },
@@ -1078,7 +1136,7 @@ impl Show {
             self.part(
                 sheet::HOLD,
                 foot - vec2(0., bob),
-                self.lean,
+                self.lean + (t * 0.42).sin() * 0.09,
                 flip,
                 grow,
                 tint,

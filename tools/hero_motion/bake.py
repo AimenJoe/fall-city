@@ -19,5 +19,8 @@ with sync_playwright() as pw:
         image.write_bytes(base64.b64decode(png))
         assert len(data["frames"]) == 256
         assert all(f["hand"] == [94, 54] for f in data["frames"] if f["action"] == "hook")
+        extra, png = page.evaluate("i => bake(i,true)", i)
+        assert len(extra["frames"]) == 48
+        image.with_name(extra["image"]).write_bytes(base64.b64decode(png))
     Path("../../web/sprites/clips.js").write_text("const clips = " + json.dumps(page.evaluate("clips")) + ";\n")
     browser.close()

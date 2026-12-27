@@ -970,9 +970,9 @@ impl Panel {
     fn hook_hint(&self, s: &crate::hook::Stage, time: u32) -> &'static str {
         if s.hero.holding.is_some() && s.throws == 0 {
             return self.device(
-                "한 번 더 누르면 던집니다",
-                "한 번 더 누르면 던집니다",
-                "한 번 더 누르면 던집니다",
+                "도망가기 전에 한 번 더 눌러 던지세요",
+                "도망가기 전에 B로 던지세요",
+                "도망가기 전에 K로 던지세요",
             );
         }
         if s.hooks == 0 && time > 80 {
