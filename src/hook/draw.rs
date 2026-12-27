@@ -139,6 +139,7 @@ impl Show {
             .wrapping_add(1_013_904_223);
         a + (b - a) * (self.seed >> 8) as f32 / 16_777_216.
     }
+    #[allow(clippy::too_many_arguments)]
     fn spray(
         &mut self,
         at: Vec2,

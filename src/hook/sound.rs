@@ -71,7 +71,9 @@ fn make(i: usize) -> Vec<u8> {
             let ring = (t * TAU * 1900.).sin() * 0.3 + (t * TAU * 2870.).sin() * 0.18;
             ring * (-t * 34.).exp() + (t * TAU * 210.).sin() * (-t * 46.).exp() * 0.7
         }),
-        FREE => wav(0.2, |_, k| n.soft(0.12 + 0.3 * k) * (k * 3.14).sin() * 0.85),
+        FREE => wav(0.2, |_, k| {
+            n.soft(0.12 + 0.3 * k) * (k * std::f32::consts::PI).sin() * 0.85
+        }),
         JUMP => wav(0.12, |t, k| {
             sweep(t, 230., 470., 0.1) * (1. - k).powi(2) * 0.3
         }),
@@ -79,7 +81,7 @@ fn make(i: usize) -> Vec<u8> {
             sweep(t, 150., 60., 0.1) * (-t * 34.).exp() * 0.7 + n.soft(0.2) * (-t * 50.).exp() * 0.5
         }),
         SLASH => wav(0.15, |_, k| {
-            n.soft(0.65 - 0.5 * k) * (k * 3.14).sin().powi(2) * 0.75
+            n.soft(0.65 - 0.5 * k) * (k * std::f32::consts::PI).sin().powi(2) * 0.75
         }),
         HIT => wav(0.17, |t, _| {
             sweep(t, 330., 70., 0.09) * (-t * 26.).exp() * 0.8

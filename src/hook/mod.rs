@@ -8,6 +8,8 @@ mod sheet;
 mod sound;
 pub use play::Play;
 #[cfg(test)]
+mod pilot;
+#[cfg(test)]
 mod tests;
 use crate::tuning::HOOK as T;
 use foe::{Foe, Kind, Mood};
