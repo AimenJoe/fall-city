@@ -11,6 +11,8 @@ const ICE: Color = color_u8!(127, 250, 223, 255);
 const LILAC: Color = color_u8!(207, 175, 255, 255);
 /// 방금 쓴 기술의 이름 칸. 체력 위에 두어 터치 화면에서 왼쪽 문 표지를 비킨다.
 const BADGE: Rect = Rect::new(114., 5., 154., 28.);
+/// 거점에 닿은 순간 안내 아래에 잠깐 띄우는 말.
+const ARRIVED: &str = "거점 도착";
 /// 지도에 놓는 차례. 마지막 전망대만 윗줄이다.
 const PLACES: [(Room, &str); 6] = [
     (Room::A, "회랑"),
@@ -1243,12 +1245,20 @@ impl Panel {
         self.label(Self::goal(w), vec2(x, 394.), 24, WHITE, false);
     }
     fn caption(&self, hint: &str, x: f32, y: f32) {
-        let half = measure_text(hint, Some(&self.body), 22, 1.).width * 0.5 + 6.;
-        for edge in [x - half, x + half] {
-            circle(vec2(edge, y), 21., INK);
+        self.pill(hint, vec2(x, y), 22, WHITE);
+    }
+    fn pill(&self, s: &str, p: Vec2, size: u16, c: Color) {
+        let r = size as f32 - 1.;
+        let half = measure_text(s, Some(&self.body), size, 1.).width * 0.5 + 6.;
+        for edge in [p.x - half, p.x + half] {
+            circle(vec2(edge, p.y), r, INK);
         }
-        draw_rectangle(x - half, y - 21., 2. * half, 42., INK);
-        self.label(hint, vec2(x, y), 22, WHITE, false);
+        draw_rectangle(p.x - half, p.y - r, 2. * half, 2. * r, INK);
+        self.label(s, p, size, c, false);
+    }
+    /// 거점에 닿았거나 거점에서 다시 선 직후인가.
+    fn arrived(w: &World) -> bool {
+        w.route.notice > 0 && w.route.room == w.route.checkpoint
     }
     fn hud(&self, w: &World) {
         let width = self.width;
@@ -1304,6 +1314,14 @@ impl Panel {
         };
         let (hint, key) = self.hint(w);
         let show = !self.hide_tips && !hint.is_empty();
+        let arrived = show && !self.practice && Self::arrived(w);
+        // 새 글자가 글꼴 판을 키우면 먼저 그린 글자가 깨진다. 이름 칸보다 앞서 모두 재 둔다.
+        if show {
+            measure_text(hint, Some(&self.body), 22, 1.);
+        }
+        if arrived {
+            measure_text(ARRIVED, Some(&self.body), 18, 1.);
+        }
         if w.fight.timer > 0 && !skill.is_empty() {
             draw_rectangle(BADGE.x, BADGE.y, BADGE.w, BADGE.h, INK);
             self.label(
@@ -1316,6 +1334,9 @@ impl Panel {
         }
         if show {
             self.caption(hint, x, 52.);
+        }
+        if arrived {
+            self.pill(ARRIVED, vec2(x, 97.), 18, BRASS);
         }
         let pulse = 0.5 + 0.5 * (w.ticks as f32 * 0.1).sin();
         if w.echo.ready() {
@@ -1866,6 +1887,29 @@ mod tests {
         }
         // 이름 아래의 체력도 비킨다.
         assert!(top >= 0. && bottom <= 51. - 14.);
+    }
+    /// 새 거점에 닿은 직후에만 알리고 곧 거둔다. 거기서 다시 설 때도 알린다.
+    #[test]
+    fn checkpoint_arrival_shows_briefly() {
+        let mut w = World::new(7);
+        assert!(!Panel::arrived(&w));
+        let right = Actions {
+            axis: 1.,
+            ..Default::default()
+        };
+        for _ in 0..1000 {
+            if w.route.room == Room::B {
+                break;
+            }
+            w.step(right, Default::default());
+        }
+        assert!(w.route.room == Room::B && Panel::arrived(&w));
+        for _ in 0..120 {
+            w.step(Actions::default(), Default::default());
+        }
+        assert!(!Panel::arrived(&w));
+        w.wake();
+        assert!(Panel::arrived(&w));
     }
     /// 땅에서는 안 되는 쳐내기를 시키지 않는다.
     #[test]
