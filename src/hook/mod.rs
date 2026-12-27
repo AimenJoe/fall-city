@@ -192,6 +192,8 @@ pub struct Stage {
 }
 /// 적에게 끌리는 각도. 스틱을 정확히 겨누면 그 자리가 먼저다.
 const NEAR: f32 = 0.26;
+/// 60 Hz, excluding freezes.
+pub const BREAK_FREE: u16 = 108;
 impl Stage {
     pub fn new() -> Self {
         Self::with(include_str!("level.txt"))
@@ -411,7 +413,15 @@ impl Stage {
         arm(input.jump, &mut h.jump_buffer, busy);
         arm(input.attack, &mut h.attack_buffer, busy);
         arm(input.hook, &mut h.hook_buffer, busy);
-        self.stick = input.stick;
+        // Filter small directional tremors, never delay a fresh flick or release.
+        let old = self.stick;
+        let raw = input.stick;
+        self.stick =
+            if old.length() >= 0.35 && raw.length() >= 0.35 && old.angle_between(raw).abs() < 0.2 {
+                old.lerp(raw, 0.42).normalize_or_zero() * raw.length()
+            } else {
+                raw
+            };
         if self.freeze > 0 {
             self.freeze -= 1;
             return;
@@ -444,11 +454,45 @@ impl Stage {
         } else {
             self.hooks_tick(input);
             self.hero_tick(input);
-            self.blade();
+            self.blade(input.stick);
+            self.escape_tick();
             self.touch_bells();
         }
         self.foes_tick();
         self.slabs_tick();
+    }
+    fn escape_tick(&mut self) {
+        let Some(i) = self.hero.holding else {
+            return;
+        };
+        if self.foes[i].age < BREAK_FREE {
+            return;
+        }
+        self.hero.holding = None;
+        let f = &mut self.foes[i];
+        let size = f.size();
+        let base = self.hero.at + (BODY - size) * 0.5;
+        let side = -self.hero.face;
+        let sites = [
+            f.at,
+            base,
+            base + vec2(side * 12., 0.),
+            base - vec2(side * 12., 0.),
+        ];
+        if let Some(at) = sites.into_iter().find(|p| self.map.free(*p, size)) {
+            f.at = at;
+            f.v = vec2(side * 8., -5.);
+            f.mood = Mood::Rest;
+            f.age = 0;
+            f.ground = false;
+
+            self.events.push(Event::Release(f.mid()));
+        } else {
+            // A narrow shaft must not lock an enemy inside the wall.
+            let hp = f.hp;
+            f.reset();
+            f.hp = hp;
+        }
     }
     fn hooks_tick(&mut self, input: Input) {
         let from = self.hero.chest();
@@ -512,9 +556,9 @@ impl Stage {
                     return;
                 }
                 let mut len = len;
-                if self.stick.y < -0.5 {
+                if input.stick.y < -0.5 {
                     len -= T.reel;
-                } else if self.stick.y > 0.5 {
+                } else if input.stick.y > 0.5 {
                     len += T.reel;
                 }
                 self.rope = Rope::Stuck {
@@ -539,6 +583,7 @@ impl Stage {
                 f.mood = Mood::Pulled;
                 if age >= 11 || to.length() < 14. {
                     f.mood = Mood::Held;
+                    f.age = 0;
                     self.hero.holding = Some(foe);
                     self.rope = Rope::Idle;
                     self.events.push(Event::Grab(up));
@@ -894,8 +939,7 @@ impl Stage {
             (mid - size * 0.5, size)
         })
     }
-    fn blade(&mut self) {
-        let stick = self.stick;
+    fn blade(&mut self, stick: Vec2) {
         let h = &mut self.hero;
         if let Some(age) = h.swing {
             let end = T.windup + T.active + T.recovery;

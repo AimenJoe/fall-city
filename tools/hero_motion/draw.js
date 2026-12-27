@@ -65,6 +65,8 @@ function drawHero(c, skin, action, f) {
     for (let v of pts.slice(1)) p.lineTo(...v);
     paint(p, null, width, col);
   }
+  const move = action;
+  if (move === "carryRun" || move === "carryAir") action = "hold";
   const hook = action === "hook",
     air = action === "jump",
     hit = action === "slash",
@@ -73,7 +75,15 @@ function drawHero(c, skin, action, f) {
     hold = action === "hold",
     grab = action === "grab",
     toss = action === "throw";
-  const pose = sample(action, f);
+  const pose = sample(action, f % (action === "hold" ? 16 : 32));
+  if (move === "carryRun") {
+    pose.feet = sample("run", f).feet;
+    pose.lean += 7;
+    pose.spread = 0.75;
+  } else if (move === "carryAir") {
+    pose.feet = sample("jump", 7 + f).feet;
+    pose.spread = 0.7;
+  }
   const { hip, lean, tilt, spread, feet, arm, front, angle, crab, s, q, wave } =
     pose;
   function boot([x, y, r], near) {
@@ -147,6 +157,13 @@ function drawHero(c, skin, action, f) {
       oval(-8, 2, 5, 5, rust, 1.4);
       oval(-8, 1, 4, 4, brass);
       oval(-8, 1, 2.5, 2.5, "#b36024");
+      // A riveted rescue helmet with a hooded work light and a winch at the hip.
+      line("M-13 -8 Q-12 -16 -2 -17 L4 -16", ink, 2.5);
+      line("M-13 -8 Q-12 -16 -2 -17 L4 -16", brass, 1);
+      oval(10, -8, 5, 4.4, ink, 1);
+      oval(11, -8, 3.5, 3, brass);
+      oval(12, -8, 2.2, 2, light);
+      line("M-11 4 L-9 9 L-3 11", soot, 2.4);
       shape("M3 0L13 1L12 4L4 3Z", light, 0);
     } else if (b) {
       if (!crab) {
@@ -201,6 +218,9 @@ function drawHero(c, skin, action, f) {
     } else if (a) {
       line("M-10 2L9 1M2 -12L4 1", tan, 1.5);
       line("M-6 -2L8 -3", soot, 4);
+      oval(-6, -2, 5.2, 5.2, brass, 1.5);
+      oval(-6, -2, 3.2, 3.2, soot);
+      line("M-8 -3L-4 -1", cream, 1.3);
     } else {
       shape("M-7 -12L6 -12L11 3L-10 5Z", navy, 1);
       line("M-6 3L9 1", cream, 1);
@@ -221,17 +241,34 @@ function drawHero(c, skin, action, f) {
   if (hit) blade(arm);
   else if (!hook && !hold && !grab && !toss) blade(front);
   if (crab)
-    group(...crab, toss ? 10 : 0, () => {
+    group(...crab, toss ? 10 : hold ? 10 * s : 0, () => {
       for (let dx of [-13, -7, 8, 14])
         path(
           [
             [dx, 1],
-            [dx * 1.22, 5],
-            [dx * 1.32, 9],
+            [dx * 1.22 + (hold ? 3 * q : 0), 5],
+            [
+              dx * 1.32 + (hold ? 4 * s : 0),
+              9 + (hold ? 5 * Math.sin((f * Math.PI) / 4 + dx) : 0),
+            ],
           ],
           ink,
           2.5,
         );
+      if (hold)
+        for (const side of [-1, 1]) {
+          const lift = side * s * 4;
+          path(
+            [
+              [side * 9, 0],
+              [side * 19, 2 + lift],
+              [side * 22, -4 + lift],
+            ],
+            ink,
+            4,
+          );
+          oval(side * 22, -4 + lift, 4, 3, brass, 1.2);
+        }
       oval(0, 0, 13, 7, soot, 1.6);
       for (let dx = -4; dx <= 6; dx += 3) oval(dx, -5, 2.6, 4, brass, 1);
       shape("M-18 -7L11 -4L11 2L-18 -3ZM-18 6L10 -1L12 4L-18 10Z", cream, 1.6);
@@ -305,15 +342,15 @@ function keyPose(action, f) {
     }
   }
   if (hook) {
-    hip = -17 + s;
-    lean = 2 + 4 * s;
-    tilt = -17;
+    hip = -17 + 2.3 * s;
+    lean = 1 + 9 * wave;
+    tilt = -19 - 6 * q;
     spread = 1;
     feet = [
-      [-17, -8 + 4 * wave, 45],
-      [-6, -5 + 3 * s, 40],
+      [-14 - 8 * q, -11 + 6 * wave, 48 + 20 * s],
+      [-2 + 9 * wave, -7 - 5 * s, 20 - 19 * q],
     ];
-    arm = [-20, -24 + 4 * wave];
+    arm = [-18 + 4 * q, -25 + 7 * wave];
     front = [25, -47];
   }
   if (hit) {
@@ -370,16 +407,16 @@ function keyPose(action, f) {
       lean = [32, 38, 18, 1][f];
       tilt = [-12, -14, -15, -8][f];
       crab = [
-        [26, -10],
-        [24, -15],
-        [27, -44],
+        [21, -51],
+        [18, -58],
+        [11, -65],
         [2, -73],
       ][f];
     } else if (hold) {
-      hip = -19 + Math.sin(t);
-      lean = -2;
+      hip = -18 + 1.8 * Math.sin(t);
+      lean = -4 - 6 * q;
       tilt = -4;
-      crab = [0, hip - 55];
+      crab = [4 * q, hip - 54 + 0.55 * wave];
     } else {
       hip = [-16, -20, -16, -17][f];
       lean = [-13, 7, 31, 19][f];

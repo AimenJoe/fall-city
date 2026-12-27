@@ -728,3 +728,51 @@ fn watch() {
         }
     }
 }
+
+#[test]
+fn held_crab_escapes_unless_thrown_on_the_last_tick() {
+    let mut s = Stage::with(&hall(30, 11, "....P....c"));
+    s.step(press(0., 0.));
+    assert!(matches!(s.rope, Rope::Fly { .. }));
+    for _ in 0..30 {
+        if s.hero.holding.is_some() {
+            break;
+        }
+        s.step(Input::default());
+    }
+    assert_eq!(s.hero.holding, Some(0));
+    assert_eq!(s.foes[0].age, 1);
+    s.freeze = 4;
+    run(&mut s, 4, Input::default());
+    assert_eq!(s.foes[0].age, 1);
+    run(&mut s, (BREAK_FREE - 1) as usize, Input::default());
+    assert_eq!(s.hero.holding, Some(0));
+    for a in [
+        press(1., 0.),
+        Input {
+            attack: true,
+            ..Input::default()
+        },
+    ] {
+        let mut last = s.clone();
+        last.step(a);
+        assert_eq!(last.throws, 1);
+        assert_eq!(last.hero.holding, None);
+    }
+    s.step(Input::default());
+    assert_eq!(s.hero.holding, None);
+    assert_eq!(s.throws, 0);
+    assert!(s.foes[0].alive() && s.foes[0].v.x < 0.);
+    assert!(s.map.free(s.foes[0].at, s.foes[0].size()));
+}
+#[test]
+fn small_aim_jitter_is_filtered_but_reversal_is_immediate() {
+    let mut s = Stage::new();
+    s.step(push(1., 0.));
+    s.step(push(1., 0.1));
+    assert!(s.stick.y > 0. && s.stick.y < 0.06);
+    s.step(push(-1., 0.));
+    assert_eq!(s.stick, -Vec2::X);
+    s.step(Input::default());
+    assert_eq!(s.stick, Vec2::ZERO);
+}

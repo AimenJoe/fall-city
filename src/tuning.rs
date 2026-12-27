@@ -166,7 +166,7 @@ pub const HOOK: Hook = Hook {
     hug: 40.,
     climb: 130.,
     range: 470.,
-    shot: 60.,
+    shot: 42.,
     kick: 4.5,
     pull: 1.45,
     slack: 0.45,

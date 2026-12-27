@@ -1,10 +1,17 @@
-function bake(skin) {
+function bake(skin, extra = false) {
   const sheet = document.createElement("canvas");
-  sheet.width = sheet.height = 2048;
+  sheet.width = 2048;
+  sheet.height = extra ? 384 : 2048;
+  const actions = extra
+    ? [
+        ["carryRun", 32, 1, true],
+        ["carryAir", 16, 1, true],
+      ]
+    : clips;
   const ctx = sheet.getContext("2d");
   const data = {
-    image: names[skin] + ".png",
-    size: [2048, 2048],
+    image: names[skin] + (extra ? "-carry" : "") + ".png",
+    size: [sheet.width, sheet.height],
     cell: [128, 128],
     density: 1.2,
     anchor: [64, 110],
@@ -17,7 +24,7 @@ function bake(skin) {
     Math.round(64 + x * 1.2),
     Math.round(110 + y * 1.2),
   ];
-  for (const [action, length, ticks, loop] of clips) {
+  for (const [action, length, ticks, loop] of actions) {
     data.clips[action] = { start: data.frames.length, length, ticks, loop };
     for (let i = 0; i < length; i++) {
       const id = data.frames.length,
@@ -37,8 +44,9 @@ function bake(skin) {
       });
     }
   }
-  if (data.frames.length !== 256) throw Error("Expected 256 frames");
-  const rgba = ctx.getImageData(0, 0, 2048, 2048).data;
+  if (data.frames.length !== (extra ? 48 : 256))
+    throw Error("Invalid frame count");
+  const rgba = ctx.getImageData(0, 0, sheet.width, sheet.height).data;
   for (const {
     rect: [x, y],
     action,
