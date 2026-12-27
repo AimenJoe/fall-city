@@ -1,0 +1,171 @@
+const names = ["guide", "lamp", "sail"],
+  ink = "#10182c",
+  red = "#f24325",
+  cream = "#fff1cc";
+const $ = (s) => document.querySelector(s),
+  canvas = $("canvas"),
+  c = canvas.getContext("2d");
+const sheets = names.map((n) => {
+  const im = new Image();
+  im.src = n + ".png";
+  return im;
+});
+const labels = [
+  "대기",
+  "달리기",
+  "점프",
+  "매달리기",
+  "베기",
+  "잡기",
+  "들기",
+  "던지기",
+  "피격",
+  "돌진",
+];
+let action = 1,
+  frame = 0,
+  playing = false,
+  since = 0;
+const active = (id) => $(id).getAttribute("aria-pressed") === "true";
+function render(k, f) {
+  const bright = active("#light"),
+    dir = active("#flip") ? -1 : 1,
+    size = Number($("#zoom").value);
+  const id = clips.slice(0, k).reduce((a, b) => a + b[1], 0) + f;
+  const g = c.createLinearGradient(0, 0, 0, 220);
+  g.addColorStop(0, bright ? "#ecd2a7" : "#14253a");
+  g.addColorStop(1, bright ? "#ffeed7" : "#40707a");
+  c.fillStyle = g;
+  c.fillRect(0, 0, 768, 272);
+  c.fillStyle = bright ? "#a86e48" : "#eac68e";
+  for (let i = 0; i < 44; i++)
+    c.fillRect((i * 193) % 768, ((i * 61) % 197) + 5, i % 3 ? 1 : 2, 2);
+  c.fillStyle = bright ? "#edd3b5" : "#2f5363";
+  for (let i = 0; i < 23; i++) {
+    let x = i * 36 - 20,
+      y = 140 + ((i * 53) % 76);
+    c.fillRect(x, y, 27, 220 - y);
+    c.fillRect(x + 6, y - 15, 15, 18);
+    c.fillRect(x + 12, y - 24, 2, 10);
+  }
+  c.fillStyle = bright ? "#d2ae90" : "#233f50";
+  for (let x = 0; x < 768; x += 64) {
+    c.fillRect(x, 180, 64, 7);
+    c.fillRect(x + 26, 187, 12, 34);
+  }
+  c.fillStyle = "#132433";
+  c.fillRect(0, 220, 768, 52);
+  c.fillStyle = "#c4aa7d";
+  c.fillRect(0, 220, 768, 2);
+  for (let i = 0; i < 3; i++) {
+    const x = i * 256 + 128;
+    c.fillStyle = "#f9d59d";
+    c.font = "bold 20px sans-serif";
+    c.textAlign = "center";
+    c.fillText("ABC"[i], x, 253);
+    c.fillStyle = "#0c122570";
+    c.beginPath();
+    c.ellipse(x, 219, size * 22, 5, 0, 0, Math.PI * 2);
+    c.fill();
+    const y =
+      220 -
+      (k === 2
+        ? Math.round(Math.sin((Math.min(f, 26) * Math.PI) / 26) * size * 21)
+        : k === 3
+          ? Math.round(size * 13)
+          : 0);
+    c.save();
+    c.translate(x, y);
+    c.scale((dir * size) / 2.4, size / 2.4);
+    if (k === 3) {
+      c.beginPath();
+      c.moveTo(60, -113);
+      c.lineTo(94, -500);
+      for (const [w, color] of [
+        [9, ink],
+        [5, red],
+        [1, cream],
+      ]) {
+        c.lineWidth = w;
+        c.strokeStyle = color;
+        c.stroke();
+      }
+    }
+    c.drawImage(
+      sheets[i],
+      (id % 16) * 128,
+      Math.floor(id / 16) * 128,
+      128,
+      128,
+      -128,
+      -220,
+      256,
+      256,
+    );
+    c.restore();
+  }
+}
+function show() {
+  render(action, frame);
+  $("input").value = frame;
+  $("output").textContent = 1 + frame + " / " + clips[action][1];
+}
+function toggle(on) {
+  playing = on;
+  since = performance.now();
+  $("#play").textContent = playing ? "정지" : "재생";
+}
+function choose(i) {
+  action = i;
+  frame = 0;
+  $("input").max = clips[i][1] - 1;
+  Array.from($("nav").children).forEach((b, j) =>
+    b.setAttribute("aria-pressed", j === i),
+  );
+  toggle(true);
+  show();
+}
+function step(n) {
+  toggle(false);
+  const count = clips[action][1];
+  frame = (n + count) % count;
+  show();
+}
+function loop(time) {
+  if (playing) {
+    const wait = (1000 * clips[action][2]) / 60 / Number($("#speed").value);
+    if (time - since >= wait) {
+      const elapsed = Math.floor((time - since) / wait);
+      since += elapsed * wait;
+      frame = (frame + elapsed) % clips[action][1];
+      show();
+    }
+  }
+  requestAnimationFrame(loop);
+}
+Promise.all(sheets.map((im) => im.decode()))
+  .then(() => {
+    labels.forEach((text, i) => {
+      const b = document.createElement("button");
+      b.textContent = text;
+      b.onclick = () => choose(i);
+      $("nav").append(b);
+    });
+    $("#play").onclick = () => toggle(!playing);
+    $("#prev").onclick = () => step(frame - 1);
+    $("#next").onclick = () => step(frame + 1);
+    $("input").oninput = (e) => step(Number(e.target.value));
+    for (const id of ["#light", "#flip"])
+      $(id).onclick = () => {
+        $(id).setAttribute("aria-pressed", !active(id));
+        show();
+      };
+    $("#zoom").onchange = show;
+    choose(1);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) toggle(false);
+    requestAnimationFrame(loop);
+  })
+  .catch(() => {
+    $("aside").textContent =
+      "그림을 불러오지 못했습니다. 연결을 확인한 뒤 새로고침해 주세요.";
+  });

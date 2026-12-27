@@ -61,6 +61,7 @@ pub struct Panel {
     pub practice: bool,
     /// 갈고리 구간을 하는 중인가. 개발판에서만 켜진다.
     pub hook: bool,
+    pub costume: usize,
     /// 저장 실패 알림이 남은 시간(초).
     pub warning: f32,
     pub gaze: f32,
@@ -200,6 +201,7 @@ impl Panel {
             resume: None,
             practice: false,
             hook: false,
+            costume: 0,
             warning: 0.,
             gaze: 0.,
             stick: None,
@@ -242,9 +244,12 @@ impl Panel {
         self.focus = 0;
         self.page = page;
     }
+    fn cycle_costume(&mut self) {
+        self.costume = (self.costume + 1) % 4;
+    }
     fn choices(&self) -> &'static [&'static str] {
         match self.page {
-            Pause if self.hook => &["계속하기", "처음부터", "설정", "첫 화면"],
+            Pause if self.hook => &["계속하기", "처음부터", "설정", "첫 화면", "모습 바꾸기"],
             // 연습실은 늘 맨 뒤이고 개발판에만 있다. 첫 화면에는 갈고리 구간도 함께 있다.
             Title | Pause => {
                 let all: &[&str] = match (self.page, self.resume) {
@@ -356,6 +361,11 @@ impl Panel {
         }
         match self.page {
             Pause if self.hook => {
+                if i == 4 {
+                    self.cycle_costume();
+                    self.open(Play);
+                    return;
+                }
                 ui.reset = i == 1;
                 self.open([Play, Play, Settings, Title][i]);
                 self.hook = i != 3;
@@ -520,6 +530,10 @@ impl Panel {
                     break;
                 }
             }
+            return;
+        }
+        if self.hook && p.distance(vec2(self.width - 153., 56.)) <= 44. {
+            self.cycle_costume();
             return;
         }
         if p.y < 105. && p.x > self.width - if self.hook { 116. } else { 193. } {
@@ -992,6 +1006,10 @@ impl Panel {
         for a in [-5., 5.] {
             draw_rectangle(p.x + a - 2., p.y - 9., 4., 18., BRASS);
         }
+        let swap = vec2(self.width - 153., 56.);
+        circle(swap, 34., INK);
+        ring(swap, 33., 1.6, BRASS);
+        self.label(["A", "B", "C", "기본"][self.costume], swap, 25, BRASS, true);
         let clock = |t: u32| format!("{}:{:02}", t / 3600, t / 60 % 60);
         if cheer > 0 {
             draw_rectangle(x - 230., 92., 460., 104., INK);
@@ -1300,6 +1318,13 @@ impl Panel {
         } else {
             ["검", "창", "망치"][w.weapon as usize]
         };
+        let (hint, key) = self.hint(w);
+        let show = !self.hide_tips && !hint.is_empty();
+        // A newly visited room can grow the body font atlas. Resolve the hint
+        // before queuing the badge so that both draws use the same texture.
+        if show {
+            measure_text(hint, Some(&self.body), 22, 1.);
+        }
         draw_rectangle(BADGE.x, BADGE.y, BADGE.w, BADGE.h, INK);
         self.label(
             badge,
@@ -1308,8 +1333,6 @@ impl Panel {
             if w.fight.timer > 0 { BRASS } else { ICE },
             false,
         );
-        let (hint, key) = self.hint(w);
-        let show = !self.hide_tips && !hint.is_empty();
         if show {
             let room = if w.training {
                 "훈련장"

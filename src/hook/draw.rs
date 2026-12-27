@@ -47,7 +47,16 @@ struct Bit {
     look: Look,
     turn: f32,
 }
+const STRIDE: f32 = 88.;
 pub struct Show {
+    // Keep one sheet resident. The original hero remains a control for comparison.
+    costume: usize,
+    sprite: Option<Texture2D>,
+    travel: f32,
+    landing: u8,
+    grabbing: u8,
+    recoil: u8,
+
     /// 원본과 반으로 줄인 것. 화면이 성기면 줄인 쪽이 덜 지글거린다.
     art: [Texture2D; 2],
     bits: Vec<Bit>,
@@ -109,6 +118,12 @@ impl Show {
         }
         let cam = s.hero.at + BODY * 0.5;
         Self {
+            costume: 3,
+            sprite: None,
+            travel: 0.,
+            landing: 0,
+            grabbing: 0,
+            recoil: 0,
             art,
             bits: vec![],
             cam,
@@ -124,7 +139,27 @@ impl Show {
             touch: false,
         }
     }
+    pub fn select(&mut self, index: usize) {
+        if self.costume == index {
+            return;
+        }
+        self.costume = index;
+        let sheets: [&[u8]; 3] = [
+            include_bytes!("../../assets/hook/guide.png"),
+            include_bytes!("../../assets/hook/lamp.png"),
+            include_bytes!("../../assets/hook/sail.png"),
+        ];
+        self.sprite = sheets.get(index).map(|png| {
+            let tex = Texture2D::from_file_with_format(png, Some(ImageFormat::Png));
+            tex.set_filter(FilterMode::Linear);
+            tex
+        });
+    }
     pub fn reset(&mut self, s: &Stage) {
+        self.travel = 0.;
+        self.landing = 0;
+        self.grabbing = 0;
+        self.recoil = 0;
         self.bits.clear();
         self.cam = s.hero.at + BODY * 0.5;
         self.cam_was = self.cam;
@@ -203,6 +238,7 @@ impl Show {
                 self.spray(p, 5, 2.4, 9., stone, Look::Dust, 18.);
             }
             Event::Land(p, v) => {
+                self.landing = 9;
                 self.squash = (v / 40.).min(0.34);
                 let n = (v / 2.) as usize;
                 self.spray(p, n, 3. + v * 0.16, 10., stone, Look::Dust, 22.);
@@ -225,6 +261,7 @@ impl Show {
                 self.jolt(0.22);
             }
             Event::Grab(p) => {
+                self.grabbing = 12;
                 self.ring(p, 44., PALE, 12.);
                 self.squash = 0.14;
             }
@@ -233,6 +270,7 @@ impl Show {
                 self.jolt(0.16);
             }
             Event::Hurt(p) => {
+                self.recoil = 12;
                 self.spray(p, 14, 8., 12., THREAD, Look::Spark, 20.);
                 self.ring(p, 60., THREAD, 16.);
                 self.jolt(0.5);
@@ -293,8 +331,16 @@ impl Show {
         self.cheer = self.cheer.saturating_sub(1);
         self.shake = (self.shake - 0.035).max(0.);
         self.squash *= 0.82;
+        self.grabbing = self.grabbing.saturating_sub(1);
+        self.landing = if s.hero.ground {
+            self.landing.saturating_sub(1)
+        } else {
+            0
+        };
+        self.recoil = self.recoil.saturating_sub(1);
         let h = &s.hero;
         if h.ground {
+            self.travel = (self.travel + (h.at.x - h.was.x).abs()) % STRIDE;
             self.stride = (self.stride + h.v.x.abs()) % 148.;
         }
         self.lean += ((h.v.x * 0.018).clamp(-0.3, 0.3) - self.lean) * 0.25;
@@ -874,7 +920,12 @@ impl Show {
         }
     }
     fn rope(&self, s: &Stage, alpha: f32) {
-        let from = mix(s.hero.was, s.hero.at, alpha) + vec2(BODY.x * 0.5 + s.hero.face * 6., 10.);
+        let grip = if self.sprite.is_some() {
+            vec2(s.hero.face * 25., BODY.y - 47.)
+        } else {
+            vec2(s.hero.face * 6., 10.)
+        };
+        let from = mix(s.hero.was, s.hero.at, alpha) + vec2(BODY.x * 0.5, 0.) + grip;
         let (tip, slack) = match s.rope {
             Rope::Idle => return,
             Rope::Fly { tip, .. } | Rope::Back { tip } => (tip, 0.),
@@ -913,11 +964,80 @@ impl Show {
         let turn = d.y.atan2(d.x);
         self.part(sheet::NEEDLE, tip, turn, false, Vec2::splat(1.1), WHITE);
     }
+    /// 16 columns of 128 px cells. Pose interpolation is baked in tools/hero_motion.
+    pub fn pose(&self, s: &Stage, alpha: f32) -> usize {
+        let h = &s.hero;
+        let t = self.time as usize;
+        if h.down > 0 {
+            212
+        } else if h.holding.is_some() {
+            if self.grabbing > 0 {
+                160 + (11 - self.grabbing as usize) * 15 / 11
+            } else {
+                176 + t * 16 / 28 % 16
+            }
+        } else if h.thrown > 0 {
+            // The simulation owns the projectile from the first tick of release.
+            200 + (14 - h.thrown as usize) * 8 / 14
+        } else if matches!(
+            s.rope,
+            Rope::Stuck { .. } | Rope::Fly { .. } | Rope::Yank { .. }
+        ) {
+            96 + t * 32 / 40 % 32
+        } else if let Some(age) = h.swing {
+            128 + age as usize * 32 / (T.windup + T.active + T.recovery) as usize
+        } else if self.recoil > 0 {
+            208 + (11 - self.recoil as usize) * 15 / 11
+        } else if !h.ground {
+            let rise = h.v.y.min(0.) / T.jump;
+            let fall = h.v.y.max(0.) / T.fall;
+            64 + (14. + rise * 11. + fall * 11.).clamp(3., 25.).round() as usize
+        } else if h.v.x.abs() > 0.8 {
+            let distance = self.travel - (1. - alpha) * (h.at.x - h.was.x).abs();
+            32 + (distance.rem_euclid(STRIDE) * 32. / STRIDE).round() as usize % 32
+        } else if self.landing > 0 {
+            // Compress into the last jump pose, then extend from the crouch.
+            64 + [31, 31, 30, 30, 29, 28, 27, 26][self.landing as usize - 1]
+        } else {
+            t * 32 / 72 % 32
+        }
+    }
     fn hero(&self, s: &Stage, alpha: f32) {
         let h = &s.hero;
         let at = mix(h.was, h.at, alpha);
         let foot = at + vec2(BODY.x * 0.5, BODY.y);
         let mid = at + BODY * 0.5;
+        if let Some(sprite) = &self.sprite {
+            if h.ground {
+                self.shadow(foot, 25.);
+            }
+            self.slash(s, mid);
+            let frame = self.pose(s, alpha);
+            let tint = if h.hurt > 0 && h.hurt % 10 < 5 {
+                Color::new(1., 0.75, 0.7, 0.6)
+            } else {
+                WHITE
+            };
+            let scale = 1. / 1.2;
+            draw_texture_ex(
+                sprite,
+                foot.x - 64. * scale,
+                foot.y - 110. * scale,
+                tint,
+                DrawTextureParams {
+                    source: Some(Rect::new(
+                        (frame % 16 * 128) as f32,
+                        (frame / 16 * 128) as f32,
+                        128.,
+                        128.,
+                    )),
+                    dest_size: Some(Vec2::splat(128. * scale)),
+                    flip_x: h.face < 0.,
+                    ..Default::default()
+                },
+            );
+            return;
+        }
         let flip = h.face < 0.;
         let side = h.face;
         let t = self.time as f32;
