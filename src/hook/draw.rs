@@ -48,6 +48,56 @@ struct Bit {
     turn: f32,
 }
 const STRIDE: f32 = 88.;
+
+// Keep the same grip while the boots catch up. A full reversal takes at
+// least nine simulation ticks. Small speed changes don't toggle the pose.
+#[derive(Default)]
+struct SwingLegs {
+    frame: u8,
+    wait: u8,
+}
+impl SwingLegs {
+    fn step(&mut self, hanging: bool, forward: f32) {
+        if !hanging {
+            *self = Self::default();
+            return;
+        }
+        if self.wait > 0 {
+            self.wait -= 1;
+            return;
+        }
+        let target = (2.0 + forward * 0.28).clamp(0., 5.);
+        if (target - self.frame as f32).abs() > 0.7 {
+            if target > self.frame as f32 {
+                self.frame += 1;
+            } else {
+                self.frame -= 1;
+            }
+            self.wait = 1;
+        }
+    }
+}
+fn slash_cell(age: u8) -> usize {
+    if age < T.windup {
+        24 + age as usize * 2 / T.windup as usize
+    } else if age < T.windup + T.active {
+        26 + (age - T.windup) as usize * 2 / T.active as usize
+    } else {
+        28 + ((age - T.windup - T.active) as usize * 2 / T.recovery as usize).min(1)
+    }
+}
+fn painted_cell(index: usize, legs: u8) -> usize {
+    match index {
+        0..=31 => 12,
+        32..=63 => (index - 32) * 12 / 32,
+        64..=77 => 14,
+        78..=89 => 15,
+        90..=93 => 13,
+        94..=95 => 12,
+        _ => 18 + legs as usize,
+    }
+}
+
 pub struct Show {
     // Keep one costume resident. The original hero remains a control for comparison.
     costume: usize,
@@ -56,6 +106,7 @@ pub struct Show {
     impact: Option<(Vec2, u8)>,
     sprite: Option<(Texture2D, Texture2D)>,
     travel: f32,
+    legs: SwingLegs,
     idle: u32,
     landing: u8,
     grabbing: u8,
@@ -134,6 +185,7 @@ impl Show {
             impact: None,
             sprite: None,
             travel: 0.,
+            legs: SwingLegs::default(),
             idle: 0,
             landing: 0,
             grabbing: 0,
@@ -184,6 +236,7 @@ impl Show {
     }
     pub fn reset(&mut self, s: &Stage) {
         self.travel = 0.;
+        self.legs = SwingLegs::default();
         self.idle = 0;
         self.time = 0;
         self.lean = 0.;
@@ -389,6 +442,7 @@ impl Show {
         } else {
             0
         };
+        self.legs.step(s.hanging(), h.v.x * h.face);
         self.lean += ((h.v.x * 0.018).clamp(-0.3, 0.3) - self.lean) * 0.25;
         self.cam_was = self.cam;
         let speed = h.v.length();
@@ -1184,18 +1238,12 @@ impl Show {
                 }
                 _ => 0.,
             };
-            // The painted trial shares combat poses and the existing hand pivot.
-            if self.costume == 0 && index < 128 {
-                let cell = match index {
-                    0..=31 => 6,
-                    32..=63 => (index - 32) * 6 / 32,
-                    64..=77 => 8,
-                    78..=89 => 9,
-                    90..=93 => 7,
-                    94..=95 => 6,
-                    _ if h.v.x * h.face > 4. => 11,
-                    _ => 10,
-                };
+            // Keep airborne and vertical attacks on the articulated sheet.
+            let slash = h
+                .swing
+                .filter(|_| (128..160).contains(&index) && h.ground && h.swing_dir.y == 0.);
+            if self.costume == 0 && (index < 128 || slash.is_some()) {
+                let cell = slash.map_or_else(|| painted_cell(index, self.legs.frame), slash_cell);
                 let scale = size * (1.2 / 1.8);
                 draw_texture_ex(
                     &self.cels,
@@ -1464,5 +1512,47 @@ impl Show {
             }
             self.part(sheet::BELL, p, 0., false, Vec2::splat(0.42), c);
         }
+    }
+}
+
+#[cfg(test)]
+mod cel_tests {
+    use super::*;
+    #[test]
+    fn slash_reaches_forward_only_during_active_ticks() {
+        assert_eq!(slash_cell(0), 24);
+        assert_eq!(slash_cell(T.windup - 1), 25);
+        assert_eq!(slash_cell(T.windup), 26);
+        assert_eq!(slash_cell(T.windup + T.active - 1), 27);
+        assert_eq!(slash_cell(T.windup + T.active), 28);
+        assert_eq!(slash_cell(T.windup + T.active + T.recovery - 1), 29);
+    }
+    #[test]
+    fn one_stride_covers_both_contacts_without_skipping_art() {
+        let mut frames: Vec<_> = (32..64).map(|i| painted_cell(i, 0)).collect();
+        frames.dedup();
+        assert_eq!(frames, (0..12).collect::<Vec<_>>());
+    }
+    #[test]
+    fn hanging_reverses_through_every_pose_and_ignores_jitter() {
+        let mut legs = SwingLegs::default();
+        let mut trace = vec![legs.frame];
+        for speed in [18., -18.] {
+            for _ in 0..12 {
+                legs.step(true, speed);
+                trace.push(legs.frame);
+            }
+        }
+        trace.dedup();
+        assert_eq!(trace, [0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0]);
+        for _ in 0..10 {
+            legs.step(true, 0.);
+        }
+        for speed in [1.8, 1.7, 1.9, -2.0] {
+            legs.step(true, speed);
+            assert_eq!(legs.frame, 2);
+        }
+        legs.step(false, 20.);
+        assert_eq!(painted_cell(96, legs.frame), 18);
     }
 }

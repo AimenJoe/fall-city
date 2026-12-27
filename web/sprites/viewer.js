@@ -93,23 +93,32 @@ function render(k, f) {
         c.stroke();
       }
     }
-    if (index === 4 && id < 128) {
+    if (index === 4 && id < 160) {
+      const swing = Math.round(2.5 * (1 - Math.cos((f * Math.PI) / 16)));
+      // Same 3 / 6 / 8 tick phases as the grounded slash.
+      const age = Math.floor((f * 17) / 32);
+      const slash =
+        age < 3
+          ? 24 + Math.floor((age * 2) / 3)
+          : age < 9
+            ? 26 + Math.floor((age - 3) / 3)
+            : 28 + Math.floor((age - 9) / 4);
       const cell =
-        k === 0
-          ? 6
-          : k === 1
-            ? Math.floor((f * 6) / 32)
-            : k === 2
-              ? f < 14
-                ? 8
-                : f < 26
-                  ? 9
-                  : f < 30
-                    ? 7
-                    : 6
-              : f < 16
-                ? 10
-                : 11;
+        k === 4
+          ? slash
+          : k === 0
+            ? 12
+            : k === 1
+              ? Math.floor((f * 12) / 32)
+              : k === 2
+                ? f < 14
+                  ? 14
+                  : f < 26
+                    ? 15
+                    : f < 30
+                      ? 13
+                      : 12
+                : 18 + swing;
       c.drawImage(
         sheets[4],
         (cell % 6) * 192,

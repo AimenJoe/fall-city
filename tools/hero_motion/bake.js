@@ -96,39 +96,72 @@ function bakeClamp() {
 
 // Align individual painted cels before sampling. Contact is measured at the
 // planted sole for locomotion and at the closed glove for hanging.
-function bakeCels(run, air) {
+function bakeCels(run, air, passing, swing, slash) {
   const sheet = document.createElement("canvas");
   sheet.width = 192 * 6;
-  sheet.height = 192 * 2;
+  sheet.height = 192 * 5;
   const c = sheet.getContext("2d");
   c.imageSmoothingQuality = "high";
-  const anchors = [
+  // Each tuple locates a sole (running), body baseline (air), or closed fist.
+  // Raise the airborne stride just enough to clear the ground.
+  const contacts = [
     [262, 478],
-    [271, 481],
-    [248, 480],
+    [265, 481],
+    [250, 480],
     [257, 475],
-    [268, 478],
+    [265, 478],
     [267, 476],
+  ];
+  const passingFeet = [
+    [273, 472],
+    [251, 474],
+    [260, 462],
+    [261, 468],
+    [265, 469],
+    [276, 460],
+  ];
+  const airborne = [
     [286, 478],
     [265, 471],
     [263, 469],
     [284, 489],
-    [382, 36],
-    [390, 36],
   ];
-  anchors.forEach(([x, y], i) => {
+  const fists = [
+    [449, 33],
+    [438, 33],
+    [407, 33],
+    [430, 36],
+    [415, 36],
+    [405, 36],
+  ];
+  const planes = [run, passing, air, swing, slash];
+  const poses = contacts.flatMap((a, i) => [
+    [0, i, a],
+    [1, i, passingFeet[i]],
+  ]);
+  airborne.forEach((a, i) => poses.push([2, i, a]));
+  // Leave two spare cells before the contiguous six-frame swing.
+  fists.forEach((a, i) => (poses[18 + i] = [3, i, a]));
+  const boots = [
+    [273, 478],
+    [259, 478],
+    [251, 478],
+    [247, 470],
+    [231, 470],
+    [260, 470],
+  ];
+  boots.forEach((a, i) => (poses[24 + i] = [4, i, a]));
+  poses.forEach(([source, frame, [x, y]], i) => {
     const w = i % 6,
-      j = i % 3,
-      k = Math.floor((i % 6) / 3);
-    const row = Math.floor(i / 6);
-    const grip = i >= 10;
-    const scale = grip ? 0.28 : i < 6 ? 0.276 : 0.26;
+      row = Math.floor(i / 6);
+    const grip = source === 3;
+    const scale = grip ? 0.246 : source === 2 ? 0.26 : 0.276;
     const dx = 192 * w + 96 + (grip ? 45 : 0) - x * scale;
     const dy = 192 * row + 151 - (grip ? 84.6 : 0) - y * scale;
     c.drawImage(
-      row ? air : run,
-      512 * j,
-      512 * k,
+      planes[source],
+      512 * (frame % 3),
+      512 * Math.floor(frame / 3),
       512,
       512,
       dx,
@@ -137,6 +170,10 @@ function bakeCels(run, air) {
       512 * scale,
     );
   });
+  for (let col = 0; col < 6; col++) {
+    if (c.getImageData(192 * col + 141, 192 * 3 + 66, 1, 1).data[3] < 180)
+      throw Error("Missing gripping hand " + col);
+  }
   const rgba = c.getImageData(0, 0, sheet.width, sheet.height).data;
   for (let y = 0; y < sheet.height; y++)
     for (let x = 0; x < sheet.width; x++) {
