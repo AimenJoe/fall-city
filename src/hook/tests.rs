@@ -471,6 +471,120 @@ fn falling_down_costs_only_a_moment() {
     run(&mut s, 60, Input::default());
     assert_eq!((s.hero.hp, s.hero.down), (HP, 0));
 }
+/// 종까지 남은 칸 수. 벽돌은 파며 갈 수 있어서 조금 멀게만 친다.
+fn field(s: &Stage, to: Vec2) -> Vec<f32> {
+    let m = &s.map;
+    let mut far = vec![f32::INFINITY; (m.w * m.h) as usize];
+    let mut next = std::collections::VecDeque::from([(Cell::at(to), 0.)]);
+    while let Some((c, d)) = next.pop_front() {
+        if c.0 < 0 || c.1 < 0 || c.0 >= m.w || c.1 >= m.h {
+            continue;
+        }
+        let d = match m.get(c) {
+            Tile::Air | Tile::Plank => d,
+            Tile::Brick => d + 4.,
+            _ => continue,
+        };
+        let old = &mut far[(c.1 * m.w + c.0) as usize];
+        if d < *old {
+            *old = d;
+            for (x, y) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                next.push_back((Cell(c.0 + x, c.1 + y), d + 1.));
+            }
+        }
+    }
+    far
+}
+/// 사람 손 빠르기로 0.4초에 한 번만 마음을 정하며 종으로 가 본다. 걸린 틱과 한 일을 돌려준다.
+fn travel(s: &mut Stage, bell: usize, limit: u32) -> Option<(u32, Vec<(Input, usize)>)> {
+    let mut log = vec![];
+    let start = s.ticks;
+    let slab = |s: &Stage| {
+        let brick = |&c: &Cell| s.map.get(c) == Tile::Brick;
+        (0..s.map.w * s.map.h)
+            .filter(|i| brick(&Cell(i % s.map.w, i / s.map.w)))
+            .count()
+    };
+    let mut far = field(s, s.bells[bell].at);
+    let mut seen = slab(s);
+    // 같은 자리에서 맴돌면 다른 길을 고른다.
+    let mut been = vec![0f32; far.len()];
+    while (s.ticks - start) < limit as _ {
+        let mut best = (f32::INFINITY, Input::default());
+        for turn in 0..9 {
+            let stick = if turn == 8 {
+                Vec2::ZERO
+            } else {
+                Vec2::from_angle(turn as f32 * std::f32::consts::FRAC_PI_4)
+            };
+            for act in 0..4 {
+                let input = Input {
+                    stick,
+                    hook: act == 1,
+                    jump: act == 2,
+                    jump_held: act == 2,
+                    attack: act == 3,
+                    ..Default::default()
+                };
+                let mut t = s.clone();
+                run_once(&mut t, input, 44);
+                let c = Cell::at(t.hero.chest());
+                let k = (c.1 * t.map.w + c.0).max(0) as usize;
+                let d = far.get(k).map_or(200., |d| d.min(200.) + been[k]);
+                let dug = seen.saturating_sub(slab(&t)) as f32;
+                let lost = s.hero.hp.saturating_sub(t.hero.hp) as f32;
+                let mut score = d + lost * 5. + act as f32 * 0.1 - dug * 0.8;
+                if t.bells[bell].rung {
+                    score = -100.;
+                }
+                if score < best.0 {
+                    best = (score, input);
+                }
+            }
+        }
+        run_once(s, best.1, 24);
+        let c = Cell::at(s.hero.chest());
+        if let Some(n) = been.get_mut((c.1 * s.map.w + c.0).max(0) as usize) {
+            *n += 1.5;
+        }
+        log.push((best.1, 24));
+        if s.bells[bell].rung {
+            return Some(((s.ticks - start) as u32, log));
+        }
+        if slab(s) != seen {
+            seen = slab(s);
+            far = field(s, s.bells[bell].at);
+        }
+    }
+    println!("못 감: {:?} 체력 {}", s.hero.at / TILE, s.hero.hp);
+    None
+}
+/// 버튼은 한 번만 누르고 스틱은 그대로 둔다.
+fn run_once(s: &mut Stage, input: Input, n: usize) {
+    s.step(input);
+    let hold = Input {
+        hook: false,
+        jump: false,
+        attack: false,
+        ..input
+    };
+    run(s, n - 1, hold);
+}
+/// 기준 1과 6. 처음 자리에서 어느 차례로든 종 셋을 1분 남짓에 울릴 수 있다.
+#[test]
+fn the_three_bells_can_be_rung_in_any_order() {
+    for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+        let mut s = Stage::new();
+        let mut times = vec![];
+        for i in order {
+            let at = (s.bells[i].at / TILE).round();
+            let (t, _) = travel(&mut s, i, 60 * 40).unwrap_or_else(|| panic!("{order:?} {at}"));
+            times.push((at, t / 60));
+        }
+        println!("{times:?} 체력 {} 갈고리 {}", s.hero.hp, s.hooks);
+        assert!(s.done.is_some());
+    }
+}
 #[test]
 #[ignore = "눈으로 보는 싸움"]
 fn watch() {

@@ -968,7 +968,7 @@ impl Stage {
                 let q = p.clamp(at, at + size);
                 (q - p).length() < 26.
             });
-            if cut || fast && near.x < 38. && near.y < 54. {
+            if cut || fast && near.x < 48. && near.y < 56. {
                 self.ring(i);
             }
         }

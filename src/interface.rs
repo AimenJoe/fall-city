@@ -970,7 +970,7 @@ impl Panel {
                 "Space로 줄을 놓고 날아가세요",
             );
         }
-        if s.rung() == 0 && (1..6).contains(&s.flings) {
+        if s.rung() == 0 && (1..4).contains(&s.flings) {
             return "종 셋을 찾아 울려 보세요";
         }
         ""
