@@ -94,13 +94,20 @@ impl Map {
     pub fn size(&self) -> Vec2 {
         vec2(self.w as f32, self.h as f32) * TILE
     }
-    /// 바깥은 바닥만 뚫려 있고 나머지는 돌이다.
+    /// 바깥은 바닥과 하늘이 뚫려 있고 옆은 돌이다. 양 끝 벽만 하늘로 끝없이 이어진다.
     pub fn get(&self, c: Cell) -> Tile {
         if c.1 >= self.h {
             return Tile::Air;
         }
-        if c.0 < 0 || c.1 < 0 || c.0 >= self.w {
+        if c.0 < 0 || c.0 >= self.w {
             return Tile::Stone;
+        }
+        if c.1 < 0 {
+            return if c.0 == 0 || c.0 == self.w - 1 {
+                Tile::Stone
+            } else {
+                Tile::Air
+            };
         }
         self.cells[(c.1 * self.w + c.0) as usize]
     }
@@ -163,7 +170,8 @@ impl Map {
                 c.1 += step(dir.y);
                 ty += TILE / dir.y.abs();
             }
-            if t > range || c.1 >= self.h {
+            // 바닥 밑과 하늘에는 걸 데가 없다. 하늘의 벽에 걸리면 끝없이 올라간다.
+            if t > range || c.1 >= self.h || c.1 < 0 {
                 return None;
             }
             if self.get(c).hookable() {

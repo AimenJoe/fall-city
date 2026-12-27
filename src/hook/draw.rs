@@ -423,8 +423,10 @@ impl Show {
         // 오른쪽 끝에서는 주인공이 버튼 밑에 들어가지 않게 바깥 벽까지 비춘다.
         let side = if self.touch { 230. } else { 0. };
         c.x = c.x.clamp(half.x, (world.x + side - half.x).max(half.x));
-        c.y =
-            c.y.clamp(half.y - 30., (world.y + low - half.y).max(half.y - 30.));
+        // 하늘로 솟구치면 주인공이 화면 위로 나가지 않을 만큼만 따라 올라간다.
+        let hero = mix(s.hero.was, s.hero.at, alpha).y - 130.;
+        let top = half.y + hero.min(-30.);
+        c.y = c.y.clamp(top, (world.y + low - half.y).max(top));
         let k = self.shake * self.shake * 15.;
         let t = self.time as f32;
         c += vec2((t * 2.3).sin(), (t * 3.1).cos()) * k;
@@ -548,7 +550,7 @@ impl Show {
                     draw_rectangle(at.x, at.y + TILE - 11., TILE, 11., fade(INK, 0.42));
                     draw_rectangle(at.x, at.y + TILE - e, TILE, e, INK);
                 }
-                if open(near(0, -1)) && y > 0 {
+                if open(near(0, -1)) {
                     let cap = if t == Tile::Brick {
                         sheet::CAP_BRICK
                     } else {
