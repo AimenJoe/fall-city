@@ -51,6 +51,9 @@ const STRIDE: f32 = 88.;
 pub struct Show {
     // Keep one costume resident. The original hero remains a control for comparison.
     costume: usize,
+    clamp: Texture2D,
+    cels: Texture2D,
+    impact: Option<(Vec2, u8)>,
     sprite: Option<(Texture2D, Texture2D)>,
     travel: f32,
     idle: u32,
@@ -119,7 +122,16 @@ impl Show {
         }
         let cam = s.hero.at + BODY * 0.5;
         Self {
-            costume: 3,
+            costume: 5,
+            cels: Texture2D::from_file_with_format(
+                include_bytes!("../../assets/hook/cels.png"),
+                Some(ImageFormat::Png),
+            ),
+            clamp: Texture2D::from_file_with_format(
+                include_bytes!("../../assets/hook/clamp.png"),
+                Some(ImageFormat::Png),
+            ),
+            impact: None,
             sprite: None,
             travel: 0.,
             idle: 0,
@@ -145,13 +157,20 @@ impl Show {
         if self.costume == index {
             return;
         }
+        let reuse = self.costume <= 1 && index <= 1;
         self.costume = index;
-        let sheets: [&[u8]; 3] = [
+        if reuse {
+            return;
+        }
+        let index = index.saturating_sub(1);
+        let sheets: [&[u8]; 4] = [
+            include_bytes!("../../assets/hook/action.png"),
             include_bytes!("../../assets/hook/guide.png"),
             include_bytes!("../../assets/hook/lamp.png"),
             include_bytes!("../../assets/hook/sail.png"),
         ];
-        let carry: [&[u8]; 3] = [
+        let carry: [&[u8]; 4] = [
+            include_bytes!("../../assets/hook/action-carry.png"),
             include_bytes!("../../assets/hook/guide-carry.png"),
             include_bytes!("../../assets/hook/lamp-carry.png"),
             include_bytes!("../../assets/hook/sail-carry.png"),
@@ -173,6 +192,7 @@ impl Show {
         self.grabbing = 0;
         self.recoil = 0;
         self.bits.clear();
+        self.impact = None;
         self.cam = s.hero.at + BODY * 0.5;
         self.cam_was = self.cam;
         self.zoom = 1.;
@@ -263,6 +283,7 @@ impl Show {
                 self.jolt(0.14);
             }
             Event::Hit(p, hard) => {
+                self.impact = Some((p, if hard { 6 } else { 4 }));
                 let (n, s) = if hard { (16, 12.) } else { (8, 8.) };
                 self.spray(p, n, s, 13., HOT, Look::Spark, 16.);
                 self.ring(p, if hard { 64. } else { 38. }, PALE, 12.);
@@ -340,6 +361,9 @@ impl Show {
     /// 규칙의 틱마다 한 번. 멈춘 동안에도 흔들림과 조각은 흐른다.
     pub fn tick(&mut self, s: &Stage) {
         self.time = self.time.wrapping_add(1);
+        self.impact = self
+            .impact
+            .and_then(|(at, n)| (n > 1).then_some((at, n - 1)));
         self.cheer = self.cheer.saturating_sub(1);
         self.shake = (self.shake - 0.035).max(0.);
         self.squash *= 0.82;
@@ -540,6 +564,20 @@ impl Show {
             }
         }
         self.pieces();
+        if let Some((at, n)) = self.impact.filter(|_| self.costume <= 1) {
+            let length = 10. + n as f32 * 6.;
+            for i in 0..6 {
+                let dir = Vec2::from_angle(i as f32 * TAU / 6. - 0.48);
+                let cross = dir.perp() * n as f32;
+                draw_triangle(
+                    at - cross,
+                    at + cross,
+                    at + dir * length * if i % 3 == 0 { 1. } else { 0.55 },
+                    HOT,
+                );
+            }
+            draw_circle(at.x, at.y, n as f32 * 1.5, WHITE);
+        }
     }
     fn far(&self, s: &Stage, sky: &Texture2D, c: Vec2, size: Vec2) {
         let mut camera = Camera2D::from_display_rect(Rect::new(0., 0., size.x, size.y));
@@ -750,11 +788,49 @@ impl Show {
                     Mood::Flung | Mood::Pulled => {
                         turn = age * 0.5 * side;
                         p.y -= size.y * 0.5;
-                        self.spin(sheet::CRAB, p, turn, right, tint);
-                        return;
+                        if self.costume > 1 {
+                            self.spin(sheet::CRAB, p, turn, right, tint);
+                            return;
+                        }
                     }
                     Mood::Stunned => turn = PI + (t * 0.2).sin() * 0.1,
                     _ => {}
+                }
+                if self.costume <= 1 {
+                    let (frame, row) = match f.mood {
+                        Mood::Tell => ((age / f.tell() as f32 * 7.).round().min(7.), 1.),
+                        Mood::Strike => (7., 1.),
+                        _ => (((self.time / 3) % 8) as f32, 0.),
+                    };
+                    let center = match f.mood {
+                        Mood::Flung | Mood::Pulled => p,
+                        Mood::Stunned => {
+                            self.stars(foot - vec2(0., 52.));
+                            foot - vec2(0., 21.)
+                        }
+                        _ => {
+                            self.shadow(foot, 26.);
+                            p - vec2(0., 19. * grow.y)
+                        }
+                    };
+                    let dims = vec2(80., 64.) * grow;
+                    draw_texture_ex(
+                        &self.clamp,
+                        center.x - dims.x / 2.,
+                        center.y - dims.y / 2.,
+                        tint,
+                        DrawTextureParams {
+                            source: Some(Rect::new(frame * 160., row * 128., 160., 128.)),
+                            dest_size: Some(dims),
+                            rotation: turn,
+                            flip_x: right,
+                            ..Default::default()
+                        },
+                    );
+                    if f.mood == Mood::Tell {
+                        self.alarm(p - vec2(0., 66.), age / f.tell() as f32);
+                    }
+                    return;
                 }
                 if f.mood == Mood::Stunned {
                     self.spin(art, foot - vec2(0., 20.), turn, right, tint);
@@ -1108,6 +1184,40 @@ impl Show {
                 }
                 _ => 0.,
             };
+            // The painted trial shares combat poses and the existing hand pivot.
+            if self.costume == 0 && index < 128 {
+                let cell = match index {
+                    0..=31 => 6,
+                    32..=63 => (index - 32) * 6 / 32,
+                    64..=77 => 8,
+                    78..=89 => 9,
+                    90..=93 => 7,
+                    94..=95 => 6,
+                    _ if h.v.x * h.face > 4. => 11,
+                    _ => 10,
+                };
+                let scale = size * (1.2 / 1.8);
+                draw_texture_ex(
+                    &self.cels,
+                    foot.x - 96. * scale.x,
+                    foot.y - 151. * scale.y,
+                    tint,
+                    DrawTextureParams {
+                        source: Some(Rect::new(
+                            (cell % 6 * 192) as f32,
+                            (cell / 6 * 192) as f32,
+                            192.,
+                            192.,
+                        )),
+                        dest_size: Some(scale * 192.),
+                        rotation: swing,
+                        pivot: Some(pivot),
+                        flip_x: h.face < 0.,
+                        ..Default::default()
+                    },
+                );
+                return;
+            }
             draw_texture_ex(
                 sprite,
                 foot.x - 64. * size.x,

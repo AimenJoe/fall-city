@@ -133,7 +133,7 @@ with sync_playwright() as p:
     page.mouse.click(807,56)
     hook("fallCityHook.tick>32&&!fallCityHook.paused")
     hook("fallCityHook.costume===0")
-    for costume in (1,2,3,0):
+    for costume in (1,2,3,4,5,0):
         page.mouse.click(898,56)
         hook("fallCityHook.paused===1")
         page.mouse.click(278,377)

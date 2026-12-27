@@ -110,6 +110,27 @@ with sync_playwright() as pw:
     assert not errors, errors
     print('offline start OK')
 
+    if play == '/':
+        viewer = context.new_page()
+        viewer.on('pageerror', lambda error: errors.append(str(error)))
+        viewer.goto(url + 'sprites/')
+        viewer.locator('nav button').first.wait_for()
+        assert viewer.locator('nav button').count() == 10
+        assert viewer.locator('.labels span').all_text_contents() == ['관절 동작', '원화 시안']
+        for button in viewer.locator('nav button').all():
+            button.tap()
+            viewer.locator('#play').tap()
+            viewer.locator('#next').tap()
+            assert viewer.locator('output').inner_text().split()[-1] in ('16', '32')
+        for count in (3, 2):
+            viewer.locator('#duo').tap()
+            assert viewer.locator('.labels span').count() == count
+        assert not errors, errors
+        viewer.close()
+        print('motion comparison OK')
+    else:
+        assert not (root / 'sprites').exists()
+
     # A browser without WebGL gets words instead of a bar that never ends.
     blind = context.new_page()
     blind.add_init_script('HTMLCanvasElement.prototype.getContext=()=>null')

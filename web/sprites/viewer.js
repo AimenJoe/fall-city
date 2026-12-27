@@ -1,4 +1,4 @@
-const names = ["guide", "lamp", "sail"],
+const names = ["guide", "lamp", "sail", "action", "cels"],
   ink = "#10182c",
   red = "#f24325",
   cream = "#fff1cc";
@@ -57,12 +57,14 @@ function render(k, f) {
   c.fillRect(0, 220, 768, 52);
   c.fillStyle = "#c4aa7d";
   c.fillRect(0, 220, 768, 2);
-  for (let i = 0; i < 3; i++) {
-    const x = i * 256 + 128;
+  const duo = active("#duo");
+  const ids = duo ? [3, 4] : [0, 1, 2];
+  for (const [i, index] of ids.entries()) {
+    const x = ((i + 0.5) * 768) / ids.length;
     c.fillStyle = "#f9d59d";
     c.font = "bold 20px sans-serif";
     c.textAlign = "center";
-    c.fillText("ABC"[i], x, 253);
+    c.fillText(duo ? ["NEW", "CEL"][i] : "ABC"[i], x, 253);
     c.fillStyle = "#0c122570";
     c.beginPath();
     c.ellipse(x, 219, size * 22, 5, 0, 0, Math.PI * 2);
@@ -91,17 +93,46 @@ function render(k, f) {
         c.stroke();
       }
     }
-    c.drawImage(
-      sheets[i],
-      (id % 16) * 128,
-      Math.floor(id / 16) * 128,
-      128,
-      128,
-      -128,
-      -220,
-      256,
-      256,
-    );
+    if (index === 4 && id < 128) {
+      const cell =
+        k === 0
+          ? 6
+          : k === 1
+            ? Math.floor((f * 6) / 32)
+            : k === 2
+              ? f < 14
+                ? 8
+                : f < 26
+                  ? 9
+                  : f < 30
+                    ? 7
+                    : 6
+              : f < 16
+                ? 10
+                : 11;
+      c.drawImage(
+        sheets[4],
+        (cell % 6) * 192,
+        Math.floor(cell / 6) * 192,
+        192,
+        192,
+        -128,
+        (-151 * 4) / 3,
+        256,
+        256,
+      );
+    } else
+      c.drawImage(
+        sheets[index === 4 ? 3 : index],
+        (id % 16) * 128,
+        Math.floor(id / 16) * 128,
+        128,
+        128,
+        -128,
+        -220,
+        256,
+        256,
+      );
     c.restore();
   }
 }
@@ -160,6 +191,27 @@ Promise.all(sheets.map((im) => im.decode()))
         $(id).setAttribute("aria-pressed", !active(id));
         show();
       };
+    function layout() {
+      const captions = active("#duo")
+        ? ["관절 동작", "원화 시안"]
+        : ["길잡이", "등불지기", "돛 수선공"];
+      $(".labels").style.gridTemplateColumns =
+        `repeat(${captions.length}, 1fr)`;
+      $(".labels").replaceChildren(
+        ...captions.map((text) => {
+          const span = document.createElement("span");
+          span.textContent = text;
+          return span;
+        }),
+      );
+      canvas.setAttribute("aria-label", captions.join(", "));
+      show();
+    }
+    $("#duo").onclick = () => {
+      $("#duo").setAttribute("aria-pressed", !active("#duo"));
+      layout();
+    };
+    layout();
     $("#zoom").onchange = show;
     choose(1);
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) toggle(false);

@@ -140,10 +140,10 @@
     <canvas
       width="768"
       height="272"
-      aria-label="왼쪽부터 길잡이, 등불지기, 돛 수선공"
+      aria-label="관절 동작과 원화 시안 비교"
     ></canvas>
     <div class="labels">
-      <span>길잡이</span><span>등불지기</span><span>돛 수선공</span>
+
     </div>
     <nav aria-label="동작"></nav>
     <section>
@@ -154,6 +154,7 @@
       <output></output>
     </section>
     <footer>
+      <button id="duo" aria-pressed="true">길잡이 비교</button>
       <button id="flip" aria-pressed="false">좌우 반전</button>
       <button id="light" aria-pressed="false">밝은 배경</button>
       <select aria-label="캐릭터 크기" id="zoom">
@@ -167,7 +168,7 @@
       </select>
     </footer>
     <aside>
-      동작을 누르면 반복 재생합니다. 화살표로 한 장씩 넘겨 보세요. 점프 높이와
+      원화 시안은 대기, 달리기, 점프, 매달리기를 비교합니다. 나머지는 같은 동작입니다. 화살표로 한 장씩 넘겨 보세요. 점프 높이와
       줄은 비교용 연출입니다.
     </aside>
   </main>
