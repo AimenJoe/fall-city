@@ -67,7 +67,25 @@ impl Ease {
             pose.pivot = pose.foot;
             pose.swing += (self.off.x / tall).clamp(-0.16, 0.16);
         }
-        pose.stretch.x *= [1., 0.9, 0.74, 0.56][usize::from(self.flip.min(3))];
+        self.about(pose, air);
+    }
+    /// 공중에서 돌아설 때는 비껴선 몸, 앞을 보는 몸, 반대로 비껴선 몸을 거친다.
+    fn about(&self, pose: &mut Pose, air: bool) {
+        let first = match self.last {
+            Some((2, ..)) => 197,
+            Some((12, ..)) => 199,
+            _ => {
+                pose.stretch.x *= [1., 0.94, 0.88, 0.82][usize::from(self.flip.min(3))];
+                return;
+            }
+        };
+        if !air || self.flip == 0 {
+            return;
+        }
+        pose.turn = Some(first + usize::from(self.flip == 2));
+        if self.flip == 3 {
+            pose.face = -pose.face;
+        }
     }
     /// 몸에 쥔 것도 몸을 따라간다. 발에서 잰 자리다.
     pub(super) fn carry(&self, at: Vec2) -> Vec2 {

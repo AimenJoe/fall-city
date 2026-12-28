@@ -112,7 +112,7 @@ def loose(cell):
 
 
 for name, n, w, h, cols in [
-    ("moves", 209, 192, 192, 10),
+    ("moves", 201, 192, 192, 10),
     ("arc", 51, 288, 224, 6),
     ("palm", 17, 288, 192, 6),
     ("followups", 41, 288, 224, 6),

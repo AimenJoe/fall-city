@@ -70,36 +70,106 @@ function combo(t) {
   const age = local - Math.min(Math.max(0, local - wind), [0, 5, 6, 10][hit]);
   return { hit, age, frame: Math.floor((age * 32) / (hit === 3 ? 24 : 17)) };
 }
-// 게임의 목도리는 그림이 아니라 매달린 천이다. 여기서는 목에서 뒤로 날리는 모습만 그린다.
-function scarf([x, y], t, lift) {
-  c.save();
-  c.scale(2.4, 2.4);
-  c.lineCap = "round";
-  for (const [k, len, half] of [
-    [1, 38, 2.3],
-    [0, 51, 3],
-  ]) {
-    const at = (u) => {
-      const wave = Math.sin(t * 0.17 - u * 5.4 - k * 0.9);
-      const down = lift ? 0.75 : 0.32;
-      return [x - len * u * (1 - down * 0.35), y + len * u * down + (2 + 5 * u) * u * wave];
+// 게임의 목도리는 그림이 아니라 매달린 천이다. cloth.rs와 같은 굽이와 빛으로 칠한다.
+const PAGE = 136,
+  FINE = PAGE * 2;
+const page = document.createElement("canvas");
+page.width = page.height = PAGE;
+const ramps = {
+  red: [0x661831, 0xa52032, 0xe83431, 0xff6946],
+  fold: [0x441628, 0x831629, 0xb51627, 0xef4231],
+  hem: [0x5e2c40, 0x9c4a52, 0xd9907c, 0xf0b09a],
+};
+function tail(k, wave, pitch) {
+  const len = 0.154 - 0.02 * k,
+    rad = Math.PI / 180,
+    { sin, cos } = Math;
+  let at = [0, 0.045 * k, 0];
+  return [...Array(9)].map((_, i) => {
+    const u = Math.min(i, 7) / 7;
+    const w = wave - (4.3 - 0.62 * k) * u - 0.83 * k;
+    const p = rad * (pitch + 13 * k + 12 * u + 30 * (0.26 + 0.87 * u) * sin(w) + 8 * u * sin(2 * w + 0.64 * k));
+    const y = rad * (178 - 11 * k + 6 * u * cos(w)),
+      r = rad * 31 * u * sin(w + 0.8);
+    const put = ([a, b, c]) => {
+      [b, c] = [b * cos(r) - c * sin(r), b * sin(r) + c * cos(r)];
+      [a, c] = [a * cos(p) + c * sin(p), c * cos(p) - a * sin(p)];
+      return [at[0] + a * cos(y) - b * sin(y), at[1] + a * sin(y) + b * cos(y), at[2] + c];
     };
-    for (const [grow, color] of [
-      [1.2, "#0a1224"],
-      [0, "#a81b2f"],
-      [-1.4, "#e9322e"],
-    ]) {
-      c.strokeStyle = color;
-      for (let i = 0; i < 16; i++) {
-        const u = i / 16;
-        c.lineWidth = Math.max(0.1, 2 * (half * (1 - 0.52 * u ** 3) + grow));
-        c.beginPath();
-        c.moveTo(...at(u));
-        c.lineTo(...at(u + 1 / 16));
-        c.stroke();
-      }
+    const wide = (0.068 - 0.024 * k) * (1 - 0.38 * (i / 8) ** 3);
+    const row = [-1, -0.78, 0.8, 1].map((v) => put([i === 8 ? len + 0.053 * v : 0, 0.016 * v * v, wide * v]));
+    at = put([len, 0, 0]);
+    return row;
+  });
+}
+function weave(t, pitch) {
+  const near = new Float32Array(FINE * FINE).fill(9),
+    dye = new Uint32Array(FINE * FINE),
+    lanes = [-1, -0.78, 0.8, 1];
+  const mul = (a, k) => a.map((v) => v * k),
+    add = (...v) => [0, 1, 2].map((i) => v.reduce((s, a) => s + a[i], 0)),
+    cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+    unit = (a) => mul(a, 1 / (Math.hypot(...a) || 1));
+  for (const k of [0, 1]) {
+    const rows = tail(k, t * 0.12, pitch);
+    const row = (i, w) =>
+      i < 0 ? add(mul(rows[0][w], 2), mul(rows[1][w], -1)) : i > 8 ? add(mul(rows[8][w], 2), mul(rows[7][w], -1)) : rows[i][w];
+    for (let n = 0; n <= 200; n++) {
+      const s = n / 25,
+        i = Math.min(7, Math.floor(s)),
+        q = s - i,
+        r = 1 - q;
+      const lane = [0, 1, 2, 3].map((w) => {
+        const [a, b, c, d] = [-1, 0, 1, 2].map((j) => row(i + j, w));
+        return [
+          add(mul(a, r ** 3 / 6), mul(b, (3 * q ** 3 - 6 * q * q + 4) / 6), mul(c, (-3 * q ** 3 + 3 * q * q + 3 * q + 1) / 6), mul(d, q ** 3 / 6)),
+          add(mul(a, -r * r), mul(b, 3 * q * q - 4 * q), mul(c, 1 + 2 * q - 3 * q * q), mul(d, q * q)),
+        ];
+      });
+      const across = unit(add(lane[3][0], mul(lane[0][0], -1)));
+      for (let j = 0; j < 3; j++)
+        for (let m = 0; m < 9; m++) {
+          const f = (m + 0.5) / 9,
+            w = lanes[j] + (lanes[j + 1] - lanes[j]) * f;
+          const [p, along] = [0, 1].map((e) => add(mul(lane[j][e], 1 - f), mul(lane[j + 1][e], f)));
+          let up = unit(add(mul(across, 0.47 * w), mul(unit(cross(across, along)), -1)));
+          if (up[1] > 0) up = mul(up, -1);
+          const light = 0.48 * up[0] - 0.38 * up[1] + 0.79 * up[2];
+          const ramp = j === 0 ? ramps.fold : j === 2 && s >= 6.2 ? ramps.hem : ramps.red;
+          const at = Math.floor(PAGE - p[2] * 84) * FINE + Math.floor(PAGE + p[0] * 84);
+          if (p[1] < near[at]) {
+            near[at] = p[1];
+            dye[at] = ramp[(light >= 0.12) + (light >= 0.46) + (light >= 0.84)];
+          }
+        }
     }
   }
+  const cover = new Float32Array(PAGE * PAGE),
+    out = new ImageData(PAGE, PAGE);
+  const spot = (x, y) => [0, 1, FINE, FINE + 1].map((d) => dye[y * 2 * FINE + x * 2 + d]);
+  for (let y = 0; y < PAGE; y++) for (let x = 0; x < PAGE; x++) cover[y * PAGE + x] = spot(x, y).filter(Boolean).length / 4;
+  for (let y = 2; y < PAGE - 2; y++)
+    for (let x = 2; x < PAGE - 2; x++) {
+      const top = (r) => {
+        let best = 0;
+        for (let v = y - r; v <= y + r; v++) for (let h = x - r; h <= x + r; h++) best = Math.max(best, cover[v * PAGE + h]);
+        return Math.min(1, best * 2);
+      };
+      const rim = (top(1) * 0.71 + top(2) * 0.29) * 0.86,
+        a = cover[y * PAGE + x],
+        all = a + rim * (1 - a);
+      if (all < 0.01) continue;
+      const c = [16, 8, 0].map((s) => spot(x, y).reduce((sum, d) => sum + ((d >> s) & 255), 0) / 4);
+      out.data.set([10, 18, 36].map((v, i) => (c[i] + v * rim * (1 - a)) / all).concat(all * 255), (y * PAGE + x) * 4);
+    }
+  return out;
+}
+function scarf([x, y], t, lift) {
+  page.getContext("2d").putImageData(weave(t, lift ? 30 : 9), 0, 0);
+  c.save();
+  c.scale(2.4, 2.4);
+  c.imageSmoothingEnabled = false;
+  c.drawImage(page, x - PAGE / 2, y - PAGE / 2);
   c.restore();
 }
 let action = 1,

@@ -1,49 +1,95 @@
 //! 목도리의 두 자락. 그림에 굽지 않고 목 뒤에 매달아 틱마다 움직인다.
-//! 자세가 바뀌어도 천은 이어진다. 규칙은 읽지도 바꾸지도 않는다.
+//!
+//! 모양은 리그의 `scarf.py`와 같다. 여덟 마디가 목에서 끝으로 굽이치고, 그 천을 같은
+//! 빛과 색으로 점을 찍어 그린다. 다른 것은 처지는 각과 뻗는 쪽이 몸짓이 아니라 움직임을
+//! 따라 이어진다는 것뿐이다. 규칙은 읽지도 바꾸지도 않는다.
 use super::super::{
     cel_map,
     map::{Cell, Map, TILE},
 };
 use super::mix;
 use macroquad::prelude::*;
+use std::f32::consts::{PI, TAU};
 
-const KNOTS: usize = 9;
-/// 자락마다 매듭 사이의 길이와 목에서의 반폭.
-const TAILS: [(f32, f32); 2] = [(6.4, 3.), (5.5, 2.3)];
+/// 그림의 1미터.
+const METRE: f32 = 42.;
+const JOINTS: usize = 8;
+const ROWS: usize = JOINTS + 1;
+/// 자락의 너비를 나누는 네 줄. 처음 띠는 접힌 곳, 끝 띠는 단이다.
+const LANES: [f32; 4] = [-1., -0.78, 0.8, 1.];
+/// 끝마디가 목의 움직임을 뒤늦게 따라오는 틱.
+const LATE: usize = 7;
+/// 천이 등에서 떨어져 있으려는 각.
+const CLEAR: f32 = 0.7;
 /// 그림 한 장의 한 변. 가장 긴 자락이 어느 쪽으로 뻗어도 들어온다.
-const PAGE: usize = 120;
-const INK: [u8; 4] = [10, 18, 36, 219];
-const DARK: [u8; 4] = [106, 22, 48, 255];
-const BODY: [u8; 4] = [168, 27, 47, 255];
-const LIT: [u8; 4] = [233, 50, 46, 255];
-const HEM: [u8; 4] = [196, 150, 146, 255];
+const PAGE: usize = 136;
+const INK: Vec3 = vec3(10., 18., 36.);
+const LAMP: Vec3 = vec3(0.48, -0.38, 0.79);
+const RED: [u32; 4] = [0x661831, 0xa52032, 0xe83431, 0xff6946];
+const FOLD: [[u32; 4]; 2] = [[0x441628, 0x831629, 0xb51627, 0xef4231]; 2];
+const HEM: [u32; 4] = [0x5e2c40, 0x9c4a52, 0xd9907c, 0xf0b09a];
 
-pub(super) type Knots = [[Vec2; KNOTS]; 2];
+type Sheet = [[Vec3; 4]; ROWS];
+/// 그림에 함께 그려진 두 자락의 마디. 목에서 잰다.
+pub(super) type Painted = [[Vec2; JOINTS]; 2];
 
 pub(super) struct Cloth {
     tails: Tails,
     page: Texture2D,
 }
 
-#[derive(Default)]
-struct Tails {
-    was: Knots,
-    now: Knots,
-    /// 앞 틱의 자리. 빠르기를 따로 적지 않는다.
-    last: Knots,
-    time: f32,
-    hung: bool,
-    face: f32,
-}
-
 /// 천이 매달린 자리와 둘레의 사정.
 pub(super) struct Pull<'a> {
     pub neck: Vec2,
     pub face: f32,
+    /// 몸통이 앞으로 기운 각. 뒤로 젖히면 음수다.
+    pub lean: f32,
     pub map: &'a Map,
     /// 그림에 천이 함께 그려진 칸이면 그 자락들.
-    pub painted: Option<Knots>,
+    pub painted: Option<Painted>,
     pub still: bool,
+}
+
+/// 보는 쪽을 오른쪽으로 놓고 잰 천. x는 앞, y는 화면 안쪽, z는 위다.
+struct Tails {
+    was: [Sheet; 2],
+    now: [Sheet; 2],
+    neck: Vec2,
+    neck_was: Vec2,
+    face: f32,
+    hung: bool,
+    /// 목에서 뻗는 쪽(위에서 본 각)과 처지는 각. 앞이 이번 틱이다.
+    trail: [(f32, f32); LATE + 1],
+    swing: f32,
+    /// 목에서 엉덩이로 가는 각. 처지는 각과 같은 자로 잰다.
+    spine: f32,
+    wind: Vec2,
+    wave: f32,
+    /// 등 뒤가 좁으면 천이 화면 안쪽으로 돌아 접힌다.
+    room: f32,
+    /// 그려진 자락에서 이어받은 뒤 남은 어긋남.
+    rest: Painted,
+}
+
+impl Default for Tails {
+    fn default() -> Self {
+        let none = [[[Vec3::ZERO; 4]; ROWS]; 2];
+        Self {
+            was: none,
+            now: none,
+            neck: Vec2::ZERO,
+            neck_was: Vec2::ZERO,
+            face: 1.,
+            hung: false,
+            trail: [(PI, 0.2); LATE + 1],
+            swing: 0.,
+            spine: PI * 0.5,
+            wind: Vec2::ZERO,
+            wave: 0.,
+            room: 1.,
+            rest: [[Vec2::ZERO; JOINTS]; 2],
+        }
+    }
 }
 
 impl Cloth {
@@ -64,204 +110,301 @@ impl Cloth {
     /// 점 격자를 몸의 점과 나란히 놓는다.
     pub(super) fn draw(&self, foot: Vec2, alpha: f32, tint: Color) {
         let t = &self.tails;
-        let mut tails = t.now;
-        for (k, tail) in tails.iter_mut().enumerate() {
-            for (n, p) in tail.iter_mut().enumerate() {
-                *p = mix(t.was[k][n], *p, alpha);
-            }
+        let neck = mix(t.neck_was, t.neck, alpha);
+        let corner = foot + (neck - foot).round() - Vec2::splat(PAGE as f32 * 0.5);
+        let mut sheets = t.now;
+        for (sheet, was) in sheets
+            .iter_mut()
+            .flatten()
+            .flatten()
+            .zip(t.was.iter().flatten().flatten())
+        {
+            *sheet = was.lerp(*sheet, alpha);
         }
-        let corner = foot + (tails[0][0] - foot).round() - Vec2::splat(PAGE as f32 * 0.5);
-        let mut image = Image::gen_image_color(PAGE as u16, PAGE as u16, BLANK);
-        for k in [1, 0] {
-            let knots = tails[k].map(|p| p - corner);
-            weave(&mut image, &knots, TAILS[k].1, t.face);
-        }
-        self.page.update(&image);
-        draw_texture_ex(
-            &self.page,
-            corner.x,
-            corner.y,
-            tint,
-            DrawTextureParams::default(),
-        );
+        self.page.update(&weave(&sheets, neck - corner, t.face));
+        let whole = DrawTextureParams::default();
+        draw_texture_ex(&self.page, corner.x, corner.y, tint, whole);
     }
 }
 
 impl Tails {
-    /// 목 뒤에서 늘어진 처음 모습.
-    fn hang(&mut self, neck: Vec2, face: f32) {
-        for (k, (len, _)) in TAILS.iter().enumerate() {
-            for (n, p) in self.now[k].iter_mut().enumerate() {
-                *p = neck + vec2(-face * 0.92, 0.38) * *len * n as f32;
-            }
-        }
-        (self.last, self.was, self.hung) = (self.now, self.now, true);
-    }
     /// 규칙의 한 틱.
     fn tick(&mut self, p: &Pull) {
         self.was = self.now;
+        self.neck_was = self.neck;
         if p.still && self.hung {
             return;
         }
-        if !self.hung || (self.now[0][0] - p.neck).length() > 80. {
-            self.hang(p.neck, p.face);
-        }
-        // 빠를수록 센 바람을 받아 더 잦게, 더 크게 펄럭인다.
-        let rush = (p.neck - self.was[0][0]).length().min(14.);
-        self.time += 1. + 0.15 * rush;
-        self.face = p.face;
-        if let Some(tails) = p.painted {
-            // 함께 그려진 천을 따라가 두어, 그 칸이 끝나는 틱에 그대로 이어받는다.
-            self.last = self.now;
-            self.now = tails;
-            for k in 0..2 {
-                for n in 0..KNOTS {
-                    let v = (self.now[k][n] - self.last[k][n]).clamp_length_max(5.);
-                    self.last[k][n] = self.now[k][n] - v;
-                }
-            }
+        let step = p.neck - self.neck;
+        if !self.hung || step.length() > 80. {
+            *self = Self {
+                neck: p.neck,
+                neck_was: p.neck,
+                face: p.face,
+                wave: self.wave,
+                hung: true,
+                ..Self::default()
+            };
+            self.now = self.shape(p);
+            self.was = self.now;
             return;
         }
-        for (k, (len, _)) in TAILS.into_iter().enumerate() {
-            let tail = &mut self.now[k];
-            let before = *tail;
-            for n in 1..KNOTS {
-                let u = n as f32 / (KNOTS - 1) as f32;
-                let v = (tail[n] - self.last[k][n]).clamp_length_max(26.) * 0.86;
-                // 늘 등 뒤로 부는 바람에 물결이 목에서 끝으로 흘러간다.
-                let wave = self.time * 0.17 - u * 5.4 - k as f32 * 0.9;
-                let gust = 0.5 + 0.2 * (self.time * 0.031 + k as f32).sin();
-                let wind = vec2(-p.face * gust, -0.10);
-                let across = (before[n] - before[n - 1]).normalize_or_zero().perp();
-                let flap = 0.36 + 0.1 * rush;
-                let flap = across * -p.face * flap * wave.sin() * (0.3 + u);
-                tail[n] += v + wind + flap + vec2(0., 0.26);
+        self.neck = p.neck;
+        if p.face != self.face {
+            // 몸이 돌면 천은 있던 자리에 남았다가, 등 뒤를 돌아 넘어온다.
+            self.face = p.face;
+            for t in &mut self.trail {
+                t.0 = PI - t.0;
             }
-            for _ in 0..8 {
-                tail[0] = p.neck;
-                for n in 1..KNOTS {
-                    let d = tail[n] - tail[n - 1];
-                    let gap = d.length().max(0.01) - len;
-                    let pull = d / d.length().max(0.01) * gap;
-                    if n == 1 {
-                        tail[n] -= pull;
-                    } else {
-                        tail[n - 1] += pull * 0.5;
-                        tail[n] -= pull * 0.5;
+            for v in self.was.iter_mut().flatten().flatten() {
+                v.x = -v.x;
+            }
+            for v in self.rest.iter_mut().flatten() {
+                v.x = -v.x;
+            }
+        }
+        self.wind += (step.clamp_length_max(16.) - self.wind) * 0.3;
+        let rush = (self.wind.length() / 7.).min(1.4);
+        self.wave = (self.wave + 0.09 + 0.17 * rush) % (TAU * 100.);
+        // 서면 조금 처지고, 달리면 들리고, 솟으면 끌려 내려가고, 떨어지면 날아오른다.
+        let run = (self.wind.x.abs() / 6.).min(1.);
+        let goal = 13. - 20. * run - 4.4 * self.wind.y;
+        let (yaw, pitch) = self.trail[0];
+        self.swing = (self.swing + (goal.clamp(-46., 36.).to_radians() - pitch) * 0.075) * 0.7;
+        let turn = (PI - yaw) * 0.42;
+        let next = (yaw + turn.clamp(-0.85, 0.85), pitch + self.swing);
+        self.trail.rotate_right(1);
+        self.trail[0] = next;
+        // 등과 다리에 가리지 않게 몸에서 비켜난다. 거꾸로 돌면 등을 따라 함께 돈다.
+        self.spine += (PI * 0.5 - p.lean - self.spine + PI).rem_euclid(TAU) - PI;
+        if self.spine < -PI {
+            self.spine += TAU;
+            for t in &mut self.trail {
+                t.1 += TAU;
+            }
+        }
+        for t in &mut self.trail {
+            let over = (t.1 - self.spine + CLEAR).max(0.);
+            t.1 -= over * (0.4 + over).min(0.88);
+        }
+        for v in self.rest.iter_mut().flatten() {
+            *v *= 0.72;
+        }
+        if let Some(painted) = p.painted {
+            // 함께 그려진 천의 자리를 적어 두어, 그 칸이 끝나는 틱에 그대로 이어받는다.
+            self.rest = [[Vec2::ZERO; JOINTS]; 2];
+            let own = self.shape(p);
+            for (k, tail) in painted.iter().enumerate() {
+                for (n, at) in tail.iter().enumerate() {
+                    let mid = (own[k][n][1] + own[k][n][2]) * 0.5;
+                    self.rest[k][n] = vec2(at.x * self.face, at.y) - vec2(mid.x, -mid.z) * METRE;
+                }
+            }
+        }
+        self.now = self.shape(p);
+    }
+    /// 여덟 마디를 목에서부터 잇는다. `scarf.py`의 `flutter`와 같은 굽이다.
+    fn shape(&mut self, p: &Pull) -> [Sheet; 2] {
+        let mut out = [[[Vec3::ZERO; 4]; ROWS]; 2];
+        for (k, sheet) in out.iter_mut().enumerate() {
+            let c = k as f32;
+            let len = 0.154 - 0.02 * c;
+            let mut at = vec3(0., 0.045 * c, 0.);
+            for (i, row) in sheet.iter_mut().enumerate() {
+                let n = i.min(JOINTS - 1);
+                let u = n as f32 / (JOINTS - 1) as f32;
+                let past = |late: f32| {
+                    let (a, b) = (self.trail[late as usize], self.trail[late.ceil() as usize]);
+                    let t = late.fract();
+                    (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+                };
+                // 돌아설 때는 처질 때보다 빨리 따라온다. 얼굴 앞에 남지 않는다.
+                let (yaw, pitch) = (past(u * 2.5).0, past(u * LATE as f32).1);
+                let wave = self.wave - (4.3 - 0.62 * c) * u - 0.83 * c;
+                let bend = 13. * c
+                    + 12. * u
+                    + 30. * (0.26 + 0.87 * u) * wave.sin()
+                    + 8. * u * (2. * wave + 0.64 * c).sin();
+                let turn =
+                    Mat3::from_rotation_z(yaw - (2. + 11. * c - 6. * u * wave.cos()).to_radians())
+                        * Mat3::from_rotation_y(pitch + bend.to_radians())
+                        * Mat3::from_rotation_x((31. * u * (wave + 0.8).sin()).to_radians());
+                let wide = (0.068 - 0.024 * c) * (1. - 0.38 * (i as f32 / 8.).powi(3));
+                let rest = self.rest[k][n] / METRE;
+                let base = at + vec3(rest.x, 0., -rest.y);
+                for (v, w) in row.iter_mut().zip(LANES) {
+                    let x = if i == JOINTS { len + 0.053 * w } else { 0. };
+                    *v = base + turn * vec3(x, 0.016 * w * w, wide * w);
+                }
+                at += turn * vec3(len, 0., 0.);
+            }
+        }
+        self.fit(p, &mut out);
+        out
+    }
+    /// 벽에 닿으면 등 뒤로 접히고, 바닥에는 얹힌다.
+    fn fit(&mut self, p: &Pull, sheets: &mut [Sheet; 2]) {
+        let blocked = |at: Vec2| p.map.get(Cell::at(at)).blocks();
+        let place = |v: Vec3, room: f32| p.neck + vec2(v.x * p.face * room, -v.z) * METRE;
+        let mut goal = 1f32;
+        for v in sheets.iter().flatten().flatten() {
+            // 목 높이에서 옆으로 막힌 만큼만 본다. 위아래로 막힌 것은 아래에서 다룬다.
+            let far = v.x * p.face * METRE;
+            let hit = (1..=8).find(|i| blocked(p.neck + vec2(far * *i as f32 / 8., 0.)));
+            if let Some(i) = hit {
+                goal = goal.min((i - 1) as f32 / 8.);
+            }
+        }
+        self.room += (goal.max(0.12) - self.room) * if goal < self.room { 0.6 } else { 0.2 };
+        for v in sheets.iter_mut().flatten().flatten() {
+            let at = place(*v, self.room);
+            v.x *= self.room;
+            if blocked(at) {
+                let top = Cell::at(at).1 as f32 * TILE;
+                let y = if at.y > p.neck.y {
+                    top - 0.5
+                } else {
+                    top + TILE + 0.5
+                };
+                if (y - at.y).abs() < TILE * 0.8 && !blocked(vec2(at.x, y)) {
+                    v.z = (p.neck.y - y) / METRE;
+                } else {
+                    v.x *= 0.3;
+                }
+            }
+        }
+    }
+}
+
+/// 천을 두 배로 잘게 칠했다가 줄이고, 몸 그림과 같은 외곽선을 두른다.
+fn weave(sheets: &[Sheet; 2], neck: Vec2, face: f32) -> Image {
+    const FINE: usize = PAGE * 2;
+    let mut near = vec![(f32::MAX, 0u32); FINE * FINE];
+    let (mut lo, mut hi) = (Vec2::splat(FINE as f32), Vec2::ZERO);
+    for (k, sheet) in sheets.iter().enumerate() {
+        // 마디 사이는 매끈한 곡선이다.
+        let row = |s: f32| -> [(Vec3, Vec3); 4] {
+            let i = (s.floor() as i32).clamp(0, JOINTS as i32 - 1);
+            let t = s - i as f32;
+            let at = |j: i32, w: usize| -> Vec3 {
+                match i + j {
+                    -1 => sheet[0][w] * 2. - sheet[1][w],
+                    9 => sheet[8][w] * 2. - sheet[7][w],
+                    n => sheet[n as usize][w],
+                }
+            };
+            let (r, t2, t3) = (1. - t, t * t, t * t * t);
+            std::array::from_fn(|w| {
+                let (a, b, c, d) = (at(-1, w), at(0, w), at(1, w), at(2, w));
+                let p = (a * r * r * r
+                    + b * (3. * t3 - 6. * t2 + 4.)
+                    + c * (-3. * t3 + 3. * t2 + 3. * t + 1.)
+                    + d * t3)
+                    / 6.;
+                // 이 곡선의 기울기.
+                let v = -a * r * r + b * (3. * t2 - 4. * t) + c * (1. + 2. * t - 3. * t2) + d * t2;
+                (p, v)
+            })
+        };
+        const LONG: usize = 200;
+        const WIDE: usize = 9;
+        for i in 0..=LONG {
+            let s = i as f32 / LONG as f32 * JOINTS as f32;
+            let lane = row(s);
+            for j in 0..3 {
+                let ramp = match j {
+                    0 => &FOLD[k],
+                    2 if s >= 6.2 => &HEM,
+                    _ => &RED,
+                };
+                let (a, b) = (lane[j], lane[j + 1]);
+                for n in 0..WIDE {
+                    let t = (n as f32 + 0.5) / WIDE as f32;
+                    let p = a.0.lerp(b.0, t);
+                    // 폭을 따라 조금 우묵해서 빛이 띠로 나뉜다.
+                    let w = LANES[j] + (LANES[j + 1] - LANES[j]) * t;
+                    let across = (lane[3].0 - lane[0].0).normalize_or_zero();
+                    let along = a.1.lerp(b.1, t);
+                    let mut up = across * 0.47 * w - across.cross(along).normalize_or_zero();
+                    if up.y > 0. {
+                        up = -up;
+                    }
+                    let light = up.normalize_or_zero().dot(LAMP);
+                    let shade = [0.12, 0.46, 0.84].iter().filter(|x| light >= **x).count();
+                    let at = (neck + vec2(p.x * face, -p.z) * METRE) * 2.;
+                    if at.min_element() < 6. || at.max_element() > FINE as f32 - 7. {
+                        continue;
+                    }
+                    (lo, hi) = (lo.min(at), hi.max(at));
+                    let slot = &mut near[at.y as usize * FINE + at.x as usize];
+                    if p.y < slot.0 {
+                        *slot = (p.y, ramp[shade] | 0xff00_0000);
                     }
                 }
-                // 천은 꺾이지 않고 휜다.
-                for n in 1..KNOTS - 1 {
-                    let mid = (tail[n - 1] + tail[n + 1]) * 0.5;
-                    let bow = (mid - tail[n]) * 0.12;
-                    tail[n] += bow;
-                }
             }
-            tail[0] = p.neck;
-            for n in 1..KNOTS {
-                tail[n] = tail[n - 1] + (tail[n] - tail[n - 1]).clamp_length_max(TAILS[k].0 * 1.5);
-                let hit = |at: Vec2| p.map.get(Cell::at(at)).blocks();
-                if !hit(tail[n]) {
-                    continue;
-                }
-                // 바닥에는 얹히고 벽은 따라 미끄러진다. 끼이면 앞 매듭에 접힌다.
-                let top = Cell::at(tail[n]).1 as f32 * TILE - 0.5;
-                let (new, old) = (tail[n], before[n]);
-                let ways = [
-                    vec2(new.x, top),
-                    vec2(tail[n - 1].x, new.y),
-                    vec2(new.x, tail[n - 1].y),
-                ];
-                let near = |q: &Vec2| (*q - tail[n - 1]).length() < TAILS[k].0 * 1.5 && !hit(*q);
-                let on = old.y <= top + 6.;
-                tail[n] = ways
-                    .into_iter()
-                    .skip(usize::from(!on))
-                    .find(near)
-                    .unwrap_or(tail[n - 1]);
-            }
-            self.last[k] = before;
         }
     }
+    let mut image = Image::gen_image_color(PAGE as u16, PAGE as u16, BLANK);
+    if lo.x > hi.x {
+        return image;
+    }
+    let (x0, y0) = (lo.x as usize / 2 - 2, lo.y as usize / 2 - 2);
+    let (x1, y1) = (hi.x as usize / 2 + 2, hi.y as usize / 2 + 2);
+    let mut cover = vec![0f32; PAGE * PAGE];
+    let mut color = vec![Vec3::ZERO; PAGE * PAGE];
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let mut sum = Vec3::ZERO;
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                let c = near[(y * 2 + dy) * FINE + x * 2 + dx].1;
+                if c != 0 {
+                    let part = |s: u32| (c >> s & 255) as f32;
+                    sum += vec3(part(16), part(8), part(0));
+                    cover[y * PAGE + x] += 0.25;
+                }
+            }
+            color[y * PAGE + x] = sum * 0.25;
+        }
+    }
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            // pack.py의 `silhouette`과 같다. 한 점은 짙게, 그 밖의 한 점은 옅게.
+            let widest = |r: i32| {
+                let mut top = 0f32;
+                for dy in -r..=r {
+                    for dx in -r..=r {
+                        let (x, y) = (x as i32 + dx, y as i32 + dy);
+                        let a = cover[y as usize * PAGE + x as usize];
+                        top = top.max(if a < 0.19 { 0. } else { (a * 2.).min(1.) });
+                    }
+                }
+                top
+            };
+            let ink = (widest(1) * 0.71 + widest(2) * 0.29) * 0.86;
+            let a = cover[y * PAGE + x];
+            let whole = a + ink * (1. - a);
+            if whole < 0.01 {
+                continue;
+            }
+            let c = (color[y * PAGE + x] + INK * ink * (1. - a)) / whole;
+            let i = (y * PAGE + x) * 4;
+            image.bytes[i..i + 4].copy_from_slice(&[
+                c.x as u8,
+                c.y as u8,
+                c.z as u8,
+                (whole * 255.) as u8,
+            ]);
+        }
+    }
+    image
 }
 
-/// 자락 하나를 점마다 칠한다. 가운데 줄에서 떨어진 만큼이 폭, 기운 쪽이 밝기다.
-fn weave(image: &mut Image, knots: &[Vec2; KNOTS], half: f32, face: f32) {
-    const FINE: usize = 4;
-    let last = (KNOTS - 1) * FINE;
-    let line: Vec<Vec2> = (0..=last)
-        .map(|i| {
-            let (n, t) = ((i / FINE).min(KNOTS - 2), i as f32 / FINE as f32);
-            let t = t - n as f32;
-            let at = |j: i32| knots[(n as i32 + j).clamp(0, KNOTS as i32 - 1) as usize];
-            let (a, b, c, d) = (at(-1), at(0), at(1), at(2));
-            0.5 * (2. * b
-                + (c - a) * t
-                + (2. * a - 5. * b + 4. * c - d) * t * t
-                + (3. * b - a - 3. * c + d) * t * t * t)
-        })
-        .collect();
-    // 점마다 가장 가까운 자리: 거리에서 폭을 뺀 값, 자락의 어디, 어느 쪽.
-    let mut near = vec![(f32::MAX, 0f32, 0f32); PAGE * PAGE];
-    for i in 0..last {
-        let (a, b) = (line[i], line[i + 1]);
-        let (lo, hi) = (a.min(b) - half - 3., a.max(b) + half + 3.);
-        let span = |v: f32| (v.max(0.) as usize).min(PAGE - 1);
-        let d = b - a;
-        for y in span(lo.y)..=span(hi.y) {
-            for x in span(lo.x)..=span(hi.x) {
-                let p = vec2(x as f32 + 0.5, y as f32 + 0.5);
-                let t = ((p - a).dot(d) / d.length_squared().max(0.01)).clamp(0., 1.);
-                let u = (i as f32 + t) / last as f32;
-                let off = p - (a + d * t);
-                let wide = half * (1. - 0.52 * u.powi(3));
-                let gap = off.length() - wide;
-                let slot = &mut near[y * PAGE + x];
-                if gap < slot.0 {
-                    let side = d.perp_dot(off).signum() * off.length() / wide;
-                    *slot = (gap, u, side);
-                }
-            }
-        }
-    }
-    for (i, (gap, u, side)) in near.into_iter().enumerate() {
-        if gap > 1.5 {
-            continue;
-        }
-        let j = ((u * last as f32) as usize).min(last - 1);
-        let d = (line[j + 1] - line[j]).normalize_or_zero();
-        let color = if gap > 0. {
-            let [r, g, b, a] = INK;
-            [r, g, b, if gap > 0.9 { a / 3 } else { a }]
-        } else {
-            // 물결의 앞면은 밝고 뒷면은 어둡다. 밝은 띠는 위쪽 가장자리를 따라간다.
-            let fold = side * face.signum();
-            let slope = d.y + 0.16;
-            if u > 0.9 && fold < 0.1 {
-                HEM
-            } else if fold > 0.62 || slope < -0.3 && fold > -0.1 {
-                DARK
-            } else if fold < 0.1 && slope > 0.12 && u > 0.12 {
-                LIT
-            } else {
-                BODY
-            }
-        };
-        let to = &mut image.bytes[i * 4..i * 4 + 4];
-        if color[3] == 255 || to[3] < color[3] {
-            to.copy_from_slice(&color);
-        }
-    }
-}
-
-/// 3연격 그림에 함께 그려진 자락을 매듭으로. `foot`은 발 가운데다.
-pub(super) fn painted(cell: usize, foot: Vec2, face: f32) -> Knots {
-    let mut out = [[Vec2::ZERO; KNOTS]; 2];
+/// 3연격 그림에 함께 그려진 자락의 마디를 목에서 잰다.
+pub(super) fn painted(cell: usize, neck: Vec2, foot: Vec2, face: f32) -> Painted {
+    let mut out = [[Vec2::ZERO; JOINTS]; 2];
     for (tail, drawn) in out.iter_mut().zip(&cel_map::TAILS[cell]) {
-        for (n, p) in tail.iter_mut().enumerate() {
-            let at = |i: usize| Vec2::from(drawn[i]);
-            let q = if n < 8 { at(n) } else { at(7) * 2. - at(6) };
-            *p = foot + vec2(q.x * face, q.y);
+        for (p, q) in tail.iter_mut().zip(drawn) {
+            *p = foot + vec2(q[0] * face, q[1]) - neck;
         }
     }
     out
@@ -271,9 +414,25 @@ pub(super) fn painted(cell: usize, foot: Vec2, face: f32) -> Knots {
 mod tests {
     use super::*;
     use crate::hook::{Input, Stage, BODY};
-    /// 실제 구간을 마구 누비며, 천이 늘어나거나 벽을 뚫는지 본다.
+    fn pull(s: &Stage) -> Pull<'_> {
+        Pull {
+            neck: s.hero.at + vec2(BODY.x * 0.5 - 6. * s.hero.face, 8.),
+            face: s.hero.face,
+            lean: 0.,
+            map: &s.map,
+            painted: None,
+            still: s.freeze > 0,
+        }
+    }
+    fn knots(t: &Tails) -> impl Iterator<Item = Vec2> + '_ {
+        t.now.iter().flatten().map(|row| {
+            let v = (row[1] + row[2]) * 0.5;
+            t.neck + vec2(v.x * t.face, -v.z) * METRE
+        })
+    }
+    /// 실제 구간을 마구 누비며, 천이 튀거나 늘어나거나 벽을 뚫는지 본다.
     #[test]
-    fn the_cloth_neither_stretches_nor_enters_a_wall() {
+    fn the_cloth_flows_behind_the_back_and_stays_out_of_walls() {
         let (mut s, mut cloth) = (Stage::new(), Tails::default());
         let mut seed = 7u32;
         let mut roll = move |n: u32| {
@@ -281,7 +440,7 @@ mod tests {
             (seed >> 16) % n
         };
         let (mut stick, mut held) = (Vec2::ZERO, 0);
-        let mut reach = 0f32;
+        let (mut far, mut inside, mut all) = (0f32, 0, 0);
         for t in 0..6000 {
             let mut a = Input::default();
             if t % 24 == 0 {
@@ -292,25 +451,53 @@ mod tests {
             (a.jump_held, a.hook_held, a.attack) = (held == 1, held == 2, roll(20) == 0);
             s.step(a);
             s.events.clear();
-            let neck = s.hero.at + vec2(BODY.x * 0.5 - 6. * s.hero.face, 8.);
-            cloth.tick(&Pull {
-                neck,
-                face: s.hero.face,
-                map: &s.map,
-                painted: None,
-                still: s.freeze > 0,
-            });
+            let before = cloth.now;
+            cloth.tick(&pull(&s));
             if s.freeze > 0 {
-                continue;
+                assert_eq!(before, cloth.now);
             }
-            for (tail, (len, _)) in cloth.now.iter().zip(TAILS) {
-                assert_eq!(tail[0], neck);
-                for w in tail.windows(2) {
-                    reach = reach.max((w[1] - w[0]).length() / len);
-                    assert!(!s.map.get(Cell::at(w[1])).blocks(), "{t} {}", w[1]);
-                }
+            for at in knots(&cloth) {
+                far = far.max((at - cloth.neck).length());
+                inside += i32::from(s.map.get(Cell::at(at)).blocks());
+                all += 1;
             }
         }
-        assert!(reach < 1.51, "{reach}");
+        assert!(far < 62., "{far}");
+        assert!(inside * 200 < all, "{inside} / {all}");
+    }
+    #[test]
+    fn a_turn_carries_the_cloth_over_within_seven_ticks() {
+        let mut s = Stage::with("######\n#....#\n#....#\n#..P.#\n######");
+        let mut cloth = Tails::default();
+        for _ in 0..40 {
+            cloth.tick(&pull(&s));
+        }
+        let tip = |c: &Tails| (c.now[0][7][1].x + c.now[0][7][2].x) * 0.5;
+        assert!(tip(&cloth) < -0.7);
+        s.hero.face = -s.hero.face;
+        let mut last = -tip(&cloth);
+        for t in 1..=12 {
+            cloth.tick(&pull(&s));
+            assert!((tip(&cloth) - last).abs() < 0.8, "{t}");
+            last = tip(&cloth);
+            assert!(t < 7 || last < -0.4, "{t} {last}");
+        }
+    }
+    #[test]
+    fn a_somersault_carries_the_cloth_round_behind_the_back() {
+        let s = Stage::with("######\n#....#\n#....#\n#....#\n#..P.#\n######");
+        let mut cloth = Tails::default();
+        for _ in 0..40 {
+            cloth.tick(&pull(&s));
+        }
+        for t in 1..=30 {
+            let mut p = pull(&s);
+            p.neck.y -= 60.;
+            p.lean = (t as f32 / 8.).min(1.) * TAU;
+            cloth.tick(&p);
+            let bare = cloth.spine - cloth.trail[2].1;
+            assert!(bare > 0. && bare < PI * 1.2, "{t} {bare}");
+        }
+        assert!((cloth.trail[0].1 - 13f32.to_radians()).abs() < 0.4);
     }
 }

@@ -143,11 +143,10 @@ pub(super) fn hand(s: &Stage, footing: &Footing, sway: f32) -> Vec2 {
 }
 
 /// 매달린 채 베는 열두 장은 공중 베기와 같은 틱에 넘어간다.
-fn hang_cell(legs: u8, swing: Option<u8>, beat: usize) -> usize {
+fn hang_cell(legs: u8, swing: Option<u8>) -> usize {
     match swing {
         Some(age) => 147 + cel_map::ARCS[usize::from(age).min(16)],
-        // 매달린 동안 늘어진 다리가 세 박자로 흔들린다.
-        None => [141, 197, 203][beat % 3] + usize::from(legs.min(5)),
+        None => 141 + usize::from(legs.min(5)),
     }
 }
 
@@ -434,8 +433,8 @@ impl Cel {
 pub(super) struct Pose {
     pub index: usize,
     pub legs: u8,
-    /// 늘어진 다리의 박자.
-    pub beat: usize,
+    /// 공중에서 돌아서는 동안의 칸.
+    pub turn: Option<usize>,
     pub hold: Hold,
     pub stride: Option<usize>,
     pub face: f32,
@@ -448,6 +447,8 @@ pub(super) struct Pose {
     pub lift: usize,
     /// 줄에 끌려온 적이 손에 닿기까지 남은 거리.
     pub clasp: Vec2,
+    /// 든 적의 각도, 좌우, 크기.
+    pub grip: (f32, bool, Vec2),
     /// 몸짓을 잇느라 눌리고 늘어난 만큼.
     pub stretch: Vec2,
     pub swing: f32,
@@ -508,10 +509,11 @@ impl Frame {
             };
         }
         let cell = match pose.hold {
+            _ if pose.turn.is_some() => pose.turn.unwrap_or_default(),
             _ if !roped => pose.own.unwrap_or_else(|| painted_cell(index, 0)),
             Hold::Tow => tow_cell(pose.stride),
             Hold::Reach => 32 + usize::from(pose.legs),
-            Hold::Hang => hang_cell(pose.legs, h.swing, pose.beat),
+            Hold::Hang => hang_cell(pose.legs, h.swing),
         };
         Self {
             sheet: Sheet::Moves,
@@ -536,7 +538,7 @@ pub(super) struct Body {
 impl Body {
     pub(super) fn of(s: &Stage, pose: &Pose) -> Self {
         let f = Frame::of(s, pose);
-        let (at, _) = collar(s, pose);
+        let (at, ..) = collar(s, pose);
         let (kind, spot) = match f.sheet {
             Sheet::Moves => (kind(f.cell), cel_map::NECK[f.cell]),
             Sheet::Arc => {
@@ -561,7 +563,7 @@ fn kind(cell: usize) -> u8 {
     match cell {
         0..=7 | 117..=140 => 0,
         8..=23 => 1,
-        24..=29 | 187..=191 => 2,
+        24..=29 | 187..=191 | 197..=198 => 2,
         30 | 31 => 3,
         32..=37 => 4,
         38..=53 => 5,
@@ -571,7 +573,7 @@ fn kind(cell: usize) -> u8 {
         78..=93 => 9,
         94..=99 | 192..=196 => 10,
         100..=116 => 11,
-        141..=146 | 197..=208 => 12,
+        141..=146 | 199..=200 => 12,
         147..=158 => 13,
         159..=171 => 14,
         172..=174 => 15,
@@ -581,7 +583,7 @@ fn kind(cell: usize) -> u8 {
 }
 
 /// 목도리가 매달린 자리, 그리고 그 칸에 함께 그려진 자락.
-pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, Option<cloth::Knots>) {
+pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32, Option<cloth::Painted>) {
     let f = Frame::of(s, pose);
     let (neck, combo) = match f.sheet {
         Sheet::Moves => (cel_map::NECK[f.cell], None),
@@ -597,7 +599,11 @@ pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, Option<cloth::Knots>) {
     };
     let at = pose.foot + vec2(neck[0] * pose.face, neck[1]) * squash;
     let at = pose.pivot + Vec2::from_angle(f.swing).rotate(at - pose.pivot);
-    (at, combo.map(|c| cloth::painted(c, pose.foot, pose.face)))
+    (
+        at,
+        neck[2] + f.swing * pose.face,
+        combo.map(|c| cloth::painted(c, at, pose.foot, pose.face)),
+    )
 }
 
 impl Cel {
@@ -646,14 +652,14 @@ impl Cel {
             let center = grasp(s, &pose) + pose.clasp;
             draw_texture_ex(
                 clamp,
-                center.x - 30.,
-                center.y - 24. + beat * 2.,
+                center.x - 40. * pose.grip.2.x,
+                center.y - 32. * pose.grip.2.y + beat * 2.,
                 tint,
                 DrawTextureParams {
                     source: Some(Rect::new(((age / 2) % 8) as f32 * 160., 256., 160., 128.)),
-                    dest_size: Some(vec2(60., 48.)),
-                    rotation: beat * 0.19,
-                    flip_x: h.face < 0.,
+                    dest_size: Some(vec2(80., 64.) * pose.grip.2),
+                    rotation: beat * 0.19 + pose.grip.0,
+                    flip_x: pose.grip.1,
                     ..Default::default()
                 },
             );
@@ -1040,11 +1046,11 @@ mod tests {
     }
     #[test]
     fn the_hanging_cut_turns_on_the_same_tick_as_the_air_cut() {
-        let cells: Vec<_> = (0..17).map(|age| hang_cell(2, Some(age), 1)).collect();
+        let cells: Vec<_> = (0..17).map(|age| hang_cell(2, Some(age))).collect();
         let air: Vec<_> = (0..9).map(|age| arc_cell(false, 0., age) + 123).collect();
         assert_eq!(cells[..9], air);
         for legs in 0..6 {
-            assert_eq!(hang_cell(legs, None, 0), 141 + usize::from(legs));
+            assert_eq!(hang_cell(legs, None), 141 + usize::from(legs));
         }
     }
     #[test]
