@@ -116,7 +116,15 @@ with sync_playwright() as p:
     # A browser that refuses storage still lets the run go on.
     page.add_init_script("Storage.prototype.setItem=Storage.prototype.getItem=Storage.prototype.removeItem=()=>{throw new DOMException('blocked','SecurityError')}")
     page.reload();wait("fallCityState.menu===1");page.locator("#glcanvas").focus()
-    press("Enter");page.keyboard.down("d");wait("fallCityState.room===4");page.keyboard.up("d")
+    # Accept and initial movement can land in one frame. The focused run wins.
+    page.evaluate("""() => {
+        const c = document.querySelector('#glcanvas');
+        for (const code of ['Enter','KeyD'])
+            c.dispatchEvent(new KeyboardEvent('keydown',{code,key:code==='Enter'?'Enter':'d',bubbles:true}));
+    }""")
+    wait("fallCityState.menu===0 && fallCityState.room===2")
+    page.keyboard.up("Enter")
+    wait("fallCityState.room===4");page.keyboard.up("d")
     page.screenshot(path=str(ROOT/"tests/storage-smoke.png"))
     print("damaged and blocked storage",state())
     page.close()
@@ -128,8 +136,10 @@ with sync_playwright() as p:
     page.locator("#glcanvas").focus()
     # Right column, second row, and focus restored when leaving the lab.
     def navigate(key):
-        page.keyboard.press(key,delay=120)
-        page.wait_for_timeout(140)
+        # Sample both the press and the neutral state even on a slow GPU.
+        for event in (page.keyboard.down, page.keyboard.up):
+            event(key)
+            page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
     navigate("ArrowRight");navigate("ArrowDown");navigate("Enter")
     wait("fallCityState.menu===5")
     navigate("Escape");wait("fallCityState.menu===1")

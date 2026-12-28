@@ -710,10 +710,12 @@ impl Panel {
                     _ => Play,
                 });
             } else if n > 0 {
-                if !self.nav && (vertical || horizontal) {
+                // 시작을 누르는 프레임에 미리 잡은 이동 방향으로 다른 열을 열지 않는다.
+                let accept = ui.accept || a.jump || a.attack;
+                if !accept && !self.nav && (vertical || horizontal) {
                     self.focus = menu_step(self.page, self.focus, n, ui.up, ui.down, a.axis);
                 }
-                if ui.accept || a.jump || a.attack {
+                if accept {
                     self.activate(self.focus, ui)
                 } else if a.dodge {
                     self.open(match self.page {
