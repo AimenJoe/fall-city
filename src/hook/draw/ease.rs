@@ -1,0 +1,127 @@
+//! 몸짓이 바뀌는 틱을 잇는다. 새 그림을 앞 몸짓의 목 자리와 기울기에 맞춰 놓고
+//! 몇 틱에 걸쳐 제자리로 보낸다. 규칙은 읽지도 바꾸지도 않는다.
+use super::cel::{self, Pose};
+use macroquad::prelude::*;
+
+/// 한 틱마다 남는 몫.
+const KEEP: f32 = 0.6;
+
+#[derive(Default)]
+pub(super) struct Ease {
+    /// 발에서 잰 목이 제자리에서 벗어난 만큼.
+    off: Vec2,
+    /// 윗몸이 제 기울기에서 벗어난 만큼.
+    turn: f32,
+    /// 공중에서 돌아선 뒤 남은 틱.
+    flip: u8,
+    /// 앞 틱에 그린 몸짓, 보는 쪽, 목, 기울기.
+    last: Option<(u8, f32, Vec2, f32)>,
+}
+
+impl Ease {
+    /// `pose`는 손대지 않은 자세다.
+    pub(super) fn step(&mut self, body: &cel::Body, air: bool, still: bool) {
+        // 맞고 때린 순간 멈춘 동안에도 돌아서던 몸은 마저 돈다.
+        self.flip = self.flip.saturating_sub(1);
+        if still {
+            // 맞은 몸짓은 멈춘 첫 틱에 다 보인다. 풀릴 때 앞 몸짓으로 되돌아가지 않는다.
+            if self.last.is_some_and(|(kind, ..)| kind != body.kind) {
+                (self.off, self.turn) = (Vec2::ZERO, 0.);
+                self.last = Some((body.kind, body.face, body.neck, body.lean));
+            }
+            return;
+        }
+        let (off, turn) = (self.off * KEEP, self.turn * KEEP);
+        (self.off, self.turn) = (off, turn);
+        if let Some((kind, face, neck, lean)) = self.last {
+            if kind != body.kind {
+                let gap = neck - body.neck;
+                let bend = lean - body.lean;
+                // 재주를 넘는 중에는 이을 기울기가 없다.
+                let near = bend.abs() < 1.2;
+                self.off = gap.clamp_length_max(14.) * 0.7;
+                self.turn = if near {
+                    bend.clamp(-0.5, 0.5) * 0.7
+                } else {
+                    0.
+                };
+            }
+            if face != body.face && air {
+                self.flip = 3;
+            }
+        }
+        self.last = Some((
+            body.kind,
+            body.face,
+            body.neck + self.off,
+            body.lean + self.turn,
+        ));
+    }
+    pub(super) fn reset(&mut self) {
+        *self = Self::default();
+    }
+    /// 공중에서는 몸을 옮기고, 땅에서는 발을 붙인 채 굽히고 기울인다.
+    pub(super) fn apply(&self, pose: &mut Pose, air: bool) {
+        if air {
+            pose.foot += self.off;
+            pose.pivot = pose.foot + cel::CORE;
+            pose.swing += self.turn;
+        } else {
+            let tall = 54.;
+            pose.stretch.y *= (1. - self.off.y / tall).clamp(0.82, 1.14);
+            pose.pivot = pose.foot;
+            pose.swing += (self.off.x / tall).clamp(-0.16, 0.16);
+        }
+        self.about(pose, air);
+    }
+    /// 공중에서 돌아설 때는 비껴선 몸, 앞을 보는 몸, 반대로 비껴선 몸을 거친다.
+    fn about(&self, pose: &mut Pose, air: bool) {
+        let first = match self.last {
+            Some((2, ..)) => 197,
+            Some((12, ..)) => 199,
+            _ => {
+                pose.stretch.x *= [1., 0.94, 0.88, 0.82][usize::from(self.flip.min(3))];
+                return;
+            }
+        };
+        if !air || self.flip == 0 {
+            return;
+        }
+        pose.turn = Some(first + usize::from(self.flip == 2));
+        if self.flip == 3 {
+            pose.face = -pose.face;
+        }
+    }
+    /// 몸에 쥔 것도 몸을 따라간다. 발에서 잰 자리다.
+    pub(super) fn carry(&self, at: Vec2) -> Vec2 {
+        self.off + cel::CORE + Vec2::from_angle(self.turn).rotate(at - cel::CORE)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_new_pose_starts_near_the_old_neck_and_settles_in_four_ticks() {
+        let body = |kind, x, y, lean| cel::Body {
+            kind,
+            face: 1.,
+            neck: vec2(x, y),
+            lean,
+        };
+        let mut e = Ease::default();
+        e.step(&body(1, 0., -56., 0.4), true, false);
+        assert_eq!((e.off, e.turn), (Vec2::ZERO, 0.));
+        let new = body(12, 6., -46., -0.1);
+        e.step(&new, true, false);
+        let jump = (new.neck + e.off - vec2(0., -56.)).length();
+        assert!(jump < 4., "{jump}");
+        for _ in 0..4 {
+            e.step(&new, true, false);
+        }
+        assert!(e.off.length() < 1.2 && e.turn.abs() < 0.06);
+        // 거꾸로 선 몸에는 기울기를 잇지 않는다.
+        e.step(&body(22, 6., -10., 3.), true, false);
+        assert_eq!(e.turn, 0.);
+    }
+}

@@ -179,7 +179,7 @@ impl Crab {
         );
         n.pace = self.pace;
         n.rise = -lift.y;
-        let flat = self.flat.clamp(-0.3, 0.42);
+        let flat = self.flat.clamp(-0.3, 0.3);
         // 옆으로 돌아선 만큼 바닥에서 띄운다. 모서리가 땅을 파고들지 않는다.
         let tall = TALL * n.grow.y * (1. - flat) + 13. * n.turn.sin().abs();
         let hop = (self.hop * PI).sin() * 13.;
@@ -197,11 +197,35 @@ impl Crab {
             self.was = self.now;
         }
     }
+    /// 머리 위로 들린 동안. 끌려오던 각도에서 바로 선 각도로 몇 틱에 걸쳐 돈다.
+    pub fn hold(&mut self, f: &Foe, at: Vec2, turned: bool) {
+        self.was = self.now;
+        let fresh = self.seen.is_none();
+        let n = &mut self.now;
+        if fresh {
+            n.side = f.face;
+            n.grow = Vec2::ONE;
+        }
+        n.side = if (n.side < 0.) != turned { -1. } else { 1. };
+        n.turn = (n.turn + PI).rem_euclid(PI * 2.) - PI;
+        toward(&mut n.turn, 0., 0.62);
+        // 들린 몸은 조금 작게 그린다.
+        n.grow += (Vec2::splat(0.75) - n.grow) * 0.4;
+        n.at = at;
+        self.seen = Some((f.mood, f.age));
+        if fresh {
+            self.was = self.now;
+        }
+    }
+    /// 들린 몸의 각도, 보는 쪽, 크기.
+    pub fn held(&self) -> (f32, bool, Vec2) {
+        (self.now.turn, self.now.side > 0., self.now.grow)
+    }
     pub fn draw(&self, art: &Texture2D, alpha: f32, tint: Color) {
         let (a, b) = (&self.was, &self.now);
         let f = |a: f32, b: f32| a + (b - a) * alpha;
         let side = f(a.side, b.side);
-        let flat = self.flat.clamp(-0.3, 0.42);
+        let flat = self.flat.clamp(-0.3, 0.3);
         let grow =
             mix(a.grow, b.grow, alpha) * vec2((1. + flat * 0.45) * side.abs().max(0.6), 1. - flat);
         let jaw = f(a.jaw, b.jaw);

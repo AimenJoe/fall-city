@@ -16,16 +16,18 @@ HURL = SKID + 3
 STOP = HURL + 8
 AIR = STOP + 4
 HANG = AIR + 10
-# Half steps for the two air rows, then two more beats of the hanging cloth.
-COUNT = HANG + 2 * SWINGS
+# Half steps for the two air rows, then turning about in the air and on the rope.
+# A three-quarter view and a front view of each. The game mirrors the first one.
+TURNS = [(27, -42), (27, -84), (CLING + 2, -42), (CLING + 2, -84)]
+COUNT = HANG + len(TURNS)
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16
 
 
 def move(i):
     if i >= HANG:
-        beat, i = divmod(i - HANG, SWINGS)
-        return cling(i, beat + 1)
+        pose, yaw = TURNS[i - HANG]
+        return {name: Z(yaw) @ bone for name, bone in move(pose).items()}
     if i >= AIR:
         i = (24.5 if i < AIR + 5 else 94.5) + (i - AIR) % 5
     # 100 braces against the line, 101-116 keep running with it in hand.

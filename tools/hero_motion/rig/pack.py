@@ -34,6 +34,7 @@ ticks = [[36 + 5 * k + [9, 11, 12, 14, 15].index(t) if t in (9, 11, 12, 14, 15) 
 measured = Path(__file__).with_name("tips.json")
 if "--check" not in sys.argv:
     measured.write_text((src / "tips.json").read_text() + "\n")
+    measured.with_name("cloth.json").write_text((src / "cloth.json").read_text() + "\n")
 
 
 def unroll(turns, way):
@@ -71,6 +72,15 @@ for name, array, ty in [
     value = json.dumps(array)
     js += f"const {name} = {value};\n"
     rs += f"#[rustfmt::skip]\npub(super) const {name.upper()}: [{ty}; {len(array)}] = {value};\n"
+cloth = json.loads(measured.with_name("cloth.json").read_text())
+for name in ("neck", "cutneck", "comboneck"):
+    value = json.dumps(cloth[name])
+    if name != "comboneck":
+        js += f"const {name} = {value};\n"
+    rs += f"#[rustfmt::skip]\npub(super) const {name.upper()}: [[f32; 3]; {len(cloth[name])}] = {value};\n"
+# The combo sheets still carry painted tails. The hung cloth takes over from them.
+tails = json.dumps(cloth["tails"])
+rs += f"#[rustfmt::skip]\npub(super) const TAILS: [[[[f32; 2]; 8]; 2]; {len(cloth['tails'])}] = {tails};\n"
 emit(root / "src/hook/cel_map.rs", rs)
 emit(root / "web/sprites/cel-map.js", js)
 if "--check" in sys.argv:
@@ -102,7 +112,7 @@ def loose(cell):
 
 
 for name, n, w, h, cols in [
-    ("moves", 209, 192, 192, 10),
+    ("moves", 201, 192, 192, 10),
     ("arc", 51, 288, 224, 6),
     ("palm", 17, 288, 192, 6),
     ("followups", 41, 288, 224, 6),
