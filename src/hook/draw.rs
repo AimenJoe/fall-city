@@ -126,6 +126,7 @@ fn ground_cut(mid: Vec2, chain: u8, face: f32, k: f32, rush: bool) {
 // One sampled pose per simulation tick. A hit stop repeats the same
 // cell, and a buffered link replaces the recovery immediately.
 mod cel;
+mod crab;
 mod guard;
 use cel::Cel;
 
@@ -160,6 +161,7 @@ pub struct Show {
     seed: u32,
     /// 문지기마다 디딘 발과 사슬. 적 순서와 같고, 문지기가 아니면 쓰지 않는다.
     guards: Vec<guard::Guard>,
+    crabs: Vec<crab::Crab>,
     guard_art: guard::Art,
     pub touch: bool,
 }
@@ -237,6 +239,7 @@ impl Show {
             cheer: 0,
             seed: 1,
             guards: vec![],
+            crabs: vec![],
             guard_art: guard::Art::new(&full),
             touch: false,
         }
@@ -263,6 +266,7 @@ impl Show {
         self.shake = 0.;
         self.cheer = 0;
         self.guards.clear();
+        self.crabs.clear();
     }
     fn rnd(&mut self, a: f32, b: f32) -> f32 {
         self.seed = self
@@ -525,6 +529,26 @@ impl Show {
             }
         }
         self.bits.retain(|b| b.age < b.life);
+        self.crabs.resize_with(s.foes.len(), Default::default);
+        for (i, f) in s.foes.iter().enumerate() {
+            if f.kind != Kind::Crab || matches!(f.mood, Mood::Dead | Mood::Held) {
+                self.crabs[i] = crab::Crab::default();
+                continue;
+            }
+            self.crabs[i].tick(f, s.hero.chest());
+            if self.crabs[i].thud {
+                let foot = f.at + f.size() * vec2(0.5, 1.);
+                self.spray(
+                    foot,
+                    7,
+                    4.,
+                    9.,
+                    color_u8!(150, 176, 190, 170),
+                    Look::Dust,
+                    22.,
+                );
+            }
+        }
         self.guards.resize_with(s.foes.len(), Default::default);
         for (i, f) in s.foes.iter().enumerate() {
             if f.kind != Kind::Guard || f.mood == Mood::Dead {
@@ -682,7 +706,7 @@ impl Show {
             self.slab(at, q.size);
         }
         for (i, f) in s.foes.iter().enumerate().filter(|(_, f)| visible(f.mid())) {
-            self.foe(f, self.guards.get(i), alpha);
+            self.foe(f, i, alpha);
         }
         self.sight(s, alpha);
         self.rope(s, alpha);
@@ -887,16 +911,14 @@ impl Show {
         };
         self.part(sheet::BELL, top, turn, false, Vec2::splat(1.05), c);
     }
-    fn foe(&self, f: &Foe, guard: Option<&guard::Guard>, alpha: f32) {
+    fn foe(&self, f: &Foe, i: usize, alpha: f32) {
         if matches!(f.mood, Mood::Dead | Mood::Held) {
             return;
         }
         let size = f.size();
         let at = mix(f.was, f.at, alpha);
         let foot = at + vec2(size.x * 0.5, size.y);
-        let t = self.time as f32;
         let right = f.face > 0.;
-        let side = if right { 1. } else { -1. };
         let tint = if f.flash > 0 {
             color_u8!(255, 150, 120, 255)
         } else {
@@ -905,68 +927,24 @@ impl Show {
         let age = f.age as f32;
         match f.kind {
             Kind::Crab => {
-                let (mut turn, mut grow) = (0., Vec2::ONE);
-                let mut p = foot;
-                match f.mood {
-                    Mood::Walk => p.y -= (t * 0.45 + foot.x * 0.1).sin().abs() * 2.4,
-                    Mood::Tell => {
-                        // 입을 크게 벌리고 움츠린다. 색이 아니라 꼴로 읽힌다.
-                        let k = (age / f.tell() as f32).min(1.);
-                        grow = vec2(1.16 - 0.1 * k, 1.16 + 0.12 * k);
-                        turn = -side * 0.25 * k;
-                        p.x += (t * 2.4).sin() * 2. * k;
-                    }
-                    Mood::Strike => {
-                        turn = side * 0.3;
-                        grow = Vec2::splat(1.14);
-                    }
-                    Mood::Flung | Mood::Pulled => {
-                        turn = age * 0.5 * side;
-                        p.y -= size.y * 0.5;
-                    }
-                    Mood::Stunned => turn = PI + (t * 0.2).sin() * 0.1,
-                    _ => {}
+                if !matches!(f.mood, Mood::Flung | Mood::Pulled) {
+                    self.shadow(foot, 26.);
                 }
-
-                let (frame, row) = match f.mood {
-                    Mood::Tell => ((age / f.tell() as f32 * 7.).round().min(7.), 1.),
-                    Mood::Strike => (7., 1.),
-                    _ => (((self.time / 3) % 8) as f32, 0.),
-                };
-                let center = match f.mood {
-                    Mood::Flung | Mood::Pulled => p,
-                    Mood::Stunned => {
-                        self.stars(foot - vec2(0., 52.));
-                        foot - vec2(0., 21.)
-                    }
-                    _ => {
-                        self.shadow(foot, 26.);
-                        p - vec2(0., 19. * grow.y)
-                    }
-                };
-                let dims = vec2(80., 64.) * grow;
-                draw_texture_ex(
-                    &self.clamp,
-                    center.x - dims.x / 2.,
-                    center.y - dims.y / 2.,
-                    tint,
-                    DrawTextureParams {
-                        source: Some(Rect::new(frame * 160., row * 128., 160., 128.)),
-                        dest_size: Some(dims),
-                        rotation: turn,
-                        flip_x: right,
-                        ..Default::default()
-                    },
-                );
+                if let Some(crab) = self.crabs.get(i) {
+                    crab.draw(&self.clamp, alpha, tint);
+                }
+                if f.mood == Mood::Stunned {
+                    self.stars(foot - vec2(0., 52.));
+                }
                 if f.mood == Mood::Tell {
-                    self.alarm(p - vec2(0., 66.), age / f.tell() as f32);
+                    self.alarm(foot - vec2(0., 66.), age / f.tell() as f32);
                 }
             }
             Kind::Guard => {
                 self.shadow(foot, 62.);
                 let tell = f.tell() as f32;
                 let p = foot;
-                if let Some(guard) = guard {
+                if let Some(guard) = self.guards.get(i) {
                     let (art, k) = self.sheet();
                     guard.draw(art, &self.guard_art, k == 1., alpha, tint);
                 }
