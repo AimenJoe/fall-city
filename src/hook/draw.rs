@@ -77,6 +77,52 @@ impl SwingLegs {
         }
     }
 }
+// Quadratic blade paths in hero-local coordinates. The horizontal strike
+// lies on the blade line of cel 27, 35 units above the planted soles.
+fn edge(chain: u8, face: f32, t: f32) -> Vec2 {
+    let (start, control, end) = match chain {
+        2 => (vec2(22., 26.), vec2(91., 24.), vec2(66., -64.)),
+        3 => (vec2(0., -76.), vec2(92., -59.), vec2(76., 30.)),
+        _ => (vec2(-32., -4.), vec2(32., -4.), vec2(87., -4.)),
+    };
+    let point = start.lerp(control, t).lerp(control.lerp(end, t), t);
+    vec2(point.x * face, point.y)
+}
+
+fn ground_cut(mid: Vec2, chain: u8, face: f32, k: f32, rush: bool) {
+    let (contact, width) = match chain {
+        2 => (0.48, 10.),
+        3 => (0.84, 14.),
+        _ => (1., 6.),
+    };
+    let head = contact + (1. - contact) * (k * 3.).min(1.);
+    let tail = if chain <= 1 { k } else { k * k };
+    let light = 1. - k * k;
+    let color = if rush { HOT } else { PALE };
+    // Shared cross sections keep the white edge and ember trail joined.
+    let section = |u: f32| {
+        let t = tail + (head - tail) * u;
+        let p = mid + edge(chain, face, t);
+        let tangent = edge(chain, face, t + 0.01) - edge(chain, face, t - 0.01);
+        let normal = tangent.normalize_or_zero().perp() * face;
+        let half = normal * (width * (4. * u * (1. - u)).sqrt() * light);
+        [p - half, p + half, p + half * 1.7]
+    };
+    let mut a = section(0.);
+    for i in 1..=24 {
+        let b = section(i as f32 / 24.);
+        for (j, c) in [fade(color, 0.95 * light), fade(THREAD, 0.72 * light)]
+            .into_iter()
+            .enumerate()
+        {
+            draw_triangle(a[j], b[j], a[j + 1], c);
+            draw_triangle(a[j + 1], b[j], b[j + 1], c);
+        }
+        draw_line(a[0].x, a[0].y, b[0].x, b[0].y, 2., fade(WHITE, light));
+        a = b;
+    }
+}
+
 fn slash_cell(age: u8) -> usize {
     if age < T.windup {
         24 + age as usize * 3 / T.windup as usize
@@ -1426,15 +1472,14 @@ impl Show {
         if k >= 1. {
             return;
         }
-        let rush = h.v.length() > T.rush || (h.chain == 3 && h.ground);
+        let rush = h.v.length() > T.rush;
+        if h.ground && h.swing_dir.y == 0. {
+            ground_cut(mid, h.chain, h.swing_dir.x, k, rush || h.chain == 3);
+            return;
+        }
         let (r, from, arc) = if h.ground {
             let base = h.swing_dir.y.atan2(h.swing_dir.x);
-            let side = if h.chain == 2 { -h.face } else { h.face };
-            (
-                if h.chain == 3 { 87. } else { 78. },
-                base - 1.35 * side,
-                2.7 * side,
-            )
+            (78., base - 1.35 * h.face, 2.7 * h.face)
         } else {
             (82., -FRAC_PI_2 - 0.4 * h.face, TAU * h.face)
         };
@@ -1559,6 +1604,28 @@ impl Show {
 #[cfg(test)]
 mod cel_tests {
     use super::*;
+    #[test]
+    fn grounded_blade_paths_mirror_and_keep_separate_axes() {
+        for i in 0..=24 {
+            let t = i as f32 / 24.;
+            for chain in 1..=3 {
+                let p = edge(chain, 1., t);
+                assert_eq!(edge(chain, -1., t), vec2(-p.x, p.y));
+                assert!(p.y <= BODY.y / 2.);
+                if chain == 1 {
+                    assert_eq!(p.y, -4.);
+                }
+                if i > 0 {
+                    let d = p - edge(chain, 1., (i - 1) as f32 / 24.);
+                    assert!(match chain {
+                        1 => d.x > 0.,
+                        2 => d.y < 0.,
+                        _ => d.y > 0.,
+                    });
+                }
+            }
+        }
+    }
     #[test]
     fn slash_reaches_forward_only_during_active_ticks() {
         assert_eq!(slash_cell(0), 24);
