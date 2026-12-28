@@ -1,5 +1,5 @@
 //! CEL 길잡이의 그림 선택과 접점. 시뮬레이션에는 쓰지 않는다.
-use super::{cloth, Mark, Rope, Stage, BODY, T};
+use super::{Mark, Rope, Stage, BODY, T};
 use crate::hook::{
     cel_map,
     map::{Cell, Map, Tile},
@@ -148,6 +148,13 @@ fn hang_cell(legs: u8, swing: Option<u8>) -> usize {
         Some(age) => 147 + cel_map::ARCS[usize::from(age).min(16)],
         None => 141 + usize::from(legs.min(5)),
     }
+}
+
+/// 앞 타를 거두던 중이나 다 거둔 뒤에 늦게 이으면, 거두던 그림을 되감아 검을 다시 가져간다.
+/// `from`은 이은 틱에 보이던 앞 타의 칸이다.
+pub(super) fn rewind(chain: u8, age: u8, from: u8) -> Option<usize> {
+    let (steps, back) = (if chain == 2 { 2 } else { 3 }, from.checked_sub(12)?);
+    (chain > 1 && age < steps).then(|| usize::from(12 + back * (2 - age) / 3))
 }
 
 fn painted_cell(index: usize, legs: u8) -> usize {
@@ -502,6 +509,8 @@ pub(super) struct Pose {
     pub foot: Vec2,
     pub pivot: Vec2,
     pub size: Vec2,
+    /// 앞 타의 거두는 칸으로 되감는 중이면 그 칸.
+    pub rewind: Option<usize>,
     /// 잡은 적이 머리 위로 올라간 만큼. 0에서 7까지.
     pub lift: usize,
     /// 줄에 끌려온 적이 손에 닿기까지 남은 거리.
@@ -545,11 +554,13 @@ impl Frame {
         } else {
             pose.swing
         };
-        let combo = level
-            .and_then(|t| palm_frame(h.chain.max(1), t))
+        let back = pose.rewind.filter(|_| level.is_some());
+        let combo = back
+            .filter(|_| h.chain == 2)
+            .or(level.and_then(|t| palm_frame(h.chain.max(1), t)))
             .map(|cell| (Sheet::Palm, cell, vec2(288., 192.), 41.))
-            .or(level
-                .and_then(|t| followup_frame(h.chain, t))
+            .or(back
+                .or(level.and_then(|t| followup_frame(h.chain, t)))
                 .map(|cell| (Sheet::Followups, cell, vec2(288., 224.), 41.)))
             .or(cut.map(|age| {
                 let cell = arc_cell(h.ground, h.swing_dir.y, age);
@@ -641,16 +652,16 @@ fn kind(cell: usize) -> u8 {
     }
 }
 
-/// 목도리가 매달린 자리, 그리고 그 칸에 함께 그려진 자락.
-pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32, Option<cloth::Painted>) {
+/// 목도리가 매달린 자리와 윗몸의 기울기.
+pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32) {
     let f = Frame::of(s, pose);
-    let (neck, combo) = match f.sheet {
-        Sheet::Moves => (cel_map::NECK[f.cell], None),
-        Sheet::Arc => (cel_map::CUTNECK[f.cell], None),
-        Sheet::Palm => (cel_map::COMBONECK[f.cell], Some(f.cell)),
-        Sheet::Followups => (cel_map::COMBONECK[17 + f.cell], Some(17 + f.cell)),
+    let neck = match f.sheet {
+        Sheet::Moves => cel_map::NECK[f.cell],
+        Sheet::Arc => cel_map::CUTNECK[f.cell],
+        Sheet::Palm => cel_map::COMBONECK[f.cell],
+        Sheet::Followups => cel_map::COMBONECK[17 + f.cell],
     };
-    // 자락의 표는 규칙의 단위라 배율은 눌리고 늘어난 만큼만 곱한다.
+    // 목의 표는 규칙의 단위라 배율은 눌리고 늘어난 만큼만 곱한다.
     let squash = if f.sheet == Sheet::Moves {
         f.scale
     } else {
@@ -658,11 +669,7 @@ pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32, Option<cloth::Painte
     };
     let at = pose.foot + vec2(neck[0] * pose.face, neck[1]) * squash;
     let at = pose.pivot + Vec2::from_angle(f.swing).rotate(at - pose.pivot);
-    (
-        at,
-        neck[2] + f.swing * pose.face,
-        combo.map(|c| cloth::painted(c, at, pose.foot, pose.face)),
-    )
+    (at, neck[2] + f.swing * pose.face)
 }
 
 impl Cel {
@@ -779,6 +786,19 @@ mod tests {
         let strip = include_bytes!("../../../assets/hook/followups.png");
         assert_eq!(&strip[16..20], &1728u32.to_be_bytes());
         assert_eq!(&strip[20..24], &1568u32.to_be_bytes());
+    }
+    #[test]
+    fn a_late_link_rewinds_the_recovery_it_interrupted() {
+        for chain in [2, 3] {
+            assert!((0..12).all(|from| rewind(chain, 0, from).is_none()));
+            for from in 12..=16u8 {
+                let cells: Vec<_> = (0..6).map_while(|t| rewind(chain, t, from)).collect();
+                assert_eq!(cells.len(), usize::from(chain));
+                assert!(cells[0] <= from.into() && cells.is_sorted_by(|a, b| a >= b));
+                assert!(cells.last().unwrap() - 12 <= 1);
+            }
+        }
+        assert!(rewind(1, 0, 16).is_none());
     }
     #[test]
     fn palm_strip_is_locked_to_opener_age() {

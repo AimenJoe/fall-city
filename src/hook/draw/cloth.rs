@@ -3,10 +3,7 @@
 //! 모양은 리그의 `scarf.py`와 같다. 여덟 마디가 목에서 끝으로 굽이치고, 그 천을 같은
 //! 빛과 색으로 점을 찍어 그린다. 다른 것은 처지는 각과 뻗는 쪽이 몸짓이 아니라 움직임을
 //! 따라 이어진다는 것뿐이다. 규칙은 읽지도 바꾸지도 않는다.
-use super::super::{
-    cel_map,
-    map::{Cell, Map, TILE},
-};
+use super::super::map::{Cell, Map, TILE};
 use macroquad::prelude::*;
 use std::{
     cell::RefCell,
@@ -37,8 +34,6 @@ const FOLD: [[u32; 4]; 2] = [[0x441628, 0x831629, 0xb51627, 0xef4231]; 2];
 const HEM: [u32; 4] = [0x5e2c40, 0x9c4a52, 0xd9907c, 0xf0b09a];
 
 type Sheet = [[Vec3; 4]; ROWS];
-/// 그림에 함께 그려진 두 자락의 마디. 목에서 잰다.
-pub(super) type Painted = [[Vec2; JOINTS]; 2];
 
 pub(super) struct Cloth {
     tails: Tails,
@@ -53,8 +48,6 @@ pub(super) struct Pull<'a> {
     /// 몸통이 앞으로 기운 각. 뒤로 젖히면 음수다.
     pub lean: f32,
     pub map: &'a Map,
-    /// 그림에 천이 함께 그려진 칸이면 그 자락들.
-    pub painted: Option<Painted>,
     pub still: bool,
 }
 
@@ -76,8 +69,6 @@ struct Tails {
     room: f32,
     /// 등 뒤가 막혀 아래로 늘어진 만큼.
     droop: f32,
-    /// 그려진 자락에서 이어받은 뒤 남은 어긋남.
-    rest: Painted,
 }
 
 impl Default for Tails {
@@ -96,7 +87,6 @@ impl Default for Tails {
             wave: 0.,
             room: 1.,
             droop: 0.,
-            rest: [[Vec2::ZERO; JOINTS]; 2],
         }
     }
 }
@@ -149,7 +139,7 @@ impl Tails {
             // 멈춘 첫 틱에 몸 그림이 바뀐다. 천은 흐르지 않고 목과 등만 따라간다.
             let moved = self.neck != p.neck;
             self.neck = p.neck;
-            if moved && p.painted.is_none() && p.face == self.face {
+            if moved && p.face == self.face {
                 self.clear(p.lean);
                 self.now = self.shape(p);
             }
@@ -178,9 +168,6 @@ impl Tails {
             for v in self.was.iter_mut().flatten().flatten() {
                 v.x = -v.x;
             }
-            for v in self.rest.iter_mut().flatten() {
-                v.x = -v.x;
-            }
         }
         self.wind += (step.clamp_length_max(16.) - self.wind) * 0.3;
         let rush = (self.wind.length() / 7.).min(1.4);
@@ -197,20 +184,6 @@ impl Tails {
         self.trail.rotate_right(1);
         self.trail[0] = next;
         self.clear(p.lean);
-        for v in self.rest.iter_mut().flatten() {
-            *v *= 0.72;
-        }
-        if let Some(painted) = p.painted {
-            // 함께 그려진 천의 자리를 적어 두어, 그 칸이 끝나는 틱에 그대로 이어받는다.
-            self.rest = [[Vec2::ZERO; JOINTS]; 2];
-            let own = self.shape(p);
-            for (k, tail) in painted.iter().enumerate() {
-                for (n, at) in tail.iter().enumerate() {
-                    let mid = (own[k][n][1] + own[k][n][2]) * 0.5;
-                    self.rest[k][n] = vec2(at.x * self.face, at.y) - vec2(mid.x, -mid.z) * METRE;
-                }
-            }
-        }
         self.now = self.shape(p);
     }
     /// 등과 다리에 가리지 않게 몸에서 비켜난다. 거꾸로 돌면 등을 따라 함께 돈다.
@@ -237,8 +210,7 @@ impl Tails {
             })
             .count() as f32
             / 8.;
-        let goal = if p.painted.is_some() { 0. } else { 1. - free };
-        self.droop += (goal - self.droop) * 0.3;
+        self.droop += (1. - free - self.droop) * 0.3;
         let mut out = [[[Vec3::ZERO; 4]; ROWS]; 2];
         for (k, sheet) in out.iter_mut().enumerate() {
             let c = k as f32;
@@ -267,11 +239,9 @@ impl Tails {
                         * Mat3::from_rotation_y(pitch + bend.to_radians())
                         * Mat3::from_rotation_x((31. * u * (wave + 0.8).sin()).to_radians());
                 let wide = (0.068 - 0.024 * c) * (1. - 0.38 * (i as f32 / 8.).powi(3));
-                let rest = self.rest[k][n] / METRE;
-                let base = at + vec3(rest.x, 0., -rest.y);
                 for (v, w) in row.iter_mut().zip(LANES) {
                     let x = if i == JOINTS { len + 0.053 * w } else { 0. };
-                    *v = base + turn * vec3(x, 0.016 * w * w, wide * w);
+                    *v = at + turn * vec3(x, 0.016 * w * w, wide * w);
                 }
                 at += turn * vec3(len, 0., 0.);
             }
@@ -506,17 +476,6 @@ impl Loom {
     }
 }
 
-/// 3연격 그림에 함께 그려진 자락의 마디를 목에서 잰다.
-pub(super) fn painted(cell: usize, neck: Vec2, foot: Vec2, face: f32) -> Painted {
-    let mut out = [[Vec2::ZERO; JOINTS]; 2];
-    for (tail, drawn) in out.iter_mut().zip(&cel_map::TAILS[cell]) {
-        for (p, q) in tail.iter_mut().zip(drawn) {
-            *p = foot + vec2(q[0] * face, q[1]) - neck;
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -527,7 +486,6 @@ mod tests {
             face: s.hero.face,
             lean: 0.,
             map: &s.map,
-            painted: None,
             still: s.freeze > 0,
         }
     }
