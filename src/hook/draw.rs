@@ -139,6 +139,8 @@ pub struct Show {
     /// 매달린 몸이 줄 쪽으로 기운 각도.
     sway: f32,
     fall: Option<cel::Fall>,
+    /// 미끄러지며 돈 뒤 달려 나가기까지 웅크림을 지키는 틱.
+    skid: u8,
     /// 쓰러진 동안 주인공 말고 모두를 덮는 어둠. 0에서 1까지.
     dusk: f32,
     idle: u32,
@@ -220,6 +222,7 @@ impl Show {
             footing: cel::Footing::default(),
             sway: 0.,
             fall: None,
+            skid: 0,
             dusk: 0.,
             idle: 0,
             landing: 0,
@@ -247,6 +250,7 @@ impl Show {
         self.footing = cel::Footing::default();
         self.sway = 0.;
         self.fall = None;
+        self.skid = 0;
         self.dusk = 0.;
         self.idle = 0;
         self.time = 0;
@@ -472,6 +476,22 @@ impl Show {
                     turn: 0.,
                 });
             }
+        }
+        self.skid = match cel::skid(s) {
+            Some(_) => 3,
+            None => self.skid.saturating_sub(1),
+        };
+        if s.freeze == 0 && cel::skid(s) == Some(172) {
+            let at = h.at + vec2(BODY.x * 0.5 - h.face * 20., BODY.y);
+            self.spray(
+                at,
+                2,
+                2.4,
+                8.,
+                color_u8!(150, 176, 190, 150),
+                Look::Dust,
+                18.,
+            );
         }
         self.dusk = (self.dusk + if h.down > 0 { 0.07 } else { -0.05 }).clamp(0., 1.);
         if cel::Fall::step(&mut self.fall, s) {
@@ -1141,7 +1161,13 @@ impl Show {
         let sag = (slack * 0.4).min(60.);
         let at = |i: i32| {
             let k = i as f32 / n as f32;
-            from + d * k + vec2(0., sag * (k * PI).sin())
+            let p = from + d * k;
+            // 처진 줄은 바닥 속으로 들어가지 않고 그 위에 눕는다.
+            let (top, low) = (Cell::at(p), p.y + sag * (k * PI).sin());
+            let floor = (top.1 + 1..=Cell::at(vec2(p.x, low)).1)
+                .find(|y| !s.map.get(top).blocks() && s.map.get(Cell(top.0, *y)).blocks())
+                .map_or(low, |y| y as f32 * TILE - 4.);
+            vec2(p.x, low.min(floor.max(p.y)))
         };
         for (w, c) in [(8., INK), (4.4, THREAD)] {
             for i in 0..n {
@@ -1179,10 +1205,11 @@ impl Show {
         } else if h.thrown > 0 {
             // The simulation owns the projectile from the first tick of release.
             200 + (14 - h.thrown as usize) * 8 / 14
-        } else if matches!(
-            s.rope,
-            Rope::Stuck { .. } | Rope::Fly { .. } | Rope::Yank { .. }
-        ) {
+        } else if !matches!(s.rope, Rope::Idle)
+            // 매달리지 않았으면 줄이 있어도 베는 몸짓이 먼저다.
+            && (cel::hangs(s, &self.footing)
+                || h.swing.is_none() && !cel::trails(s, &self.footing))
+        {
             96 + t * 32 / 40 % 32
         } else if let Some(age) = h.swing {
             128 + age as usize * 32 / h.duration() as usize
@@ -1253,6 +1280,14 @@ impl Show {
             (foot, pivot, swing)
         };
         let fall = self.fall.as_ref();
+        let skid = match index {
+            32..=63 => cel::skid(s),
+            // 멈춰 서는 한두 틱에 벌떡 섰다가 다시 달리지 않는다.
+            0..=31 if self.skid > 0 => Some(174),
+            _ => None,
+        };
+        let own = fall.map(cel::Fall::cell).or(skid).or(cel::hurl(s, index));
+        let swing = if skid.is_some() { 0. } else { swing };
         // 누운 몸은 잠깐 남았다가 실이 풀리듯 옅어진다.
         let (foot, pivot, swing, tint) = fall.map_or((foot, pivot, swing, tint), |f| {
             // 달리던 기울기는 두고, 등이 땅에 묻히지 않게 놓는다.
@@ -1268,7 +1303,7 @@ impl Show {
                 hold: cel::hold(s, &self.footing),
                 stride,
                 face: fall.map_or(h.face, |f| f.face),
-                fall: fall.map(cel::Fall::cell),
+                own,
                 foot,
                 pivot,
                 size,
@@ -1295,7 +1330,7 @@ impl Show {
         // 빛의 머리는 그 틱의 검끝이고, 꼬리는 칼을 들어 올린 자리에서 뒤따라온다.
         // 땅에서 위아래로 벨 때 맞는 네모는 몸 앞뒤로 같은 폭이다. 검끝이 멈춘 뒤에도
         // 빛은 그 폭의 뒤쪽 끝까지 미끄러져 나간다.
-        let hanging = !h.ground && cel::hold(s, &self.footing) == cel::Hold::Hang;
+        let hanging = !h.ground && cel::hangs(s, &self.footing);
         let r = if h.ground { 78. } else { 82. };
         let edge = |age| cel::edge(h.ground, h.swing_dir.y, hanging, age);
         let (start, head) = if h.ground {

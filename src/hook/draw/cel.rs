@@ -33,12 +33,11 @@ pub(super) const CORE: Vec2 = vec2(0., -31.);
 /// 그림 속 왼주먹. 매달릴 때는 축에서, 나머지는 발에서 잰다.
 const FIST: Vec2 = vec2(3., -51.);
 const REACH: Vec2 = vec2(25., -47.);
-/// 팔을 뻗지 않은 평소 자세의 앞주먹.
-const REST: Vec2 = vec2(9., -37.);
 
 fn line(s: &Stage) -> Option<Vec2> {
     let tip = match s.rope {
-        Rope::Idle | Rope::Back { .. } => return None,
+        Rope::Idle => return None,
+        Rope::Back { tip } => tip,
         Rope::Fly { aim, .. } => aim.at,
         Rope::Yank { foe, .. } => s.foes[foe].mid(),
         Rope::Stuck { at, foe, .. } => foe.map_or(at, |i| s.foes[i].mid()),
@@ -56,6 +55,17 @@ pub(super) fn hold(s: &Stage, footing: &Footing) -> Hold {
         Some(d) if d.y > d.length() * low => Hold::Reach,
         _ => Hold::Hang,
     }
+}
+
+/// 줄에 매달려 있는가. 줄이 없으면 어떤 자세로도 쥐지 않는다.
+pub(super) fn hangs(s: &Stage, footing: &Footing) -> bool {
+    !matches!(s.rope, Rope::Idle) && hold(s, footing) == Hold::Hang
+}
+
+/// 땅에서 갈고리를 지나쳐 줄이 등 뒤로 넘어갔는가. 앞으로 뻗은 손에서 줄이 나오면
+/// 몸을 꿰뚫어 보이므로 허리에서 끌고 간다.
+pub(super) fn trails(s: &Stage, footing: &Footing) -> bool {
+    footing.planted(s) && line(s).is_some_and(|d| d.x * s.hero.face < -14.)
 }
 
 /// 다음 틱의 기울기. 줄이 늘어지면 몸이 다시 곧게 처진다.
@@ -88,11 +98,12 @@ pub(super) fn sink(s: &Stage, footing: &Footing) -> Vec2 {
 pub(super) fn hand(s: &Stage, footing: &Footing, sway: f32) -> Vec2 {
     let turn = Vec2::from_angle(sway);
     let side = vec2(s.hero.face, 1.);
-    // 빗나간 줄이 돌아오는 동안 몸은 평소 자세다. 매달린 주먹 자리에서 줄이 나오면 안 된다.
-    if matches!(s.rope, Rope::Back { .. }) {
-        return REST * side;
+    if trails(s, footing) {
+        return vec2(-7., -33.) * side;
     }
     match hold(s, footing) {
+        // 매달리지 않고 베는 동안에는 줄이 허리에 걸린다.
+        Hold::Reach | Hold::Tow if s.hero.swing.is_some() => CORE,
         Hold::Hang => CORE + sink(s, footing) + turn.rotate(FIST * side),
         Hold::Reach => CORE + turn.rotate(REACH * side - CORE),
         Hold::Tow => REACH * side,
@@ -137,7 +148,7 @@ impl Footing {
         }
     }
     fn planted(&self, s: &Stage) -> bool {
-        self.set && !matches!(s.rope, Rope::Idle | Rope::Back { .. })
+        self.set && !matches!(s.rope, Rope::Idle)
     }
 }
 
@@ -264,6 +275,22 @@ impl Fall {
     }
 }
 
+/// 몸은 새 쪽을 보는데 발은 아직 앞서 가던 쪽으로 미끄러질 때. 느려질수록 일어선다.
+pub(super) fn skid(s: &Stage) -> Option<usize> {
+    let h = &s.hero;
+    let back = -h.v.x * h.face;
+    let free = h.swing.is_none() && h.holding.is_none() && matches!(s.rope, Rope::Idle);
+    (h.ground && free && back > 0.8).then_some(match back {
+        b if b > 3.6 => 172,
+        b if b > 1.9 => 173,
+        _ => 174,
+    })
+}
+/// 공중에서 던지는 여덟 장. 땅의 던지기와 같은 틱에 넘어간다.
+pub(super) fn hurl(s: &Stage, index: usize) -> Option<usize> {
+    (!s.hero.ground && (200..208).contains(&index)).then(|| index - 200 + 175)
+}
+
 /// 땅에 선 채 줄을 던지거나 당길 때. 버티는 한 장과, 줄을 쥐고 달리는 16장.
 pub(super) fn tow_cell(stride: Option<usize>) -> usize {
     stride.map_or(100, |i| 101 + i / 2)
@@ -332,8 +359,8 @@ pub(super) struct Pose {
     pub hold: Hold,
     pub stride: Option<usize>,
     pub face: f32,
-    /// 쓰러지는 중이면 그 칸.
-    pub fall: Option<usize>,
+    /// 표에 없는 자세(쓰러지기, 공중 던지기, 미끄러지며 돌기)의 칸.
+    pub own: Option<usize>,
     pub foot: Vec2,
     pub pivot: Vec2,
     pub size: Vec2,
@@ -378,8 +405,7 @@ impl Cel {
                 (
                     &self.moves,
                     match pose.hold {
-                        _ if pose.fall.is_some() => pose.fall.unwrap_or(0),
-                        _ if !roped => painted_cell(index, 0),
+                        _ if !roped => pose.own.unwrap_or_else(|| painted_cell(index, 0)),
                         Hold::Tow => tow_cell(pose.stride),
                         Hold::Reach => 32 + usize::from(pose.legs),
                         Hold::Hang => hang_cell(pose.legs, h.swing),
@@ -437,14 +463,18 @@ mod tests {
     use super::*;
     use crate::hook::{draw::SwingLegs, T};
     #[test]
-    fn a_rope_coming_back_ends_at_the_open_hand() {
+    fn a_rope_coming_back_stays_in_the_raised_fist() {
         let mut s = Stage::with("######\n#.P..#\n######");
         s.hero.ground = false;
         for face in [-1., 1.] {
             s.hero.face = face;
-            s.rope = Rope::Back { tip: s.hero.at };
-            let hand = hand(&s, &Footing::default(), 0.4);
-            assert_eq!(hand, REST * vec2(face, 1.));
+            s.rope = Rope::Back {
+                tip: s.hero.at - vec2(0., 200.),
+            };
+            // 줄이 돌아오는 동안 몸도 매달린 자세라 줄 끝은 그 주먹에 있다.
+            assert!(hangs(&s, &Footing::default()));
+            let hand = hand(&s, &Footing::default(), 0.);
+            assert_eq!(hand, CORE + FIST * vec2(face, 1.));
         }
     }
     #[test]
@@ -495,6 +525,35 @@ mod tests {
             let live = at(T.windup) * way;
             assert!(live.rem_euclid(360.) >= reach, "{y} {live}");
             assert!((at(T.windup) - at(T.windup - 1)) * way > 30.);
+        }
+    }
+    #[test]
+    fn a_turn_brakes_before_it_runs() {
+        let mut s = Stage::with("####################\n#..................#\n#.........P........#\n####################");
+        s.foes.clear();
+        let run = |s: &mut Stage, x: f32, n: usize| {
+            (0..n)
+                .map(|_| {
+                    let mut a = crate::hook::Input::default();
+                    a.stick.x = x;
+                    s.step(a);
+                    skid(s)
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(run(&mut s, 1., 30).iter().all(Option::is_none));
+        let turn: Vec<_> = run(&mut s, -1., 20).into_iter().flatten().collect();
+        assert_eq!(turn.first(), Some(&172));
+        assert!(turn.windows(2).all(|w| w[0] <= w[1]) && turn.len() < 12);
+        assert_eq!(skid(&s), None);
+    }
+    #[test]
+    fn a_throw_without_a_floor_keeps_both_boots_up() {
+        let mut s = Stage::with("######\n#.P..#\n######");
+        for (ground, cells) in [(true, None), (false, Some((175, 182)))] {
+            s.hero.ground = ground;
+            assert_eq!(hurl(&s, 200).zip(hurl(&s, 207)), cells);
+            assert_eq!(hurl(&s, 199), None);
         }
     }
     #[test]
@@ -596,7 +655,7 @@ mod tests {
             assert_eq!(painted_cell(i, 0), if i < 8 { i } else { 109 + i });
         }
         let sheet = include_bytes!("../../../assets/hook/cels.png");
-        assert_eq!(&sheet[20..24], &(192u32 * 18).to_be_bytes());
+        assert_eq!(&sheet[20..24], &(192u32 * 19).to_be_bytes());
         for i in 32..304 {
             assert_eq!(painted_cell(i, 5) < 100, !(96..128).contains(&i));
         }
