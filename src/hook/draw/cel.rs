@@ -43,6 +43,10 @@ fn line(s: &Stage) -> Option<Vec2> {
 }
 
 pub(super) fn hold(s: &Stage, footing: &Footing) -> Hold {
+    footing.kept.map_or_else(|| reach(s, footing), |k| k.0)
+}
+/// 지금 틱만 보고 고른 자세.
+fn reach(s: &Stage, footing: &Footing) -> Hold {
     if footing.planted(s) {
         return Hold::Tow;
     }
@@ -62,7 +66,7 @@ pub(super) fn hangs(s: &Stage, footing: &Footing) -> bool {
 /// 땅에서 갈고리를 지나쳐 줄이 등 뒤로 넘어갔는가. 앞으로 뻗은 손에서 줄이 나오면
 /// 몸을 꿰뚫어 보이므로 허리에서 끌고 간다.
 pub(super) fn trails(s: &Stage, footing: &Footing) -> bool {
-    footing.planted(s) && line(s).is_some_and(|d| d.x * s.hero.face < -14.)
+    hold(s, footing) == Hold::Tow && line(s).is_some_and(|d| d.x * s.hero.face < -14.)
 }
 
 /// 다음 틱의 기울기. 줄이 늘어지면 몸이 다시 곧게 처진다.
@@ -131,7 +135,11 @@ pub(super) struct Footing {
     on: u8,
     off: u8,
     set: bool,
+    /// 줄을 쥔 자세와 그 자세로 지낸 틱.
+    kept: Option<(Hold, u8)>,
 }
+/// 공중에서 한 번 잡은 자세를 지키는 틱.
+const KEEP: u8 = 4;
 impl Footing {
     pub(super) fn step(&mut self, s: &Stage) {
         if s.hero.ground {
@@ -141,8 +149,16 @@ impl Footing {
         } else {
             self.on = 0;
             self.off = self.off.saturating_add(1);
-            self.set &= self.off < 4 && s.hero.v.y.abs() < 3.;
+            // 달리다 낮은 천장에 걸면 여러 틱을 낮게 떠 간다.
+            self.set &= self.off < 8 && s.hero.v.y.abs() < 3.;
         }
+        let now = (!matches!(s.rope, Rope::Idle)).then(|| reach(s, self));
+        self.kept = now.map(|now| match self.kept {
+            Some((old, n)) if old == now => (old, n.saturating_add(1)),
+            // 디디고 뛰는 것은 곧바로 바꾼다. 공중의 두 자세만 번갈아 튀지 않게 한다.
+            Some((old, n)) if n < KEEP && old != Hold::Tow && now != Hold::Tow => (old, n + 1),
+            _ => (now, 1),
+        });
     }
     fn planted(&self, s: &Stage) -> bool {
         self.set && !matches!(s.rope, Rope::Idle)
@@ -611,6 +627,26 @@ mod tests {
         assert_eq!(step(&mut s, true, 0.), Hold::Tow);
         assert_eq!(step(&mut s, false, -9.), Hold::Reach);
         assert_eq!(step(&mut s, true, 0.), Hold::Reach);
+    }
+    #[test]
+    fn an_air_pose_lasts_at_least_four_ticks() {
+        let mut s = Stage::new();
+        s.hero.ground = false;
+        let core = s.hero.at + vec2(BODY.x * 0.5, BODY.y) + CORE;
+        let mut feet = Footing::default();
+        let mut seen = vec![];
+        // 고리가 옆과 위를 두 틱마다 오가도 몸은 네 틱보다 자주 바뀌지 않는다.
+        for t in 0..40 {
+            let dir = if t / 2 % 2 == 0 { -1. } else { 1. };
+            s.rope = Rope::Back {
+                tip: core + vec2(30., 160. * dir),
+            };
+            feet.step(&s);
+            seen.push(hold(&s, &feet));
+        }
+        let runs: Vec<_> = seen.chunk_by(|a, b| a == b).map(<[_]>::len).collect();
+        assert!(runs.len() > 2);
+        assert!(runs[..runs.len() - 1].iter().all(|n| *n >= 4), "{runs:?}");
     }
     #[test]
     fn the_rope_leaves_the_fist_of_a_hanging_body() {

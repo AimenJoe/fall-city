@@ -137,6 +137,8 @@ pub struct Show {
     footing: cel::Footing,
     /// 매달린 몸이 줄 쪽으로 기운 각도.
     sway: f32,
+    /// 바늘이 가리키던 각도. 손에 바짝 붙으면 이것을 지킨다.
+    needle: f32,
     fall: Option<cel::Fall>,
     /// 미끄러지며 돈 뒤 달려 나가기까지 웅크림을 지키는 틱.
     skid: u8,
@@ -217,6 +219,7 @@ impl Show {
             legs: SwingLegs::default(),
             footing: cel::Footing::default(),
             sway: 0.,
+            needle: 0.,
             fall: None,
             skid: 0,
             dusk: 0.,
@@ -453,6 +456,7 @@ impl Show {
         self.legs.step(s.hanging(), h.v.x * h.face);
         self.footing.step(s);
         self.sway = cel::sway(s, &self.footing, self.sway);
+        self.needle = self.point(s, 1.).2;
         if (1..14).contains(&h.down) && self.time.is_multiple_of(2) {
             if let Some(f) = &self.fall {
                 let at = f.at + vec2(BODY.x * 0.5 - f.face * 6., BODY.y - 8.);
@@ -1139,11 +1143,12 @@ impl Show {
             }
         }
     }
-    fn rope(&self, s: &Stage, alpha: f32) {
+    /// 줄의 두 끝과 바늘의 각도, 늘어진 길이.
+    fn point(&self, s: &Stage, alpha: f32) -> (Vec2, Vec2, f32, f32) {
         let grip = vec2(0., BODY.y) + cel::hand(s, &self.footing, self.sway);
         let from = mix(s.hero.was, s.hero.at, alpha) + vec2(BODY.x * 0.5, 0.) + grip;
         let (tip, slack) = match s.rope {
-            Rope::Idle => return,
+            Rope::Idle => return (from, from, self.needle, 0.),
             Rope::Fly { tip, .. } | Rope::Back { tip } => (tip, 0.),
             Rope::Yank { foe, .. } => {
                 let f = &s.foes[foe];
@@ -1159,6 +1164,19 @@ impl Show {
                 (at, (len - (at - chest).length()).max(0.))
             }
         };
+        let d = tip - from;
+        let turn = if d.length() < 18. {
+            self.needle
+        } else {
+            d.y.atan2(d.x)
+        };
+        (from, tip, turn, slack)
+    }
+    fn rope(&self, s: &Stage, alpha: f32) {
+        if matches!(s.rope, Rope::Idle) {
+            return;
+        }
+        let (from, tip, turn, slack) = self.point(s, alpha);
         let d = tip - from;
         let n = 14;
         let sag = (slack * 0.4).min(60.);
@@ -1185,7 +1203,6 @@ impl Show {
             let k = mix(a, b, 0.65);
             draw_line(m.x, m.y, k.x, k.y, 1.8, PALE);
         }
-        let turn = d.y.atan2(d.x);
         self.part(sheet::NEEDLE, tip, turn, false, Vec2::splat(1.1), WHITE);
     }
     /// 16 columns of 128 px cells. Pose interpolation is baked in tools/hero_motion.
@@ -1279,6 +1296,9 @@ impl Show {
             // 매달린 몸은 가운데를 축으로 줄을 따라 기운다. 디딘 발은 돌리지 않는다.
             let foot = foot + cel::sink(s, &self.footing);
             (foot, foot + cel::CORE, self.sway)
+        } else if (64..96).contains(&index) && !h.ground {
+            // 크게 기운 채 줄을 놓으면 몇 틱에 걸쳐 바로 선다.
+            (foot, foot + cel::CORE, swing + self.sway)
         } else {
             (foot, pivot, swing)
         };
