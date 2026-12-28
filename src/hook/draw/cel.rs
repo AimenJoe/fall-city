@@ -225,6 +225,11 @@ impl Footing {
             let hung = same.or_else(|| (!s.hero.ground).then(|| hangs(s, self)))?;
             Some((hung, age))
         });
+        // 매달려 벤 몸은 베고 난 뒤에도 잠깐 매달린 채다. 베는 동안 가려진 자세가 한두
+        // 틱 튀어나왔다 돌아가지 않는다.
+        if let (Some((true, _)), Some((Hold::Reach, _))) = (self.cut, self.kept) {
+            self.kept = Some((Hold::Hang, 0));
+        }
     }
     fn planted(&self, s: &Stage) -> bool {
         self.set && !matches!(s.rope, Rope::Idle)
@@ -1117,6 +1122,31 @@ mod tests {
         let runs: Vec<_> = seen.chunk_by(|a, b| a == b).map(<[_]>::len).collect();
         assert!(runs.len() > 2);
         assert!(runs[..runs.len() - 1].iter().all(|n| *n >= 7), "{runs:?}");
+    }
+    #[test]
+    fn a_hanging_cut_does_not_flash_another_pose_when_it_ends() {
+        let mut s = Stage::new();
+        s.hero.ground = false;
+        let core = s.hero.at + vec2(BODY.x * 0.5, BODY.y) + CORE;
+        let mut feet = Footing::default();
+        // 매달려 베는 동안 고리가 옆으로 갔다가, 베기가 끝나자마자 다시 위로 온다.
+        let seen: Vec<_> = (0..30)
+            .map(|t| {
+                let aside = (4..14).contains(&t);
+                s.hero.swing = (2..12).contains(&t).then(|| t - 2);
+                s.rope = Rope::Back {
+                    tip: core
+                        + if aside {
+                            vec2(90., 20.)
+                        } else {
+                            vec2(20., -90.)
+                        },
+                };
+                feet.step(&s);
+                hold(&s, &feet)
+            })
+            .collect();
+        assert!(seen.iter().all(|h| *h == Hold::Hang), "{seen:?}");
     }
     #[test]
     fn a_body_close_to_the_floor_does_not_lie_down() {
