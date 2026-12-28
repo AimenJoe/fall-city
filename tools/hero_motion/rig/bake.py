@@ -331,6 +331,6 @@ if "moves" in sys.argv:
     from moves import move, alternate, COUNT
 
     for i in range(COUNT):
-        render(move(i), "moves", i, not (32 <= i < 62 or 78 <= i < 117))
+        render(move(i), "moves", i, not (38 <= i < 62 or 78 <= i < 100))
     for i in range(36):
         render(alternate(i), "arc", i)

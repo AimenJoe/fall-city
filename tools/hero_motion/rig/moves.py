@@ -5,13 +5,17 @@ from __main__ import legs, boot
 from followups import *
 
 from scarf import flutter
+from cling import cling, SWINGS, CUTS
 
-COUNT = 141
+CLING = 141
+COUNT = CLING + SWINGS + CUTS
 
 
 def move(i):
     # 100 braces against the line, 101-116 keep running with it in hand.
-    # Both feet follow the ground while the right fist stays on the rope grip.
+    # Both feet follow the ground while the left fist stays on the rope grip.
+    if i >= CLING:
+        return cling(i - CLING)
     idle = i < 8 or i >= 117
     idle_step = i if i < 8 else i - 109
     if i >= 117:
@@ -137,12 +141,11 @@ def move(i):
                 (0.48 * j * sweep + 0.087, j * 0.117, -0.29 + 0.22 * j * sweep)
             )
             pitch = 96 + 67 * sweep
-        if hang or tow and j < 0:
-            target = (
-                V((25 / 42, j * 0.115, 47 / 42))
-                if j < 0
-                else shoulder + V((-0.26, 0.18, -0.45))
-            )
+        if (hang or tow) and j > 0:
+            target = V((25 / 42, j * 0.08, 47 / 42))
+        elif hang:
+            target = shoulder + V((-0.29, -0.13, -0.43))
+            pitch = 146
         if carry:
             target = V(
                 (
@@ -160,8 +163,8 @@ def move(i):
             pitch = 168
         pole = V((-0.69, j * 0.84, -1))
         elbow, wrist = bend(shoulder, target, pole, 0.319, 0.398)
-        if (hang or tow) and j < 0:
-            assert (target - wrist).length < 0.001
+        if (hang or tow) and j > 0:
+            assert (target - wrist).length < 0.001, (i, (target - shoulder).length)
         B["Arm." + side] = link(shoulder, elbow)
         B["Forearm." + side] = link(elbow, wrist)
         B["Hand." + side] = at(wrist, -14 if j < 0 else 33, pitch if j < 0 else 12, 8)

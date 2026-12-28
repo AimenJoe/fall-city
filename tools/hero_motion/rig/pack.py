@@ -11,7 +11,7 @@ cells = (
     + list(range(117, 141))
     + [8 + i // 2 for i in range(32)]
     + [24 + min(5, i * 6 // 26) if i < 26 else 30 + int(i >= 29) for i in range(32)]
-    + [32] * 32
+    + [141] * 32
     + [0] * 32
     + [38 + i // 2 for i in range(16)]
     + [46 + i // 2 for i in range(16)]
@@ -75,7 +75,7 @@ def loose(cell):
 
 
 for name, n, w, h, cols in [
-    ("moves", 141, 192, 192, 10),
+    ("moves", 159, 192, 192, 10),
     ("arc", 36, 288, 224, 6),
     ("palm", 17, 288, 192, 6),
     ("followups", 41, 288, 224, 6),

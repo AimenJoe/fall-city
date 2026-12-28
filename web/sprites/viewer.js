@@ -122,7 +122,8 @@ function render(k, f) {
     c.scale((dir * size) / 2.4, size / 2.4);
     if (k === 3) {
       c.beginPath();
-      c.moveTo(60, -113);
+      if (index === 4) c.moveTo(7, -197);
+      else c.moveTo(60, -113);
       c.lineTo(94, -500);
       for (const [w, color] of [
         [9, ink],
