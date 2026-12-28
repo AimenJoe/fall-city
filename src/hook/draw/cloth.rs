@@ -243,7 +243,10 @@ impl Tails {
                     Mat3::from_rotation_z(yaw - (2. + 11. * c - 6. * u * wave.cos()).to_radians())
                         * Mat3::from_rotation_y(pitch + bend.to_radians() * flat)
                         * Mat3::from_rotation_x((31. * u * (wave + 0.8).sin()).to_radians());
-                let wide = (0.068 - 0.024 * c) * (1. - 0.38 * (i as f32 / 8.).powi(3));
+                // 안쪽을 지나는 마디는 좁아져, 막 돌아 나온 짧은 자락도 끝이 뾰족하다.
+                let wide = (0.068 - 0.024 * c)
+                    * (1. - 0.38 * (i as f32 / 8.).powi(3))
+                    * (1. - 0.85 * deep);
                 for (v, w) in row.iter_mut().zip(LANES) {
                     let x = if i == JOINTS { len + 0.053 * w } else { 0. };
                     *v = at + turn * vec3(x, 0.016 * w * w, wide * w);
