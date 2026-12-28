@@ -129,12 +129,9 @@ mod cel;
 use cel::Cel;
 
 pub struct Show {
-    // Keep one costume resident. The original hero remains a control for comparison.
-    costume: usize,
     clamp: Texture2D,
-    cel: Option<Cel>,
+    cel: Cel,
     impact: Option<(Vec2, u8)>,
-    sprite: Option<(Texture2D, Texture2D)>,
     travel: f32,
     legs: SwingLegs,
     footing: cel::Footing,
@@ -152,7 +149,6 @@ pub struct Show {
     cam_was: Vec2,
     zoom: f32,
     shake: f32,
-    stride: f32,
     squash: f32,
     lean: f32,
     pub time: u32,
@@ -206,14 +202,12 @@ impl Show {
         }
         let cam = s.hero.at + BODY * 0.5;
         Self {
-            costume: 5,
-            cel: None,
+            cel: Cel::load(),
             clamp: Texture2D::from_file_with_format(
                 include_bytes!("../../assets/hook/clamp.png"),
                 Some(ImageFormat::Png),
             ),
             impact: None,
-            sprite: None,
             travel: 0.,
             legs: SwingLegs::default(),
             footing: cel::Footing::default(),
@@ -228,7 +222,6 @@ impl Show {
             cam_was: cam,
             zoom: 1.,
             shake: 0.,
-            stride: 0.,
             squash: 0.,
             lean: 0.,
             time: 0,
@@ -236,36 +229,6 @@ impl Show {
             seed: 1,
             touch: false,
         }
-    }
-    pub fn select(&mut self, index: usize) {
-        if self.costume == index {
-            return;
-        }
-        self.costume = index;
-        self.cel = (index == 0).then(Cel::load);
-        if index == 0 {
-            self.sprite = None;
-            return;
-        }
-        let index = index.saturating_sub(1);
-        let sheets: [&[u8]; 4] = [
-            include_bytes!("../../assets/hook/action.png"),
-            include_bytes!("../../assets/hook/guide.png"),
-            include_bytes!("../../assets/hook/lamp.png"),
-            include_bytes!("../../assets/hook/sail.png"),
-        ];
-        let carry: [&[u8]; 4] = [
-            include_bytes!("../../assets/hook/action-carry.png"),
-            include_bytes!("../../assets/hook/guide-carry.png"),
-            include_bytes!("../../assets/hook/lamp-carry.png"),
-            include_bytes!("../../assets/hook/sail-carry.png"),
-        ];
-        let load = |png: &[u8]| {
-            let tex = Texture2D::from_file_with_format(png, Some(ImageFormat::Png));
-            tex.set_filter(FilterMode::Linear);
-            tex
-        };
-        self.sprite = sheets.get(index).map(|png| (load(png), load(carry[index])));
     }
     pub fn reset(&mut self, s: &Stage) {
         self.travel = 0.;
@@ -465,7 +428,6 @@ impl Show {
         let h = &s.hero;
         if h.ground {
             self.travel = (self.travel + (h.at.x - h.was.x).abs()) % STRIDE;
-            self.stride = (self.stride + h.v.x.abs()) % 148.;
         }
         self.idle = if h.ground
             && h.v.x.abs() <= 0.8
@@ -655,7 +617,7 @@ impl Show {
             }
         }
         self.pieces();
-        if let Some((at, n)) = self.impact.filter(|_| self.costume <= 1) {
+        if let Some((at, n)) = self.impact {
             let length = 10. + n as f32 * 6.;
             for i in 0..6 {
                 let dir = Vec2::from_angle(i as f32 * TAU / 6. - 0.48);
@@ -859,77 +821,59 @@ impl Show {
         let age = f.age as f32;
         match f.kind {
             Kind::Crab => {
-                let (mut art, mut turn, mut grow) = (sheet::CRAB, 0., Vec2::ONE);
+                let (mut turn, mut grow) = (0., Vec2::ONE);
                 let mut p = foot;
                 match f.mood {
                     Mood::Walk => p.y -= (t * 0.45 + foot.x * 0.1).sin().abs() * 2.4,
                     Mood::Tell => {
                         // 입을 크게 벌리고 움츠린다. 색이 아니라 꼴로 읽힌다.
-                        art = sheet::CRAB_OPEN;
                         let k = (age / f.tell() as f32).min(1.);
                         grow = vec2(1.16 - 0.1 * k, 1.16 + 0.12 * k);
                         turn = -side * 0.25 * k;
                         p.x += (t * 2.4).sin() * 2. * k;
                     }
                     Mood::Strike => {
-                        art = sheet::CRAB_OPEN;
                         turn = side * 0.3;
                         grow = Vec2::splat(1.14);
                     }
                     Mood::Flung | Mood::Pulled => {
                         turn = age * 0.5 * side;
                         p.y -= size.y * 0.5;
-                        if self.costume > 1 {
-                            self.spin(sheet::CRAB, p, turn, right, tint);
-                            return;
-                        }
                     }
                     Mood::Stunned => turn = PI + (t * 0.2).sin() * 0.1,
                     _ => {}
                 }
-                if self.costume <= 1 {
-                    let (frame, row) = match f.mood {
-                        Mood::Tell => ((age / f.tell() as f32 * 7.).round().min(7.), 1.),
-                        Mood::Strike => (7., 1.),
-                        _ => (((self.time / 3) % 8) as f32, 0.),
-                    };
-                    let center = match f.mood {
-                        Mood::Flung | Mood::Pulled => p,
-                        Mood::Stunned => {
-                            self.stars(foot - vec2(0., 52.));
-                            foot - vec2(0., 21.)
-                        }
-                        _ => {
-                            self.shadow(foot, 26.);
-                            p - vec2(0., 19. * grow.y)
-                        }
-                    };
-                    let dims = vec2(80., 64.) * grow;
-                    draw_texture_ex(
-                        &self.clamp,
-                        center.x - dims.x / 2.,
-                        center.y - dims.y / 2.,
-                        tint,
-                        DrawTextureParams {
-                            source: Some(Rect::new(frame * 160., row * 128., 160., 128.)),
-                            dest_size: Some(dims),
-                            rotation: turn,
-                            flip_x: right,
-                            ..Default::default()
-                        },
-                    );
-                    if f.mood == Mood::Tell {
-                        self.alarm(p - vec2(0., 66.), age / f.tell() as f32);
+
+                let (frame, row) = match f.mood {
+                    Mood::Tell => ((age / f.tell() as f32 * 7.).round().min(7.), 1.),
+                    Mood::Strike => (7., 1.),
+                    _ => (((self.time / 3) % 8) as f32, 0.),
+                };
+                let center = match f.mood {
+                    Mood::Flung | Mood::Pulled => p,
+                    Mood::Stunned => {
+                        self.stars(foot - vec2(0., 52.));
+                        foot - vec2(0., 21.)
                     }
-                    return;
-                }
-                if f.mood == Mood::Stunned {
-                    self.spin(art, foot - vec2(0., 20.), turn, right, tint);
-                    self.stars(foot - vec2(0., 52.));
-                    return;
-                }
-                self.shadow(foot, 26.);
-                self.part(art, p, turn, right, grow, tint);
+                    _ => {
+                        self.shadow(foot, 26.);
+                        p - vec2(0., 19. * grow.y)
+                    }
+                };
+                let dims = vec2(80., 64.) * grow;
+                draw_texture_ex(
+                    &self.clamp,
+                    center.x - dims.x / 2.,
+                    center.y - dims.y / 2.,
+                    tint,
+                    DrawTextureParams {
+                        source: Some(Rect::new(frame * 160., row * 128., 160., 128.)),
+                        dest_size: Some(dims),
+                        rotation: turn,
+                        flip_x: right,
+                        ..Default::default()
+                    },
+                );
                 if f.mood == Mood::Tell {
                     self.alarm(p - vec2(0., 66.), age / f.tell() as f32);
                 }
@@ -1008,11 +952,6 @@ impl Show {
         }
     }
     /// 가운데를 축으로 돈다.
-    fn spin(&self, mut p: Part, at: Vec2, turn: f32, flip: bool, tint: Color) {
-        p.px = p.w * 0.5;
-        p.py = p.h * 0.5;
-        self.part(p, at, turn, flip, Vec2::ONE, tint);
-    }
     fn shadow(&self, foot: Vec2, r: f32) {
         draw_ellipse(foot.x, foot.y, r, 4.5, 0., Color::new(0., 0., 0., 0.36));
     }
@@ -1134,13 +1073,7 @@ impl Show {
         }
     }
     fn rope(&self, s: &Stage, alpha: f32) {
-        let grip = if self.cel.is_some() {
-            vec2(0., BODY.y) + cel::hand(s, &self.footing, self.sway)
-        } else if self.sprite.is_some() {
-            vec2(s.hero.face * 25., BODY.y - 47.)
-        } else {
-            vec2(s.hero.face * 6., 10.)
-        };
+        let grip = vec2(0., BODY.y) + cel::hand(s, &self.footing, self.sway);
         let from = mix(s.hero.was, s.hero.at, alpha) + vec2(BODY.x * 0.5, 0.) + grip;
         let (tip, slack) = match s.rope {
             Rope::Idle => return,
@@ -1233,203 +1166,63 @@ impl Show {
         let at = mix(h.was, h.at, alpha);
         let foot = at + vec2(BODY.x * 0.5, BODY.y);
         let mid = at + BODY * 0.5;
-        if self.sprite.is_some() || self.cel.is_some() {
-            if h.ground {
-                self.shadow(foot, 25.);
-            }
-            self.slash(s, mid);
-            let index = self.pose(s, alpha);
-            let tint = if h.hurt > 0 && h.hurt % 10 < 5 {
-                Color::new(1., 0.75, 0.7, 0.6)
-            } else {
-                WHITE
-            };
-            let scale = 1. / 1.2;
-            // Rotate around the gripping hand. Rope and sprite share the same pivot.
-            // Keep soles planted on acceleration, and compress without stopping the stride.
-            let free = matches!(index, 0..=95 | 256..=303);
-            let pivot = if free {
-                foot
-            } else {
-                foot + vec2(25. * h.face, -47.)
-            };
-            let load = if free {
-                self.squash.clamp(-0.15, 0.32) * 0.36
-            } else {
-                0.
-            };
-            let size = vec2(1. + load * 0.45, 1. - load) * scale;
 
-            let swing = match s.rope {
-                Rope::Stuck { at, age, .. } if (96..128).contains(&index) => {
-                    let d = at - pivot;
-                    let slope = (d.x * h.face).atan2((-d.y).max(12.));
-                    let catch = (age as f32 / 9.).min(1.);
-                    let trail = (h.v.x * 0.023).clamp(-0.31, 0.31);
-                    (h.face * (slope - 0.63) * 0.52 - trail).clamp(-0.65, 0.65) * catch
-                }
-                _ if free => {
-                    let drive = h.v.x * 0.018;
-                    ((drive - self.lean) * 0.55 + self.lean * 0.24).clamp(-0.13, 0.13)
-                }
-                _ => 0.,
-            };
-            if let Some(cel) = &self.cel {
-                // 보는 쪽과 반대로 끌려가는 동안에는 뛰지 않고 버틴다.
-                let stride = (h.v.x * h.face > 0.8).then(|| self.stride_frame(s, alpha));
-                let (foot, pivot, swing) = if (96..128).contains(&index) {
-                    // 매달린 몸은 가운데를 축으로 줄을 따라 기운다. 디딘 발은 돌리지 않는다.
-                    let foot = foot + cel::sink(s, &self.footing);
-                    (foot, foot + cel::CORE, self.sway)
-                } else {
-                    (foot, pivot, swing)
-                };
-                cel.draw(
-                    s,
-                    &self.clamp,
-                    cel::Pose {
-                        index,
-                        legs: self.legs.frame,
-                        hold: cel::hold(s, &self.footing),
-                        stride,
-                        foot,
-                        pivot,
-                        size,
-                        swing,
-                        tint,
-                    },
-                );
-                return;
-            }
-            let Some((sprite, carry)) = &self.sprite else {
-                return;
-            };
-            let (sprite, frame) = if index >= 256 {
-                (carry, index - 256)
-            } else {
-                (sprite, index)
-            };
-            draw_texture_ex(
-                sprite,
-                foot.x - 64. * size.x,
-                foot.y - 110. * size.y,
-                tint,
-                DrawTextureParams {
-                    source: Some(Rect::new(
-                        (frame % 16 * 128) as f32,
-                        (frame / 16 * 128) as f32,
-                        128.,
-                        128.,
-                    )),
-                    dest_size: Some(size * 128.),
-                    rotation: swing,
-                    pivot: Some(pivot),
-                    flip_x: h.face < 0.,
-                    ..Default::default()
-                },
-            );
-            return;
-        }
-        let flip = h.face < 0.;
-        let side = h.face;
-        let t = self.time as f32;
-        if h.down > 0 {
-            let k = h.down as f32 / 60.;
-            self.part(
-                sheet::RISE,
-                mid,
-                (1. - k) * 5. * side,
-                flip,
-                Vec2::splat(k.max(0.1)),
-                fade(WHITE, k),
-            );
-            return;
-        }
-        // 다친 동안 깜빡이되 완전히 사라지지 않는다.
-        let tint = if h.hurt > 0 && h.hurt % 10 < 5 {
-            Color::new(1., 0.75, 0.7, 0.55)
-        } else {
-            WHITE
-        };
-        let q = self.squash;
-        let grow = vec2(1. + q, 1. - q);
         if h.ground {
             self.shadow(foot, 25.);
         }
         self.slash(s, mid);
-        let hanging = matches!(
-            s.rope,
-            Rope::Stuck { .. } | Rope::Fly { .. } | Rope::Yank { .. }
-        );
-        if h.holding.is_some() {
-            let bob = if h.ground {
-                (self.stride / 148. * TAU * 2.).sin().abs() * 2.
-            } else {
-                0.
-            };
-            self.part(
-                sheet::HOLD,
-                foot - vec2(0., bob),
-                self.lean + (t * 0.42).sin() * 0.09,
-                flip,
-                grow,
-                tint,
-            );
-        } else if h.thrown > 0 {
-            self.part(sheet::THROW, foot, 0., flip, grow, tint);
-        } else if let (Some(age), false) = (h.swing, h.ground) {
-            let k = age as f32 / h.duration() as f32;
-            let turn = side * TAU * (1. - (1. - k) * (1. - k));
-            self.part(sheet::RISE, mid, turn, flip, grow, tint);
-        } else if hanging {
-            let tip = match s.rope {
-                Rope::Fly { tip, .. } => tip,
-                Rope::Yank { foe, .. } => s.foes[foe].mid(),
-                Rope::Stuck { at, foe, .. } => foe.map_or(at, |i| s.foes[i].mid()),
-                _ => mid,
-            };
-            let d = tip - mid;
-            // 그림의 팔은 앞 위 46도로 뻗어 있다. 그 팔이 줄을 따라가게 몸을 돌린다.
-            let flip = d.x < 0.;
-            let turn = if flip {
-                let a = d.y.atan2(-d.x);
-                -(a + 0.8)
-            } else {
-                d.y.atan2(d.x) + 0.8
-            };
-            self.part(sheet::RISE, mid, turn.clamp(-1.5, 1.5), flip, grow, tint);
-        } else if !h.ground {
-            let turn = (h.v.y * 0.03).clamp(-0.3, 0.5) * side;
-            let art = if h.v.y < 2. { sheet::RISE } else { sheet::RUN };
-            if h.v.y < 2. {
-                self.part(art, mid, turn, flip, grow, tint);
-            } else {
-                self.part(art, foot, turn, flip, grow, tint);
-            }
-        } else if let Some(age) = h.swing {
-            let k = if age < h.windup() { -5. } else { 8. };
-            self.part(
-                sheet::RUN,
-                foot + vec2(side * k, 0.),
-                side * 0.12,
-                flip,
-                grow,
-                tint,
-            );
-        } else if h.v.x.abs() > 0.8 {
-            let k = self.stride / 148. * 4.;
-            let step = k as i32 % 2 == 0;
-            let bob = (k.fract() * PI).sin() * 4.;
-            let (art, up) = if step {
-                (sheet::RUN, bob)
-            } else {
-                (sheet::PASS, 1. + bob * 0.4)
-            };
-            self.part(art, foot - vec2(0., up), self.lean * 0.5, flip, grow, tint);
+        let index = self.pose(s, alpha);
+        let tint = if h.hurt > 0 && h.hurt % 10 < 5 {
+            Color::new(1., 0.75, 0.7, 0.6)
         } else {
-            let k = (t * 0.06).sin() * 0.018;
-            self.part(sheet::IDLE, foot, 0., flip, grow + vec2(-k, k), tint);
-        }
+            WHITE
+        };
+        let scale = 1. / 1.2;
+        // Rotate around the gripping hand. Rope and sprite share the same pivot.
+        // Keep soles planted on acceleration, and compress without stopping the stride.
+        let free = matches!(index, 0..=95 | 256..=303);
+        let pivot = if free {
+            foot
+        } else {
+            foot + vec2(25. * h.face, -47.)
+        };
+        let load = if free {
+            self.squash.clamp(-0.15, 0.32) * 0.36
+        } else {
+            0.
+        };
+        let size = vec2(1. + load * 0.45, 1. - load) * scale;
+
+        let swing = if free {
+            let drive = h.v.x * 0.018;
+            ((drive - self.lean) * 0.55 + self.lean * 0.24).clamp(-0.13, 0.13)
+        } else {
+            0.
+        };
+        // 보는 쪽과 반대로 끌려가는 동안에는 뛰지 않고 버틴다.
+        let stride = (h.v.x * h.face > 0.8).then(|| self.stride_frame(s, alpha));
+        let (foot, pivot, swing) = if (96..128).contains(&index) {
+            // 매달린 몸은 가운데를 축으로 줄을 따라 기운다. 디딘 발은 돌리지 않는다.
+            let foot = foot + cel::sink(s, &self.footing);
+            (foot, foot + cel::CORE, self.sway)
+        } else {
+            (foot, pivot, swing)
+        };
+        self.cel.draw(
+            s,
+            &self.clamp,
+            cel::Pose {
+                index,
+                legs: self.legs.frame,
+                hold: cel::hold(s, &self.footing),
+                stride,
+                foot,
+                pivot,
+                size,
+                swing,
+                tint,
+            },
+        );
     }
     fn slash(&self, s: &Stage, mid: Vec2) {
         let h = &s.hero;
