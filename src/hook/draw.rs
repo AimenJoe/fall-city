@@ -79,11 +79,11 @@ impl SwingLegs {
 }
 fn slash_cell(age: u8) -> usize {
     if age < T.windup {
-        24 + age as usize * 2 / T.windup as usize
+        24 + age as usize * 3 / T.windup as usize
     } else if age < T.windup + T.active {
-        26 + (age - T.windup) as usize * 2 / T.active as usize
+        27
     } else {
-        28 + ((age - T.windup - T.active) as usize * 2 / T.recovery as usize).min(1)
+        28 + usize::from(age - T.windup - T.active >= 3)
     }
 }
 fn painted_cell(index: usize, legs: u8) -> usize {
@@ -336,11 +336,11 @@ impl Show {
                 self.jolt(0.14);
             }
             Event::Hit(p, hard) => {
-                self.impact = Some((p, if hard { 6 } else { 4 }));
+                self.impact = Some((p, if hard { 8 } else { 6 }));
                 let (n, s) = if hard { (16, 12.) } else { (8, 8.) };
                 self.spray(p, n, s, 13., HOT, Look::Spark, 16.);
                 self.ring(p, if hard { 64. } else { 38. }, PALE, 12.);
-                self.jolt(if hard { 0.4 } else { 0.18 });
+                self.jolt(if hard { 0.48 } else { 0.31 });
             }
             Event::Clang(p) => {
                 self.spray(p, 14, 9., 14., PALE, Look::Spark, 14.);
@@ -1405,15 +1405,19 @@ impl Show {
         } else {
             (82., -FRAC_PI_2 - 0.4 * h.face, TAU * h.face)
         };
-        let n = 22;
-        let head = (k * 1.7).min(1.);
+        // The first live tick can freeze. The edge must already cross the target.
+        let n = 36;
+        let head = (0.56 + 0.44 * (1. - (1. - k * 2.5).max(0.).powi(2))).min(1.);
+        let tail = k * k;
+        let light = (1. - k * k).max(0.);
         for i in 0..n {
             let u = i as f32 / n as f32;
             if u > head {
                 break;
             }
             let v = (i + 1) as f32 / n as f32;
-            let thick = (1. - (head - u) * 1.25).max(0.) * (1. - k * k);
+            let phase = ((u - tail) / (head - tail)).clamp(0., 1.);
+            let thick = (phase * (1. - phase) * 4.).sqrt() * light;
             if thick <= 0. {
                 continue;
             }
@@ -1421,13 +1425,17 @@ impl Show {
                 Vec2::from_angle(from + arc * u),
                 Vec2::from_angle(from + arc * v),
             );
-            let w = if rush { 34. } else { 25. } * thick;
+            let w = if rush { 29. } else { 19. } * thick;
             let c = if rush { HOT } else { PALE };
             let (p0, p1) = (mid + a * r, mid + b * r);
             let (q0, q1) = (mid + a * (r - w), mid + b * (r - w));
-            draw_triangle(p0, p1, q0, fade(c, 0.9));
-            draw_triangle(q0, p1, q1, fade(c, 0.9));
-            draw_line(p0.x, p0.y, p1.x, p1.y, 3., fade(THREAD, 0.9));
+            let inner = mid + a * (r - w * 1.6);
+            let next = mid + b * (r - w * 1.6);
+            draw_triangle(q0, q1, inner, fade(THREAD, light * 0.62));
+            draw_triangle(inner, q1, next, fade(THREAD, light * 0.62));
+            draw_triangle(p0, p1, q0, fade(c, light * 0.95));
+            draw_triangle(q0, p1, q1, fade(c, light * 0.95));
+            draw_line(p0.x, p0.y, p1.x, p1.y, 3., fade(WHITE, light));
         }
     }
     fn pieces(&self) {
@@ -1521,8 +1529,8 @@ mod cel_tests {
     #[test]
     fn slash_reaches_forward_only_during_active_ticks() {
         assert_eq!(slash_cell(0), 24);
-        assert_eq!(slash_cell(T.windup - 1), 25);
-        assert_eq!(slash_cell(T.windup), 26);
+        assert_eq!(slash_cell(T.windup - 1), 26);
+        assert_eq!(slash_cell(T.windup), 27);
         assert_eq!(slash_cell(T.windup + T.active - 1), 27);
         assert_eq!(slash_cell(T.windup + T.active), 28);
         assert_eq!(slash_cell(T.windup + T.active + T.recovery - 1), 29);

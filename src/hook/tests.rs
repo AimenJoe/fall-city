@@ -776,3 +776,49 @@ fn small_aim_jitter_is_filtered_but_reversal_is_immediate() {
     s.step(Input::default());
     assert_eq!(s.stick, Vec2::ZERO);
 }
+
+#[test]
+fn cut_contact_holds_then_accepts_a_buffered_jump() {
+    let mut s = Stage::with(&hall(30, 11, "....P.c"));
+    run(&mut s, 3, Input::default());
+    s.step(Input {
+        attack: true,
+        ..Input::default()
+    });
+    run(&mut s, T.windup as usize, Input::default());
+    assert_eq!(s.freeze, 5);
+    assert_eq!(s.foes[0].hp, 2);
+    let contact = (s.hero.at, s.foes[0].at, s.ticks, s.hero.swing);
+    for k in 0..5 {
+        s.step(Input {
+            jump: k == 0,
+            ..Input::default()
+        });
+        assert_eq!((s.hero.at, s.foes[0].at, s.ticks, s.hero.swing), contact);
+    }
+    assert_eq!(s.foes[0].was, s.foes[0].at);
+    s.step(Input::default());
+    assert!(s.hero.v.y < 0.);
+    assert_eq!(s.foes[0].hp, 2);
+}
+#[test]
+fn rush_contact_is_heavier_and_whiffs_do_not_freeze() {
+    let mut s = Stage::with(&hall(30, 11, "....P.c"));
+    s.hero.swing = Some(T.windup - 1);
+    s.hero.swing_dir = Vec2::X;
+    s.hero.swing_id = 1;
+    s.hero.v.x = T.rush + 1.;
+    s.blade(Vec2::X);
+    assert_eq!((s.freeze, s.foes[0].hp), (8, 1));
+    let mut empty = Stage::with(&hall(30, 11, "....P"));
+    run(&mut empty, 10, push(1., 0.));
+    empty.step(Input {
+        attack: true,
+        ..push(1., 0.)
+    });
+    run(&mut empty, 3, push(1., 0.));
+    assert_eq!(empty.freeze, 0);
+    assert!(empty.hero.v.x > 0. && empty.hero.v.x < T.run);
+    run(&mut empty, 5, push(1., 0.));
+    assert_eq!(empty.hero.v.x, T.run);
+}

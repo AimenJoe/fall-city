@@ -97,12 +97,7 @@ function render(k, f) {
       const swing = Math.round(2.5 * (1 - Math.cos((f * Math.PI) / 16)));
       // Same 3 / 6 / 8 tick phases as the grounded slash.
       const age = Math.floor((f * 17) / 32);
-      const slash =
-        age < 3
-          ? 24 + Math.floor((age * 2) / 3)
-          : age < 9
-            ? 26 + Math.floor((age - 3) / 3)
-            : 28 + Math.floor((age - 9) / 4);
+      const slash = age < 3 ? 24 + age : age < 9 ? 27 : age < 12 ? 28 : 29;
       const cell =
         k === 4
           ? slash
