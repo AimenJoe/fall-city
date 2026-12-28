@@ -130,6 +130,10 @@ impl Line {
             State::Idle => 0.,
         }
     }
+    /// 걸려 있던 바늘의 끝.
+    pub fn bitten(&self) -> Option<Vec2> {
+        (self.state == State::Taut).then_some(self.last.0)
+    }
     pub fn loose(&self) -> Option<&Loose> {
         self.loose.as_ref()
     }

@@ -36,6 +36,8 @@ pub(super) struct Bit {
     lies: bool,
     /// 한 번이라도 누웠다.
     lain: bool,
+    /// 먼지가 깔린 바닥의 높이. 그 아래로는 그리지 않는다.
+    floor: f32,
 }
 impl Bit {
     pub fn new(at: Vec2, v: Vec2, life: f32, size: f32, color: Color, look: Look) -> Self {
@@ -51,6 +53,7 @@ impl Bit {
             turn: 0.,
             lies: false,
             lain: false,
+            floor: f32::MAX,
         }
     }
     /// 단단한 조각은 벽과 바닥에서 튀고, 구르다 눕는다.
@@ -90,6 +93,14 @@ impl Bit {
     }
 }
 
+/// 뿜는 조각의 빠르기, 크기, 색, 모양, 남는 틱.
+pub(super) struct Kind {
+    pub speed: f32,
+    pub size: f32,
+    pub color: Color,
+    pub look: Look,
+    pub life: f32,
+}
 #[derive(Default)]
 pub(super) struct Bits {
     list: Vec<Bit>,
@@ -139,6 +150,40 @@ impl Bits {
             });
         }
     }
+    /// `dir` 쪽으로 `wide`만큼 벌어지며 뿜는다.
+    pub fn jet(&mut self, at: Vec2, dir: Vec2, wide: f32, n: usize, kind: &Kind) {
+        for _ in 0..n {
+            let turn = self.rnd(-1., 1.);
+            let d = Vec2::from_angle(turn * wide).rotate(dir.normalize_or(Vec2::X));
+            // 가운데로 갈수록 빠르다.
+            let v = d * kind.speed * self.rnd(0.35, 1.) * (1. - 0.45 * turn.abs());
+            let (life, size) = (
+                kind.life * self.rnd(0.7, 1.2),
+                kind.size * self.rnd(0.6, 1.25),
+            );
+            let turn = self.rnd(0., TAU);
+            self.add(Bit {
+                turn,
+                ..Bit::new(at + v * 0.8, v, life, size, kind.color, kind.look)
+            });
+        }
+    }
+    /// 바닥 `at`에서 양옆으로 깔리는 먼지. `lean`이 있으면 그쪽으로 더 많이 간다.
+    pub fn puff(&mut self, at: Vec2, lean: f32, n: usize, speed: f32, size: f32, color: Color) {
+        for i in 0..n {
+            let side = if i % 2 == 0 { 1. } else { -1. };
+            let v = vec2(
+                side * speed * self.rnd(0.4, 1.) + lean * speed * 0.5,
+                -self.rnd(0.05, 0.35) * speed,
+            );
+            let (life, size) = (self.rnd(15., 26.), size * self.rnd(0.7, 1.2));
+            let from = at + vec2(side * self.rnd(3., 12.), -size * 0.3);
+            self.add(Bit {
+                floor: at.y,
+                ..Bit::new(from, v, life, size, color, Look::Dust)
+            });
+        }
+    }
     pub fn tick(&mut self, map: &Map) {
         let mut lying: Vec<Cell> = self
             .list
@@ -173,12 +218,23 @@ impl Bits {
                 }
                 continue;
             }
+            // 먼지는 벽과 바닥에서 멈춰 서고, 불꽃은 튕겨 나온다.
+            let wall = |p: Vec2| map.get(Cell::at(p)).blocks();
+            if b.look != Look::Ring && !wall(b.at) && wall(b.at + b.v) {
+                b.v = if b.look == Look::Dust {
+                    vec2(0., -0.3)
+                } else if wall(b.at + vec2(b.v.x, 0.)) {
+                    b.v * vec2(-0.5, 0.8)
+                } else {
+                    b.v * vec2(0.9, -0.5)
+                };
+            }
             b.at += b.v;
             b.v *= 0.88;
         }
         self.list.retain(|b| b.age < b.life);
     }
-    pub fn draw(&self, alpha: f32) {
+    pub fn draw(&self, map: &Map, alpha: f32) {
         for b in &self.list {
             let age = b.age + alpha - 1.;
             let k = (1. - age / b.life).clamp(0., 1.);
@@ -195,16 +251,61 @@ impl Bits {
                     draw_line(at.x, at.y, at.x - d.x, at.y - d.y, wide, fade(b.color, k));
                 }
                 Look::Dust => {
-                    let r = b.size * (1.2 - 0.6 * k);
-                    draw_circle(at.x, at.y, r, fade(b.color, 0.42 * k));
+                    let r = b.size * (1.55 - 0.75 * k);
+                    // 떠 있던 먼지도 바닥에 닿으면 그 위에서 납작해진다.
+                    let own = Cell::at(at);
+                    let floor = (own.1 + 1..=Cell::at(at + vec2(0., r)).1)
+                        .find(|y| map.get(Cell(own.0, *y)).blocks())
+                        .map_or(b.floor, |y| b.floor.min(y as f32 * TILE));
+                    cloud(at, r, floor, fade(b.color, 0.55 * k));
                 }
                 Look::Ring => {
                     let r = b.size * (1. - k * k);
-                    draw_circle_lines(at.x, at.y, r, 1. + 5. * k, fade(b.color, k));
+                    let wide = 1. + 5. * k;
+                    let point = |i: usize| at + Vec2::from_angle(i as f32 * TAU / 44.) * r;
+                    // 돌에 막힌 쪽으로는 퍼지지 않는다. 바닥에서 난 고리는 바로 위에서 내다본다.
+                    let eye = if map.get(Cell::at(at)).blocks() {
+                        at - vec2(0., 10.)
+                    } else {
+                        at
+                    };
+                    let free = map.get(Cell::at(eye)).blocks();
+                    let clear = |p: Vec2| {
+                        let steps = (r / 24.).ceil().max(1.);
+                        (1..=steps as usize)
+                            .all(|n| !map.get(Cell::at(mix(eye, p, n as f32 / steps))).blocks())
+                    };
+                    for i in 0..44 {
+                        let (p, q) = (point(i), point(i + 1));
+                        if free || clear((p + q) * 0.5) {
+                            draw_line(p.x, p.y, q.x, q.y, wide, fade(b.color, k));
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+/// 가장자리가 풀어지는 먼지 한 덩이. 겹쳐도 테두리가 보이지 않고, 바닥에서는 납작하다.
+fn cloud(at: Vec2, r: f32, floor: f32, color: Color) {
+    const N: u16 = 14;
+    let faint = fade(color, 0.);
+    let dot = |p: Vec2, c: Color| Vertex::new(p.x, p.y.min(floor), 0., 0., 0., c);
+    let mut vertices = vec![dot(at, color)];
+    let mut indices = vec![];
+    for i in 0..N {
+        let d = Vec2::from_angle(f32::from(i) * TAU / f32::from(N)) * r;
+        vertices.push(dot(at + d * 0.55, fade(color, 0.8)));
+        vertices.push(dot(at + d, faint));
+        let (a, b) = (1 + i * 2, 1 + (i + 1) % N * 2);
+        indices.extend([0, a, b, a, a + 1, b, b, a + 1, b + 1]);
+    }
+    draw_mesh(&Mesh {
+        vertices,
+        indices,
+        texture: None,
+    });
 }
 
 #[cfg(test)]
