@@ -83,6 +83,56 @@ impl SwingLegs {
         }
     }
 }
+/// 몸 가운데를 도는 휜 빛. 각도는 앞이 0이고 화면에서 시계 방향으로 는다.
+#[derive(Clone, Copy)]
+struct Crescent {
+    mid: Vec2,
+    face: f32,
+    r: Vec2,
+    from: f32,
+    to: f32,
+    /// 가장 두꺼운 자리(0~1).
+    peak: f32,
+    light: f32,
+    rush: bool,
+}
+impl Crescent {
+    fn draw(&self, dim: f32) {
+        let light = self.light * dim;
+        let turn = |u: f32| {
+            let v = Vec2::from_angle(self.from + (self.to - self.from) * u);
+            vec2(v.x * self.face, v.y)
+        };
+        let n = 36;
+        for i in 0..n {
+            let (u, v) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
+            let x = if u < self.peak {
+                u / self.peak * 0.5
+            } else {
+                0.5 + (u - self.peak) / (1. - self.peak).max(0.01) * 0.5
+            };
+            let thick = (x * (1. - x) * 4.).max(0.).sqrt() * light;
+            if thick <= 0. {
+                continue;
+            }
+            let (a, b) = (turn(u), turn(v));
+            // 납작한 빛은 두께도 함께 얇다.
+            let w = if self.rush { 29. } else { 19. } * thick * (0.4 + 0.6 * self.r.y / self.r.x);
+            let c = if self.rush { HOT } else { PALE };
+            let at = |a: Vec2, w: f32| self.mid + a * (self.r - Vec2::splat(w));
+            let (p0, p1) = (at(a, 0.), at(b, 0.));
+            let (q0, q1) = (at(a, w), at(b, w));
+            let (inner, next) = (at(a, w * 1.6), at(b, w * 1.6));
+            draw_triangle(q0, q1, inner, fade(THREAD, light * 0.62));
+            draw_triangle(inner, q1, next, fade(THREAD, light * 0.62));
+            draw_triangle(p0, p1, q0, fade(c, light * 0.95));
+            draw_triangle(q0, p1, q1, fade(c, light * 0.95));
+            draw_line(p0.x, p0.y, p1.x, p1.y, 3., fade(WHITE, light));
+        }
+    }
+}
+/// 공중에서 돌던 빛이 내려앉은 뒤 사라지는 틱.
+const EMBER: u8 = 6;
 // Quadratic blade paths in hero-local coordinates. The horizontal strike
 // crosses the first contact pose 35 units above the planted soles.
 fn edge(chain: u8, face: f32, t: f32) -> Vec2 {
@@ -167,6 +217,8 @@ pub struct Show {
     /// 줄을 감아 오른 틱과 앞 틱의 줄 길이.
     climb: u16,
     length: Option<f32>,
+    /// 공중 베기의 마지막 빛과 내려앉은 뒤로 지난 틱.
+    ember: Option<(Crescent, u8)>,
     /// 맞고 뒤로 뜬 뒤로 지난 틱.
     tossed: u8,
 
@@ -258,6 +310,7 @@ impl Show {
             recoil: 0,
             climb: 0,
             length: None,
+            ember: None,
             tossed: 0,
             art,
             bits: vec![],
@@ -295,6 +348,7 @@ impl Show {
         self.landing = 0;
         self.grabbing = 0;
         self.recoil = 0;
+        self.ember = None;
         self.tossed = 0;
         self.bits.clear();
         self.impact = None;
@@ -543,6 +597,31 @@ impl Show {
         self.climb = if shorter { self.climb + 1 } else { 0 };
         self.length = len;
         let kick = (self.climb as f32 * TAU / 24.).sin();
+        let cut = h.swing.filter(|age| *age >= h.windup());
+        self.ember = match (cut, self.ember) {
+            (Some(age), _) if !h.ground => {
+                let k = (age - h.windup()) as f32 / (T.active + 4) as f32;
+                (k < 1.).then(|| (self.crescent(s, h.at + BODY * 0.5, age, k), 0))
+            }
+            // 땅에 닿아 맞는 네모가 바뀌어도, 돌던 빛은 그 자리에서 잦아든다.
+            (_, Some((ring, age))) if h.ground && age < EMBER => Some((ring, age + 1)),
+            _ => None,
+        };
+        if s.freeze == 0 && h.ground && h.swing_dir.y > 0. && cut == Some(h.windup()) {
+            let at = h.at + vec2(BODY.x * 0.5 + h.face * 40., BODY.y);
+            if s.map.get(Cell::at(at + vec2(0., 4.))) != Tile::Air {
+                self.spray(at, 7, 5., 8., BRASS, Look::Spark, 14.);
+                self.spray(
+                    at,
+                    4,
+                    3.,
+                    9.,
+                    color_u8!(150, 170, 180, 200),
+                    Look::Dust,
+                    20.,
+                );
+            }
+        }
         self.legs.step(s.hanging(), h.v.x * h.face + kick * 11.);
         self.footing.step(s);
         self.sway = cel::sway(s, &self.footing, self.sway, kick);
@@ -1439,6 +1518,9 @@ impl Show {
     }
     fn slash(&self, s: &Stage, mid: Vec2) {
         let h = &s.hero;
+        if let Some((ring, age)) = self.ember.filter(|(_, age)| *age > 0) {
+            ring.draw(1. - age as f32 / EMBER as f32);
+        }
         let Some(age) = h.swing else { return };
         if age < h.windup() {
             return;
@@ -1452,48 +1534,46 @@ impl Show {
             ground_cut(mid, h.chain, h.swing_dir.x, k, rush || h.chain == 3);
             return;
         }
-        // 빛의 머리는 그 틱의 검끝이고, 꼬리는 칼을 들어 올린 자리에서 뒤따라온다.
-        // 땅에서 위아래로 벨 때 맞는 네모는 몸 앞뒤로 같은 폭이다. 검끝이 멈춘 뒤에도
-        // 빛은 그 폭의 뒤쪽 끝까지 미끄러져 나간다.
-        let hanging = !h.ground && cel::hangs(s, &self.footing);
-        let r = if h.ground { 78. } else { 82. };
-        let edge = |age| cel::edge(h.ground, h.swing_dir.y, hanging, age);
-        let (start, head) = if h.ground {
-            cel::sweep(h.swing_dir.y, age)
-        } else {
-            (edge(h.windup() - 1), edge(age))
-        };
-        let end = if h.ground {
-            cel::sweep(h.swing_dir.y, h.windup() + 5).1
-        } else {
-            edge(h.windup() + 5)
-        };
-        let tail = start + (end - start) * k * k;
+        self.crescent(s, mid, age, k).draw(1.);
+    }
+    /// 위, 아래, 공중, 매달린 베기의 휜 빛.
+    fn crescent(&self, s: &Stage, mid: Vec2, age: u8, k: f32) -> Crescent {
+        let h = &s.hero;
         let light = (1. - k * k).max(0.);
-        let turn = |u: f32| {
-            let v = Vec2::from_angle(tail + (head - tail) * u);
-            vec2(v.x * h.face, v.y)
+        let of = |r: Vec2, from: f32, to: f32, peak: f32| Crescent {
+            mid,
+            face: h.face,
+            r,
+            from,
+            to,
+            peak,
+            light,
+            rush: h.v.length() > T.rush,
         };
-        let n = 36;
-        for i in 0..n {
-            let (u, v) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
-            let thick = (u * (1. - u) * 4.).sqrt() * light;
-            if thick <= 0. {
-                continue;
-            }
-            let (a, b) = (turn(u), turn(v));
-            let w = if rush { 29. } else { 19. } * thick;
-            let c = if rush { HOT } else { PALE };
-            let (p0, p1) = (mid + a * r, mid + b * r);
-            let (q0, q1) = (mid + a * (r - w), mid + b * (r - w));
-            let inner = mid + a * (r - w * 1.6);
-            let next = mid + b * (r - w * 1.6);
-            draw_triangle(q0, q1, inner, fade(THREAD, light * 0.62));
-            draw_triangle(inner, q1, next, fade(THREAD, light * 0.62));
-            draw_triangle(p0, p1, q0, fade(c, light * 0.95));
-            draw_triangle(q0, p1, q1, fade(c, light * 0.95));
-            draw_line(p0.x, p0.y, p1.x, p1.y, 3., fade(WHITE, light));
+        if !h.ground {
+            // 빛의 머리는 그 틱의 검끝이고, 꼬리는 칼을 들어 올린 자리에서 뒤따라온다.
+            let hanging = cel::hangs(s, &self.footing);
+            let edge = |age| cel::edge(false, h.swing_dir.y, hanging, age);
+            let (start, end) = (edge(h.windup() - 1), edge(h.windup() + 5));
+            return of(
+                vec2(82., 82.),
+                start + (end - start) * k * k,
+                edge(age),
+                0.5,
+            );
         }
+        let (start, head) = cel::sweep(h.swing_dir.y, age);
+        if h.swing_dir.y > 0. {
+            // 땅에 꽂은 검끝에서 가장 밝고, 바닥을 훑으며 앞뒤로 번졌다가 검끝으로 잦아든다.
+            let tip = cel::edge(true, 1., false, h.windup() + 5);
+            let (from, to) = (start + (tip - start) * k * k, head + (tip - head) * k * k);
+            let peak = ((tip - from) / (to - from).max(0.01)).clamp(0.1, 0.85);
+            return of(vec2(78., 45.), from, to, peak);
+        }
+        // 위로 벨 때 맞는 네모는 몸 앞뒤로 같은 폭이다. 검끝이 멈춘 뒤에도 빛은 그 폭의
+        // 뒤쪽 끝까지 미끄러져 나간다.
+        let end = cel::sweep(h.swing_dir.y, h.windup() + 5).1;
+        of(vec2(78., 78.), start + (end - start) * k * k, head, 0.5)
     }
     fn pieces(&self) {
         for b in &self.bits {
