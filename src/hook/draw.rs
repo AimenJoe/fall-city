@@ -1600,8 +1600,8 @@ impl Show {
         }
         self.slash(s, at + BODY * 0.5);
         let pose = self.stance(s, alpha);
-        if cel::collar(s, &pose).2.is_none() {
-            self.cloth.draw(pose.foot, alpha, pose.tint);
+        if let (neck, _, None) = cel::collar(s, &pose) {
+            self.cloth.draw(pose.foot, neck, alpha, pose.tint);
         }
         self.cel.draw(s, &self.clamp, pose);
     }
