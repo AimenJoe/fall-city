@@ -140,6 +140,8 @@ pub struct Guard {
     seen: Option<(Mood, u16)>,
     /// 이 틱에 디딘 발. 먼지를 일으킨다.
     pub thud: Option<Vec2>,
+    /// 이미 주저앉은 채 마지막 한 대를 맞았다.
+    slumped: bool,
 }
 fn ease(k: f32) -> f32 {
     let k = k.clamp(0., 1.);
@@ -159,6 +161,9 @@ impl Guard {
         if self.seen == Some((f.mood, f.age)) && !fresh {
             return;
         }
+        if f.mood == Mood::Dead && self.seen.is_some_and(|(mood, _)| mood != Mood::Dead) {
+            self.slumped = self.seen.is_some_and(|(mood, _)| mood == Mood::Stunned);
+        }
         self.seen = Some((f.mood, f.age));
         if fresh {
             self.place(f, foot);
@@ -169,12 +174,23 @@ impl Guard {
         self.walk(f, foot, old.foot);
         self.act(f, old, roof + ROOM);
         self.now.block.y = self.now.block.y.max(roof + ROOM);
-        if f.mood == Mood::Dead && f.age as f32 == DOWN {
-            self.thud = Some(foot + vec2(f.face * 70., 0.));
+        if f.mood == Mood::Dead {
+            let age = f.age as f32;
+            if self.falling(age) == DOWN {
+                self.thud = Some(foot + vec2(f.face * 70., 0.));
+            } else if (CRUMBLE..GONE - 8.).contains(&age) && f.age.is_multiple_of(3) {
+                // 부서지는 자리를 따라 먼지가 인다.
+                let k = (age - CRUMBLE) / (GONE - 8. - CRUMBLE);
+                self.thud = Some(foot + vec2(f.face * (95. - 150. * k), 0.));
+            }
         }
         if fresh {
             self.was = self.now;
         }
+    }
+    /// 쓰러지는 흐름의 어디쯤인지. 주저앉아 있었으면 일어서지 않고 그 자리에서 이어진다.
+    fn falling(&self, age: f32) -> f32 {
+        age + if self.slumped { 14. } else { 0. }
     }
     fn place(&mut self, f: &Foe, foot: Vec2) {
         *self = Self {
@@ -298,17 +314,26 @@ impl Guard {
                 )
             }
             // 젖혀졌다가 무릎부터 꺾이고 앞으로 엎어진다.
-            Mood::Dead if age < 9. => (-0.8, -0.26, -8., 4., 0.3),
-            Mood::Dead if age < 20. => (-1.8, 0.35, 0., 23., 0.3),
             Mood::Dead => {
-                let k = ((age - 20.) / (DOWN - 20.)).clamp(0., 1.).powi(2);
-                (
-                    -1.2 - 0.6 * k,
-                    0.3 + 1.08 * k,
-                    2. + 8. * k,
-                    21. + 7. * k,
-                    0.6,
-                )
+                let t = self.falling(age);
+                let k = ((t - 20.) / (DOWN - 20.)).clamp(0., 1.).powi(2);
+                let (arm, lean) = if self.slumped {
+                    (-2.5, 0.86)
+                } else {
+                    (-1.8, 0.35)
+                };
+                if t < 9. {
+                    (-0.8, -0.26, -8., 4., 0.3)
+                } else {
+                    // 배와 물레의 두께만큼 엉덩이가 바닥에서 떠 있다.
+                    (
+                        arm + (-1.35 - arm) * k,
+                        lean + (1.42 - lean) * k,
+                        8. * k,
+                        24. - 11. * k,
+                        0.3 + 0.4 * k,
+                    )
+                }
             }
             _ => {
                 let lean = 0.035 * (step * PI).sin() + 0.03 * (age * 0.05).sin();
@@ -423,34 +448,39 @@ impl Guard {
     }
     pub fn draw(&self, art: &Texture2D, own: &Art, fine: bool, alpha: f32, tint: Color) {
         let l = self.was.mix(&self.now, alpha);
-        let tint = match self.seen {
+        let (tint, shards) = match self.seen {
             Some((Mood::Dead, age)) => {
-                let k = smooth(CRUMBLE, GONE, age as f32 + alpha);
-                let dim = 1. - 0.35 * smooth(DOWN, CRUMBLE, age as f32);
-                Color::new(tint.r * dim, tint.g * dim, tint.b * dim, tint.a * (1. - k))
+                let dim = 1. - 0.3 * smooth(DOWN, CRUMBLE, age as f32);
+                let tint = Color::new(tint.r * dim, tint.g * dim, tint.b * dim, tint.a);
+                let t = age as f32 + alpha - CRUMBLE;
+                (tint, (t > 0.).then_some(Shards { t, foot: l.foot }))
             }
-            _ => tint,
+            _ => (tint, None),
         };
-        block(art, &l, tint);
-        links(l.tip(), l.block);
+        // 엎어진 몸이 바닥을 뚫고 내려가지 않는다.
+        let lay = |q: Vec2| vec2(q.x, q.y.min(l.foot.y + 2.));
+        block(art, &l, tint, shards);
+        let tip = l.tip();
+        links(vec2(tip.x, tip.y.min(l.foot.y - 5.)), l.block, shards);
         let pivot = vec2(sheet::GUARD_ARM.px, sheet::GUARD_ARM.py);
         let turn = Vec2::from_angle(-l.arm);
         let (shoulder, w) = (l.shoulder(), l.sleeve());
+        let elbow = shoulder.lerp(l.tip(), 0.5);
         fan(art, sheet::GUARD_ARM, &ARM, tint, |p| {
             let q = turn.rotate(vec2(pivot.x - p.x, p.y - pivot.y) / DENSE);
-            shoulder + vec2(q.x * w, q.y)
+            whole(shards, 3, elbow, lay(shoulder + vec2(q.x * w, q.y)))
         });
         let k = usize::from(!fine);
-        weave(&own.drum[k], tint, |p| {
+        weave(&own.drum[k], tint, shards, |p| {
             // 등의 물레는 몸 뒤를 돌아 반대편으로 간다.
             let flag = smooth(268., 282., p.x) * ((p.y - 104.) / 78.).clamp(0., 1.).powi(2);
             let q = l.lift(local(p), -31.);
-            q + vec2(l.cloth * l.wide() * flag * 4., 0.)
+            lay(q + vec2(l.cloth * l.wide() * flag * 4., 0.))
         });
-        self.body(&own.body[k], &l, tint);
-        weave(&own.glove[k], tint, |p| l.glove(p));
+        self.body(&own.body[k], &l, tint, shards);
+        weave(&own.glove[k], tint, shards, |p| lay(l.glove(p)));
     }
-    fn body(&self, art: &Texture2D, l: &Look, tint: Color) {
+    fn body(&self, art: &Texture2D, l: &Look, tint: Color, shards: Option<Shards>) {
         // 앞발은 보는 쪽 발이다.
         let boots = if l.wide() < 0. {
             l.boots
@@ -460,7 +490,7 @@ impl Guard {
         let soles = [vec2(41., 344.), vec2(287., 339.)];
         let shift = |i: usize| boots[i] - l.lift_leg(local(soles[i]));
         let shift = [shift(0), shift(1)];
-        weave(art, tint, |p| {
+        weave(art, tint, shards, |p| {
             let q = local(p);
             let up = smooth(262., 178., p.y);
             let mut q = l.lift_leg(q).lerp(l.lift(q, 13.), up);
@@ -475,7 +505,7 @@ impl Guard {
                 let half = vec2(d.x * 0.46 + l.wide() * l.knee, 0.) + bend;
                 q += half * knee + (*d - half) * ankle;
             }
-            q
+            vec2(q.x, q.y.min(l.foot.y + 2.))
         });
     }
 }
@@ -483,11 +513,67 @@ impl Guard {
 fn local(p: Vec2) -> Vec2 {
     vec2(sheet::GUARD.px - p.x, p.y - sheet::GUARD.py) / DENSE
 }
+/// 쓰러진 몸이 흩어지는 조각들. `t`는 부서지기 시작한 뒤의 틱이다.
+#[derive(Clone, Copy)]
+struct Shards {
+    t: f32,
+    foot: Vec2,
+}
+impl Shards {
+    /// 조각마다 다른 때에 떨어져 나와 튀었다가 바닥에 떨어지며 작아진다.
+    fn fling(&self, seed: usize, c: Vec2) -> (Vec2, f32, f32) {
+        let roll = |k: usize| ((seed * 7 + k) * 7919 % 997) as f32 / 997.;
+        let ahead = (c.x - self.foot.x).abs();
+        let s = (self.t - 1. - roll(1) * 7. - (110. - ahead).clamp(0., 110.) * 0.03).max(0.);
+        let v = vec2(
+            (roll(2) - 0.5) * 6. + (c.x - self.foot.x) * 0.02,
+            -1.5 - roll(3) * 4.,
+        );
+        let at = c + v * s + vec2(0., 0.24 * s * s);
+        let k = (s / 16.).min(1.);
+        let floor = (self.foot.y - 3.).max(c.y);
+        (
+            vec2(at.x, at.y.min(floor)),
+            (roll(4) - 0.5) * 0.5 * s,
+            1. - k * k,
+        )
+    }
+}
+/// 한 덩어리로 떨어져 나가는 부분의 한 점.
+fn whole(shards: Option<Shards>, seed: usize, c: Vec2, q: Vec2) -> Vec2 {
+    shards.map_or(q, |b| {
+        let (at, turn, size) = b.fling(seed, c);
+        at + Vec2::from_angle(turn).rotate(q - c) * size
+    })
+}
 /// 문지기 그림 한 장을 그물로 휘어 그린다.
-fn weave(art: &Texture2D, tint: Color, place: impl Fn(Vec2) -> Vec2) {
+fn weave(art: &Texture2D, tint: Color, shards: Option<Shards>, place: impl Fn(Vec2) -> Vec2) {
     const CELL: f32 = 13.;
     let g = sheet::GUARD;
     let (nx, ny) = ((g.w / CELL).ceil() as u16, (g.h / CELL).ceil() as u16);
+    if let Some(b) = shards {
+        let (mut vertices, mut indices) = (Vec::new(), Vec::new());
+        let size = vec2(CELL * 2., CELL * 2.);
+        for n in 0..usize::from(nx.div_ceil(2) * ny.div_ceil(2)) {
+            let w = usize::from(nx.div_ceil(2));
+            let a = vec2((n % w) as f32, (n / w) as f32) * size;
+            let c = place((a + size * 0.5).min(vec2(g.w, g.h)));
+            let (at, turn, k) = b.fling(n, c);
+            let first = vertices.len() as u16;
+            for corner in [(0., 0.), (1., 0.), (1., 1.), (0., 1.)] {
+                let p = (a + size * Vec2::from(corner)).min(vec2(g.w, g.h));
+                let q = at + Vec2::from_angle(turn).rotate(place(p) - c) * k;
+                vertices.push(Vertex::new(q.x, q.y, 0., p.x / g.w, p.y / g.h, tint));
+            }
+            indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
+        }
+        draw_mesh(&Mesh {
+            vertices,
+            indices,
+            texture: Some(art.clone()),
+        });
+        return;
+    }
     let mut vertices = Vec::with_capacity((nx as usize + 1) * (ny as usize + 1));
     for j in 0..=ny {
         for i in 0..=nx {
@@ -692,33 +778,40 @@ const BLOCK: [(f32, f32); 15] = [
 /// 추의 고리와, 고리에 매달려 똑바로 늘어졌을 때의 기울기.
 const EYE: Vec2 = Vec2::new(83., 57.);
 const LEVEL: f32 = 0.56;
-fn block(art: &Texture2D, l: &Look, tint: Color) {
+fn block(art: &Texture2D, l: &Look, tint: Color, shards: Option<Shards>) {
     let turn = Vec2::from_angle(LEVEL - l.tilt);
     let w = l.sleeve();
     fan(art, sheet::GUARD_ARM, &BLOCK, tint, |p| {
         let q = turn.rotate(vec2(EYE.x - p.x, p.y - EYE.y) / DENSE);
-        l.block + vec2(q.x * w, q.y)
+        whole(shards, 5, l.block, l.block + vec2(q.x * w, q.y))
     });
 }
 /// 사슬. 고리를 앞모습과 옆모습으로 번갈아 잇는다.
-fn links(a: Vec2, b: Vec2) {
+fn links(a: Vec2, b: Vec2, shards: Option<Shards>) {
     let d = b - a;
     let n = (d.length() / 6.5).round().max(1.) as usize;
     let turn = d.y.atan2(d.x);
     let deg = turn.to_degrees();
     let long = (d.length() / n as f32 * 0.8).max(5.);
-    let at = |i: usize| a + d * (i as f32 / n as f32);
+    let at = |i: usize| {
+        let c = a + d * (i as f32 / n as f32);
+        shards.map_or((c, 1.), |b| {
+            let (p, _, k) = b.fling(i + 40, c);
+            (p, k)
+        })
+    };
     // 옆모습 고리가 뒤, 앞모습 고리가 앞이다.
     for i in (1..=n).step_by(2) {
-        let (p, h) = (at(i), Vec2::from_angle(turn) * long);
-        draw_line(p.x - h.x, p.y - h.y, p.x + h.x, p.y + h.y, 4.6, INK);
-        draw_line(p.x - h.x, p.y - h.y, p.x + h.x, p.y + h.y, 2.4, LINK);
+        let (p, k) = at(i);
+        let h = Vec2::from_angle(turn) * long * k;
+        draw_line(p.x - h.x, p.y - h.y, p.x + h.x, p.y + h.y, 4.6 * k, INK);
+        draw_line(p.x - h.x, p.y - h.y, p.x + h.x, p.y + h.y, 2.4 * k, LINK);
     }
     for i in (0..=n).step_by(2) {
-        let p = at(i);
-        draw_ellipse(p.x, p.y, long + 1.2, 4.4, deg, INK);
-        draw_ellipse(p.x, p.y, long, 3.4, deg, LINK);
-        draw_ellipse(p.x, p.y, long - 2.4, 1.3, deg, INK);
+        let (p, k) = at(i);
+        draw_ellipse(p.x, p.y, (long + 1.2) * k, 4.4 * k, deg, INK);
+        draw_ellipse(p.x, p.y, long * k, 3.4 * k, deg, LINK);
+        draw_ellipse(p.x, p.y, (long - 2.4) * k, 1.3 * k, deg, INK);
     }
 }
 
@@ -823,6 +916,16 @@ mod tests {
         let dead = run(&mut f, Mood::Dead, DOWN as u16 + 10);
         assert!(head(&dead) > -45., "{}", head(&dead));
         assert!(dead.now.boots == stun.now.boots);
+        // 주저앉아 있다가 쓰러지면 도로 일어서지 않는다.
+        let mut g = stun.clone();
+        let mut last = head(&g);
+        f.mood = Mood::Dead;
+        for age in 1..=DOWN as u16 {
+            f.age = age;
+            g.tick(&f, 0.);
+            assert!(head(&g) > last - 3., "{age} {last} {}", head(&g));
+            last = head(&g);
+        }
     }
     #[test]
     fn a_countered_block_is_hauled_and_stays_under_the_roof() {
