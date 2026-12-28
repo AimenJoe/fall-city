@@ -989,7 +989,6 @@ impl Show {
             }
         }
     }
-    /// 가운데를 축으로 돈다.
     fn shadow(&self, foot: Vec2, r: f32) {
         draw_ellipse(foot.x, foot.y, r, 4.5, 0., Color::new(0., 0., 0., 0.36));
     }

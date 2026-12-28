@@ -69,7 +69,8 @@ pub struct Panel {
     pub gaze: f32,
     stick: Option<(u64, Vec2, Vec2)>,
     held: Vec<(u64, usize)>,
-    nav: bool,
+    /// 위아래와 좌우를 이미 누르고 있었는지. 한쪽을 누른 채 다른 쪽을 새로 누를 수 있다.
+    nav: [bool; 2],
     pub sky: Texture2D,
     serif: Font,
     body: Font,
@@ -180,6 +181,10 @@ fn shot_tip(w: &World) -> (&'static str, usize) {
     )
 }
 // 두 열의 첫 화면과 세 열의 연습실은 실제 배치대로 이동한다.
+/// 이번에 새로 누른 쪽.
+fn pressed(was: [bool; 2], now: [bool; 2]) -> [bool; 2] {
+    [now[0] && !was[0], now[1] && !was[1]]
+}
 fn menu_step(page: Page, i: usize, n: usize, up: bool, down: bool, x: f32) -> usize {
     if page == Title && cfg!(feature = "dev") {
         let left = n - 2;
@@ -238,7 +243,7 @@ impl Panel {
             gaze: 0.,
             stick: None,
             held: vec![],
-            nav: false,
+            nav: [false; 2],
             width: 960.,
             sky: Texture2D::from_file_with_format(
                 include_bytes!("../assets/descent.png"),
@@ -712,8 +717,10 @@ impl Panel {
             } else if n > 0 {
                 // 시작을 누르는 프레임에 미리 잡은 이동 방향으로 다른 열을 열지 않는다.
                 let accept = ui.accept || a.jump || a.attack;
-                if !accept && !self.nav && (vertical || horizontal) {
-                    self.focus = menu_step(self.page, self.focus, n, ui.up, ui.down, a.axis);
+                let [turn, slide] = pressed(self.nav, [vertical, horizontal]);
+                if !accept && (turn || slide) {
+                    let (up, down) = (turn && ui.up, turn && ui.down);
+                    self.focus = menu_step(self.page, self.focus, n, up, down, a.axis);
                 }
                 if accept {
                     self.activate(self.focus, ui)
@@ -727,7 +734,7 @@ impl Panel {
                 }
             }
         }
-        self.nav = vertical || horizontal;
+        self.nav = [vertical, horizontal];
         if initial != Play || self.page != Play {
             *a = Actions::default();
             ui.up = false;
@@ -1823,6 +1830,13 @@ mod tests {
         assert_eq!(menu_step(Lab, 2, 13, false, true, 0.), 5);
         assert_eq!(menu_step(Lab, 11, 13, false, true, 0.), 12);
         assert_eq!(menu_step(Lab, 12, 13, false, true, 0.), 0);
+    }
+    #[test]
+    fn a_held_direction_does_not_swallow_the_other() {
+        assert_eq!(pressed([false, true], [true, true]), [true, false]);
+        assert_eq!(pressed([true, false], [true, true]), [false, true]);
+        assert_eq!(pressed([true, true], [true, true]), [false, false]);
+        assert_eq!(pressed([false, false], [true, false]), [true, false]);
     }
     #[cfg(feature = "dev")]
     #[test]
