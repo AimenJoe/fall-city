@@ -1,4 +1,4 @@
-const names = ["guide", "lamp", "sail", "action", "cels"],
+const names = ["guide", "lamp", "sail", "action", "cels", "palm", "followups"],
   ink = "#10182c",
   red = "#f24325",
   cream = "#fff1cc";
@@ -30,13 +30,7 @@ function combo(t) {
   const local = t - [0, 0, 16, 33][hit];
   const wind = hit === 3 ? 6 : 3;
   const age = local - Math.min(Math.max(0, local - wind), [0, 5, 6, 10][hit]);
-  const cell = hit === 1 ? cut(age) :
-    hit === 2 ? 30 + [1,2,4,7,10].filter(n => age >= n).length :
-    36 + [3,6,8,14,19].filter(n => age >= n).length;
-  return { cell, frame: Math.floor(age * 32 / (hit === 3 ? 24 : 17)) };
-}
-function cut(age) {
-  return age < 3 ? 24 + age : age < 9 ? 27 : age < 12 ? 28 : 29;
+  return { hit, age, frame: Math.floor(age * 32 / (hit === 3 ? 24 : 17)) };
 }
 let action = 1,
   frame = 0,
@@ -46,7 +40,7 @@ const active = (id) => $(id).getAttribute("aria-pressed") === "true";
 function render(k, f) {
   const bright = active("#light"),
     dir = active("#flip") ? -1 : 1,
-    size = Number($("#zoom").value);
+    size = Math.min(k === 10 ? 1.6 : k === 4 ? 2 : 2.4, Number($("#zoom").value));
   const chain = k === 10 ? combo(f) : null;
   if (chain) {
     k = 4;
@@ -114,15 +108,21 @@ function render(k, f) {
         c.stroke();
       }
     }
-    if (index === 4 && id < 160) {
+    if (index === 4 && k === 4) {
+      const hit = chain?.hit ?? 1;
+      const age = chain?.age ?? Math.floor((f * 17) / 32);
+      const cell = hit === 3 ? 17 + age : age;
+      const height = hit === 1 ? 192 : 224;
+      const scale = 2.4 * 0.76;
+      c.drawImage(
+        sheets[hit === 1 ? 5 : 6],
+        (cell % 6) * 288, Math.floor(cell / 6) * height, 288, height,
+        -144 * scale, (41 - height) * scale, 288 * scale, height * scale,
+      );
+    } else if (index === 4 && id < 160) {
       const swing = Math.round(2.5 * (1 - Math.cos((f * Math.PI) / 16)));
-      // Same 3 / 6 / 8 tick phases as the grounded slash.
-      const age = Math.floor((f * 17) / 32);
-      const slash = chain ? chain.cell : cut(age);
       const cell =
-        k === 4
-          ? slash
-          : k === 0
+        k === 0
             ? 12
             : k === 1
               ? Math.floor((f * 12) / 32)

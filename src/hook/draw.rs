@@ -78,7 +78,7 @@ impl SwingLegs {
     }
 }
 // Quadratic blade paths in hero-local coordinates. The horizontal strike
-// lies on the blade line of cel 27, 35 units above the planted soles.
+// crosses the first contact pose 35 units above the planted soles.
 fn edge(chain: u8, face: f32, t: f32) -> Vec2 {
     let (start, control, end) = match chain {
         2 => (vec2(22., 26.), vec2(91., 24.), vec2(66., -64.)),
@@ -120,6 +120,20 @@ fn ground_cut(mid: Vec2, chain: u8, face: f32, k: f32, rush: bool) {
         }
         draw_line(a[0].x, a[0].y, b[0].x, b[0].y, 2., fade(WHITE, light));
         a = b;
+    }
+}
+
+// One sampled pose per simulation tick. A hit stop repeats the same
+// cell, and a buffered link replaces the recovery immediately.
+fn palm_frame(chain: u8, age: u8) -> Option<usize> {
+    (chain == 1 && age < 17).then_some(age as usize)
+}
+
+fn followup_frame(chain: u8, age: u8) -> Option<usize> {
+    match chain {
+        2 if age < 17 => Some(age as usize),
+        3 if age < 24 => Some(17 + age as usize),
+        _ => None,
     }
 }
 
@@ -174,6 +188,8 @@ pub struct Show {
     costume: usize,
     clamp: Texture2D,
     cels: Texture2D,
+    palm: Texture2D,
+    followups: Texture2D,
     impact: Option<(Vec2, u8)>,
     sprite: Option<(Texture2D, Texture2D)>,
     travel: f32,
@@ -245,6 +261,14 @@ impl Show {
         let cam = s.hero.at + BODY * 0.5;
         Self {
             costume: 5,
+            followups: Texture2D::from_file_with_format(
+                include_bytes!("../../assets/hook/followups.png"),
+                Some(ImageFormat::Png),
+            ),
+            palm: Texture2D::from_file_with_format(
+                include_bytes!("../../assets/hook/palm.png"),
+                Some(ImageFormat::Png),
+            ),
             cels: Texture2D::from_file_with_format(
                 include_bytes!("../../assets/hook/cels.png"),
                 Some(ImageFormat::Png),
@@ -1314,24 +1338,35 @@ impl Show {
                 .swing
                 .filter(|_| (128..160).contains(&index) && h.ground && h.swing_dir.y == 0.);
             if self.costume == 0 && (index < 128 || slash.is_some()) {
-                let cell = slash.map_or_else(
-                    || painted_cell(index, self.legs.frame),
-                    |age| chain_cell(h.chain, age),
-                );
-                let scale = size * (1.2 / 1.8);
+                let (sheet, cell, width, height, scale) =
+                    if let Some(cell) = slash.and_then(|age| palm_frame(h.chain, age)) {
+                        // 96 px standing height. The first live blade tip is
+                        // (111, -48) from the foot, just inside the 87-unit reach.
+                        (&self.palm, cell, 288., 192., Vec2::splat(0.76))
+                    } else if let Some(cell) = slash.and_then(|age| followup_frame(h.chain, age)) {
+                        // Extra headroom for the raised sword. The feet remain
+                        // 41 px above the bottom on all three sheets.
+                        (&self.followups, cell, 288., 224., Vec2::splat(0.76))
+                    } else {
+                        let cell = slash.map_or_else(
+                            || painted_cell(index, self.legs.frame),
+                            |age| chain_cell(h.chain, age),
+                        );
+                        (&self.cels, cell, 192., 192., size * (1.2 / 1.8))
+                    };
                 draw_texture_ex(
-                    &self.cels,
-                    foot.x - 96. * scale.x,
-                    foot.y - 151. * scale.y,
+                    sheet,
+                    foot.x - width * 0.5 * scale.x,
+                    foot.y - (height - 41.) * scale.y,
                     tint,
                     DrawTextureParams {
                         source: Some(Rect::new(
-                            (cell % 6 * 192) as f32,
-                            (cell / 6 * 192) as f32,
-                            192.,
-                            192.,
+                            (cell % 6) as f32 * width,
+                            (cell / 6) as f32 * height,
+                            width,
+                            height,
                         )),
-                        dest_size: Some(scale * 192.),
+                        dest_size: Some(scale * vec2(width, height)),
                         rotation: swing,
                         pivot: Some(pivot),
                         flip_x: h.face < 0.,
@@ -1625,6 +1660,37 @@ mod cel_tests {
                 }
             }
         }
+    }
+    #[test]
+    fn followup_cells_cover_the_two_full_swings() {
+        let duration = T.windup + T.active + T.recovery;
+        let cells: Vec<_> = (0..duration)
+            .map(|age| followup_frame(2, age).unwrap())
+            .chain((0..duration + 7).map(|age| followup_frame(3, age).unwrap()))
+            .collect();
+        assert_eq!(cells, (0..41).collect::<Vec<_>>());
+        assert_eq!(followup_frame(2, duration), None);
+        assert_eq!(followup_frame(3, duration + 7), None);
+        assert_eq!(followup_frame(0, 0), None);
+        assert_eq!(followup_frame(1, 0), None);
+        let strip = include_bytes!("../../assets/hook/followups.png");
+        assert_eq!(&strip[16..20], &1728u32.to_be_bytes());
+        assert_eq!(&strip[20..24], &1568u32.to_be_bytes());
+    }
+    #[test]
+    fn palm_strip_is_locked_to_opener_age() {
+        assert_eq!(T.windup, 3);
+        assert_eq!(T.windup + T.active + T.recovery, 17);
+        for age in 0..17 {
+            assert_eq!(palm_frame(1, age), Some(age as usize));
+            for other in [0, 2, 3] {
+                assert_eq!(palm_frame(other, age), None);
+            }
+        }
+        assert_eq!(palm_frame(1, 17), None);
+        let strip = include_bytes!("../../assets/hook/palm.png");
+        assert_eq!(&strip[16..20], &1728u32.to_be_bytes());
+        assert_eq!(&strip[20..24], &576u32.to_be_bytes());
     }
     #[test]
     fn slash_reaches_forward_only_during_active_ticks() {
