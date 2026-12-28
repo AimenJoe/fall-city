@@ -2,24 +2,32 @@
 from pathlib import Path
 source=Path('forge.py').read_text()
 exec(source[:source.index('prev={}')])
+# Rear wrap and pommel, rigidly bound to the sword hand.
+bone='Hand.R'
+band((-.181,0,0),(.025,.025),.225,hide,Y(90))
+for x in (-.107,-.154,-.201,-.248):band((x,0,0),(.027,.027),.009,navy,Y(90))
+ball((-.298,0,0),(.028,.037,.037),gold)
+bone='Forearm.L'
+lathe('Support cuff',[(.248,.055,.055),(.327,.051,.051),(.383,.045,.045)],ink)
+
 # tick, torso, pelvis, weight, hips, lean, heel, arm azimuth, reach, wrist height,
 # blade yaw, pitch, roll, offhand, scarf lift
 ready=(0,-18,-7,-.03,.80,9,0,-28,.329,.851,-14,31,8,33,-7)
-high=(10,-32,-18,-.086,.785,-15,0,-40,.244,1.67,-10,-118,5,155,-28)
+high=(10,-31,-18,-.086,.785,-15,0,-40,.244,1.67,-10,-116,5,155,-28)
 rise=[
 (0,51,23,.114,.62,26,33,38,.34,.76,71,24,24,140,4),
 (1,30,13,.08,.531,39,33,18,.415,.649,47,34,15,158,15),
 (2,13,7,.097,.554,40,38,2,.55,.641,20,34,5,170,25),
 (3,8,5,.136,.661,31,42,-6,.629,.88,2,4,0,181,15),
 (4,3,1,.113,.738,17,36,-9,.603,1.245,-6,-27,0,191,-2),
-(6,-13,-7,.018,.805,-4,21,-18,.426,1.61,-12,-74,3,185,-33),
+(6,-13,-7,.018,.805,-4,21,-18,.426,1.61,-12,-72,3,185,-33),
 (8,-26,-15,-.071,.797,-14,7,-32,.264,1.695,-13,-106,4,170,-38),
 high,
 (12,-29,-15,-.073,.749,-6,0,-45,.38,1.446,-21,-77,14,106,-16),
 (14,-21,-9,-.042,.735,12,0,-34,.44,.978,-20,-3,16,48,12),
 (16,*ready[1:])]
 slam=[
-(0,*high[1:]),
+(0,-36,-20,-.104,.774,-18,0,-45,.237,1.64,-11,-124,6,140,-26),
 (2,-43,-23,-.126,.729,-23,0,-68,.23,1.537,-12,-132,7,107,-21),
 (3,-28,-9,-.059,.695,-15,9,-55,.25,1.562,-10,-132,5,124,-16),
 (4,-8,13,.049,.726,6,30,-24,.427,1.64,-8,-109,3,149,0),
@@ -62,6 +70,55 @@ def follow(keys,t):
             B['Hand.L']=at(wrist,back,12)
         B['Arm.'+side]=link(shoulder,elbow)
         B['Forearm.'+side]=link(elbow,wrist)
+    # Let the left hand intercept the moving grip, then lock both arms to
+    # one rigid hilt. The two endings share the catch but release separately.
+    linked=keys is slam
+    time=t+11 if linked else t
+    mix=herm(t,[(0,1),(12,1),(17,0)]) if linked else herm(t,[(0,0),(3,0),(9,1),(11,1),(16,0)])
+    if mix>0:
+        path=[
+            (3,.99,-.21,.898),(4,.92,-.2,1.25),(6,.54,-.127,1.666),
+            (8,.32,-.074,1.845),(10,.087,-.047,1.875)]
+        if linked:
+            path.extend([(11,-.039,-.077,1.881),(13,-.216,-.14,1.84),
+                (14,-.089,-.075,1.802),(15,.53,-.038,1.71),
+                (16,.977,-.04,1.39),(17,1.10,-.047,.776),
+                (18,1.04,-.068,.48),(20,.976,-.081,.427),(23,.91,-.089,.523),
+                (28,.597,-.184,.789)])
+        else:
+            path.extend([(11,.142,-.061,1.81),(12,.314,-.149,1.514),
+                         (14,.643,-.235,1.016),(16,.47,-.34,.87)])
+        desired=V([herm(time,[(row[0],row[k]) for row in path]) for k in (1,2,3)])
+        grip.translation=grip.translation.lerp(desired,mix)
+        axis=grip.to_3x3()@V((1,0,0))
+        spacing=.183
+        tuck=mix*max(0,min(1,(desired.z-1.05)/.54))
+        B['Helm'].translation+=V((-.097,0,-.067))*tuck
+        def shoulder_base(j):
+            return C@V((0,j*.204,.313))+V((.155,j*.044,.090))*tuck
+        # Each shoulder must reach its own handle station, even at contact.
+        for _ in range(5):
+            for j in [-1,1]:
+                start=shoulder_base(j)
+                end=grip.translation-(axis*spacing if j>0 else V())
+                travel=end-start
+                if travel.length>.714:grip.translation-=(travel.length-.714)*travel.normalized()
+        for side,j in [('R',-1),('L',1)]:
+            start=shoulder_base(j)
+            free=B['Hand.'+side]
+            if j<0:point=grip.translation
+            else:
+                catch=grip@V((-spacing,0,0))
+                # The supporting hand leads with the elbow outside the helm.
+                point=free.translation.lerp(catch,mix)+V((.32,.18,.08))*4*mix*(1-mix)
+                rot=free.to_quaternion().slerp((grip@X(155)).to_quaternion(),mix)
+                B['Hand.L']=T(point)@rot.to_matrix().to_4x4()
+            height_mix=max(0,min(1,(point.z-1.1)/.54))
+            pole=V((-.42+1.43*height_mix,j*(.83+1.5*height_mix),-1))
+            elbow,end=bend(start,point,pole,.319,.322+mix*.076)
+            B['Hand.'+side].translation=end
+            B['Arm.'+side]=link(start,elbow)
+            B['Forearm.'+side]=link(elbow,end)
     for k in (0,1):
         p=C@V((-.122,.045*k,.426))
         for i in range(8):
@@ -75,7 +132,24 @@ frames=[follow(keys,t) for keys,n in [(rise,17),(slam,24)] for t in range(n)]
 bind=source[source.index('    for name,P in B.items():'):source.index('for label,frame')]
 exec('prev={}\nfor i,B in enumerate(frames):\n'+bind)
 exec(source[source.index('def camera('):source.index('s.camera=side')])
-s.camera=side;s.frame_set(4)
+# Close the sleeve from chest to shoulder as the collarbones rise.
+for side,j in [('R',-1),('L',1)]:
+    yoke=ball((0,0,0),(.096,.096,1),blue)
+    yoke.name='Shoulder seam.'+side
+    yoke.rotation_mode='QUATERNION'
+    prev_rot=None
+    for frame,B in enumerate(frames,1):
+        start=B['Chest']@V((0,j*.13,.295))
+        end=B['Arm.'+side].translation
+        yoke.location=(start+end)*.5
+        rot=(end-start).to_track_quat('Z','Y')
+        if prev_rot and rot.dot(prev_rot)<0:rot.negate()
+        yoke.rotation_quaternion=rot
+        prev_rot=rot
+        yoke.scale.z=(end-start).length*.5+.058
+        for prop in ['location','rotation_quaternion','scale']:
+            yoke.keyframe_insert(data_path=prop,frame=frame)
+s.camera=b.data.objects['Side'];s.frame_set(4)
 for name,t in [('Rise',1),('Lift contact',4),('High',11),('Slam',18),('Drop contact',24),('Brace',27),('Ready',41)]:
     s.timeline_markers.new(name,frame=t)
 b.ops.wm.save_as_mainfile(filepath=str(out/'Followups.blend'),compress=True)
