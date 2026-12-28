@@ -536,7 +536,12 @@ impl Show {
                 self.guards[i] = guard::Guard::default();
                 continue;
             }
-            self.guards[i].tick(f);
+            // 추를 드는 자리 위의 가장 낮은 천장.
+            let c = Cell::at(f.mid());
+            let roof = (0..8)
+                .find(|k| (-1..=1).any(|x| s.map.get(Cell(c.0 + x, c.1 - k)).blocks()))
+                .map_or(f32::MIN, |k| (c.1 - k + 1) as f32 * TILE);
+            self.guards[i].tick(f, roof);
             if let Some(at) = self.guards[i].thud {
                 self.spray(
                     at,
@@ -981,7 +986,7 @@ impl Show {
                     guard.draw(art, &self.guard_art, k == 1., alpha, tint);
                 }
                 if f.mood == Mood::Tell {
-                    self.alarm(p - vec2(0., 166.), age / tell);
+                    self.alarm(p + vec2(side * 40., -158.), age / tell);
                     // 바닥을 타고 닿을 자리.
                     let x = if right {
                         at.x + size.x * 0.6
@@ -1284,9 +1289,10 @@ impl Show {
         let own = fall.map(cel::Fall::cell).or(skid).or(cel::hurl(s, index));
         let swing = if skid.is_some() { 0. } else { swing };
         // 누운 몸은 잠깐 남았다가 실이 풀리듯 옅어진다.
-        let (foot, tint) = fall.map_or((foot, tint), |f| {
-            let foot = mix(f.was, f.at, alpha) + vec2(BODY.x * 0.5, BODY.y);
-            (foot, fade(WHITE, (h.down as f32 / 12.).min(1.)))
+        let (foot, pivot, swing, tint) = fall.map_or((foot, pivot, swing, tint), |f| {
+            // 달리던 기울기는 두고, 등이 땅에 묻히지 않게 놓는다.
+            let foot = mix(f.was, f.at, alpha) + vec2(BODY.x * 0.5, BODY.y - f.bed());
+            (foot, foot, 0., fade(WHITE, (h.down as f32 / 12.).min(1.)))
         });
         self.cel.draw(
             s,
