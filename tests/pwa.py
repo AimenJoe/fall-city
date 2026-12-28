@@ -115,10 +115,12 @@ with sync_playwright() as pw:
         viewer.on('pageerror', lambda error: errors.append(str(error)))
         viewer.goto(url + 'sprites/')
         viewer.locator('nav button').first.wait_for()
-        assert viewer.locator('nav button').count() == 16
+        assert viewer.locator('nav button').count() == 24
         assert viewer.locator('#duo').count() == 0
         assert {f.name for f in (root / 'sprites').glob('*.png')} == {
             'arc.png', 'palm.png', 'followups.png', 'cels.png', 'clamp.png'}
+        held = {'멈춰 서기': '27', '돌아서기': '24', '줄 끌며 뛰기': '16', '매달려 베기': '17',
+                '공중 던지기': '17', '검 다시 뽑기': '27', '맞고 뜨기': '26', '쓰러지기': '66'}
         for button in viewer.locator('nav button').all():
             button.tap()
             viewer.locator('#play').tap()
@@ -128,6 +130,8 @@ with sync_playwright() as pw:
                 assert count == '67'
             elif button.inner_text() in ('위 베기', '아래 베기', '공중 회전'):
                 assert count == '17'
+            elif button.inner_text() in held:
+                assert count == held[button.inner_text()]
             else:
                 assert count in ('16', '32')
         viewer.get_by_role('button',name='3연격',exact=True).tap()
