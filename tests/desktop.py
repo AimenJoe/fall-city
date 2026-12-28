@@ -125,19 +125,26 @@ with sync_playwright() as p:
     page.on("pageerror",lambda e:errors.append(str(e)))
     page.goto(f"http://127.0.0.1:{server.server_port}");wait("document.querySelector('#cover.done')&&fallCityState.menu===1")
     before=saved()
-    page.locator("#glcanvas").focus();page.mouse.click(742,300)
+    page.locator("#glcanvas").focus()
+    # Right column, second row, and focus restored when leaving the lab.
+    def navigate(key):
+        page.keyboard.press(key,delay=120)
+        page.wait_for_timeout(140)
+    navigate("ArrowRight");navigate("ArrowDown");navigate("Enter")
+    wait("fallCityState.menu===5")
+    navigate("Escape");wait("fallCityState.menu===1")
+    navigate("Enter");wait("fallCityState.menu===5")
+    navigate("Escape");wait("fallCityState.menu===1")
+    page.mouse.click(742,300)
     def hook(expr):
         page.wait_for_function("() => window.fallCityHook && ("+expr+")",timeout=15000)
     hook("fallCityHook.tick>20&&fallCityHook.ground===1&&fallCityHook.hp===5")
-    # Outfit selection lives in pause only. Empty sky must not change the hero.
-    page.mouse.click(807,56)
+    # Pause and resume the sole CEL hero without changing the pose bridge.
+    assert page.evaluate("!('costume' in fallCityHook) && Number.isInteger(fallCityHook.pose)")
+    page.mouse.click(898,56)
+    hook("fallCityHook.paused===1")
+    press("Enter")
     hook("fallCityHook.tick>32&&!fallCityHook.paused")
-    hook("fallCityHook.costume===0")
-    for costume in (1,2,3,4,5,0):
-        page.mouse.click(898,56)
-        hook("fallCityHook.paused===1")
-        page.mouse.click(278,377)
-        hook(f"fallCityHook.costume==={costume}&&fallCityHook.tick>20&&!fallCityHook.paused")
     # One tap goes up and forward, holds without the key, and a second tap hooks again in the air.
     press("k");hook("fallCityHook.hanging===1");press("k");hook("fallCityHook.hooks>=2&&fallCityHook.hanging===1&&fallCityHook.ground===0")
     press("Space");hook("fallCityHook.hanging===0&&fallCityHook.flings>=1&&fallCityHook.vy<0")
