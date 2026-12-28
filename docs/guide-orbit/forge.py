@@ -155,7 +155,12 @@ for side in ['R','L']:
     bone='Hand.'+side
     ball((0,0,0),(.084,.071,.074),ink)
     for i in range(4):ball((-.043+.032*i,-.049,-.019),(.021,.026,.051),navy,Y(-12))
-    ball((.043,.024,.043),(.048,.039,.041),hide)
+    if side=='R':
+        # Open side of closed grip is +Y. The thumb wraps toward +Z.
+        ball((-.009,.051,0),(.067,.026,.06),hide)
+        ball((.024,.055,.049),(.057,.03,.035),hide,Y(17))
+        ball((.055,.039,.042),(.024,.031,.033),gold)
+    else:ball((.043,.024,.043),(.048,.039,.041),hide)
 bone='Hand.R'
 band((.047,0,0),(.027,.027),.25,hide,Y(90))
 ball((-.078,0,0),(.02,.023,.023),gold)
@@ -221,9 +226,9 @@ def pose(t):
             elbow,wrist=bend(shoulder,target,V((-.48,-.42,-1)),.319,.322)
             # Keep the cuff on the original IK target. The knuckles sit
             # beyond it and rotate with the hilt as the cutting edge rolls.
-            roll=ch((0,8),(2.8,-26),(4.9,-81),(6,-78),(7.8,-51),(9.7,-14),(12.6,16),(16,8))
+            roll=ch((0,8),(2.8,39),(4.35,90),(6.4,90),(7.8,72),(9.7,28),(12.6,3),(16,8))
             grip=at(wrist,blade,tilt,roll)
-            grip.translation+=.083*(wrist-elbow).normalized()+grip.to_3x3()@V((.033,-.021,0))
+            grip.translation+=.083*(wrist-elbow).normalized()+grip.to_3x3()@V((.033,0,0))
             B['Hand.R']=grip
         else:
             back=ch((0,33),(2.2,16),(5,158),(7.1,179),(11,107),(16,33))

@@ -50,3 +50,14 @@ for frame in range(1,66):
  previous=q
 print('Forearm / blade peak, pommel to bracer axis, hand step',max(angles),min(gaps),max(steps))
 assert max(angles)<65 and min(gaps)>.066+.023 and max(steps)<26
+
+# Contact and early follow-through, in the character's frame of reference.
+# Measure the visible thumb pad against the direction of the tip's sweep.
+for frame in range(21,26):
+ s.frame_set(frame)
+ rot=P('Hand.R').to_3x3()
+ palm=rot@Vector((0,1,0))
+ thumb=rot@Vector((.024,.055,.049))
+ sweep=(v[frame]-v[frame-2]).normalized()
+ print('Grip',frame,palm.z,thumb.dot(sweep))
+ assert palm.z>.99 and thumb.dot(sweep)<0
