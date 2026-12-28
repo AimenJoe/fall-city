@@ -354,6 +354,6 @@ if "moves" in sys.argv:
     (dest / "tips.json").write_text(json.dumps(tips()))
 
     for i in range(COUNT):
-        render(move(i), "moves", i, not (38 <= i < 62 or 78 <= i < 100 or 175 <= i < 183))
+        render(move(i), "moves", i, not (38 <= i < 62 or 78 <= i < 100 or 175 <= i < 183 or 192 <= i < 197))
     for i in range(36):
         render(alternate(i), "arc", i)

@@ -14,19 +14,27 @@ TUMBLE = CLING + SWINGS + CUTS
 SKID = TUMBLE + AIR + FLOOR
 HURL = SKID + 3
 STOP = HURL + 8
-COUNT = STOP + 4
+AIR = STOP + 4
+HANG = AIR + 10
+# Half steps for the two air rows, then two more beats of the hanging cloth.
+COUNT = HANG + 2 * SWINGS
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16
 
 
 def move(i):
+    if i >= HANG:
+        beat, i = divmod(i - HANG, SWINGS)
+        return cling(i, beat + 1)
+    if i >= AIR:
+        i = (24.5 if i < AIR + 5 else 94.5) + (i - AIR) % 5
     # 100 braces against the line, 101-116 keep running with it in hand.
     # Both feet follow the ground while the left fist stays on the rope grip.
     # 3 brake against the old heading, then 8 throw a foe without a floor below.
     # The last 4 dig the heel in and settle after a run.
     skid = i - SKID if SKID <= i < HURL else None
     hurl = HURL <= i < STOP
-    stop = i - STOP if i >= STOP else None
+    stop = i - STOP if STOP <= i < AIR else None
     if hurl:
         i += 54 - HURL
     elif skid is not None or stop is not None:
@@ -58,7 +66,7 @@ def move(i):
     turn = -7
     pitch = 32 + wave * (6 if idle else 3)
     boots = [boot(-1, -0.38), boot(1, 0.29)]
-    if run and start == 8:
+    if run and start != 101:
         phase = (i - start) * tau / 16
         # Two long steps with air between them. Each stance foot stays on one
         # spot of the world for five frames while the hips pass over it.
@@ -88,9 +96,32 @@ def move(i):
                 (0.55, 0.08, -17),
                 (0.49, 0.025, -17),
             ]
+            if start == 78:
+                # A crab overhead: low boots, a sixth planted frame, a deep knee.
+                coords = [
+                    (0.50, 0, -13),
+                    (0.50 - PACE, 0, 0),
+                    (0.50 - 2 * PACE, 0, 0),
+                    (0.50 - 3 * PACE, 0, 5),
+                    (0.50 - 4 * PACE, 0, 24),
+                    (0.50 - 5 * PACE, 0, 50),
+                    (-0.62, 0.08, 66),
+                    (-0.61, 0.17, 76),
+                    (-0.48, 0.23, 73),
+                    (-0.29, 0.25, 61),
+                    (-0.07, 0.24, 45),
+                    (0.16, 0.21, 27),
+                    (0.36, 0.17, 8),
+                    (0.50, 0.12, -9),
+                    (0.57, 0.065, -15),
+                    (0.56, 0.02, -15),
+                ]
             boots.append(boot(j, *coords[f]))
-    if run and start != 8:
-        # Hauling or carrying takes short, grounded steps: 88 units a cycle.
+        if start == 78:
+            z = 0.765 - 0.075 * cos(2 * phase - 1.35)
+            lean = 2 - 7 * cos(2 * phase - 1.35)
+    if run and start == 101:
+        # Hauling takes short, grounded steps: 88 units a cycle.
         z = 0.742 - 0.061 * sin(2 * phase)
         lean = 23 - 4 * sin(2 * phase)
         turn = 15 * cos(phase)
@@ -127,6 +158,28 @@ def move(i):
             boot(-1, -0.47 + 0.35 * u, 0.33 - 0.24 * u, 54 - 21 * u),
             boot(1, 0.26 - 0.38 * u, 0.398 - 0.275 * u, 13 + 28 * u),
         ]
+        if fly:
+            # Push off long, fold at the top, then let the boots feel for the floor.
+            def key(*v):
+                return herm(u, list(zip((0, 0.28, 0.52, 0.76, 1), v)))
+
+            z = key(0.92, 0.86, 0.79, 0.83, 0.88)
+            lean = key(4, 13, 26, 11, -4)
+            yaw = key(-26, -14, 0, 11, 17)
+            boots = [
+                boot(
+                    -1,
+                    key(-0.53, -0.48, -0.33, -0.31, -0.33),
+                    key(0.0, 0.15, 0.36, 0.25, 0.09),
+                    key(74, 70, 55, 38, 27),
+                ),
+                boot(
+                    1,
+                    key(0.25, 0.28, 0.21, 0.20, 0.19),
+                    key(0.42, 0.42, 0.37, 0.2, 0.05),
+                    key(16, 14, 20, 6, -9),
+                ),
+            ]
         if hang:
             x = 0.205
             boots = [
@@ -141,7 +194,7 @@ def move(i):
             z = 0.48 + 0.24 * u + 0.023 * wave
             x = 0.19 - 0.22 * u
             lean = 42 - 44 * u + 4 * wave
-        else:
+        elif fly:
             lean *= 0.48
         yaw = -8
     if 54 <= i < 62:
@@ -213,7 +266,7 @@ def move(i):
             (0.31 if j < 0 else 0.395, j * 0.123, -0.32 if j < 0 else -0.18)
         )
         if run or fly:
-            sweep = (-cos(phase) if start == 8 else cos(phase)) if run else 1 - 2 * u
+            sweep = (cos(phase) if tow else -cos(phase)) if run else 1 - 2 * u
             target = shoulder + V(
                 (0.48 * j * sweep + 0.087, j * 0.117, -0.29 + 0.22 * j * sweep)
             )
@@ -224,6 +277,17 @@ def move(i):
                     (-0.27 - 0.17 * sweep, -0.2, -0.43 + 0.1 * abs(sweep))
                 )
                 pitch = 147 + 13 * sweep
+        if fly:
+            target = shoulder + V(
+                (key(0.30, 0.42, 0.40, 0.36, 0.30), 0.2, key(0.33, 0.12, -0.16, -0.02, 0.22))
+                if j > 0
+                else (
+                    key(-0.36, -0.33, -0.12, 0.17, 0.27),
+                    -0.2,
+                    key(-0.34, -0.37, -0.45, -0.37, -0.22),
+                )
+            )
+            pitch = key(143, 137, 104, 58, 27)
         if (hang or tow) and j > 0:
             target = V((25 / 42, j * 0.08, 47 / 42))
         elif hang:
@@ -239,6 +303,10 @@ def move(i):
             )
         if 54 <= i < 62:
             target = shoulder + V((0.65 - 0.36 * u, j * 0.13, 0.46 - 0.96 * u))
+            if j < 0:
+                # The free hand ends on the hilt behind the shoulder.
+                grab = max(0, min(1, (i - 58) / 3))
+                target = target.lerp(shoulder + V((-0.2, 0.05, 0.13)), grab)
         if 62 <= i < 70:
             target = shoulder + V((0.24 + j * 0.25 * sin(pi * u), j * 0.29, -0.28))
         if 70 <= i < 78:
@@ -274,7 +342,7 @@ def move(i):
     elif run:
         flutter(B, phase, -7, 29)
     elif fly:
-        flutter(B, 3.7 * u, 23 - 56 * u, 25)
+        flutter(B, 4.6 * u, herm(u, [(0, 44), (0.5, 4), (1, -44)]), 25)
     else:
         flutter(B, 2 * phase, 1 + 0.32 * lean, 24)
     return B

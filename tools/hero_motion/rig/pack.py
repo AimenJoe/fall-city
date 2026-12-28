@@ -6,11 +6,14 @@ import json, os, sys
 root = Path(__file__).resolve().parents[3]
 src = Path(os.environ.get("CEL_OUT", "/tmp/cel-frames"))
 out = root / "assets/hook"
+# Rise to fall in eleven steps. The odd ones are the half steps baked last.
+air = [24, 187, 25, 188, 26, 189, 27, 190, 28, 191, 29]
+load = [94, 192, 95, 193, 96, 194, 97, 195, 98, 196, 99]
 cells = (
     list(range(8))
     + list(range(117, 141))
     + [8 + i // 2 for i in range(32)]
-    + [24 + min(5, i * 6 // 26) if i < 26 else 30 + int(i >= 29) for i in range(32)]
+    + [air[i * 11 // 26] if i < 26 else 30 + int(i >= 29) for i in range(32)]
     + [141] * 32
     + [0] * 32
     + [38 + i // 2 for i in range(16)]
@@ -19,7 +22,7 @@ cells = (
     + [62 + i // 2 for i in range(16)]
     + [70 + i // 4 for i in range(32)]
     + [78 + i // 2 for i in range(32)]
-    + [94 + i * 6 // 16 for i in range(16)]
+    + [load[i * 11 // 16] for i in range(16)]
 )
 assert len(cells) == 304
 arcs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 9, 9, 10, 10, 10, 11, 11]
@@ -95,7 +98,7 @@ def loose(cell):
 
 
 for name, n, w, h, cols in [
-    ("moves", 187, 192, 192, 10),
+    ("moves", 209, 192, 192, 10),
     ("arc", 36, 288, 224, 6),
     ("palm", 17, 288, 192, 6),
     ("followups", 41, 288, 224, 6),

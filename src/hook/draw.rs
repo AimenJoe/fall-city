@@ -48,7 +48,7 @@ struct Bit {
     turn: f32,
 }
 const STRIDE: f32 = 132.;
-/// 줄을 끌거나 적을 들고 뛸 때의 짧은 한 바퀴.
+/// 줄을 끌며 뛸 때의 짧은 한 바퀴.
 const HAUL: f32 = 88.;
 /// 가만히 서서 한 번 숨 쉬는 틱.
 const BREATH: u32 = 108;
@@ -150,6 +150,8 @@ pub struct Show {
     fall: Option<cel::Fall>,
     /// 앞 틱에 적을 들고 있었는가.
     held: bool,
+    /// 앞 틱에 던지고 있었는가.
+    threw: bool,
     /// 달리다 멈출 때 뒤꿈치를 박은 뒤로 지난 틱.
     halt: u8,
     /// 앞 틱의 빠르기.
@@ -162,6 +164,11 @@ pub struct Show {
     landing: u8,
     grabbing: u8,
     recoil: u8,
+    /// 줄을 감아 오른 틱과 앞 틱의 줄 길이.
+    climb: u16,
+    length: Option<f32>,
+    /// 맞고 뒤로 뜬 뒤로 지난 틱.
+    tossed: u8,
 
     /// 원본과 반으로 줄인 것. 화면이 성기면 줄인 쪽이 덜 지글거린다.
     art: [Texture2D; 2],
@@ -240,6 +247,7 @@ impl Show {
             needle: 0.,
             fall: None,
             held: false,
+            threw: false,
             halt: 0,
             pace: 0.,
             skid: 0,
@@ -248,6 +256,9 @@ impl Show {
             landing: 0,
             grabbing: 0,
             recoil: 0,
+            climb: 0,
+            length: None,
+            tossed: 0,
             art,
             bits: vec![],
             cam,
@@ -272,6 +283,7 @@ impl Show {
         self.sway = 0.;
         self.fall = None;
         self.held = false;
+        self.threw = false;
         self.halt = 0;
         self.pace = 0.;
         self.skid = 0;
@@ -283,6 +295,7 @@ impl Show {
         self.landing = 0;
         self.grabbing = 0;
         self.recoil = 0;
+        self.tossed = 0;
         self.bits.clear();
         self.impact = None;
         self.cam = s.hero.at + BODY * 0.5;
@@ -469,12 +482,25 @@ impl Show {
         };
         self.recoil = self.recoil.saturating_sub(1);
         let h = &s.hero;
-        // 들고 있던 적이 뿌리치고 나가면 그 힘에 휘청인다.
         let still = h.ground && h.v.x.abs() <= 0.8 && h.swing.is_none();
+        let away = !h.ground && h.v.x * h.face < 0. && h.down == 0;
+        if away && (self.tossed > 0 || self.recoil == 11) {
+            self.tossed = self.tossed.saturating_add(u8::from(s.freeze == 0)).max(1);
+        } else if self.tossed > 0 && h.ground {
+            // 내려앉으며 한 번 더 휘청인다.
+            self.recoil = if h.swing.is_none() { 8 } else { 0 };
+            self.landing = 0;
+            self.tossed = 0;
+        } else {
+            self.tossed = 0;
+        }
+        // 들고 있던 적이 뿌리치고 나가면 그 힘에 휘청인다.
         if self.held && h.holding.is_none() && h.thrown == 0 && h.hurt == 0 && still {
             self.recoil = 11;
         }
         self.held = h.holding.is_some();
+        // 던지고 나면 등의 검을 뽑아 앞으로 내린다.
+        let threw = std::mem::replace(&mut self.threw, h.thrown > 0) && h.thrown == 0 && still;
         if h.ground {
             self.travel = (self.travel + (h.at.x - h.was.x).abs()) % (HAUL * 3.);
         }
@@ -486,13 +512,17 @@ impl Show {
             self.travel = PUSH;
         }
         // 빠르게 달리다 스틱을 놓으면 뒤꿈치를 박고 서서, 웅크렸다 일어선다.
-        self.halt = if pace > self.pace || !h.ground || h.swing.is_some() || self.halt > 15 {
-            0
-        } else if self.halt > 0 || self.pace > 3.5 && self.pace - pace > 0.4 {
-            self.halt + 1
-        } else {
-            0
-        };
+        self.halt =
+            if pace > self.pace || !h.ground || h.swing.is_some() || matches!(self.halt, 15 | 28..)
+            {
+                0
+            } else if self.halt > 0 || self.pace > 3.5 && self.pace - pace > 0.4 {
+                self.halt + 1
+            } else if threw {
+                16
+            } else {
+                0
+            };
         self.pace = pace;
         self.idle = if h.ground
             && h.v.x.abs() <= 0.8
@@ -504,9 +534,18 @@ impl Show {
         } else {
             0
         };
-        self.legs.step(s.hanging(), h.v.x * h.face);
+        // 줄을 감는 동안 다리를 접었다 차며 한 손씩 올라간다.
+        let len = match s.rope {
+            Rope::Stuck { len, .. } => Some(len),
+            _ => None,
+        };
+        let shorter = s.hanging() && len.zip(self.length).is_some_and(|(a, b)| a < b);
+        self.climb = if shorter { self.climb + 1 } else { 0 };
+        self.length = len;
+        let kick = (self.climb as f32 * TAU / 24.).sin();
+        self.legs.step(s.hanging(), h.v.x * h.face + kick * 11.);
         self.footing.step(s);
-        self.sway = cel::sway(s, &self.footing, self.sway);
+        self.sway = cel::sway(s, &self.footing, self.sway, kick);
         self.needle = self.point(s, 1.).2;
         if (1..14).contains(&h.down) && self.time.is_multiple_of(2) {
             if let Some(f) = &self.fall {
@@ -1250,6 +1289,13 @@ impl Show {
         self.part(sheet::NEEDLE, tip, turn, false, Vec2::splat(1.1), WHITE);
     }
     /// 16 columns of 128 px cells. Pose interpolation is baked in tools/hero_motion.
+    /// 공중에서 다 벤 뒤에 내려앉는 중이다. 맞는 네모가 이미 없으니 벌떡 서지 않고
+    /// 웅크려 받는다. 벨 수 있는 동안에는 규칙을 따라 땅에서 베는 그림이 된다.
+    fn lands_after(&self, s: &Stage, age: u8) -> bool {
+        let h = &s.hero;
+        let since = 8_u8.saturating_sub(self.landing);
+        h.ground && self.landing > 0 && age > since && age >= h.windup() + T.active
+    }
     pub fn pose(&self, s: &Stage, alpha: f32) -> usize {
         let h = &s.hero;
         let t = self.time as usize;
@@ -1259,9 +1305,9 @@ impl Show {
             if self.grabbing > 0 {
                 160 + (11 - self.grabbing as usize) * 15 / 11
             } else if !h.ground {
-                288 + s.foes[held].age as usize % 16
+                288 + (self.air(s) - 67) * 15 / 22
             } else if h.v.x.abs() > 0.8 {
-                256 + self.stride_frame(s, alpha, HAUL)
+                256 + self.stride_frame(s, alpha, STRIDE)
             } else {
                 let age = s.foes[held].age as usize;
                 176 + (age / 2 + age * age / 160) % 16
@@ -1275,14 +1321,12 @@ impl Show {
                 || h.swing.is_none() && !cel::trails(s, &self.footing))
         {
             96 + t * 32 / 40 % 32
-        } else if let Some(age) = h.swing {
+        } else if let Some(age) = h.swing.filter(|age| !self.lands_after(s, *age)) {
             128 + age as usize * 32 / h.duration() as usize
         } else if self.recoil > 0 {
             208 + 11_usize.saturating_sub(self.recoil.into()) * 15 / 11
         } else if !h.ground {
-            let rise = h.v.y.min(0.) / T.jump;
-            let fall = h.v.y.max(0.) / T.fall;
-            64 + (14. + rise * 11. + fall * 11.).clamp(3., 25.).round() as usize
+            self.air(s)
         } else if h.v.x.abs() > 0.8 {
             32 + self.stride_frame(s, alpha, STRIDE)
         } else if self.landing > 0 {
@@ -1291,6 +1335,12 @@ impl Show {
         } else {
             (self.idle * 32 / BREATH) as usize
         }
+    }
+    /// 솟을 때부터 떨어질 때까지. 67에서 89까지.
+    fn air(&self, s: &Stage) -> usize {
+        let v = s.hero.v.y;
+        let k = v.min(0.) / T.jump + v.max(0.) / T.fall;
+        64 + (14. + k * 11.).clamp(3., 25.).round() as usize
     }
     fn stride_frame(&self, s: &Stage, alpha: f32, cycle: f32) -> usize {
         let distance = self.travel - (1. - alpha) * (s.hero.at.x - s.hero.was.x).abs();
@@ -1358,7 +1408,7 @@ impl Show {
             .map(cel::Fall::cell)
             .or(skid)
             .or(cel::hurl(s, index))
-            .or(cel::flung(s, index));
+            .or(cel::flung(self.tossed, index));
         let swing = if skid.is_some() { 0. } else { swing };
         // 누운 몸은 잠깐 남았다가 실이 풀리듯 옅어진다.
         let (foot, tint) = fall.map_or((foot, tint), |f| {
@@ -1371,6 +1421,7 @@ impl Show {
             cel::Pose {
                 index,
                 legs: self.legs.frame,
+                beat: self.time as usize / 7,
                 hold: cel::hold(s, &self.footing),
                 stride,
                 face: fall.map_or(h.face, |f| f.face),
