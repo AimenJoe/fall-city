@@ -917,6 +917,7 @@ impl RenderingBackend for GlContext {
         match &t.raw {
             TextureOrRenderbuffer::Texture(raw) => unsafe {
                 glDeleteTextures(1, raw as *const _);
+                self.cache.forget_texture(*raw);
             },
             TextureOrRenderbuffer::Renderbuffer(raw) => unsafe {
                 glDeleteRenderbuffers(1, raw as *const _);
