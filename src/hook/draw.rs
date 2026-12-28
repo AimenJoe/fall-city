@@ -643,7 +643,7 @@ impl Show {
         }
         self.guards.resize_with(s.foes.len(), Default::default);
         for (i, f) in s.foes.iter().enumerate() {
-            if f.kind != Kind::Guard || f.mood == Mood::Dead {
+            if f.kind != Kind::Guard || f.mood == Mood::Dead && f.age as f32 > guard::GONE {
                 self.guards[i] = guard::Guard::default();
                 continue;
             }
@@ -804,7 +804,8 @@ impl Show {
         }
         for (i, f) in s.foes.iter().enumerate().filter(|(_, f)| visible(f.mid())) {
             let r = match (f.kind, f.mood) {
-                (_, Mood::Dead | Mood::Held) => 0.,
+                (Kind::Crab, Mood::Dead) | (_, Mood::Held) => 0.,
+                (_, Mood::Dead) => 62. * (1. - f.age as f32 / guard::GONE).max(0.),
                 (Kind::Crab, _) => 26.,
                 (Kind::Guard, _) => 62.,
             };
@@ -1022,7 +1023,8 @@ impl Show {
         self.part(sheet::BELL, top, turn, false, Vec2::splat(1.05), c);
     }
     fn foe(&self, f: &Foe, i: usize, alpha: f32) {
-        if matches!(f.mood, Mood::Dead | Mood::Held) {
+        let falling = f.kind == Kind::Guard && f.age as f32 <= guard::GONE;
+        if f.mood == Mood::Held || f.mood == Mood::Dead && !falling {
             return;
         }
         let size = f.size();
@@ -1074,9 +1076,10 @@ impl Show {
                     );
                 }
                 if f.mood == Mood::Stunned {
-                    self.stars(p - vec2(0., 158.));
+                    let top = self.guards.get(i).map(|g| g.crown(alpha));
+                    self.stars(top.unwrap_or(p - vec2(0., 158.)));
                 }
-                if f.hp < f.full() {
+                if f.hp < f.full() && f.alive() {
                     let w = 84.;
                     let q = foot - vec2(w * 0.5, 178.);
                     draw_rectangle(q.x - 2., q.y - 2., w + 4., 11., INK);

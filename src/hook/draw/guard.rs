@@ -20,6 +20,10 @@ const LANDED: f32 = -35.;
 const ROOM: f32 = 40.;
 /// 내려치기 시작해 바닥에 닿을 때까지. 닿는 틱은 규칙이 때리는 틱과 같다.
 const FALL: f32 = 7.;
+/// 쓰러져 바닥에 닿는 틱과, 부스러져 사라지기 시작하고 다 사라지는 틱.
+pub const DOWN: f32 = 34.;
+const CRUMBLE: f32 = 64.;
+pub const GONE: f32 = 92.;
 /// 내리친 추가 바닥에 박혀 있는 틱.
 const STUCK: f32 = 16.;
 
@@ -46,6 +50,8 @@ struct Look {
     lean: f32,
     push: f32,
     dip: f32,
+    /// 무릎이 앞으로 꺾인 만큼.
+    knee: f32,
     cloth: f32,
     /// 추의 고리 자리와 기운 각도.
     block: Vec2,
@@ -66,6 +72,7 @@ impl Look {
             lean: f(self.lean, to.lean),
             push: f(self.push, to.push),
             dip: f(self.dip, to.dip),
+            knee: f(self.knee, to.knee),
             cloth: f(self.cloth, to.cloth),
             block: mix(self.block, to.block, k),
             tilt: f(self.tilt, to.tilt),
@@ -89,6 +96,14 @@ impl Look {
     fn lift(&self, p: Vec2, middle: f32) -> Vec2 {
         let q = self.bent(p);
         self.foot + vec2(self.spun(q.x, middle), q.y)
+    }
+    /// 빈손은 앞치마 위에서 팔꿈치부터 따로 움직인다. 돌아설 때 몸 앞을 지나고,
+    /// 몸이 숙으면 아래로 늘어진다.
+    fn glove(&self, p: Vec2) -> Vec2 {
+        let (q, elbow, k) = (local(p), local(ELBOW), fist(p));
+        let hang = Vec2::from_angle(-self.lean * 0.9 * k);
+        let q = elbow + hang.rotate(q - elbow);
+        self.lift(q, 13.).lerp(self.lift(q, local(FIST).x), k)
     }
     fn shoulder(&self) -> Vec2 {
         let (x, y) = sheet::SHOULDER;
@@ -152,8 +167,11 @@ impl Guard {
         self.now.foot = foot;
         self.turn(f);
         self.walk(f, foot, old.foot);
-        self.act(f, old);
+        self.act(f, old, roof + ROOM);
         self.now.block.y = self.now.block.y.max(roof + ROOM);
+        if f.mood == Mood::Dead && f.age as f32 == DOWN {
+            self.thud = Some(foot + vec2(f.face * 70., 0.));
+        }
         if fresh {
             self.was = self.now;
         }
@@ -237,7 +255,7 @@ impl Guard {
         }
         self.now.boots = [self.feet[0].at, self.feet[1].at];
     }
-    fn act(&mut self, f: &Foe, old: Look) {
+    fn act(&mut self, f: &Foe, old: Look, roof: f32) {
         let age = f.age as f32;
         let fall = f.tell() as f32 - FALL;
         let step = self.feet.iter().map(|b| b.age).fold(0., f32::max) / STEP;
@@ -268,8 +286,29 @@ impl Guard {
                 )
             }
             Mood::Stunned => {
-                let sway = (age * 0.13).sin();
-                (-2.05, 0.2 + sway * 0.05, sway * 3., 9., 0.16)
+                // 무릎이 풀리고 어깨가 늘어진다. 가끔 더 무너졌다가 겨우 버틴다.
+                let sway = (age * 0.11).sin();
+                let sag = (age * 0.055).sin().max(0.).powi(4);
+                (
+                    -2.55 - 0.16 * sway,
+                    0.74 + sway * 0.08 + sag * 0.14,
+                    2. + sway * 5.,
+                    19. + sag * 5.,
+                    0.16,
+                )
+            }
+            // 젖혀졌다가 무릎부터 꺾이고 앞으로 엎어진다.
+            Mood::Dead if age < 9. => (-0.8, -0.26, -8., 4., 0.3),
+            Mood::Dead if age < 20. => (-1.8, 0.35, 0., 23., 0.3),
+            Mood::Dead => {
+                let k = ((age - 20.) / (DOWN - 20.)).clamp(0., 1.).powi(2);
+                (
+                    -1.2 - 0.6 * k,
+                    0.3 + 1.08 * k,
+                    2. + 8. * k,
+                    21. + 7. * k,
+                    0.6,
+                )
             }
             _ => {
                 let lean = 0.035 * (step * PI).sin() + 0.03 * (age * 0.05).sin();
@@ -287,15 +326,21 @@ impl Guard {
         toward(&mut n.lean, lean, rate * 0.4);
         toward(&mut n.push, push, rate * 22.);
         toward(&mut n.dip, dip + self.drop * 1.8, 2.2);
+        let knee = if matches!(f.mood, Mood::Stunned | Mood::Dead) {
+            n.dip * 0.9
+        } else {
+            0.
+        };
+        toward(&mut n.knee, knee, 1.6);
         n.cloth += ((old.foot.x - n.foot.x + (old.lean - n.lean) * 60.) * n.wide() * 2.2
             + (age * 0.07).sin() * 1.6
             - n.cloth)
             * 0.14;
         n.cloth = n.cloth.clamp(-2.2, 2.2);
-        self.chain(f, old, age, fall);
+        self.chain(f, old, age, fall, roof);
     }
     /// 추는 사슬 끝에서 흔들리고, 내려칠 때는 사슬이 풀려 바닥까지 닿는다.
-    fn chain(&mut self, f: &Foe, old: Look, age: f32, fall: f32) {
+    fn chain(&mut self, f: &Foe, old: Look, age: f32, fall: f32, roof: f32) {
         let n = &mut self.now;
         let (tip, last) = (n.tip(), old.tip());
         let w = around(n.late);
@@ -304,7 +349,9 @@ impl Guard {
         match f.mood {
             Mood::Tell => {
                 // 어깨 너머로 넘겨 멨다가 앞으로 크게 돌려 내리친다.
-                let over = tip + vec2(-13. * w, -9.);
+                // 천장이 낮으면 물레에 가리지 않게 머리 앞쪽에 든다.
+                let low = (roof - tip.y + 9.).clamp(0., 40.);
+                let over = tip + vec2((low * 1.3 - 13.) * w, low - 9.);
                 if age < fall {
                     let k = ease(age / (fall - 10.));
                     let low = tip + vec2(-self.swing.sin() * HANG * w, HANG);
@@ -330,6 +377,24 @@ impl Guard {
                 n.block = down;
                 n.tilt = 0.12;
             }
+            // 버틸 힘이 없어 추를 바닥에 떨어뜨린다.
+            Mood::Stunned | Mood::Dead => {
+                let ground = n.foot.y + LANDED;
+                let rest = n.foot.x + f.face * 62.;
+                self.spin = (self.spin + 0.9).min(9.);
+                n.block.y += self.spin;
+                if n.block.y >= ground {
+                    if last.y < ground && self.spin > 3. && old.block.y < ground {
+                        self.thud = Some(vec2(n.block.x, n.foot.y));
+                        self.drop += 1.;
+                    }
+                    n.block.y = ground;
+                    self.spin = 0.;
+                    self.swing = 0.;
+                }
+                n.block.x += (rest - n.block.x) * 0.12;
+                n.tilt += (0.1 - n.tilt) * 0.2;
+            }
             Mood::Rest if age < STUCK => {
                 n.block.y = down.y;
                 n.tilt = 0.12;
@@ -352,8 +417,20 @@ impl Guard {
             }
         }
     }
+    /// 머리 위. 기절한 별이 숙인 머리를 따라간다.
+    pub fn crown(&self, alpha: f32) -> Vec2 {
+        self.was.mix(&self.now, alpha).lift(vec2(-55., -128.), 0.)
+    }
     pub fn draw(&self, art: &Texture2D, own: &Art, fine: bool, alpha: f32, tint: Color) {
         let l = self.was.mix(&self.now, alpha);
+        let tint = match self.seen {
+            Some((Mood::Dead, age)) => {
+                let k = smooth(CRUMBLE, GONE, age as f32 + alpha);
+                let dim = 1. - 0.35 * smooth(DOWN, CRUMBLE, age as f32);
+                Color::new(tint.r * dim, tint.g * dim, tint.b * dim, tint.a * (1. - k))
+            }
+            _ => tint,
+        };
         block(art, &l, tint);
         links(l.tip(), l.block);
         let pivot = vec2(sheet::GUARD_ARM.px, sheet::GUARD_ARM.py);
@@ -371,6 +448,7 @@ impl Guard {
             q + vec2(l.cloth * l.wide() * flag * 4., 0.)
         });
         self.body(&own.body[k], &l, tint);
+        weave(&own.glove[k], tint, |p| l.glove(p));
     }
     fn body(&self, art: &Texture2D, l: &Look, tint: Color) {
         // 앞발은 보는 쪽 발이다.
@@ -386,8 +464,6 @@ impl Guard {
             let q = local(p);
             let up = smooth(262., 178., p.y);
             let mut q = l.lift_leg(q).lerp(l.lift(q, 13.), up);
-            // 빈손도 물레처럼 제 자리를 따로 지나간다.
-            q = q.lerp(l.lift(local(p), local(FIST).x), fist(p));
             // 앞치마는 몸보다 늦게 따라온다.
             let skirt = smooth(108., 130., p.x) * smooth(240., 186., p.x);
             let hem = ((p.y - 180.) / 105.).clamp(0., 1.).powi(2) * skirt;
@@ -396,7 +472,7 @@ impl Guard {
                 let (knee, ankle) = leg(i, p);
                 // 든 발은 무릎부터 접힌다.
                 let bend = vec2(l.wide() * -d.y * 0.55, d.y * 0.62);
-                let half = vec2(d.x * 0.46, 0.) + bend;
+                let half = vec2(d.x * 0.46 + l.wide() * l.knee, 0.) + bend;
                 q += half * knee + (*d - half) * ankle;
             }
             q
@@ -431,20 +507,21 @@ fn weave(art: &Texture2D, tint: Color, place: impl Fn(Vec2) -> Vec2) {
         texture: Some(art.clone()),
     });
 }
-/// 몸에서 등의 물레를 떼어 낸 두 장. 돌아설 때 따로 돈다. 저마다 원본과 반 크기.
+/// 몸, 등의 물레, 빈손 석 장. 돌아설 때 따로 돈다. 저마다 원본과 반 크기.
 pub struct Art {
     body: [Texture2D; 2],
+    glove: [Texture2D; 2],
     drum: [Texture2D; 2],
 }
 impl Art {
     pub fn new(atlas: &Image) -> Self {
         let g = sheet::GUARD;
         let whole = atlas.sub_image(Rect::new(g.x, g.y, g.w, g.h));
-        let keep = |drum: bool| {
+        let keep = |wanted: fn(Vec2) -> bool| {
             let mut i = whole.clone();
             for y in 0..i.height as usize {
                 for x in 0..i.width as usize {
-                    if inside(vec2(x as f32 + 0.5, y as f32 + 0.5)) != drum {
+                    if !wanted(vec2(x as f32 + 0.5, y as f32 + 0.5)) {
                         i.bytes[(y * i.width as usize + x) * 4 + 3] = 0;
                     }
                 }
@@ -452,10 +529,12 @@ impl Art {
             [Texture2D::from_image(&i), Texture2D::from_image(&half(&i))]
         };
         let art = Self {
-            body: keep(false),
-            drum: keep(true),
+            // 팔꿈치 둘레는 몸에도 남겨 이음매가 벌어지지 않게 한다.
+            body: keep(|p| !inside(&DRUM, p) && !(inside(&GLOVE, p) && fist(p) > 0.02)),
+            glove: keep(|p| inside(&GLOVE, p)),
+            drum: keep(|p| inside(&DRUM, p)),
         };
-        for t in art.body.iter().chain(&art.drum) {
+        for t in art.body.iter().chain(&art.glove).chain(&art.drum) {
             t.set_filter(FilterMode::Linear);
         }
         art
@@ -484,10 +563,33 @@ const DRUM: [(f32, f32); 21] = [
     (160., 58.),
     (160., 40.),
 ];
-fn inside(p: Vec2) -> bool {
+const GLOVE: [(f32, f32); 21] = [
+    (183., 170.),
+    (182., 150.),
+    (195., 139.),
+    (212., 137.),
+    (222., 142.),
+    (228., 156.),
+    (233., 162.),
+    (250., 166.),
+    (264., 169.),
+    (281., 181.),
+    (286., 200.),
+    (281., 224.),
+    (264., 241.),
+    (246., 242.),
+    (230., 235.),
+    (217., 224.),
+    (213., 214.),
+    (215., 203.),
+    (220., 195.),
+    (211., 191.),
+    (194., 181.),
+];
+fn inside(cut: &[(f32, f32)], p: Vec2) -> bool {
     let mut odd = false;
-    for (i, &(ax, ay)) in DRUM.iter().enumerate() {
-        let (bx, by) = DRUM[(i + 1) % DRUM.len()];
+    for (i, &(ax, ay)) in cut.iter().enumerate() {
+        let (bx, by) = cut[(i + 1) % cut.len()];
         if (ay > p.y) != (by > p.y) && p.x < ax + (p.y - ay) / (by - ay) * (bx - ax) {
             odd = !odd;
         }
@@ -505,10 +607,13 @@ impl Look {
             )
     }
 }
-/// 빈손의 가운데. 앞치마와 다리 갑옷에서 떨어진 팔뚝부터 주먹까지만 따로 돈다.
+/// 빈손의 가운데와 팔꿈치.
 const FIST: Vec2 = Vec2::new(243., 205.);
+const ELBOW: Vec2 = Vec2::new(205., 153.);
+/// 팔꿈치에서 주먹 쪽으로 갈수록 팔을 따라간다.
 fn fist(p: Vec2) -> f32 {
-    smooth(178., 222., p.x) * smooth(136., 172., p.y) * smooth(256., 236., p.y)
+    let along = (FIST - ELBOW).normalize();
+    smooth(2., 42., (p - ELBOW).dot(along))
 }
 fn smooth(a: f32, b: f32, x: f32) -> f32 {
     ease((x - a) / (b - a))
@@ -692,9 +797,32 @@ mod tests {
             assert!((a.lean - b.lean).abs() < 0.3);
             assert!(fast || (a.arm - b.arm).abs() < 0.31);
             assert!(fast || (a.block - b.block).length() < 26., "{a:?} {b:?}");
-            let hand = |l: Look| l.lift(local(FIST), local(FIST).x);
+            let hand = |l: Look| l.glove(FIST);
             assert!((hand(a) - hand(b)).length() < 20., "{a:?} {b:?}");
         }
+    }
+    #[test]
+    fn a_stunned_body_slumps_and_a_dead_one_topples_then_goes() {
+        let mut f = Foe::new(Kind::Guard, vec2(400., 400.));
+        f.ground = true;
+        let mut g = Guard::default();
+        let mut run = |f: &mut Foe, mood: Mood, ticks: u16| {
+            f.mood = mood;
+            for age in 1..=ticks {
+                f.age = age;
+                g.tick(f, 0.);
+            }
+            g.clone()
+        };
+        let head = |g: &Guard| g.now.lift(vec2(10., -110.), 0.).y - g.now.foot.y;
+        let up = run(&mut f, Mood::Walk, 40);
+        let stun = run(&mut f, Mood::Stunned, 40);
+        assert!(head(&stun) > head(&up) + 25.);
+        assert!(stun.now.block.y >= stun.now.foot.y + LANDED - 1.);
+        assert!(stun.now.tip().y > up.now.tip().y + 25.);
+        let dead = run(&mut f, Mood::Dead, DOWN as u16 + 10);
+        assert!(head(&dead) > -45., "{}", head(&dead));
+        assert!(dead.now.boots == stun.now.boots);
     }
     #[test]
     fn a_countered_block_is_hauled_and_stays_under_the_roof() {
