@@ -1,0 +1,35 @@
+import bpy as b
+from mathutils import Vector as V
+from mathutils.bvhtree import BVHTree as Tree
+from math import degrees
+s=b.context.scene
+rig=b.data.objects['Guide']
+def tree(o):
+    return Tree.FromPolygons([o.matrix_world@v.co for v in o.data.vertices],[f.vertices[:] for f in o.data.polygons])
+def P(key):return rig.pose.bones[key].matrix
+tips=[]
+for i in range(41):
+    s.frame_set(i+1)
+    soles=[P('Boot.L')@V((x,0,-.108)) for x in (-.115,.231)]+[P('Boot.R')@V((.231,0,-.108))]
+    if i==0:base=soles
+    assert max((p-q).length for p,q in zip(base,soles))<.001
+    h=P('Hand.R')
+    v=h@V((.793,0,.014))
+    tips.append(v)
+    a=P('Forearm.R').to_3x3()@V((0,0,1))
+    angle=degrees(a.angle(h.to_3x3()@V((1,0,0))))
+    weapons=[tree(o) for o in b.data.objects if o.name.startswith(('Bevel','Point'))]
+    hit=[]
+    for o in b.data.objects:
+        if o.type!='MESH' or o.parent_bone in ('Hand.R', ''):continue
+        obj=tree(o)
+        if any(k.overlap(obj) for k in weapons):hit.append(o.parent_bone)
+    print(i,round(v.x,2),round(v.z,2),round(angle),*set(hit))
+    assert len(weapons)==8 and not hit and angle<65 and v.z>0.1
+    assert min((o.matrix_world@w.co).z for o in b.data.objects if o.type=='MESH' and o.parent_bone.startswith(('Boot','Shin','Thigh','Hand')) for w in o.data.vertices)>-.001
+assert (tips[10]-tips[17]).length<.001
+assert (tips[16]-tips[40]).length<.001
+assert all(tips[i].z<tips[i+1].z for i in range(2,7))
+assert all(tips[i].z>tips[i+1].z for i in range(21,25))
+assert all(tips[i].x>1.8 and .75<tips[i].z<.9 for i in [3,23])
+print('Support, clearance, contact, link and recovery passed')

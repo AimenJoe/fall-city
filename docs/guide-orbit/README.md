@@ -1,5 +1,47 @@
-# 길잡이 · 우→좌 가로 베기의 손바닥 방향
-## 게임에서 보는 첫 타
+# 길잡이 · 가로 베기에서 올려 베기와 내려찍기까지
+
+![연격 자세](actions.gif)
+
+[정상 속도 게임 영상](triple.mp4) · [수정 전후 게임 비교](triple.gif) · [2·3타 투명 시트](followups.png) · [Blender 원본](Followups.blend)
+
+2타는 낮게 몸을 접은 뒤 다리를 펴며 검을 올린다. 3타를 예약하면 2타의 11번째 자세에서 머리 위로 들린 검을 이어받는다. 몸을 뒤로 젖힌 뒤 내려찍고 앞무릎으로 버틴다. 연계하지 않으면 2타의 나머지 자세를 따라 검을 거둔다.
+
+위 GIF는 검광을 뺀 자세 검토용이다. 게임 비교 GIF는 같은 입력을 Chromium에서 한 틱씩 캡처해 24fps로 보여 준다. 위가 이전 시안, 아래가 이번 시안이다. 영상은 60fps로 인코딩했다. 실기 성능 측정값은 아니다.
+
+## 이번 시안 실행
+
+‘갈고리로 놀기’에서 CEL 길잡이로 집게 앞에 선다. 검 버튼이나 J를 누르고, 1타와 2타가 맞아 멈출 때마다 한 번씩 더 누른다.
+
+[PR #23의 기준 커밋](https://github.com/AimenJoe/fall-city/commit/6fd1fa2ccbc4586285f121238e3a553687d2228e)을 별도 폴더에 준비하고 ART에 이 문서가 있는 폴더의 절대 경로를 지정한다. triple.patch는 1타를 포함하므로 이전 palm.patch와 중복 적용하지 않는다.
+
+```sh
+git apply --check "$ART/triple.patch"
+git apply "$ART/triple.patch"
+cp "$ART/cut.png" assets/hook/palm.png
+cp "$ART/followups.png" assets/hook/
+cargo test --locked
+cargo build --release --locked --target wasm32-unknown-unknown
+python3 tools/assemble_web.py
+```
+
+dist/play-offline.html을 연다. 개발 시안에서 Rust 테스트 108개가 통과했고 수동 관찰 1개는 제외했다. Chromium과 WebKit 모바일 에뮬레이션에서 검 버튼으로 3연격을 확인했다. 적중 정지는 5·6·10틱이었다. PR의 Web CI는 패치를 적용하지 않는다.
+
+## 2·3타 편집
+
+Blender 4.3에서 Followups.blend의 1~17번은 올려 베기, 18~41번은 내려찍기다. 타격 시점은 4번과 24번이다. 시트는 6열 7행에 288×224 셀을 사용하며 발 기준점은 (144,183)이다. 맨 끝 한 칸은 비어 있다.
+
+원본을 다시 생성하려면 이 폴더의 복사본에서 아래 명령을 실행한다. 기존 Blender 파일과 시트를 덮어쓴다. sheet.sh는 ImageMagick 7을 사용한다.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P followups.py
+bash sheet.sh
+```
+
+audit_followups.py는 41개 자세의 지지점, 지면 침범, 칼날 교차, 검 방향과 두 동작의 연결을 검사한다. 손에 장착된 물체와 목도리는 교차 검사에서 제외한다.
+
+---
+
+## 이전 시안 · 첫 타만 교체한 실험
 
 ![단타와 선입력 3연격](gameplay.gif)
 
