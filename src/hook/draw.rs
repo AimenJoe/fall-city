@@ -1294,21 +1294,23 @@ impl Show {
             ground_cut(mid, h.chain, h.swing_dir.x, k, rush || h.chain == 3);
             return;
         }
-        // 빛의 머리는 그 틱의 검끝이다. 꼬리는 칼을 들어 올린 자리에서 뒤따라온다.
-        // 아래로 벨 때는 땅속까지 조금 더 뻗는다.
+        // 빛의 머리는 그 틱의 검끝이고, 꼬리는 칼을 들어 올린 자리에서 뒤따라온다.
+        // 땅에서 위아래로 벨 때 맞는 네모는 몸 앞뒤로 같은 폭이다. 검끝이 멈춘 뒤에도
+        // 빛은 그 폭의 뒤쪽 끝까지 미끄러져 나간다.
         let hanging = !h.ground && cel::hold(s, &self.footing) == cel::Hold::Hang;
-        let down = h.ground && h.swing_dir.y > 0.;
         let r = if h.ground { 78. } else { 82. };
-        let deep = if down { 0.6 } else { 0. };
         let edge = |age| cel::edge(h.ground, h.swing_dir.y, hanging, age);
-        // 땅에서는 맞지 않는 앞쪽을 비추지 않게 그 뒤부터 빛난다.
-        let start = match (h.ground, down) {
-            (true, true) => -0.35,
-            (true, false) => -0.26,
-            _ => edge(h.windup() - 1),
+        let (start, head) = if h.ground {
+            cel::sweep(h.swing_dir.y, age)
+        } else {
+            (edge(h.windup() - 1), edge(age))
         };
-        let head = edge(age) + deep;
-        let tail = start + (edge(h.windup() + 5) + deep - start) * k * k;
+        let end = if h.ground {
+            cel::sweep(h.swing_dir.y, h.windup() + 5).1
+        } else {
+            edge(h.windup() + 5)
+        };
+        let tail = start + (end - start) * k * k;
         let light = (1. - k * k).max(0.);
         let turn = |u: f32| {
             let v = Vec2::from_angle(tail + (head - tail) * u);

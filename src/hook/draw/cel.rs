@@ -223,6 +223,20 @@ pub(super) fn edge(ground: bool, y: f32, hanging: bool, age: u8) -> f32 {
     (cel_map::TIPS[cut][cell] as f32).to_radians()
 }
 
+/// 땅에서 위아래로 벨 때 빛이 시작하는 곳과 그 틱의 머리. 라디안.
+/// 맞는 네모의 앞쪽 끝에서 나와 뒤쪽 끝에서 멈춘다.
+pub(super) fn sweep(y: f32, age: u8) -> (f32, f32) {
+    // 첫 판정 틱부터 네모 한가운데를 넘고, 세 틱이면 뒤쪽 끝에 닿는다.
+    let past = age.saturating_sub(T.windup).min(3) as f32 / 3.;
+    let ease = 1. - (1. - past) * (1. - past);
+    let tip = edge(true, y, false, age.min(T.windup + 5));
+    if y > 0. {
+        (0.5, tip + 0.85 + 0.45 * ease)
+    } else {
+        (-0.5, tip - 0.45 - 0.25 * ease)
+    }
+}
+
 pub(super) struct Cel {
     moves: Texture2D,
     arc: Texture2D,
@@ -400,6 +414,28 @@ mod tests {
             let live = at(T.windup) * way;
             assert!(live.rem_euclid(360.) >= reach, "{y} {live}");
             assert!((at(T.windup) - at(T.windup - 1)) * way > 30.);
+        }
+    }
+    #[test]
+    fn the_light_spans_the_whole_box_it_cuts() {
+        let mut s = Stage::with(&["#######", "#..P..#", "#######"].join("\n"));
+        s.hero.ground = true;
+        let mid = s.hero.at + BODY * 0.5;
+        for y in [-1., 1.] {
+            s.hero.swing_dir = vec2(0., y);
+            s.hero.swing = Some(s.hero.windup());
+            let (at, size) = s.strike().unwrap();
+            let (front, back) = (at.x + size.x - mid.x, at.x - mid.x);
+            let x = |a: f32| a.cos() * 78.;
+            let (start, first) = sweep(y, T.windup);
+            assert!(x(start) >= front);
+            // 첫 판정 틱에 가운데를 넘고, 판정이 살아 있는 동안 뒤쪽 끝에 닿는다.
+            assert!(x(first) < 0., "{y} {}", x(first));
+            assert!(x(sweep(y, T.windup + T.active - 1).1) <= back);
+            for age in T.windup..16 {
+                let step = (sweep(y, age + 1).1 - sweep(y, age).1) * y;
+                assert!((0. ..0.6).contains(&step), "{y} {age} {step}");
+            }
         }
     }
     #[test]
