@@ -873,3 +873,77 @@ fn combo_times_out_or_breaks_on_vertical_attack_and_hurt() {
     run(&mut s, 24, Input::default());
     assert_eq!((s.hero.chain, s.hero.swing_id), (0, 1));
 }
+
+#[test]
+fn cancel_cut_on_jump_or_hook_after_hitstop_consumes_queued_link() {
+    let mut s = Stage::with(&hall(30, 11, "....P.c"));
+    s.step(Input {
+        attack: true,
+        ..Default::default()
+    });
+    run(&mut s, 3, Input::default());
+    assert_eq!(s.freeze, 5);
+    s.step(Input {
+        attack: true,
+        ..Default::default()
+    });
+    for action in [
+        Input {
+            jump: true,
+            ..push(-1., 0.)
+        },
+        press(0., -1.),
+    ] {
+        let mut t = s.clone();
+        t.step(action);
+        run(&mut t, 3, Input::default());
+        assert!(t.strike().is_some());
+        t.step(Input::default());
+        assert_eq!(
+            (t.hero.swing, t.hero.chain, t.hero.attack_buffer),
+            (None, 0, 0)
+        );
+        if action.jump {
+            assert!(t.hero.v.y < 0. && t.hero.face < 0.);
+        } else {
+            assert_ne!(t.rope, Rope::Idle);
+        }
+        run(&mut t, 20, Input::default());
+        assert_eq!(t.hero.swing_id, 1);
+    }
+}
+#[test]
+fn cancel_cut_leaves_fresh_jump_slash_and_invalid_air_jump_alone() {
+    let mut s = Stage::with(&hall(30, 11, "....P"));
+    s.step(Input {
+        jump: true,
+        attack: true,
+        ..Default::default()
+    });
+    assert_eq!((s.hero.swing, s.hero.chain), (Some(0), 0));
+    run(&mut s, 3, Input::default());
+    s.step(Input {
+        jump: true,
+        ..Default::default()
+    });
+    assert_eq!(s.hero.swing, Some(4));
+}
+
+#[test]
+fn buffered_cut_remembers_flick_but_allows_retargeting() {
+    for (now, expected) in [(Vec2::ZERO, -Vec2::Y), (-Vec2::X, -Vec2::X)] {
+        let mut s = Stage::with(&hall(30, 11, "....P"));
+        s.freeze = 5;
+        s.step(Input {
+            attack: true,
+            ..push(0., -1.)
+        });
+        run(&mut s, 4, Input::default());
+        s.step(Input {
+            stick: now,
+            ..Default::default()
+        });
+        assert_eq!(s.hero.swing_dir, expected);
+        assert_eq!(s.hero.swing, Some(0));
+    }
+}

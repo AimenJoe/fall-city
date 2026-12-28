@@ -115,6 +115,9 @@ pub struct Hero {
     pub holding: Option<usize>,
     pub thrown: u8,
     coyote: u8,
+    jump_aim: Vec2,
+    hook_aim: Vec2,
+    cut_aim: Vec2,
     jump_buffer: u8,
     attack_buffer: u8,
     hook_buffer: u8,
@@ -143,6 +146,9 @@ impl Hero {
             holding: None,
             thrown: 0,
             coyote: 0,
+            jump_aim: Vec2::ZERO,
+            hook_aim: Vec2::ZERO,
+            cut_aim: Vec2::ZERO,
             jump_buffer: 0,
             attack_buffer: 0,
             hook_buffer: 0,
@@ -151,6 +157,14 @@ impl Hero {
             jumping: false,
             drop: 0,
         }
+    }
+    fn cancel_cut(&mut self) {
+        // A new jump+attack from idle remains a valid aerial attack.
+        if self.swing.take().is_some() {
+            self.attack_buffer = 0;
+        }
+        self.chain = 0;
+        self.grace = 0;
     }
     fn windup(&self) -> u8 {
         T.windup + if self.chain == 3 { 3 } else { 0 }
@@ -426,6 +440,16 @@ impl Stage {
             }
         };
         let busy = self.freeze > 0;
+        // Keep a flick with its own button. A live direction wins on execution.
+        if input.jump {
+            h.jump_aim = input.stick;
+        }
+        if input.hook {
+            h.hook_aim = input.stick;
+        }
+        if input.attack {
+            h.cut_aim = input.stick;
+        }
         arm(input.jump, &mut h.jump_buffer, busy);
         arm(input.attack, &mut h.attack_buffer, busy);
         if input.attack && h.linkable() && h.swing.is_some() {
@@ -473,9 +497,27 @@ impl Stage {
                 self.events.push(Event::Wake(self.hero.chest()));
             }
         } else {
+            let neutral = input.stick.length() <= 0.2;
+            let live = self.stick;
+            if neutral && self.hero.hook_buffer > 0 {
+                self.stick = self.hero.hook_aim;
+            }
             self.hooks_tick(input);
-            self.hero_tick(input);
-            self.blade(input.stick);
+            self.stick = live;
+            let mut motion = input;
+            if neutral
+                && self.hero.jump_buffer > 0
+                && (self.hero.ground || self.hero.coyote > 1 || self.hanging())
+            {
+                motion.stick = self.hero.jump_aim;
+            }
+            self.hero_tick(motion);
+            let cut = if neutral && self.hero.attack_buffer > 0 {
+                self.hero.cut_aim
+            } else {
+                input.stick
+            };
+            self.blade(cut);
             self.escape_tick();
             self.touch_bells();
         }
@@ -526,6 +568,7 @@ impl Stage {
         };
         self.hero.hook_down = input.hook_held;
         if self.hero.hook_buffer > 0 && !matches!(self.rope, Rope::Yank { .. }) {
+            self.hero.cancel_cut();
             let aim = self.aim();
             self.hero.hook_buffer = 0;
             if let Some(i) = self.hero.holding.take() {
@@ -722,6 +765,12 @@ impl Stage {
         } else {
             0.
         };
+        // Rejecting an impossible midair jump must not erase an air slash.
+        if h.jump_buffer > 0
+            && (hanging || h.coyote > 0 || (h.ground && input.stick.y > 0.6 && plank))
+        {
+            h.cancel_cut();
+        }
         if x != 0. && h.swing.is_none() {
             h.face = x.signum();
         }
@@ -926,9 +975,7 @@ impl Stage {
         }
         h.hp = h.hp.saturating_sub(1);
         h.hurt = 80;
-        h.swing = None;
-        h.chain = 0;
-        h.grace = 0;
+        h.cancel_cut();
         h.attack_buffer = 0;
         h.jumping = false;
         h.v = vec2(if h.chest().x < from.x { -7. } else { 7. }, -7.);
@@ -1017,6 +1064,9 @@ impl Stage {
                 };
                 self.throw(i, aim);
                 return;
+            }
+            if !vertical && stick.x.abs() > 0.2 && grounded {
+                h.face = stick.x.signum();
             }
             h.swing = Some(0);
             h.swing_id += 1;
