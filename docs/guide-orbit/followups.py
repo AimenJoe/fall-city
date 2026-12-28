@@ -1,7 +1,9 @@
 """Run in this folder with Blender 4.3. Shares the courier and binding with forge.py."""
 from pathlib import Path
 source=Path('forge.py').read_text()
+long_hilt=True
 exec(source[:source.index('prev={}')])
+added=len(parts)
 # Rear wrap and pommel, rigidly bound to the sword hand.
 bone='Hand.R'
 band((-.181,0,0),(.025,.025),.225,hide,Y(90))
@@ -10,25 +12,33 @@ ball((-.298,0,0),(.028,.037,.037),gold)
 bone='Forearm.L'
 lathe('Support cuff',[(.248,.055,.055),(.327,.051,.051),(.383,.045,.045)],ink)
 
+# The original forge has already parented its meshes. Attach the new
+# rear grip and support cuff to the same pose bones before animation.
+for obj,name in parts[added:]:
+    obj.parent=actor
+    obj.parent_type='BONE'
+    obj.parent_bone=name
+    obj.matrix_basis=T((0,-rig.bones[name].length,0))
+
 # tick, torso, pelvis, weight, hips, lean, heel, arm azimuth, reach, wrist height,
 # blade yaw, pitch, roll, offhand, scarf lift
 ready=(0,-18,-7,-.03,.80,9,0,-28,.329,.851,-14,31,8,33,-7)
-high=(10,-31,-18,-.086,.785,-15,0,-40,.244,1.67,-10,-116,5,155,-28)
+high=(10,-31,-18,-.086,.785,-15,0,-40,.244,1.67,-10,-116,149,155,-28)
 rise=[
-(0,51,23,.114,.62,26,33,38,.34,.76,71,24,24,140,4),
-(1,30,13,.08,.531,39,33,18,.415,.649,47,34,15,158,15),
-(2,13,7,.097,.554,40,38,2,.55,.641,20,34,5,170,25),
-(3,8,5,.136,.661,31,42,-6,.629,.88,2,4,0,181,15),
-(4,3,1,.113,.738,17,36,-9,.603,1.245,-6,-27,0,191,-2),
-(6,-13,-7,.018,.805,-4,21,-18,.426,1.61,-12,-72,3,185,-33),
-(8,-26,-15,-.071,.797,-14,7,-32,.264,1.695,-13,-106,4,170,-38),
+(0,51,23,.114,.62,26,33,38,.34,.76,71,24,55,140,4),
+(1,30,13,.08,.531,39,33,18,.415,.649,47,34,106,158,15),
+(2,13,7,.097,.554,40,38,2,.55,.641,20,34,158,170,25),
+(3,8,5,.136,.661,31,42,-6,.629,.88,2,4,180,181,15),
+(4,3,1,.113,.738,17,36,-9,.603,1.245,-6,-27,180,191,-2),
+(6,-13,-7,.018,.805,-4,21,-18,.426,1.61,-12,-72,176,185,-33),
+(8,-26,-15,-.071,.797,-14,7,-32,.264,1.695,-13,-106,163,170,-38),
 high,
-(12,-29,-15,-.073,.749,-6,0,-45,.38,1.446,-21,-77,14,106,-16),
+(12,-29,-15,-.073,.749,-6,0,-45,.38,1.446,-21,-77,60,106,-16),
 (14,-21,-9,-.042,.735,12,0,-34,.44,.978,-20,-3,16,48,12),
 (16,*ready[1:])]
 slam=[
-(0,-36,-20,-.104,.774,-18,0,-45,.237,1.64,-11,-124,6,140,-26),
-(2,-43,-23,-.126,.729,-23,0,-68,.23,1.537,-12,-132,7,107,-21),
+(0,-36,-20,-.104,.774,-18,0,-45,.237,1.64,-11,-124,119,140,-26),
+(2,-43,-23,-.126,.729,-23,0,-68,.23,1.537,-12,-132,42,107,-21),
 (3,-28,-9,-.059,.695,-15,9,-55,.25,1.562,-10,-132,5,124,-16),
 (4,-8,13,.049,.726,6,30,-24,.427,1.64,-8,-109,3,149,0),
 (5,17,27,.146,.682,28,43,-12,.594,1.38,-4,-66,0,171,24),
@@ -111,7 +121,12 @@ def follow(keys,t):
                 catch=grip@V((-spacing,0,0))
                 # The supporting hand leads with the elbow outside the helm.
                 point=free.translation.lerp(catch,mix)+V((.32,.18,.08))*4*mix*(1-mix)
-                rot=free.to_quaternion().slerp((grip@X(155)).to_quaternion(),mix)
+                # Pre-align the free glove to the catch, then turn both hands
+                # with the hilt as it passes over the helmet.
+                destination=grip@X(155)
+                if not linked and t<9:
+                    destination=at(point,-12,-112,315)
+                rot=free.to_quaternion().slerp(destination.to_quaternion(),mix)
                 B['Hand.L']=T(point)@rot.to_matrix().to_4x4()
             height_mix=max(0,min(1,(point.z-1.1)/.54))
             pole=V((-.42+1.43*height_mix,j*(.83+1.5*height_mix),-1))
@@ -126,6 +141,24 @@ def follow(keys,t):
             Q=T(p)@Z(180+channel(1,lag)*.34-12*k)@Y(-channel(14,lag)+18*k+10*sin(i*.96-lag*.73))
             B[f'Ribbon{k}.{i}']=Q
             p=Q@V((.154-.02*k,0,0))
+    if linked:
+        # Visual jump only. Compress on the last planted pose, arc through
+        # five airborne samples, then plant on the existing hit frame.
+        air=max(0,t*(6-t)/9)
+        dz=(.19*air-.065*(1-air)) if t<6 else 0
+        for name in B:
+            B[name].translation.z+=dz
+        for side,j in [('R',-1),('L',1)]:
+            boot=B['Boot.'+side]
+            boot.translation.z-=dz
+            boot.translation+=air*V((.088 if j>0 else -.069,0,.29 if j>0 else .32))
+            boot=boot@Y((12 if j>0 else 31)*air)
+            hip=B['Pelvis']@V((0,j*.105,0))
+            knee,end=bend(hip,boot.translation,V((1,j*.56,0)),.445,.45)
+            assert (end-boot.translation).length<.001
+            B['Thigh.'+side]=link(hip,knee)
+            B['Shin.'+side]=link(knee,end)
+            B['Boot.'+side]=boot
     return B
 s.frame_end=41
 frames=[follow(keys,t) for keys,n in [(rise,17),(slam,24)] for t in range(n)]
@@ -150,6 +183,6 @@ for side,j in [('R',-1),('L',1)]:
         for prop in ['location','rotation_quaternion','scale']:
             yoke.keyframe_insert(data_path=prop,frame=frame)
 s.camera=b.data.objects['Side'];s.frame_set(4)
-for name,t in [('Rise',1),('Lift contact',4),('High',11),('Slam',18),('Drop contact',24),('Brace',27),('Ready',41)]:
+for name,t in [('Rise',1),('Lift contact',4),('High',11),('Slam',18),('Lift off',19),('Apex',21),('Drop contact',24),('Brace',27),('Ready',41)]:
     s.timeline_markers.new(name,frame=t)
 b.ops.wm.save_as_mainfile(filepath=str(out/'Followups.blend'),compress=True)

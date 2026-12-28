@@ -153,6 +153,24 @@ for side in ['R','L']:
     for h,r in [(.057,.095),(.245,.066)]:band((0,0,h),(r,r),.035,gold)
     if side=='R':lathe('Glove cuff',[(.248,.055,.055),(.327,.051,.051),(.393,.045,.045)],ink)
     bone='Hand.'+side
+    if globals().get('long_hilt', False):
+        # Mirrored gloves. +X runs toward the guard on both hands.
+        # The thumb crosses the index side of the curled fingers.
+        mirror=1 if side=='R' else -1
+        ball((0,0,0),(.078,.066,.065),ink)
+        for i in range(4):
+            ball((-.05+.032*i,-.048,-.012*mirror),(.019,.026,.045),navy,Y(-12*mirror))
+        ball((-.018,.047,0),(.057,.025,.046),hide)
+        def pad(label,start,end,radius,material):
+            a=V(start);b1=V(end)
+            a.z*=mirror;b1.z*=mirror
+            basis=(b1-a).to_track_quat('Z','Y').to_matrix().to_4x4()
+            obj=ball((a+b1)*.5,(radius,radius,(b1-a).length*.5+radius*.67),material,basis)
+            obj.name='Thumb.'+side+'.'+label
+        pad('base',(-.014,.057,.018),(.047,.05,.058),.029,hide)
+        pad('joint',(.047,.05,.058),(.054,.003,.076),.026,gold)
+        pad('tip',(.054,.003,.076),(.005,-.061,.050),.024,hide)
+        continue
     ball((0,0,0),(.084,.071,.074),ink)
     for i in range(4):ball((-.043+.032*i,-.049,-.019),(.021,.026,.051),navy,Y(-12))
     if side=='R':
