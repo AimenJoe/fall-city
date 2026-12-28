@@ -96,10 +96,10 @@ function bakeClamp() {
 
 // Align individual painted cels before sampling. Contact is measured at the
 // planted sole for locomotion and at the closed glove for hanging.
-function bakeCels(run, air, passing, swing, slash) {
+function bakeCels(run, air, passing, swing, slash, rise, finish) {
   const sheet = document.createElement("canvas");
   sheet.width = 192 * 6;
-  sheet.height = 192 * 5;
+  sheet.height = 192 * 7;
   const c = sheet.getContext("2d");
   c.imageSmoothingQuality = "high";
   // Each tuple locates a sole (running), body baseline (air), or closed fist.
@@ -134,7 +134,7 @@ function bakeCels(run, air, passing, swing, slash) {
     [415, 36],
     [405, 36],
   ];
-  const planes = [run, passing, air, swing, slash];
+  const planes = [run, passing, air, swing, slash, rise, finish];
   const poses = contacts.flatMap((a, i) => [
     [0, i, a],
     [1, i, passingFeet[i]],
@@ -142,20 +142,17 @@ function bakeCels(run, air, passing, swing, slash) {
   airborne.forEach((a, i) => poses.push([2, i, a]));
   // Leave two spare cells before the contiguous six-frame swing.
   fists.forEach((a, i) => (poses[18 + i] = [3, i, a]));
-  const boots = [
-    [273, 478],
-    [259, 478],
-    [251, 478],
-    [247, 470],
-    [231, 470],
-    [260, 470],
-  ];
-  boots.forEach((a, i) => (poses[24 + i] = [4, i, a]));
+  // Same planted boots in all six waist-height rotations.
+  for (let i = 0; i < 6; i++) poses[24 + i] = [4, i, [255, 439]];
+  const lift = [239, 257, 210, 251, 268, 273];
+  const chop = [256, 245, 209, 196, 241, 269];
+  lift.forEach((x, i) => (poses[30 + i] = [5, i, [x, 444]]));
+  chop.forEach((x, i) => (poses[36 + i] = [6, i, [x, 442]]));
   poses.forEach(([source, frame, [x, y]], i) => {
     const w = i % 6,
       row = Math.floor(i / 6);
     const grip = source === 3;
-    const scale = grip ? 0.246 : source === 2 ? 0.26 : 0.276;
+    const scale = source === 5 ? 0.324 : source === 4 || source === 6 ? 0.29 : grip ? 0.246 : source === 2 ? 0.26 : 0.276;
     const dx = 192 * w + 96 + (grip ? 45 : 0) - x * scale;
     const dy = 192 * row + 151 - (grip ? 84.6 : 0) - y * scale;
     c.drawImage(

@@ -107,6 +107,11 @@ impl Foe {
         }
         self.hp == 0
     }
+    pub fn interrupt_windup(&mut self) {
+        if self.kind == Kind::Crab && self.mood == Mood::Tell {
+            self.go(Mood::Walk);
+        }
+    }
     /// 막힌 검에는 곧바로 되받아친다.
     pub fn provoke(&mut self) {
         if matches!(self.mood, Mood::Walk | Mood::Rest) {

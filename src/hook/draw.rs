@@ -77,6 +77,66 @@ impl SwingLegs {
         }
     }
 }
+// Quadratic blade paths in hero-local coordinates. The horizontal strike
+// crosses the first contact pose 35 units above the planted soles.
+fn edge(chain: u8, face: f32, t: f32) -> Vec2 {
+    let (start, control, end) = match chain {
+        2 => (vec2(22., 26.), vec2(91., 24.), vec2(66., -64.)),
+        3 => (vec2(0., -76.), vec2(92., -59.), vec2(76., 30.)),
+        _ => (vec2(-32., -4.), vec2(32., -4.), vec2(87., -4.)),
+    };
+    let point = start.lerp(control, t).lerp(control.lerp(end, t), t);
+    vec2(point.x * face, point.y)
+}
+
+fn ground_cut(mid: Vec2, chain: u8, face: f32, k: f32, rush: bool) {
+    let (contact, width) = match chain {
+        2 => (0.48, 10.),
+        3 => (0.84, 14.),
+        _ => (1., 6.),
+    };
+    let head = contact + (1. - contact) * (k * 3.).min(1.);
+    let tail = if chain <= 1 { k } else { k * k };
+    let light = 1. - k * k;
+    let color = if rush { HOT } else { PALE };
+    // Shared cross sections keep the white edge and ember trail joined.
+    let section = |u: f32| {
+        let t = tail + (head - tail) * u;
+        let p = mid + edge(chain, face, t);
+        let tangent = edge(chain, face, t + 0.01) - edge(chain, face, t - 0.01);
+        let normal = tangent.normalize_or_zero().perp() * face;
+        let half = normal * (width * (4. * u * (1. - u)).sqrt() * light);
+        [p - half, p + half, p + half * 1.7]
+    };
+    let mut a = section(0.);
+    for i in 1..=24 {
+        let b = section(i as f32 / 24.);
+        for (j, c) in [fade(color, 0.95 * light), fade(THREAD, 0.72 * light)]
+            .into_iter()
+            .enumerate()
+        {
+            draw_triangle(a[j], b[j], a[j + 1], c);
+            draw_triangle(a[j + 1], b[j], b[j + 1], c);
+        }
+        draw_line(a[0].x, a[0].y, b[0].x, b[0].y, 2., fade(WHITE, light));
+        a = b;
+    }
+}
+
+// One sampled pose per simulation tick. A hit stop repeats the same
+// cell, and a buffered link replaces the recovery immediately.
+fn palm_frame(chain: u8, age: u8) -> Option<usize> {
+    (chain == 1 && age < 17).then_some(age as usize)
+}
+
+fn followup_frame(chain: u8, age: u8) -> Option<usize> {
+    match chain {
+        2 if age < 17 => Some(age as usize),
+        3 if age < 24 => Some(17 + age as usize),
+        _ => None,
+    }
+}
+
 fn slash_cell(age: u8) -> usize {
     if age < T.windup {
         24 + age as usize * 3 / T.windup as usize
@@ -84,6 +144,31 @@ fn slash_cell(age: u8) -> usize {
         27
     } else {
         28 + usize::from(age - T.windup - T.active >= 3)
+    }
+}
+fn chain_cell(chain: u8, age: u8) -> usize {
+    match chain {
+        2 => {
+            30 + match age {
+                0 => 0,
+                1 => 1,
+                2..=3 => 2,
+                4..=6 => 3,
+                7..=9 => 4,
+                _ => 5,
+            }
+        }
+        3 => {
+            36 + match age {
+                0..=2 => 0,
+                3..=5 => 1,
+                6..=7 => 2,
+                8..=13 => 3,
+                14..=18 => 4,
+                _ => 5,
+            }
+        }
+        _ => slash_cell(age),
     }
 }
 fn painted_cell(index: usize, legs: u8) -> usize {
@@ -103,6 +188,8 @@ pub struct Show {
     costume: usize,
     clamp: Texture2D,
     cels: Texture2D,
+    palm: Texture2D,
+    followups: Texture2D,
     impact: Option<(Vec2, u8)>,
     sprite: Option<(Texture2D, Texture2D)>,
     travel: f32,
@@ -174,6 +261,14 @@ impl Show {
         let cam = s.hero.at + BODY * 0.5;
         Self {
             costume: 5,
+            followups: Texture2D::from_file_with_format(
+                include_bytes!("../../assets/hook/followups.png"),
+                Some(ImageFormat::Png),
+            ),
+            palm: Texture2D::from_file_with_format(
+                include_bytes!("../../assets/hook/palm.png"),
+                Some(ImageFormat::Png),
+            ),
             cels: Texture2D::from_file_with_format(
                 include_bytes!("../../assets/hook/cels.png"),
                 Some(ImageFormat::Png),
@@ -1167,7 +1262,7 @@ impl Show {
         ) {
             96 + t * 32 / 40 % 32
         } else if let Some(age) = h.swing {
-            128 + age as usize * 32 / (T.windup + T.active + T.recovery) as usize
+            128 + age as usize * 32 / h.duration() as usize
         } else if self.recoil > 0 {
             208 + (11 - self.recoil as usize) * 15 / 11
         } else if !h.ground {
@@ -1243,21 +1338,35 @@ impl Show {
                 .swing
                 .filter(|_| (128..160).contains(&index) && h.ground && h.swing_dir.y == 0.);
             if self.costume == 0 && (index < 128 || slash.is_some()) {
-                let cell = slash.map_or_else(|| painted_cell(index, self.legs.frame), slash_cell);
-                let scale = size * (1.2 / 1.8);
+                let (sheet, cell, width, height, scale) =
+                    if let Some(cell) = slash.and_then(|age| palm_frame(h.chain, age)) {
+                        // 96 px standing height. The first live blade tip is
+                        // (111, -48) from the foot, just inside the 87-unit reach.
+                        (&self.palm, cell, 288., 192., Vec2::splat(0.76))
+                    } else if let Some(cell) = slash.and_then(|age| followup_frame(h.chain, age)) {
+                        // Extra headroom for the raised sword. The feet remain
+                        // 41 px above the bottom on all three sheets.
+                        (&self.followups, cell, 288., 224., Vec2::splat(0.76))
+                    } else {
+                        let cell = slash.map_or_else(
+                            || painted_cell(index, self.legs.frame),
+                            |age| chain_cell(h.chain, age),
+                        );
+                        (&self.cels, cell, 192., 192., size * (1.2 / 1.8))
+                    };
                 draw_texture_ex(
-                    &self.cels,
-                    foot.x - 96. * scale.x,
-                    foot.y - 151. * scale.y,
+                    sheet,
+                    foot.x - width * 0.5 * scale.x,
+                    foot.y - (height - 41.) * scale.y,
                     tint,
                     DrawTextureParams {
                         source: Some(Rect::new(
-                            (cell % 6 * 192) as f32,
-                            (cell / 6 * 192) as f32,
-                            192.,
-                            192.,
+                            (cell % 6) as f32 * width,
+                            (cell / 6) as f32 * height,
+                            width,
+                            height,
                         )),
-                        dest_size: Some(scale * 192.),
+                        dest_size: Some(scale * vec2(width, height)),
                         rotation: swing,
                         pivot: Some(pivot),
                         flip_x: h.face < 0.,
@@ -1335,7 +1444,7 @@ impl Show {
         } else if h.thrown > 0 {
             self.part(sheet::THROW, foot, 0., flip, grow, tint);
         } else if let (Some(age), false) = (h.swing, h.ground) {
-            let k = age as f32 / (T.windup + T.active + T.recovery) as f32;
+            let k = age as f32 / h.duration() as f32;
             let turn = side * TAU * (1. - (1. - k) * (1. - k));
             self.part(sheet::RISE, mid, turn, flip, grow, tint);
         } else if hanging {
@@ -1364,7 +1473,7 @@ impl Show {
                 self.part(art, foot, turn, flip, grow, tint);
             }
         } else if let Some(age) = h.swing {
-            let k = if age < T.windup { -5. } else { 8. };
+            let k = if age < h.windup() { -5. } else { 8. };
             self.part(
                 sheet::RUN,
                 foot + vec2(side * k, 0.),
@@ -1391,14 +1500,18 @@ impl Show {
     fn slash(&self, s: &Stage, mid: Vec2) {
         let h = &s.hero;
         let Some(age) = h.swing else { return };
-        if age < T.windup {
+        if age < h.windup() {
             return;
         }
-        let k = ((age - T.windup) as f32 / (T.active + 4) as f32).min(1.);
+        let k = ((age - h.windup()) as f32 / (T.active + 4) as f32).min(1.);
         if k >= 1. {
             return;
         }
         let rush = h.v.length() > T.rush;
+        if h.ground && h.swing_dir.y == 0. {
+            ground_cut(mid, h.chain, h.swing_dir.x, k, rush || h.chain == 3);
+            return;
+        }
         let (r, from, arc) = if h.ground {
             let base = h.swing_dir.y.atan2(h.swing_dir.x);
             (78., base - 1.35 * h.face, 2.7 * h.face)
@@ -1526,6 +1639,59 @@ impl Show {
 #[cfg(test)]
 mod cel_tests {
     use super::*;
+    #[test]
+    fn grounded_blade_paths_mirror_and_keep_separate_axes() {
+        for i in 0..=24 {
+            let t = i as f32 / 24.;
+            for chain in 1..=3 {
+                let p = edge(chain, 1., t);
+                assert_eq!(edge(chain, -1., t), vec2(-p.x, p.y));
+                assert!(p.y <= BODY.y / 2.);
+                if chain == 1 {
+                    assert_eq!(p.y, -4.);
+                }
+                if i > 0 {
+                    let d = p - edge(chain, 1., (i - 1) as f32 / 24.);
+                    assert!(match chain {
+                        1 => d.x > 0.,
+                        2 => d.y < 0.,
+                        _ => d.y > 0.,
+                    });
+                }
+            }
+        }
+    }
+    #[test]
+    fn followup_cells_cover_the_two_full_swings() {
+        let duration = T.windup + T.active + T.recovery;
+        let cells: Vec<_> = (0..duration)
+            .map(|age| followup_frame(2, age).unwrap())
+            .chain((0..duration + 7).map(|age| followup_frame(3, age).unwrap()))
+            .collect();
+        assert_eq!(cells, (0..41).collect::<Vec<_>>());
+        assert_eq!(followup_frame(2, duration), None);
+        assert_eq!(followup_frame(3, duration + 7), None);
+        assert_eq!(followup_frame(0, 0), None);
+        assert_eq!(followup_frame(1, 0), None);
+        let strip = include_bytes!("../../assets/hook/followups.png");
+        assert_eq!(&strip[16..20], &1728u32.to_be_bytes());
+        assert_eq!(&strip[20..24], &1568u32.to_be_bytes());
+    }
+    #[test]
+    fn palm_strip_is_locked_to_opener_age() {
+        assert_eq!(T.windup, 3);
+        assert_eq!(T.windup + T.active + T.recovery, 17);
+        for age in 0..17 {
+            assert_eq!(palm_frame(1, age), Some(age as usize));
+            for other in [0, 2, 3] {
+                assert_eq!(palm_frame(other, age), None);
+            }
+        }
+        assert_eq!(palm_frame(1, 17), None);
+        let strip = include_bytes!("../../assets/hook/palm.png");
+        assert_eq!(&strip[16..20], &1728u32.to_be_bytes());
+        assert_eq!(&strip[20..24], &576u32.to_be_bytes());
+    }
     #[test]
     fn slash_reaches_forward_only_during_active_ticks() {
         assert_eq!(slash_cell(0), 24);

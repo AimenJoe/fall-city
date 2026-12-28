@@ -107,11 +107,17 @@ pub struct Hero {
     pub hurt: u8,
     pub down: u8,
     pub swing: Option<u8>,
+    // Ground chain. A single buffered edge can advance exactly one cut.
+    chain: u8,
+    grace: u8,
     pub swing_id: u32,
     pub swing_dir: Vec2,
     pub holding: Option<usize>,
     pub thrown: u8,
     coyote: u8,
+    jump_aim: Vec2,
+    hook_aim: Vec2,
+    cut_aim: Vec2,
     jump_buffer: u8,
     attack_buffer: u8,
     hook_buffer: u8,
@@ -134,10 +140,15 @@ impl Hero {
             down: 0,
             swing: None,
             swing_id: 0,
+            chain: 0,
+            grace: 0,
             swing_dir: Vec2::X,
             holding: None,
             thrown: 0,
             coyote: 0,
+            jump_aim: Vec2::ZERO,
+            hook_aim: Vec2::ZERO,
+            cut_aim: Vec2::ZERO,
             jump_buffer: 0,
             attack_buffer: 0,
             hook_buffer: 0,
@@ -146,6 +157,23 @@ impl Hero {
             jumping: false,
             drop: 0,
         }
+    }
+    fn cancel_cut(&mut self) {
+        // A new jump+attack from idle remains a valid aerial attack.
+        if self.swing.take().is_some() {
+            self.attack_buffer = 0;
+        }
+        self.chain = 0;
+        self.grace = 0;
+    }
+    fn windup(&self) -> u8 {
+        T.windup + if self.chain == 3 { 3 } else { 0 }
+    }
+    fn duration(&self) -> u8 {
+        self.windup() + T.active + T.recovery + if self.chain == 3 { 4 } else { 0 }
+    }
+    fn linkable(&self) -> bool {
+        matches!(self.chain, 1 | 2)
     }
     pub fn chest(&self) -> Vec2 {
         self.at + vec2(BODY.x * 0.5, 26.)
@@ -412,8 +440,21 @@ impl Stage {
             }
         };
         let busy = self.freeze > 0;
+        // Keep a flick with its own button. A live direction wins on execution.
+        if input.jump {
+            h.jump_aim = input.stick;
+        }
+        if input.hook {
+            h.hook_aim = input.stick;
+        }
+        if input.attack {
+            h.cut_aim = input.stick;
+        }
         arm(input.jump, &mut h.jump_buffer, busy);
         arm(input.attack, &mut h.attack_buffer, busy);
+        if input.attack && h.linkable() && h.swing.is_some() {
+            h.attack_buffer = 12;
+        }
         arm(input.hook, &mut h.hook_buffer, busy);
         // Filter small directional tremors, never delay a fresh flick or release.
         let old = self.stick;
@@ -456,9 +497,27 @@ impl Stage {
                 self.events.push(Event::Wake(self.hero.chest()));
             }
         } else {
+            let neutral = input.stick.length() <= 0.2;
+            let live = self.stick;
+            if neutral && self.hero.hook_buffer > 0 {
+                self.stick = self.hero.hook_aim;
+            }
             self.hooks_tick(input);
-            self.hero_tick(input);
-            self.blade(input.stick);
+            self.stick = live;
+            let mut motion = input;
+            if neutral
+                && self.hero.jump_buffer > 0
+                && (self.hero.ground || self.hero.coyote > 1 || self.hanging())
+            {
+                motion.stick = self.hero.jump_aim;
+            }
+            self.hero_tick(motion);
+            let cut = if neutral && self.hero.attack_buffer > 0 {
+                self.hero.cut_aim
+            } else {
+                input.stick
+            };
+            self.blade(cut);
             self.escape_tick();
             self.touch_bells();
         }
@@ -509,6 +568,7 @@ impl Stage {
         };
         self.hero.hook_down = input.hook_held;
         if self.hero.hook_buffer > 0 && !matches!(self.rope, Rope::Yank { .. }) {
+            self.hero.cancel_cut();
             let aim = self.aim();
             self.hero.hook_buffer = 0;
             if let Some(i) = self.hero.holding.take() {
@@ -705,6 +765,12 @@ impl Stage {
         } else {
             0.
         };
+        // Rejecting an impossible midair jump must not erase an air slash.
+        if h.jump_buffer > 0
+            && (hanging || h.coyote > 0 || (h.ground && input.stick.y > 0.6 && plank))
+        {
+            h.cancel_cut();
+        }
         if x != 0. && h.swing.is_none() {
             h.face = x.signum();
         }
@@ -738,7 +804,8 @@ impl Stage {
         // 좌우
         if h.ground && !hanging {
             // Plant the foot for the cut. Never brake a launch, jump or grapple.
-            let plant = h.swing.is_some_and(|age| age <= T.windup) && h.v.length() <= T.run + 0.01;
+            let plant =
+                h.swing.is_some_and(|age| age <= h.windup()) && h.v.length() <= T.run + 0.01;
             let want = x * T.run * if plant { 0.68 } else { 1. };
             let rate = if plant {
                 T.run / 3.
@@ -908,7 +975,8 @@ impl Stage {
         }
         h.hp = h.hp.saturating_sub(1);
         h.hurt = 80;
-        h.swing = None;
+        h.cancel_cut();
+        h.attack_buffer = 0;
         h.jumping = false;
         h.v = vec2(if h.chest().x < from.x { -7. } else { 7. }, -7.);
         h.ground = false;
@@ -928,7 +996,7 @@ impl Stage {
     pub fn strike(&self) -> Option<(Vec2, Vec2)> {
         let h = &self.hero;
         let age = h.swing?;
-        if !(T.windup..T.windup + T.active).contains(&age) {
+        if !(h.windup()..h.windup() + T.active).contains(&age) {
             return None;
         }
         let mid = h.at + BODY * 0.5;
@@ -949,12 +1017,44 @@ impl Stage {
     }
     fn blade(&mut self, stick: Vec2) {
         let h = &mut self.hero;
+        let grounded = h.ground && h.holding.is_none() && matches!(self.rope, Rope::Idle);
+        let vertical = stick.y.abs() > 0.6 && stick.y.abs() > stick.x.abs();
+        if !grounded {
+            h.grace = 0;
+        }
+        let mut link = grounded && !vertical && h.linkable() && h.grace > 0;
         if let Some(age) = h.swing {
-            let end = T.windup + T.active + T.recovery;
-            h.swing = (age + 1 < end).then_some(age + 1);
+            let next = age + 1;
+            if next >= h.duration() {
+                h.swing = None;
+                if grounded && h.linkable() {
+                    h.grace = 6;
+                    link = !vertical;
+                }
+            } else if h.attack_buffer > 0
+                && grounded
+                && !vertical
+                && h.linkable()
+                && next >= h.windup() + T.active + 2
+            {
+                h.swing = None;
+                link = true;
+            } else {
+                h.swing = Some(next);
+            }
+        } else {
+            h.grace = h.grace.saturating_sub(1);
         }
         if h.attack_buffer > 0 && h.swing.is_none() {
             h.attack_buffer = 0;
+            h.chain = if link {
+                h.chain + 1
+            } else if grounded && !vertical {
+                1
+            } else {
+                0
+            };
+            h.grace = 0;
             if let Some(i) = h.holding.take() {
                 let aim = {
                     self.hero.holding = Some(i);
@@ -965,9 +1065,12 @@ impl Stage {
                 self.throw(i, aim);
                 return;
             }
+            if !vertical && stick.x.abs() > 0.2 && grounded {
+                h.face = stick.x.signum();
+            }
             h.swing = Some(0);
             h.swing_id += 1;
-            h.swing_dir = if stick.y.abs() > 0.6 && stick.y.abs() > stick.x.abs() {
+            h.swing_dir = if vertical {
                 vec2(0., stick.y.signum())
             } else {
                 vec2(h.face, 0.)
@@ -1013,10 +1116,32 @@ impl Stage {
                 self.foes[i].provoke();
                 continue;
             }
-            let hit = if rush { 2 } else { 1 };
-            self.freeze = self.freeze.max(if rush { RUSH_STOP } else { CUT_STOP });
-            self.events.push(Event::Hit(p, rush));
-            let push = (p.x - mid.x).signum() * if rush { 7. } else { 3.5 };
+            let finish = self.hero.chain == 3 && self.hero.ground;
+            let hard = rush || finish;
+            let hit = if hard { 2 } else { 1 };
+            self.freeze = self.freeze.max(if finish {
+                10
+            } else if rush {
+                RUSH_STOP
+            } else if self.hero.chain == 2 {
+                6
+            } else {
+                CUT_STOP
+            });
+            self.events.push(Event::Hit(p, hard));
+            // Catch the light enemy before it launches. An active charge
+            // and the guard's armored tell remain dangerous.
+            if self.hero.linkable() && self.hero.ground && !hard {
+                self.foes[i].interrupt_windup();
+            }
+            let push = (p.x - mid.x).signum()
+                * if hard {
+                    7.
+                } else if self.hero.linkable() && self.hero.ground {
+                    1.4
+                } else {
+                    3.5
+                };
             if self.foes[i].wound(hit, push) {
                 self.burst(i);
             }
