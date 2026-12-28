@@ -1,4 +1,29 @@
 # 길잡이 · 우→좌 가로 베기의 손바닥 방향
+## 게임에서 보는 첫 타
+
+![단타와 선입력 3연격](gameplay.gif)
+
+위는 한 번만 눌러 검을 거두는 모습이고 아래는 적중 정지 중 다음 타를 예약한 모습이다. 실제 Rust/WASM 개발 빌드의 Chromium 화면을 60Hz 한 틱씩 캡처해 확대하고 초당 24장으로 재생했다. 위쪽은 단타가 끝난 뒤 마지막 화면을 유지한다. [정상 속도 전체 화면](combo.mp4)은 초당 60장으로 인코딩했다. 기기 성능 측정용 영상은 아니다.
+
+‘갈고리로 놀기’의 CEL 길잡이로 집게 앞에서 지상 공격을 한 번 누른다. 첫 타가 맞아 멈출 때와 두 번째 타가 맞아 멈출 때 각각 공격을 한 번 더 누르면 3연격이 된다. 키보드는 J를 쓴다.
+
+### 시안 재현
+
+[PR #23 기준 커밋](https://github.com/AimenJoe/fall-city/commit/6fd1fa2ccbc4586285f121238e3a553687d2228e)의 깨끗한 별도 작업 폴더에서 실행한다. ART는 이 문서가 있는 폴더의 절대 경로로 지정한다.
+
+```sh
+git apply --check "$ART/palm.patch"
+git apply "$ART/palm.patch"
+cp "$ART/cut.png" assets/hook/palm.png
+cargo test --locked
+cargo build --release --locked --target wasm32-unknown-unknown
+python3 tools/assemble_web.py
+```
+
+dist/play-offline.html을 연다. 이 패치는 첫 지상 가로 베기에만 17개 셀을 적용한다. 공격 나이 3에서 첫 타격, 선입력 연결 시 11에서 다음 타로 전환한다. 첫 타의 나머지 회수 자세는 연계하지 않았을 때만 끝까지 보인다. 2·3타와 다른 행동은 기존 그림을 유지한다.
+
+시안 빌드에서 Rust 테스트 107개 통과, 수동 관찰용 1개 제외. Chromium과 WebKit 모바일 에뮬레이션에서 검 버튼으로 연계했을 때 적중 정지가 각각 5·6·10틱이었다. PR의 Web 검사는 문서 패치를 적용하지 않으므로 이 로컬 검증과 별개다.
+
 
 ![손목을 따라가는 확대 비교](wrist.gif)
 
