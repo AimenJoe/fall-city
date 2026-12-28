@@ -31,3 +31,22 @@ for i in range(65):
 assert len(weapons)==8 and 20<=xs.index(max(xs))<=22
 assert all(x<1.10 for x in xs[28:])
 print("Foot contact, blade clearance and single extension OK")
+
+# Measure shaft vs forearm, not the anatomical wrist angle.
+from math import degrees, acos
+angles=[];gaps=[];steps=[]
+previous=None
+for frame in range(1,66):
+ s.frame_set(frame)
+ arm=P('Forearm.R');hand=P('Hand.R')
+ axis=arm.to_3x3()@Vector((0,0,1))
+ blade=hand.to_3x3()@Vector((1,0,0))
+ angles.append(degrees(axis.angle(blade)))
+ pommel=hand@Vector((-.078,0,0))
+ pos=max(0,min(.2625,axis.dot(pommel-arm.translation)))
+ gaps.append((pommel-arm.translation-axis*pos).length)
+ q=arm.to_quaternion().rotation_difference(hand.to_quaternion())
+ if previous is not None:steps.append(degrees(2*acos(min(1,abs(q.dot(previous))))))
+ previous=q
+print('Forearm / blade peak, pommel to bracer axis, hand step',max(angles),min(gaps),max(steps))
+assert max(angles)<65 and min(gaps)>.066+.023 and max(steps)<26
