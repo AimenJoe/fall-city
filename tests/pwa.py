@@ -120,7 +120,8 @@ with sync_playwright() as pw:
         assert {f.name for f in (root / 'sprites').glob('*.png')} == {
             'arc.png', 'palm.png', 'followups.png', 'cels.png', 'clamp.png'}
         held = {'멈춰 서기': '27', '돌아서기': '24', '줄 끌며 뛰기': '16', '매달려 베기': '17',
-                '공중 던지기': '17', '검 다시 뽑기': '27', '맞고 뜨기': '26', '쓰러지기': '66'}
+                '공중 던지기': '17', '검 다시 뽑기': '27', '맞고 뜨기': '26', '쓰러지기': '66',
+                '줄 놓고 날기': '33'}
         for button in viewer.locator('nav button').all():
             button.tap()
             viewer.locator('#play').tap()
