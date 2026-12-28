@@ -30,6 +30,8 @@ pub(super) const CORE: Vec2 = vec2(0., -31.);
 /// 그림 속 왼주먹. 매달릴 때는 축에서, 나머지는 발에서 잰다.
 const FIST: Vec2 = vec2(3., -51.);
 const REACH: Vec2 = vec2(25., -47.);
+/// 팔을 뻗지 않은 평소 자세의 앞주먹.
+const REST: Vec2 = vec2(9., -37.);
 
 fn line(s: &Stage) -> Option<Vec2> {
     let tip = match s.rope {
@@ -83,6 +85,10 @@ pub(super) fn sink(s: &Stage, footing: &Footing) -> Vec2 {
 pub(super) fn hand(s: &Stage, footing: &Footing, sway: f32) -> Vec2 {
     let turn = Vec2::from_angle(sway);
     let side = vec2(s.hero.face, 1.);
+    // 빗나간 줄이 돌아오는 동안 몸은 평소 자세다. 매달린 주먹 자리에서 줄이 나오면 안 된다.
+    if matches!(s.rope, Rope::Back { .. }) {
+        return REST * side;
+    }
     match hold(s, footing) {
         Hold::Hang => CORE + sink(s, footing) + turn.rotate(FIST * side),
         Hold::Reach => CORE + turn.rotate(REACH * side - CORE),
@@ -339,6 +345,17 @@ impl Cel {
 mod tests {
     use super::*;
     use crate::hook::{draw::SwingLegs, T};
+    #[test]
+    fn a_rope_coming_back_ends_at_the_open_hand() {
+        let mut s = Stage::with("######\n#.P..#\n######");
+        s.hero.ground = false;
+        for face in [-1., 1.] {
+            s.hero.face = face;
+            s.rope = Rope::Back { tip: s.hero.at };
+            let hand = hand(&s, &Footing::default(), 0.4);
+            assert_eq!(hand, REST * vec2(face, 1.));
+        }
+    }
     #[test]
     fn followup_cells_cover_the_two_full_swings() {
         let duration = T.windup + T.active + T.recovery;
