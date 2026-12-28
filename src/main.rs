@@ -184,7 +184,8 @@ fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &inte
 }
 #[macroquad::main(config)]
 async fn main() {
-    macroquad::text::get_default_font().populate_font_cache(&Font::ascii_character_list(), 24);
+    let size = (24. * screen_dpi_scale()).ceil() as u16;
+    macroquad::text::get_default_font().populate_font_cache(&Font::ascii_character_list(), size);
     let mut input = Input::new();
     let mut latch = Latch::default();
     let mut scenario = 7usize;
