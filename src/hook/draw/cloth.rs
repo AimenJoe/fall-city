@@ -263,6 +263,9 @@ impl Tails {
             }
         }
         self.room += (goal.max(0.12) - self.room) * if goal < self.room { 0.6 } else { 0.2 };
+        for sheet in sheets.iter_mut() {
+            self.rest(p, sheet);
+        }
         for v in sheets.iter_mut().flatten().flatten() {
             let at = place(*v, self.room);
             v.x *= self.room;
@@ -278,6 +281,48 @@ impl Tails {
                 } else {
                     v.x *= 0.3;
                 }
+            }
+        }
+    }
+    /// 턱에 걸친 자락은 마디째 얹힌다. 얹힌 마디까지는 목에서 곧게 이어져, 벽 앞의 틈으로
+    /// 처지며 접히지 않는다.
+    fn rest(&self, p: &Pull, sheet: &mut Sheet) {
+        let blocked = |at: Vec2| p.map.get(Cell::at(at)).blocks();
+        let spot = |v: &Vec3| p.neck + vec2(v.x * p.face * self.room, -v.z) * METRE;
+        let low = |row: &[Vec3; 4]| row.iter().map(|v| spot(v).y).fold(f32::MIN, f32::max);
+        // 이 마디가 얹힐 턱의 높이.
+        let ledge = |row: &[Vec3; 4]| {
+            row.iter()
+                .map(spot)
+                .filter(|at| at.y > p.neck.y && blocked(*at))
+                .map(|at| (at, Cell::at(at).1 as f32 * TILE - 0.5))
+                .filter(|(at, top)| at.y - top < TILE * 0.8 && !blocked(vec2(at.x, *top)))
+                .map(|(_, top)| top)
+                .reduce(f32::min)
+        };
+        let Some((first, top)) = (1..ROWS).find_map(|i| ledge(&sheet[i]).map(|y| (i, y))) else {
+            return;
+        };
+        let start = low(&sheet[0]);
+        for (i, row) in sheet.iter_mut().enumerate().skip(1) {
+            let limit = if i < first {
+                // 늘어진 천처럼 가운데가 조금 처진다.
+                let k = i as f32 / first as f32;
+                start + (top - start) * k + 3. * (k * PI).sin()
+            } else {
+                match ledge(row) {
+                    Some(y) => y,
+                    None => continue,
+                }
+            };
+            let deep = low(row);
+            if deep <= limit {
+                continue;
+            }
+            for v in row.iter_mut() {
+                // 누운 천은 옆에서 얇아 보이지만 실처럼 되지는 않는다.
+                let y = limit - (deep - spot(v).y) * if i < first { 1. } else { 0.6 };
+                v.z = (p.neck.y - y) / METRE;
             }
         }
     }
