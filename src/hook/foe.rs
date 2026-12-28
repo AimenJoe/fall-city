@@ -119,6 +119,14 @@ impl Foe {
             self.age = 22;
         }
     }
+    /// 등 뒤의 상대에게 돌아서기까지 얼마나 왔는지(0~1). 그림만 읽는다.
+    pub fn turning(&self) -> f32 {
+        if self.mood == Mood::Walk {
+            self.turn as f32 / 34.
+        } else {
+            0.
+        }
+    }
     pub fn tell(&self) -> u16 {
         match self.kind {
             Kind::Crab => 26,
