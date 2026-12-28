@@ -1,16 +1,19 @@
 """Bind the extended handle and both hands to the courier rig."""
 
+import forge
 from forge import *
 
 added = len(parts)
+# mesh() reads forge.bone. Rebinding the star-imported name here would leave
+# every new part on the bone forge used last.
 # Rear wrap and pommel, rigidly bound to the sword hand.
-bone = "Hand.R"
+forge.bone = "Hand.R"
 band((-0.181, 0, 0), (0.025, 0.025), 0.225, hide, Y(90))
 for x in (-0.107, -0.154, -0.201, -0.248):
     band((x, 0, 0), (0.027, 0.027), 0.009, navy, Y(90))
 ball((-0.298, 0, 0), (0.028, 0.037, 0.037), gold)
 weapon.extend(o for o, _ in parts[added:])
-bone = "Forearm.L"
+forge.bone = "Forearm.L"
 lathe(
     "Support cuff",
     [(0.248, 0.055, 0.055), (0.327, 0.051, 0.051), (0.383, 0.045, 0.045)],

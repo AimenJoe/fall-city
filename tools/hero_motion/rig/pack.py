@@ -47,10 +47,20 @@ emit(root / "src/hook/cel_map.rs", rs)
 emit(root / "web/sprites/cel-map.js", js)
 if "--check" in sys.argv:
     sys.exit()
-from PIL import Image
+from PIL import Image, ImageDraw
+
+
+def loose(cell):
+    """Pixels left after filling the connected figure. Diagonal specks are tiny."""
+    mask = cell.getchannel("A").point(lambda a: 255 * (a > 40))
+    x = cell.width // 2
+    y = max(range(cell.height), key=lambda y: mask.getpixel((x, y)))
+    ImageDraw.floodfill(mask, (x, y), 0)
+    return mask.histogram()[255]
+
 
 for name, n, w, h, cols in [
-    ("moves", 100, 192, 192, 10),
+    ("moves", 117, 192, 192, 10),
     ("arc", 36, 288, 224, 6),
     ("palm", 17, 288, 192, 6),
     ("followups", 41, 288, 224, 6),
@@ -67,8 +77,10 @@ for name, n, w, h, cols in [
                 if not (name == "followups" and 18 <= i <= 22)
                 else b < 2 * (h - 41) - 5
             ), (name, i, b)
-        sheet.paste(
-            frame.resize((w, h), Image.Resampling.LANCZOS),
-            (i % cols * w, i // cols * h),
-        )
+        if name == "moves" and i >= 100:
+            # Pulling from the ground keeps a sole down. Two running poses hop.
+            assert abs(b - 2 * (h - 41)) <= (8 if i in (108, 116) else 4), (i, b)
+        cell = frame.resize((w, h), Image.Resampling.LANCZOS)
+        assert loose(cell) < 9, (name, i, loose(cell))
+        sheet.paste(cell, (i % cols * w, i // cols * h))
     sheet.save(out / (("cels" if name == "moves" else name) + ".png"))
