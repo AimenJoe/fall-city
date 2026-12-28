@@ -75,7 +75,7 @@ def loose(cell):
 
 
 for name, n, w, h, cols in [
-    ("moves", 159, 192, 192, 10),
+    ("moves", 172, 192, 192, 10),
     ("arc", 36, 288, 224, 6),
     ("palm", 17, 288, 192, 6),
     ("followups", 41, 288, 224, 6),
@@ -95,6 +95,9 @@ for name, n, w, h, cols in [
         if name == "moves" and 100 <= i < 117:
             # Pulling from the ground keeps a sole down. Two running poses hop.
             assert abs(b - 2 * (h - 41)) <= (8 if i in (108, 116) else 4), (i, b)
+        if name == "moves" and 165 <= i < 172:
+            # Lying down. The floor hides the coat tail under the back.
+            frame.paste((0, 0, 0, 0), (0, 2 * (h - 41) + 1, 2 * w, 2 * h))
         cell = frame.resize((w, h), Image.Resampling.LANCZOS)
         assert loose(cell) < 9, (name, i, loose(cell))
         sheet.paste(silhouette(cell), (i % cols * w, i // cols * h))
