@@ -227,6 +227,17 @@ impl Fall {
     }
 }
 
+/// 달리다 멈추는 네 장. 앞의 둘은 미끄러지는 동안, 뒤의 둘은 일어서는 동안이다.
+pub(super) fn halt(age: u8) -> Option<usize> {
+    match age {
+        1..=3 => Some(183),
+        4..=8 => Some(184),
+        9..=11 => Some(185),
+        12..=15 => Some(186),
+        _ => None,
+    }
+}
+
 /// 몸은 새 쪽을 보는데 발은 아직 앞서 가던 쪽으로 미끄러질 때. 느려질수록 일어선다.
 pub(super) fn skid(s: &Stage) -> Option<usize> {
     let h = &s.hero;
@@ -594,6 +605,13 @@ mod tests {
         let mut frames: Vec<_> = (32..64).map(|i| painted_cell(i, 0)).collect();
         frames.dedup();
         assert_eq!(frames, (8..24).collect::<Vec<_>>());
+    }
+    #[test]
+    fn a_stop_digs_in_and_then_stands_up() {
+        let cells: Vec<_> = (1..=15).map(|n| halt(n).unwrap()).collect();
+        assert!(cells.windows(2).all(|w| w[1] - w[0] <= 1));
+        assert_eq!((cells[0], cells[14]), (183, 186));
+        assert_eq!((halt(0), halt(16)), (None, None));
     }
     #[test]
     fn towing_uses_only_the_grounded_rows() {

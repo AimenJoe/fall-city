@@ -1,4 +1,4 @@
-"""Author in metres. A full running cycle consumes 88 world units."""
+"""Author in metres. A running cycle consumes 132 world units, a hauling one 88."""
 
 from math import tau
 from __main__ import legs, boot
@@ -13,24 +13,29 @@ CLING = 141
 TUMBLE = CLING + SWINGS + CUTS
 SKID = TUMBLE + AIR + FLOOR
 HURL = SKID + 3
-COUNT = HURL + 8
+STOP = HURL + 8
+COUNT = STOP + 4
+# Ground passing under one frame of the sixteen.
+PACE = 132 / 42 / 16
 
 
 def move(i):
     # 100 braces against the line, 101-116 keep running with it in hand.
     # Both feet follow the ground while the left fist stays on the rope grip.
     # 3 brake against the old heading, then 8 throw a foe without a floor below.
+    # The last 4 dig the heel in and settle after a run.
     skid = i - SKID if SKID <= i < HURL else None
-    hurl = i >= HURL
+    hurl = HURL <= i < STOP
+    stop = i - STOP if i >= STOP else None
     if hurl:
         i += 54 - HURL
-    elif skid is not None:
+    elif skid is not None or stop is not None:
         i = 0
     elif i >= TUMBLE:
         return tumble(i - TUMBLE)
     elif i >= CLING:
         return cling(i - CLING)
-    idle = skid is None and (i < 8 or i >= 117)
+    idle = skid is None and stop is None and (i < 8 or i >= 117)
     idle_step = i if i < 8 else i - 109
     if i >= 117:
         i = 0
@@ -53,7 +58,39 @@ def move(i):
     turn = -7
     pitch = 32 + wave * 3
     boots = [boot(-1, -0.38), boot(1, 0.29)]
-    if run:
+    if run and start == 8:
+        phase = (i - start) * tau / 16
+        # Two long steps with air between them. Each stance foot stays on one
+        # spot of the world for five frames while the hips pass over it.
+        z = 0.845 - 0.047 * cos(2 * phase - pi / 2)
+        x = 0
+        lean = 19 + 4 * cos(2 * phase - pi / 2)
+        turn = -14 * cos(phase)
+        yaw = 19 * cos(phase)
+        boots = []
+        for j in [-1, 1]:
+            f = (i - start + (8 if j < 0 else 0)) % 16
+            coords = [
+                (0.40, 0, -13),
+                (0.40 - PACE, 0, 0),
+                (0.40 - 2 * PACE, 0, 0),
+                (0.40 - 3 * PACE, 0, 13),
+                (0.40 - 4 * PACE, 0, 47),
+                (-0.60, 0.09, 70),
+                (-0.68, 0.24, 88),
+                (-0.60, 0.39, 99),
+                (-0.40, 0.44, 97),
+                (-0.14, 0.43, 80),
+                (0.12, 0.39, 56),
+                (0.35, 0.33, 29),
+                (0.50, 0.25, 6),
+                (0.57, 0.16, -10),
+                (0.55, 0.08, -17),
+                (0.49, 0.025, -17),
+            ]
+            boots.append(boot(j, *coords[f]))
+    if run and start != 8:
+        # Hauling or carrying takes short, grounded steps: 88 units a cycle.
         z = 0.742 - 0.061 * sin(2 * phase)
         lean = 23 - 4 * sin(2 * phase)
         turn = 15 * cos(phase)
@@ -145,6 +182,14 @@ def move(i):
             boot(-1, -0.5, 0, [6, 17, 34][skid]),
             boot(1, [0.13, 0.17, 0.24][skid], 0, [-9, -4, 0][skid]),
         ]
+    if stop is not None:
+        z, lean, x = [(0.70, -7, -0.10), (0.625, 9, -0.05), (0.69, 21, 0), (0.76, 15, -0.02)][stop]
+        yaw = [16, 6, -8, -15][stop]
+        turn = [-10, -6, -6, -7][stop]
+        boots = [
+            boot(-1, [-0.40, -0.41, -0.39, -0.38][stop], 0, [30, 21, 8, 0][stop]),
+            boot(1, [0.49, 0.45, 0.36, 0.29][stop], [0, 0, 0.03, 0][stop], [-17, 0, 7, 0][stop]),
+        ]
     if hurl:
         u = (i - 54) / 7
         s = sin(pi * u)
@@ -168,11 +213,17 @@ def move(i):
             (0.31 if j < 0 else 0.395, j * 0.123, -0.32 if j < 0 else -0.18)
         )
         if run or fly:
-            sweep = cos(phase) if run else 1 - 2 * u
+            sweep = (-cos(phase) if start == 8 else cos(phase)) if run else 1 - 2 * u
             target = shoulder + V(
                 (0.48 * j * sweep + 0.087, j * 0.117, -0.29 + 0.22 * j * sweep)
             )
             pitch = 96 + 67 * sweep
+            if run and start == 8 and j < 0:
+                # The sword trails low. It only sways, the free arm pumps.
+                target = shoulder + V(
+                    (-0.27 - 0.17 * sweep, -0.2, -0.43 + 0.1 * abs(sweep))
+                )
+                pitch = 147 + 13 * sweep
         if (hang or tow) and j > 0:
             target = V((25 / 42, j * 0.08, 47 / 42))
         elif hang:
@@ -200,6 +251,13 @@ def move(i):
                 else [(0.5, 0.17, 0.03), (0.47, 0.14, -0.07), (0.4, 0.12, -0.2)][skid]
             )
             pitch = [158, 146, 120][skid]
+        if stop is not None:
+            target = shoulder + V(
+                [(-0.3, -0.22, -0.4), (-0.17, -0.2, -0.36), (0.14, -0.16, -0.37), (0.26, -0.13, -0.37)][stop]
+                if j < 0
+                else [(0.42, 0.24, 0.02), (0.44, 0.2, -0.1), (0.42, 0.15, -0.2), (0.4, 0.13, -0.19)][stop]
+            )
+            pitch = [140, 122, 50, 40][stop]
         pole = V((-0.69, j * 0.84, -1))
         elbow, wrist = bend(shoulder, target, pole, 0.319, 0.398)
         if (hang or tow) and j > 0:
@@ -207,7 +265,9 @@ def move(i):
         B["Arm." + side] = link(shoulder, elbow)
         B["Forearm." + side] = link(elbow, wrist)
         B["Hand." + side] = at(wrist, -14 if j < 0 else 33, pitch if j < 0 else 12, 8)
-    if skid is not None:
+    if stop is not None:
+        flutter(B, 0.9 + 0.8 * stop, [-14, 19, 27, 17][stop], 26)
+    elif skid is not None:
         flutter(B, 1.9 + 0.7 * skid, [-16, -4, 5][skid], 20)
     elif idle:
         flutter(B, 2 * phase, 11 + 5 * sin(2 * phase), 32)
