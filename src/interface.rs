@@ -48,6 +48,7 @@ pub struct Panel {
     pub page: Page,
     parent: Page,
     focus: usize,
+    parent_focus: usize,
     pub touch: bool,
     pad: bool,
     pub swapped: bool,
@@ -63,7 +64,6 @@ pub struct Panel {
     pub practice: bool,
     /// 갈고리 구간을 하는 중인가. 개발판에서만 켜진다.
     pub hook: bool,
-    pub costume: usize,
     /// 저장 실패 알림이 남은 시간(초).
     pub warning: f32,
     pub gaze: f32,
@@ -179,6 +179,36 @@ fn shot_tip(w: &World) -> (&'static str, usize) {
         w.player.grounded as usize,
     )
 }
+// 두 열의 첫 화면과 세 열의 연습실은 실제 배치대로 이동한다.
+fn menu_step(page: Page, i: usize, n: usize, up: bool, down: bool, x: f32) -> usize {
+    if page == Title && cfg!(feature = "dev") {
+        let left = n - 2;
+        if !up && !down {
+            return if x > 0. && i < left {
+                left + i.min(1)
+            } else if x < 0. && i >= left {
+                i - left
+            } else {
+                i
+            };
+        }
+        let (start, len) = if i < left { (0, left) } else { (left, 2) };
+        return start + (i - start + if up { len - 1 } else { 1 }) % len;
+    }
+    if page == Lab {
+        if up {
+            return if i < 3 { n - 1 } else { i - 3 };
+        }
+        if down {
+            return if i == n - 1 { 0 } else { (i + 3).min(n - 1) };
+        }
+        if i == n - 1 {
+            return i;
+        }
+        return i / 3 * 3 + (i % 3 + if x > 0. { 1 } else { 2 }) % 3;
+    }
+    (i + if up { n - 1 } else { 1 }) % n
+}
 impl Panel {
     pub fn new() -> Self {
         #[cfg(target_arch = "wasm32")]
@@ -191,6 +221,7 @@ impl Panel {
             page: Title,
             parent: Title,
             focus: 0,
+            parent_focus: 0,
             touch,
             pad: false,
             swapped: false,
@@ -203,7 +234,6 @@ impl Panel {
             resume: None,
             practice: false,
             hook: false,
-            costume: 0,
             warning: 0.,
             gaze: 0.,
             stick: None,
@@ -243,51 +273,59 @@ impl Panel {
     }
     pub fn open(&mut self, page: Page) {
         self.clear();
-        self.focus = 0;
+        let returning = matches!(self.page, Settings | Lab | Map | Armory) && page == self.parent;
         self.page = page;
-    }
-    fn cycle_costume(&mut self) {
-        self.costume = (self.costume + 1) % 6;
+        self.focus = if returning {
+            self.parent_focus
+                .min(self.choices().len().saturating_sub(1))
+        } else {
+            0
+        };
     }
     fn choices(&self) -> &'static [&'static str] {
         match self.page {
-            Pause if self.hook => &["계속하기", "처음부터", "설정", "첫 화면", "모습 바꾸기"],
-            // 연습실은 늘 맨 뒤이고 개발판에만 있다. 첫 화면에는 갈고리 구간도 함께 있다.
-            Title | Pause => {
-                let all: &[&str] = match (self.page, self.resume) {
-                    (Pause, _) => &[
-                        "계속하기",
-                        "지도",
-                        "설정",
-                        "처음부터",
-                        "첫 화면",
-                        "무기와 기술",
-                        "연습실",
-                    ],
-                    (_, Some(_)) => &[
+            Pause if self.hook => &["계속하기", "설정", "첫 화면", "다시 시작"],
+            Pause if cfg!(feature = "dev") => &[
+                "계속하기",
+                "지도",
+                "무기와 기술",
+                "설정",
+                "첫 화면",
+                "연습실",
+                "처음부터",
+            ],
+            Pause => &[
+                "계속하기",
+                "지도",
+                "무기와 기술",
+                "설정",
+                "첫 화면",
+                "처음부터",
+            ],
+            Title => {
+                let all: &[&str] = if self.resume.is_some() {
+                    &[
                         "이어하기",
-                        "처음부터",
                         "설정",
                         "무기와 연습",
-                        "연습실",
+                        "처음부터",
                         "갈고리로 놀기",
-                    ],
-                    _ => &[
+                        "연습실",
+                    ]
+                } else {
+                    &[
                         "탐험 시작",
                         "설정",
                         "무기와 연습",
-                        "연습실",
                         "갈고리로 놀기",
-                    ],
+                        "연습실",
+                    ]
                 };
-                let hidden = if cfg!(feature = "dev") {
-                    0
-                } else if self.page == Title {
-                    2
+                if cfg!(feature = "dev") {
+                    all
                 } else {
-                    1
-                };
-                &all[..all.len() - hidden]
+                    &all[..all.len() - 2]
+                }
             }
             Armory if self.parent == Title => {
                 &["검", "창", "망치", "추가 효과", "연습 시작", "돌아가기"]
@@ -326,7 +364,7 @@ impl Panel {
         let cx = self.width * 0.5;
         match self.page {
             Title if cfg!(feature = "dev") && i + 2 >= self.choices().len() => {
-                let y = if i + 1 == self.choices().len() {
+                let y = if i + 2 == self.choices().len() {
                     288.
                 } else {
                     345.
@@ -334,8 +372,7 @@ impl Panel {
                 (vec2(cx + 232., y), 270.)
             }
             Armory => (vec2(cx - 218., 148. + i as f32 * 60.), 248.),
-            Title if self.choices().len() > 3 => (vec2(cx - 145., 288. + i as f32 * 57.), 270.),
-            Title => (vec2(cx - 145., 304. + i as f32 * 66.), 270.),
+            Title => (vec2(cx - 145., 288. + i as f32 * 57.), 270.),
             Pause => {
                 let top = 145.;
                 (vec2(cx - 202., top + i as f32 * 58.), 301.)
@@ -353,13 +390,12 @@ impl Panel {
         }
     }
     fn activate(&mut self, i: usize, ui: &mut Ui) {
-        self.parent = if matches!(self.page, Settings | Lab | Confirm | Map | Armory) {
-            self.parent
-        } else {
-            self.page
-        };
+        if !matches!(self.page, Settings | Lab | Confirm | Map | Armory) {
+            self.parent = self.page;
+            self.parent_focus = i;
+        }
         if self.page == Title {
-            self.hook = cfg!(feature = "dev") && i + 1 == self.choices().len();
+            self.hook = cfg!(feature = "dev") && i + 2 == self.choices().len();
             if self.hook {
                 self.open(Play);
                 return;
@@ -367,14 +403,9 @@ impl Panel {
         }
         match self.page {
             Pause if self.hook => {
-                if i == 4 {
-                    self.cycle_costume();
-                    self.open(Play);
-                    return;
-                }
-                ui.reset = i == 1;
-                self.open([Play, Play, Settings, Title][i]);
-                self.hook = i != 3;
+                ui.reset = i == 3;
+                self.hook = i != 2;
+                self.open([Play, Settings, Title, Play][i]);
             }
             Title => match (i, self.resume) {
                 (0, None) => {
@@ -385,12 +416,20 @@ impl Panel {
                     ui.begin = Some(Begin::Resume);
                     self.open(Play)
                 }
-                (1, Some(_)) => self.open(Confirm),
-                (1, None) | (2, Some(_)) => self.open(Settings),
-                (2, None) | (3, Some(_)) => self.open(Armory),
+                (1, _) => self.open(Settings),
+                (2, _) => self.open(Armory),
+                (3, Some(_)) => self.open(Confirm),
                 _ => self.open(Lab),
             },
-            Pause => self.open([Play, Map, Settings, Confirm, Title, Armory, Lab][i]),
+            Pause => self.open(match i {
+                0 => Play,
+                1 => Map,
+                2 => Armory,
+                3 => Settings,
+                4 => Title,
+                5 if cfg!(feature = "dev") => Lab,
+                _ => Confirm,
+            }),
             Armory => match i {
                 0..=2 => self.weapon = crate::combat::Weapon::ALL[i],
                 3 => self.simple = !self.simple,
@@ -533,7 +572,7 @@ impl Panel {
         if self.page != Play {
             for i in 0..self.choices().len() {
                 let (q, w) = self.place(i);
-                if (p.x - q.x).abs() <= w * 0.5 && (p.y - q.y).abs() < 31. {
+                if (p.x - q.x).abs() <= w * 0.5 && (p.y - q.y).abs() <= 27. {
                     self.focus = i;
                     self.activate(i, ui);
                     break;
@@ -655,6 +694,8 @@ impl Panel {
         }
         let n = self.choices().len();
         let vertical = ui.up || ui.down;
+        let horizontal = a.axis.abs() > 0.65
+            && (self.page == Lab || (self.page == Title && cfg!(feature = "dev")));
         if initial == self.page {
             if ui.back || ui.map && !self.hook {
                 if self.page == Play {
@@ -669,10 +710,12 @@ impl Panel {
                     _ => Play,
                 });
             } else if n > 0 {
-                if vertical && !self.nav {
-                    self.focus = (self.focus + if ui.up { n - 1 } else { 1 }) % n;
+                // 시작을 누르는 프레임에 미리 잡은 이동 방향으로 다른 열을 열지 않는다.
+                let accept = ui.accept || a.jump || a.attack;
+                if !accept && !self.nav && (vertical || horizontal) {
+                    self.focus = menu_step(self.page, self.focus, n, ui.up, ui.down, a.axis);
                 }
-                if ui.accept || a.jump || a.attack {
+                if accept {
                     self.activate(self.focus, ui)
                 } else if a.dodge {
                     self.open(match self.page {
@@ -684,7 +727,7 @@ impl Panel {
                 }
             }
         }
-        self.nav = vertical;
+        self.nav = vertical || horizontal;
         if initial != Play || self.page != Play {
             *a = Actions::default();
             ui.up = false;
@@ -1141,7 +1184,7 @@ impl Panel {
             );
         }
         if !self.practice {
-            self.label(Self::goal(w), vec2(self.width * 0.5, 505.), 21, ICE, false);
+            self.label(Self::goal(w), vec2(x, 505.), 20, ICE, false);
         }
     }
     fn chart(&self, w: &World) {
@@ -1452,9 +1495,13 @@ impl Panel {
             }
             diamond(c, 219., 9., BRASS);
             diamond(c, 219., 6., INK);
+            if cfg!(feature = "dev") {
+                draw_rectangle(x + 157., 202., 150., 36., INK);
+                self.label("DEV   /   LAB", vec2(x + 232., 220.), 19, ICE, false);
+            }
             self.label(
                 if cfg!(feature = "dev") {
-                    "0.1.9   /   LAB"
+                    "0.1.9   DEV"
                 } else {
                     "0.1.9"
                 },
@@ -1640,6 +1687,8 @@ impl Panel {
             let active = i == self.focus;
             let c = if active {
                 BRASS
+            } else if *name == "처음부터" || *name == "처음부터 시작" {
+                color_u8!(255, 179, 152, 255)
             } else {
                 Color::from_rgba(207, 224, 226, 255)
             };
@@ -1668,9 +1717,6 @@ impl Panel {
                 }
             }
             let suffix = match (self.page, i) {
-                (Pause, 4) if self.hook => {
-                    ["   CEL", "   NEW", "   A", "   B", "   C", "   기본"][self.costume]
-                }
                 (Title, 0) => self.resume.map_or("", place_name),
                 (Armory, 0..=2) if i == self.weapon as usize => "   장착",
                 (Armory, 3) => {
@@ -1747,8 +1793,8 @@ impl Panel {
             Title if self.hide_tips => "설정에서 플레이 안내를 켤 수 있습니다",
             Title => self.device(
                 "멈춤 메뉴에서 조작법을 다시 볼 수 있습니다",
-                "A로 선택   /   Start로 조작 안내 열기",
-                "Enter로 선택   /   Esc로 조작 안내 열기",
+                "왼쪽 스틱으로 이동   /   A로 선택",
+                "방향키로 이동   /   Enter로 선택",
             ),
             Armory if self.parent == Title => "연습은 탐험 기록을 바꾸지 않습니다",
             Armory => "무기는 공격이 끝난 뒤 바뀝니다",
@@ -1766,6 +1812,18 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "dev")]
+    #[test]
+    fn menu_navigation_follows_columns() {
+        for n in [5, 6] {
+            assert_eq!(menu_step(Title, 0, n, false, false, 1.), n - 2);
+            assert_eq!(menu_step(Title, n - 2, n, false, true, 0.), n - 1);
+            assert_eq!(menu_step(Title, n - 1, n, false, false, -1.), 1);
+        }
+        assert_eq!(menu_step(Lab, 2, 13, false, true, 0.), 5);
+        assert_eq!(menu_step(Lab, 11, 13, false, true, 0.), 12);
+        assert_eq!(menu_step(Lab, 12, 13, false, true, 0.), 0);
+    }
     #[cfg(feature = "dev")]
     #[test]
     fn a_pad_stick_keeps_its_direction() {

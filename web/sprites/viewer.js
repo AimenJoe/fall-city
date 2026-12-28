@@ -1,25 +1,16 @@
-const names = [
-    "guide",
-    "lamp",
-    "sail",
-    "action",
-    "cels",
-    "palm",
-    "followups",
-    "arc",
-    "clamp",
-  ],
+const names = ["cels", "palm", "followups", "arc", "clamp"],
   ink = "#10182c",
   red = "#f24325",
   cream = "#fff1cc";
 const $ = (s) => document.querySelector(s),
   canvas = $("canvas"),
   c = canvas.getContext("2d");
-const sheets = names.map((n) => {
+const sheets = {};
+for (const n of names) {
   const im = new Image();
   im.src = n + ".png";
-  return im;
-});
+  sheets[n] = im;
+}
 const labels = [
   "대기",
   "달리기",
@@ -61,7 +52,6 @@ function render(k, f) {
       k >= 10 ? 1.48 : k === 4 ? 2 : 2.4,
       Number($("#zoom").value),
     );
-  const solo = k > 10;
   const extra = k;
   const sample = f;
   if (k === 14 || k === 15) k = k === 14 ? 1 : 2;
@@ -96,122 +86,107 @@ function render(k, f) {
   c.fillRect(0, 220, 768, 52);
   c.fillStyle = "#c4aa7d";
   c.fillRect(0, 220, 768, 2);
-  const duo = active("#duo");
-  const ids = solo ? [4] : duo ? [3, 4] : [0, 1, 2];
-  for (const [i, index] of ids.entries()) {
-    const x = ((i + 0.5) * 768) / ids.length;
-    c.fillStyle = "#f9d59d";
-    c.font = "bold 20px sans-serif";
-    c.textAlign = "center";
-    c.fillText(solo ? "CEL" : duo ? ["NEW", "CEL"][i] : "ABC"[i], x, 253);
-    c.fillStyle = "#0c122570";
+  const x = canvas.width / 2;
+  c.fillStyle = "#f9d59d";
+  c.font = "bold 20px sans-serif";
+  c.textAlign = "center";
+  c.fillText("CEL", x, 253);
+  c.fillStyle = "#0c122570";
+  c.beginPath();
+  c.ellipse(x, 219, size * 22, 5, 0, 0, Math.PI * 2);
+  c.fill();
+  const y =
+    220 -
+    (k === 13
+      ? 34
+      : k === 2
+        ? Math.round(Math.sin((Math.min(f, 26) * Math.PI) / 26) * size * 21)
+        : k === 3
+          ? Math.round(size * 13)
+          : 0);
+  c.save();
+  c.translate(x, y);
+  c.scale((dir * size) / 2.4, size / 2.4);
+  if (k === 3) {
     c.beginPath();
-    c.ellipse(x, 219, size * 22, 5, 0, 0, Math.PI * 2);
-    c.fill();
-    const y =
-      220 -
-      (k === 13
-        ? 34
-        : k === 2
-          ? Math.round(Math.sin((Math.min(f, 26) * Math.PI) / 26) * size * 21)
-          : k === 3
-            ? Math.round(size * 13)
-            : 0);
-    c.save();
-    c.translate(x, y);
-    c.scale((dir * size) / 2.4, size / 2.4);
-    if (k === 3) {
-      c.beginPath();
-      c.moveTo(60, -113);
-      c.lineTo(94, -500);
-      for (const [w, color] of [
-        [9, ink],
-        [5, red],
-        [1, cream],
-      ]) {
-        c.lineWidth = w;
-        c.strokeStyle = color;
-        c.stroke();
-      }
+    c.moveTo(60, -113);
+    c.lineTo(94, -500);
+    for (const [w, color] of [
+      [9, ink],
+      [5, red],
+      [1, cream],
+    ]) {
+      c.lineWidth = w;
+      c.strokeStyle = color;
+      c.stroke();
     }
-    if (extra >= 11 && extra <= 13) {
-      const cell = (extra - 11) * 12 + arcs[sample];
-      const scale = 2.4 * 0.76;
-      c.drawImage(
-        sheets[7],
-        (cell % 6) * 288,
-        Math.floor(cell / 6) * 224,
-        288,
-        224,
-        -144 * scale,
-        (extra === 13 ? -147 : -183) * scale,
-        288 * scale,
-        224 * scale,
-      );
-    } else if (index === 4 && k === 4) {
-      const hit = chain?.hit ?? 1;
-      const age = chain?.age ?? Math.floor((f * 17) / 32);
-      const cell = hit === 3 ? 17 + age : age;
-      const height = hit === 1 ? 192 : 224;
-      const scale = 2.4 * 0.76;
-      c.drawImage(
-        sheets[hit === 1 ? 5 : 6],
-        (cell % 6) * 288,
-        Math.floor(cell / 6) * height,
-        288,
-        height,
-        -144 * scale,
-        (41 - height) * scale,
-        288 * scale,
-        height * scale,
-      );
-    } else if (index === 4) {
-      const swing =
-        k === 3 ? Math.round(2.5 * (1 - Math.cos((f * Math.PI) / 16))) : 0;
-      const cell =
-        cells[extra === 14 ? 256 + f : extra === 15 ? 288 + f : id] + swing;
-      c.scale(2.4, 2.4);
-      c.drawImage(
-        sheets[4],
-        (cell % 10) * 192,
-        Math.floor(cell / 10) * 192,
-        192,
-        192,
-        -96,
-        -151,
-        192,
-        192,
-      );
-      if (k === 5 || k === 6 || (k === 7 && f < 8) || extra >= 14) {
-        const [gx, gy] = grasp[Math.min(7, cell - 38)];
-        c.translate(gx, -gy + 2 * Math.sin(f * 0.6));
-        c.rotate(0.19 * Math.sin(f * 0.6));
-        c.drawImage(
-          sheets[8],
-          (Math.floor(f / 2) % 8) * 160,
-          128,
-          160,
-          128,
-          -30,
-          -24,
-          60,
-          48,
-        );
-      }
-    } else
-      c.drawImage(
-        sheets[index],
-        (id % 16) * 128,
-        Math.floor(id / 16) * 128,
-        128,
-        128,
-        -128,
-        -220,
-        256,
-        256,
-      );
-    c.restore();
   }
+  if (extra >= 11 && extra <= 13) {
+    const cell = (extra - 11) * 12 + arcs[sample];
+    const scale = 2.4 * 0.76;
+    c.drawImage(
+      sheets.arc,
+      (cell % 6) * 288,
+      Math.floor(cell / 6) * 224,
+      288,
+      224,
+      -144 * scale,
+      (extra === 13 ? -147 : -183) * scale,
+      288 * scale,
+      224 * scale,
+    );
+  } else if (k === 4) {
+    const hit = chain?.hit ?? 1;
+    const age = chain?.age ?? Math.floor((f * 17) / 32);
+    const cell = hit === 3 ? 17 + age : age;
+    const height = hit === 1 ? 192 : 224;
+    const scale = 2.4 * 0.76;
+    c.drawImage(
+      hit === 1 ? sheets.palm : sheets.followups,
+      (cell % 6) * 288,
+      Math.floor(cell / 6) * height,
+      288,
+      height,
+      -144 * scale,
+      (41 - height) * scale,
+      288 * scale,
+      height * scale,
+    );
+  } else {
+    const swing =
+      k === 3 ? Math.round(2.5 * (1 - Math.cos((f * Math.PI) / 16))) : 0;
+    const cell =
+      cells[extra === 14 ? 256 + f : extra === 15 ? 288 + f : id] + swing;
+    c.scale(2.4, 2.4);
+    c.drawImage(
+      sheets.cels,
+      (cell % 10) * 192,
+      Math.floor(cell / 10) * 192,
+      192,
+      192,
+      -96,
+      -151,
+      192,
+      192,
+    );
+    if (k === 5 || k === 6 || (k === 7 && f < 8) || extra >= 14) {
+      const [gx, gy] = grasp[Math.min(7, cell - 38)];
+      c.translate(gx, -gy + 2 * Math.sin(f * 0.6));
+      c.rotate(0.19 * Math.sin(f * 0.6));
+      c.drawImage(
+        sheets.clamp,
+        (Math.floor(f / 2) % 8) * 160,
+        128,
+        160,
+        128,
+        -30,
+        -24,
+        60,
+        48,
+      );
+    }
+  }
+  c.restore();
 }
 function show() {
   render(action, frame);
@@ -225,8 +200,6 @@ function toggle(on) {
 }
 function choose(i) {
   action = i;
-  $(".labels").style.display = i > 10 ? "none" : "grid";
-  $("#duo").disabled = i > 10;
   frame = 0;
   $("input").max = clips[i][1] - 1;
   Array.from($("nav").children).forEach((b, j) =>
@@ -253,7 +226,7 @@ function loop(time) {
   }
   requestAnimationFrame(loop);
 }
-Promise.all(sheets.map((im) => im.decode()))
+Promise.all(Object.values(sheets).map((im) => im.decode()))
   .then(() => {
     labels.forEach((text, i) => {
       const b = document.createElement("button");
@@ -270,27 +243,6 @@ Promise.all(sheets.map((im) => im.decode()))
         $(id).setAttribute("aria-pressed", !active(id));
         show();
       };
-    function layout() {
-      const captions = active("#duo")
-        ? ["관절 동작", "CEL 길잡이"]
-        : ["길잡이", "등불지기", "돛 수선공"];
-      $(".labels").style.gridTemplateColumns =
-        `repeat(${captions.length}, 1fr)`;
-      $(".labels").replaceChildren(
-        ...captions.map((text) => {
-          const span = document.createElement("span");
-          span.textContent = text;
-          return span;
-        }),
-      );
-      canvas.setAttribute("aria-label", captions.join(", "));
-      show();
-    }
-    $("#duo").onclick = () => {
-      $("#duo").setAttribute("aria-pressed", !active("#duo"));
-      layout();
-    };
-    layout();
     $("#zoom").onchange = show;
     choose(location.hash === "#combo" ? 10 : 1);
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) toggle(false);

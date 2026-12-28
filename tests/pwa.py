@@ -38,7 +38,7 @@ class Handler(SimpleHTTPRequestHandler):
         # A slow line, so the bar can be seen moving.
         if not (self.path.endswith('.wasm') and Handler.slow):
             return super().copyfile(source, target)
-        while part := source.read(65536):
+        while part := source.read(16384 if play == "/play/" else 65536):
             target.write(part)
             time.sleep(.02)
 
@@ -116,7 +116,9 @@ with sync_playwright() as pw:
         viewer.goto(url + 'sprites/')
         viewer.locator('nav button').first.wait_for()
         assert viewer.locator('nav button').count() == 16
-        assert viewer.locator('.labels span').all_text_contents() == ['관절 동작', 'CEL 길잡이']
+        assert viewer.locator('#duo').count() == 0
+        assert {f.name for f in (root / 'sprites').glob('*.png')} == {
+            'arc.png', 'palm.png', 'followups.png', 'cels.png', 'clamp.png'}
         for button in viewer.locator('nav button').all():
             button.tap()
             viewer.locator('#play').tap()
@@ -129,12 +131,12 @@ with sync_playwright() as pw:
             else:
                 assert count in ('16', '32')
         viewer.get_by_role('button',name='3연격',exact=True).tap()
-        for count in (3, 2):
-            viewer.locator('#duo').tap()
-            assert viewer.locator('.labels span').count() == count
+        for control in ('#flip', '#light'):
+            viewer.locator(control).tap()
+            assert viewer.locator(control).get_attribute('aria-pressed') == 'true'
         assert not errors, errors
         viewer.close()
-        print('motion comparison OK')
+        print('CEL motion viewer OK')
     else:
         assert not (root / 'sprites').exists()
 

@@ -1,43 +1,14 @@
-"""갈고리 구간의 임시 그림 한 장을 만든다. 인물과 적은 docs/visual-study-02 시안을 오린 것, 벽과 종은 여기서 그린다.
+"""python3 tools/hook_art/atlas.py (numpy, scipy, pillow). 배경과 문지기, 갈고리만 묶는다."""
+from pathlib import Path
+import random, math
+import numpy as np
+from scipy import ndimage as nd
+from PIL import Image, ImageDraw
 
-사용: python3 tools/hook_art/atlas.py <시안 폴더>  (numpy, scipy, pillow)
-시안 폴더는 docs/visual-study-02의 PNG가 있는 곳이다. assets/hook/atlas.png와 src/hook/sheet.rs를 다시 쓴다."""
-from parts import *
-import random, json, math
 rng=np.random.default_rng(7); random.seed(7)
-def scale(i,s): return i.resize((max(1,round(i.width*s)),max(1,round(i.height*s))),Image.LANCZOS)
-def trim(i):
-    b=i.getbbox(); return i.crop(b),b
-out={}
-def add(name,img,pivot):
-    """pivot은 그림 안의 기준점(자르기 전 px)"""
-    t,b=trim(img); out[name]=(t,(pivot[0]-b[0],pivot[1]-b[1]))
-def add_scaled(name,img,s,pivot): add(name,scale(img,s),(pivot[0]*s,pivot[1]*s))
-# 인물: 머리 높이를 같게 맞춘다. 기준점은 발 가운데(또는 매달린 손).
-add_scaled('idle',idle,.5,(210,452))
-add_scaled('run',run,.467,(262,392))
-legs=idle.copy(); m=Image.new('L',legs.size,0); ImageDraw.Draw(m).polygon([(120,268),(272,268),(290,470),(110,470)],fill=255)
-legs.putalpha(Image.fromarray(np.minimum(np.asarray(legs.getchannel('A')),np.asarray(m))))
-top=run.copy(); m=Image.new('L',top.size,255); ImageDraw.Draw(m).polygon([(60,300),(150,285),(214,262),(236,288),(278,294),(324,286),(345,268),(460,300),(460,412),(60,412)],fill=0)
-top.putalpha(Image.fromarray(np.minimum(np.asarray(top.getchannel('A')),np.asarray(m))))
-c=Image.new('RGBA',(520,480),(0,0,0,0))
-lg=scale(legs,.5/.467).rotate(-7,resample=Image.BICUBIC,expand=False,center=(235,300))
-c.alpha_composite(lg,(38,0))
-cc=Image.new('RGBA',(520,480),(0,0,0,0)); cc.alpha_composite(c.crop((0,28,520,480)),(0,0)); cc.alpha_composite(top)
-add_scaled('pass',cc,.467,(270,452))
-add_scaled('rise',rise,.57,(215,300))
-add_scaled('hold',hold,.735,(203,462))
-add_scaled('throw',throw,.7,(195,350))
-nd_=run.crop((388,205,520,255)); add_scaled('needle',nd_,.62,(118,14))
-add_scaled('crab',crab2,.78,(110,128))
-add_scaled('crab_open',crab,.42,(228,302))
-arm_poly=[(0,0),(440,0),(440,150),(428,236),(402,262),(380,270),(318,304),(262,345),(0,345)]
-m=Image.new('L',guard.size,0); ImageDraw.Draw(m).polygon(arm_poly,fill=255); m=np.asarray(m); A=np.asarray(guard.getchannel('A'))
-arm=guard.copy(); arm.putalpha(Image.fromarray(np.minimum(A,m)))
-body=guard.copy(); body.putalpha(Image.fromarray(np.minimum(A,255-m)))
-G=.44
-add_scaled('guard_arm',arm,G,(372,262)); add_scaled('guard',body,G,(465,884))
-out['guard_shoulder']=((372-465)*G,(262-884)*G)
+out = {name: (Image.open(Path(__file__).with_name(name + '.png')).convert('RGBA'), pivot)
+       for name, pivot in [('needle', (73.2, 5.7)), ('guard_arm', (161.7, 111.3)), ('guard', (164.6, 344.0))]}
+out['guard_shoulder']=(-40.9, -273.7)
 # ---- 벽
 P=96
 def noise(w,h,cells,seed):
@@ -152,7 +123,6 @@ for k in sorted(pos):
     i,p=out[k]; at.paste(i,pos[k])
     src.append(f"pub const {k.upper()}: Part = Part::new({pos[k][0]}., {pos[k][1]}., {i.width}., {i.height}., {p[0]:.1f}, {p[1]:.1f});\n")
 sx,sy=out['guard_shoulder']; src.append(f"/// 문지기 발에서 어깨까지.\npub const SHOULDER: (f32, f32) = ({sx:.1f}, {sy:.1f});\n")
-from pathlib import Path
 root=Path(__file__).resolve().parents[2]
 (root/'src/hook/sheet.rs').write_text(''.join(src))
 al=np.asarray(at).copy(); al[al[...,3]==0]=0; at=Image.fromarray(al)

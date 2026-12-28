@@ -36,7 +36,6 @@ impl Play {
         }
         self.open = true;
         self.show.touch = panel.touch;
-        self.show.select(panel.costume);
         let live = panel.playing() && screen_height() <= screen_width();
         if live {
             let n = &mut self.next;
@@ -110,7 +109,6 @@ impl Play {
                 hp: u32,
                 holding: u32,
                 paused: u32,
-                costume: u32,
                 pose: u32,
             );
         }
@@ -131,7 +129,6 @@ impl Play {
                 s.hero.hp as u32,
                 s.hero.holding.is_some() as u32,
                 !panel.playing() as u32,
-                panel.costume as u32,
                 self.show.pose(s, 1.) as u32,
             );
         }
