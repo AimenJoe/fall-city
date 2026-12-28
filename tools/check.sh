@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cargo fmt --check
+python3 tools/hero_motion/rig/pack.py --check
 node tests/touch.cjs
 node tests/save.cjs
 node tests/sw.cjs

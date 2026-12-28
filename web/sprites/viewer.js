@@ -1,4 +1,14 @@
-const names = ["guide", "lamp", "sail", "action", "cels", "palm", "followups"],
+const names = [
+    "guide",
+    "lamp",
+    "sail",
+    "action",
+    "cels",
+    "palm",
+    "followups",
+    "arc",
+    "clamp",
+  ],
   ink = "#10182c",
   red = "#f24325",
   cream = "#fff1cc";
@@ -22,15 +32,22 @@ const labels = [
   "피격",
   "돌진",
   "3연격",
+  "위 베기",
+  "아래 베기",
+  "공중 회전",
+  "운반 달리기",
+  "운반 점프",
 ];
 // Snapshot the earliest three-button route with a hit on each first active tick.
 clips.push(["combo", 67, 1, false]);
+for (const name of ["up", "down", "spin"]) clips.push([name, 17, 1, false]);
+clips.push(["carryRun", 32, 1, true], ["carryAir", 16, 1, true]);
 function combo(t) {
   const hit = t < 16 ? 1 : t < 33 ? 2 : 3;
   const local = t - [0, 0, 16, 33][hit];
   const wind = hit === 3 ? 6 : 3;
   const age = local - Math.min(Math.max(0, local - wind), [0, 5, 6, 10][hit]);
-  return { hit, age, frame: Math.floor(age * 32 / (hit === 3 ? 24 : 17)) };
+  return { hit, age, frame: Math.floor((age * 32) / (hit === 3 ? 24 : 17)) };
 }
 let action = 1,
   frame = 0,
@@ -40,7 +57,14 @@ const active = (id) => $(id).getAttribute("aria-pressed") === "true";
 function render(k, f) {
   const bright = active("#light"),
     dir = active("#flip") ? -1 : 1,
-    size = Math.min(k === 10 ? 1.6 : k === 4 ? 2 : 2.4, Number($("#zoom").value));
+    size = Math.min(
+      k >= 10 ? 1.48 : k === 4 ? 2 : 2.4,
+      Number($("#zoom").value),
+    );
+  const solo = k > 10;
+  const extra = k;
+  const sample = f;
+  if (k === 14 || k === 15) k = k === 14 ? 1 : 2;
   const chain = k === 10 ? combo(f) : null;
   if (chain) {
     k = 4;
@@ -73,24 +97,26 @@ function render(k, f) {
   c.fillStyle = "#c4aa7d";
   c.fillRect(0, 220, 768, 2);
   const duo = active("#duo");
-  const ids = duo ? [3, 4] : [0, 1, 2];
+  const ids = solo ? [4] : duo ? [3, 4] : [0, 1, 2];
   for (const [i, index] of ids.entries()) {
     const x = ((i + 0.5) * 768) / ids.length;
     c.fillStyle = "#f9d59d";
     c.font = "bold 20px sans-serif";
     c.textAlign = "center";
-    c.fillText(duo ? ["NEW", "CEL"][i] : "ABC"[i], x, 253);
+    c.fillText(solo ? "CEL" : duo ? ["NEW", "CEL"][i] : "ABC"[i], x, 253);
     c.fillStyle = "#0c122570";
     c.beginPath();
     c.ellipse(x, 219, size * 22, 5, 0, 0, Math.PI * 2);
     c.fill();
     const y =
       220 -
-      (k === 2
-        ? Math.round(Math.sin((Math.min(f, 26) * Math.PI) / 26) * size * 21)
-        : k === 3
-          ? Math.round(size * 13)
-          : 0);
+      (k === 13
+        ? 34
+        : k === 2
+          ? Math.round(Math.sin((Math.min(f, 26) * Math.PI) / 26) * size * 21)
+          : k === 3
+            ? Math.round(size * 13)
+            : 0);
     c.save();
     c.translate(x, y);
     c.scale((dir * size) / 2.4, size / 2.4);
@@ -108,7 +134,21 @@ function render(k, f) {
         c.stroke();
       }
     }
-    if (index === 4 && k === 4) {
+    if (extra >= 11 && extra <= 13) {
+      const cell = (extra - 11) * 12 + arcs[sample];
+      const scale = 2.4 * 0.76;
+      c.drawImage(
+        sheets[7],
+        (cell % 6) * 288,
+        Math.floor(cell / 6) * 224,
+        288,
+        224,
+        -144 * scale,
+        (extra === 13 ? -147 : -183) * scale,
+        288 * scale,
+        224 * scale,
+      );
+    } else if (index === 4 && k === 4) {
       const hit = chain?.hit ?? 1;
       const age = chain?.age ?? Math.floor((f * 17) / 32);
       const cell = hit === 3 ? 17 + age : age;
@@ -116,39 +156,51 @@ function render(k, f) {
       const scale = 2.4 * 0.76;
       c.drawImage(
         sheets[hit === 1 ? 5 : 6],
-        (cell % 6) * 288, Math.floor(cell / 6) * height, 288, height,
-        -144 * scale, (41 - height) * scale, 288 * scale, height * scale,
+        (cell % 6) * 288,
+        Math.floor(cell / 6) * height,
+        288,
+        height,
+        -144 * scale,
+        (41 - height) * scale,
+        288 * scale,
+        height * scale,
       );
-    } else if (index === 4 && id < 160) {
-      const swing = Math.round(2.5 * (1 - Math.cos((f * Math.PI) / 16)));
+    } else if (index === 4) {
+      const swing =
+        k === 3 ? Math.round(2.5 * (1 - Math.cos((f * Math.PI) / 16))) : 0;
       const cell =
-        k === 0
-            ? 12
-            : k === 1
-              ? Math.floor((f * 12) / 32)
-              : k === 2
-                ? f < 14
-                  ? 14
-                  : f < 26
-                    ? 15
-                    : f < 30
-                      ? 13
-                      : 12
-                : 18 + swing;
+        cells[extra === 14 ? 256 + f : extra === 15 ? 288 + f : id] + swing;
+      c.scale(2.4, 2.4);
       c.drawImage(
         sheets[4],
-        (cell % 6) * 192,
-        Math.floor(cell / 6) * 192,
+        (cell % 10) * 192,
+        Math.floor(cell / 10) * 192,
         192,
         192,
-        -128,
-        (-151 * 4) / 3,
-        256,
-        256,
+        -96,
+        -151,
+        192,
+        192,
       );
+      if (k === 5 || k === 6 || (k === 7 && f < 8) || extra >= 14) {
+        const [gx, gy] = grasp[Math.min(7, cell - 38)];
+        c.translate(gx, -gy + 2 * Math.sin(f * 0.6));
+        c.rotate(0.19 * Math.sin(f * 0.6));
+        c.drawImage(
+          sheets[8],
+          (Math.floor(f / 2) % 8) * 160,
+          128,
+          160,
+          128,
+          -30,
+          -24,
+          60,
+          48,
+        );
+      }
     } else
       c.drawImage(
-        sheets[index === 4 ? 3 : index],
+        sheets[index],
         (id % 16) * 128,
         Math.floor(id / 16) * 128,
         128,
@@ -173,6 +225,8 @@ function toggle(on) {
 }
 function choose(i) {
   action = i;
+  $(".labels").style.display = i > 10 ? "none" : "grid";
+  $("#duo").disabled = i > 10;
   frame = 0;
   $("input").max = clips[i][1] - 1;
   Array.from($("nav").children).forEach((b, j) =>
@@ -218,7 +272,7 @@ Promise.all(sheets.map((im) => im.decode()))
       };
     function layout() {
       const captions = active("#duo")
-        ? ["관절 동작", "원화 시안"]
+        ? ["관절 동작", "CEL 길잡이"]
         : ["길잡이", "등불지기", "돛 수선공"];
       $(".labels").style.gridTemplateColumns =
         `repeat(${captions.length}, 1fr)`;

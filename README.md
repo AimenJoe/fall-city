@@ -1,5 +1,7 @@
 # 추락하는 도시 · Fall City
 
+[CEL 길잡이 동작 비교와 제작 파일 안내](tools/hero_motion/README.md) · [기존 3연격과 체중 이동 비교](tools/hero_motion/cels/weight.gif)
+
 Rust + macroquad로 만든 2D 액션 탐험 게임. v0.1.9 · 시계탑 아래
 
 [홈페이지](https://fallcity.beardworks.io/) · [운영판 실행](https://fallcity.beardworks.io/play/) · [개발판 실행](https://dev--fall-city.netlify.app/) · [릴리스 노트](docs/releases/v0.1.9.md) · [빌드와 배포](docs/release.md)

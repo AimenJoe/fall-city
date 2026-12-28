@@ -1,5 +1,6 @@
 //! 문 없이 이어진 구간에서 갈고리로 노는 시험판. 기준과 까닭은 docs/decisions/0010.
 //! 규칙만 있고 그리지 않는다. 그리기는 draw.rs, 소리는 sound.rs.
+mod cel_map;
 mod draw;
 const CUT_STOP: u8 = 5;
 const RUSH_STOP: u8 = 8;

@@ -1,0 +1,232 @@
+//! CEL 길잡이의 그림 선택과 접점. 시뮬레이션에는 쓰지 않는다.
+use super::Stage;
+use crate::hook::cel_map;
+use macroquad::prelude::*;
+
+fn palm_frame(chain: u8, age: u8) -> Option<usize> {
+    (chain == 1 && age < 17).then_some(age as usize)
+}
+
+fn followup_frame(chain: u8, age: u8) -> Option<usize> {
+    match chain {
+        2 if age < 17 => Some(age as usize),
+        3 if age < 24 => Some(17 + age as usize),
+        _ => None,
+    }
+}
+
+fn painted_cell(index: usize, legs: u8) -> usize {
+    cel_map::CELLS[index]
+        + if (96..128).contains(&index) {
+            legs as usize
+        } else {
+            0
+        }
+}
+
+fn arc_cell(ground: bool, y: f32, age: u8) -> usize {
+    let start = if !ground {
+        24
+    } else if y > 0. {
+        12
+    } else {
+        0
+    };
+    start + cel_map::ARCS[usize::from(age).min(16)]
+}
+
+pub(super) struct Cel {
+    moves: Texture2D,
+    arc: Texture2D,
+    palm: Texture2D,
+    followups: Texture2D,
+}
+
+impl Cel {
+    pub(super) fn load() -> Self {
+        let load = |png: &[u8]| Texture2D::from_file_with_format(png, Some(ImageFormat::Png));
+        Self {
+            moves: load(include_bytes!("../../../assets/hook/cels.png")),
+            arc: load(include_bytes!("../../../assets/hook/arc.png")),
+            palm: load(include_bytes!("../../../assets/hook/palm.png")),
+            followups: load(include_bytes!("../../../assets/hook/followups.png")),
+        }
+    }
+}
+
+pub(super) struct Pose {
+    pub index: usize,
+    pub legs: u8,
+    pub foot: Vec2,
+    pub pivot: Vec2,
+    pub size: Vec2,
+    pub swing: f32,
+    pub tint: Color,
+}
+
+impl Cel {
+    pub(super) fn draw(&self, s: &Stage, clamp: &Texture2D, pose: Pose) {
+        let h = &s.hero;
+        let Pose {
+            index,
+            foot,
+            pivot,
+            size,
+            swing,
+            tint,
+            ..
+        } = pose;
+        let cut = h.swing.filter(|_| (128..160).contains(&index));
+        let level = cut.filter(|_| h.ground && h.swing_dir.y == 0.);
+        let (sheet, cell, width, height, cols, base, scale) =
+            if let Some(cell) = level.and_then(|t| palm_frame(h.chain.max(1), t)) {
+                (&self.palm, cell, 288., 192., 6, 41., Vec2::splat(0.76))
+            } else if let Some(cell) = level.and_then(|t| followup_frame(h.chain, t)) {
+                (&self.followups, cell, 288., 224., 6, 41., Vec2::splat(0.76))
+            } else if let Some(age) = cut {
+                (
+                    &self.arc,
+                    arc_cell(h.ground, h.swing_dir.y, age),
+                    288.,
+                    224.,
+                    6,
+                    if h.ground { 41. } else { 77. },
+                    Vec2::splat(0.76),
+                )
+            } else {
+                (
+                    &self.moves,
+                    painted_cell(index, pose.legs),
+                    192.,
+                    192.,
+                    10,
+                    41.,
+                    size * 1.2,
+                )
+            };
+        draw_texture_ex(
+            sheet,
+            foot.x - width * 0.5 * scale.x,
+            foot.y - (height - base) * scale.y,
+            tint,
+            DrawTextureParams {
+                source: Some(Rect::new(
+                    (cell % cols) as f32 * width,
+                    (cell / cols) as f32 * height,
+                    width,
+                    height,
+                )),
+                dest_size: Some(scale * vec2(width, height)),
+                rotation: swing,
+                pivot: Some(pivot),
+                flip_x: h.face < 0.,
+                ..Default::default()
+            },
+        );
+        if let Some(i) = h.holding {
+            let age = usize::from(s.foes[i].age);
+            let [x, y] = cel_map::GRASP[cell.saturating_sub(38).min(7)];
+            let beat = (age as f32 * (0.26 + 0.004 * age as f32)).sin();
+            let center = foot
+                + (vec2(h.face * x as f32, -(y as f32)) * scale).rotate(Vec2::from_angle(swing));
+            draw_texture_ex(
+                clamp,
+                center.x - 30.,
+                center.y - 24. + beat * 2.,
+                tint,
+                DrawTextureParams {
+                    source: Some(Rect::new(((age / 2) % 8) as f32 * 160., 128., 160., 128.)),
+                    dest_size: Some(vec2(60., 48.)),
+                    rotation: beat * 0.19,
+                    flip_x: h.face < 0.,
+                    ..Default::default()
+                },
+            );
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hook::{draw::SwingLegs, T};
+    #[test]
+    fn followup_cells_cover_the_two_full_swings() {
+        let duration = T.windup + T.active + T.recovery;
+        let cells: Vec<_> = (0..duration)
+            .map(|age| followup_frame(2, age).unwrap())
+            .chain((0..duration + 7).map(|age| followup_frame(3, age).unwrap()))
+            .collect();
+        assert_eq!(cells, (0..41).collect::<Vec<_>>());
+        assert_eq!(followup_frame(2, duration), None);
+        assert_eq!(followup_frame(3, duration + 7), None);
+        assert_eq!(followup_frame(0, 0), None);
+        assert_eq!(followup_frame(1, 0), None);
+        let strip = include_bytes!("../../../assets/hook/followups.png");
+        assert_eq!(&strip[16..20], &1728u32.to_be_bytes());
+        assert_eq!(&strip[20..24], &1568u32.to_be_bytes());
+    }
+    #[test]
+    fn palm_strip_is_locked_to_opener_age() {
+        assert_eq!(T.windup, 3);
+        assert_eq!(T.windup + T.active + T.recovery, 17);
+        for age in 0..17 {
+            assert_eq!(palm_frame(1, age), Some(age as usize));
+            for other in [0, 2, 3] {
+                assert_eq!(palm_frame(other, age), None);
+            }
+        }
+        assert_eq!(palm_frame(1, 17), None);
+        let strip = include_bytes!("../../../assets/hook/palm.png");
+        assert_eq!(&strip[16..20], &1728u32.to_be_bytes());
+        assert_eq!(&strip[20..24], &576u32.to_be_bytes());
+    }
+    #[test]
+    fn cel_actions_stay_in_their_own_rows() {
+        for i in 0..304 {
+            assert!(painted_cell(i, 5) < 100);
+        }
+        for (ground, y, base) in [(true, -1., 0), (true, 1., 12), (false, 0., 24)] {
+            assert_eq!(arc_cell(ground, y, T.windup), base + 3);
+            assert_eq!(arc_cell(ground, y, 23), base + 11);
+        }
+        for (i, start) in [
+            (160, 38),
+            (176, 46),
+            (200, 54),
+            (208, 62),
+            (224, 70),
+            (256, 78),
+            (288, 94),
+        ] {
+            assert_eq!(painted_cell(i, 0), start);
+        }
+    }
+    #[test]
+    fn one_stride_covers_both_contacts_without_skipping_art() {
+        let mut frames: Vec<_> = (32..64).map(|i| painted_cell(i, 0)).collect();
+        frames.dedup();
+        assert_eq!(frames, (8..24).collect::<Vec<_>>());
+    }
+    #[test]
+    fn hanging_reverses_through_every_pose_and_ignores_jitter() {
+        let mut legs = SwingLegs::default();
+        let mut trace = vec![legs.frame];
+        for speed in [18., -18.] {
+            for _ in 0..12 {
+                legs.step(true, speed);
+                trace.push(legs.frame);
+            }
+        }
+        trace.dedup();
+        assert_eq!(trace, [0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0]);
+        for _ in 0..10 {
+            legs.step(true, 0.);
+        }
+        for speed in [1.8, 1.7, 1.9, -2.0] {
+            legs.step(true, speed);
+            assert_eq!(legs.frame, 2);
+        }
+        legs.step(false, 20.);
+        assert_eq!(painted_cell(96, legs.frame), 32);
+    }
+}
