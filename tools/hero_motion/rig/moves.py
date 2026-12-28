@@ -6,14 +6,18 @@ from followups import *
 
 from scarf import flutter
 from cling import cling, SWINGS, CUTS
+from tumble import tumble, AIR, FLOOR
 
 CLING = 141
-COUNT = CLING + SWINGS + CUTS
+TUMBLE = CLING + SWINGS + CUTS
+COUNT = TUMBLE + AIR + FLOOR
 
 
 def move(i):
     # 100 braces against the line, 101-116 keep running with it in hand.
     # Both feet follow the ground while the left fist stays on the rope grip.
+    if i >= TUMBLE:
+        return tumble(i - TUMBLE)
     if i >= CLING:
         return cling(i - CLING)
     idle = i < 8 or i >= 117

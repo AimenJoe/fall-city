@@ -137,6 +137,7 @@ pub struct Show {
     footing: cel::Footing,
     /// 매달린 몸이 줄 쪽으로 기운 각도.
     sway: f32,
+    fall: Option<cel::Fall>,
     idle: u32,
     landing: u8,
     grabbing: u8,
@@ -212,6 +213,7 @@ impl Show {
             legs: SwingLegs::default(),
             footing: cel::Footing::default(),
             sway: 0.,
+            fall: None,
             idle: 0,
             landing: 0,
             grabbing: 0,
@@ -235,6 +237,7 @@ impl Show {
         self.legs = SwingLegs::default();
         self.footing = cel::Footing::default();
         self.sway = 0.;
+        self.fall = None;
         self.idle = 0;
         self.time = 0;
         self.lean = 0.;
@@ -442,6 +445,41 @@ impl Show {
         self.legs.step(s.hanging(), h.v.x * h.face);
         self.footing.step(s);
         self.sway = cel::sway(s, &self.footing, self.sway);
+        if (1..14).contains(&h.down) && self.time.is_multiple_of(2) {
+            if let Some(f) = &self.fall {
+                let at = f.at + vec2(BODY.x * 0.5 - f.face * 6., BODY.y - 8.);
+                let at = at + vec2(self.rnd(-38., 38.), self.rnd(-8., 4.));
+                let v = vec2(self.rnd(-0.6, 0.6), -self.rnd(1., 2.6));
+                self.bits.push(Bit {
+                    at,
+                    v,
+                    age: 0.,
+                    life: 26.,
+                    size: 9.,
+                    color: THREAD,
+                    look: Look::Spark,
+                    turn: 0.,
+                });
+            }
+        }
+        if cel::Fall::step(&mut self.fall, s) {
+            if let Some(at) = self
+                .fall
+                .as_ref()
+                .map(|f| f.at + vec2(BODY.x * 0.5, BODY.y))
+            {
+                self.spray(
+                    at,
+                    9,
+                    5.,
+                    12.,
+                    color_u8!(150, 170, 180, 255),
+                    Look::Dust,
+                    26.,
+                );
+                self.jolt(0.25);
+            }
+        }
         self.lean += ((h.v.x * 0.018).clamp(-0.3, 0.3) - self.lean) * 0.25;
         self.cam_was = self.cam;
         let speed = h.v.length();
@@ -1167,7 +1205,7 @@ impl Show {
         let foot = at + vec2(BODY.x * 0.5, BODY.y);
         let mid = at + BODY * 0.5;
 
-        if h.ground {
+        if h.ground && h.down == 0 {
             self.shadow(foot, 25.);
         }
         self.slash(s, mid);
@@ -1208,6 +1246,12 @@ impl Show {
         } else {
             (foot, pivot, swing)
         };
+        let fall = self.fall.as_ref();
+        // 누운 몸은 잠깐 남았다가 실이 풀리듯 옅어진다.
+        let (foot, tint) = fall.map_or((foot, tint), |f| {
+            let foot = mix(f.was, f.at, alpha) + vec2(BODY.x * 0.5, BODY.y);
+            (foot, fade(WHITE, (h.down as f32 / 12.).min(1.)))
+        });
         self.cel.draw(
             s,
             &self.clamp,
@@ -1216,6 +1260,8 @@ impl Show {
                 legs: self.legs.frame,
                 hold: cel::hold(s, &self.footing),
                 stride,
+                face: fall.map_or(h.face, |f| f.face),
+                fall: fall.map(cel::Fall::cell),
                 foot,
                 pivot,
                 size,

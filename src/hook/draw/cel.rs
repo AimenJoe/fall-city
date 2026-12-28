@@ -1,5 +1,5 @@
 //! CEL 길잡이의 그림 선택과 접점. 시뮬레이션에는 쓰지 않는다.
-use super::{Rope, Stage, BODY};
+use super::{Rope, Stage, BODY, T};
 use crate::hook::cel_map;
 use macroquad::prelude::*;
 
@@ -132,6 +132,68 @@ impl Footing {
     }
 }
 
+/// 마지막 한 대를 맞고 날아가 눕는 몸. 규칙은 그 자리에 멈춘 채 다시 나올 때를
+/// 기다린다. 여기서는 맞은 힘만큼 날려 보낸 그림자를 따로 움직인다.
+pub(super) struct Fall {
+    pub was: Vec2,
+    pub at: Vec2,
+    pub face: f32,
+    v: Vec2,
+    air: u8,
+    floor: u8,
+}
+impl Fall {
+    fn new(s: &Stage) -> Self {
+        let h = &s.hero;
+        // 등 뒤에서 맞아도 얼굴이 맞은 쪽을 보게 뒤집어, 늘 뒤로 넘어간다.
+        let face = if h.v.x == 0. { h.face } else { -h.v.x.signum() };
+        Self {
+            was: h.at,
+            at: h.at,
+            face,
+            v: h.v * vec2(0.5, 1.),
+            air: 0,
+            floor: 0,
+        }
+    }
+    /// 규칙의 한 틱. 막 바닥에 닿았으면 참.
+    pub(super) fn step(now: &mut Option<Self>, s: &Stage) -> bool {
+        if s.hero.down == 0 {
+            *now = None;
+            return false;
+        }
+        let f = now.get_or_insert_with(|| Self::new(s));
+        f.was = f.at;
+        if s.freeze > 0 {
+            return false;
+        }
+        f.v.y = (f.v.y + T.gravity_down).min(T.fall);
+        let (hx, hy, ground) = s.map.slide(&mut f.at, BODY, f.v, true);
+        if hx {
+            f.v.x *= -0.3;
+        }
+        if hy {
+            f.v.y = 0.;
+        }
+        if ground || f.floor > 0 {
+            f.floor = f.floor.saturating_add(1);
+            f.v.x *= 0.84;
+        } else {
+            f.air = f.air.saturating_add(1);
+        }
+        f.floor == 1
+    }
+    pub(super) fn cell(&self) -> usize {
+        match self.floor {
+            0 => 159 + usize::from(self.air / 4).min(5),
+            1..=3 => 165,
+            4..=7 => 166,
+            8..=10 => 167,
+            n => 168 + usize::from((n - 11) / 6).min(3),
+        }
+    }
+}
+
 /// 땅에 선 채 줄을 던지거나 당길 때. 버티는 한 장과, 줄을 쥐고 달리는 16장.
 pub(super) fn tow_cell(stride: Option<usize>) -> usize {
     stride.map_or(100, |i| 101 + i / 2)
@@ -172,6 +234,9 @@ pub(super) struct Pose {
     pub legs: u8,
     pub hold: Hold,
     pub stride: Option<usize>,
+    pub face: f32,
+    /// 쓰러지는 중이면 그 칸.
+    pub fall: Option<usize>,
     pub foot: Vec2,
     pub pivot: Vec2,
     pub size: Vec2,
@@ -216,6 +281,7 @@ impl Cel {
                 (
                     &self.moves,
                     match pose.hold {
+                        _ if pose.fall.is_some() => pose.fall.unwrap_or(0),
                         _ if !roped => painted_cell(index, 0),
                         Hold::Tow => tow_cell(pose.stride),
                         Hold::Reach => 32 + usize::from(pose.legs),
@@ -243,7 +309,7 @@ impl Cel {
                 dest_size: Some(scale * vec2(width, height)),
                 rotation: swing,
                 pivot: Some(pivot),
-                flip_x: h.face < 0.,
+                flip_x: pose.face < 0.,
                 ..Default::default()
             },
         );
@@ -305,12 +371,45 @@ mod tests {
         assert_eq!(&strip[20..24], &576u32.to_be_bytes());
     }
     #[test]
+    fn the_last_blow_lays_the_body_on_its_back() {
+        let mut rows = vec!["#".repeat(30)];
+        rows.extend(vec![format!("#{}#", ".".repeat(28)); 8]);
+        rows.push(format!("#{}P{}#", ".".repeat(12), ".".repeat(15)));
+        rows.push("#".repeat(30));
+        let mut s = Stage::with(&rows.join("\n"));
+        s.foes.clear();
+        for _ in 0..20 {
+            s.step(Default::default());
+        }
+        let (floor, mut fall) = (s.hero.at.y, None);
+        s.hero.hp = 1;
+        // 등 뒤에서 맞아도 뒤로 넘어간다.
+        s.hurt(s.hero.at + vec2(-200., 0.));
+        let (rest, mut cells, mut landed) = (s.hero.at, vec![], 0);
+        while s.hero.down > 0 {
+            landed += Fall::step(&mut fall, &s) as u32;
+            let f = fall.as_ref().unwrap();
+            assert_eq!(f.face, -1.);
+            assert!((f.at - f.was).length() < 13.);
+            cells.push(f.cell());
+            assert_eq!(s.hero.at, rest);
+            s.step(Default::default());
+        }
+        assert_eq!(landed, 1);
+        assert!(cells.windows(2).all(|w| w[0] <= w[1]));
+        assert_eq!((cells[0], *cells.last().unwrap()), (159, 171));
+        let f = fall.as_ref().unwrap();
+        assert!((f.at.y - floor).abs() < 0.1 && f.at.x > rest.x + 40.);
+        Fall::step(&mut fall, &s);
+        assert!(fall.is_none());
+    }
+    #[test]
     fn cel_actions_stay_in_their_own_rows() {
         for i in 0..32 {
             assert_eq!(painted_cell(i, 0), if i < 8 { i } else { 109 + i });
         }
         let sheet = include_bytes!("../../../assets/hook/cels.png");
-        assert_eq!(&sheet[20..24], &(192u32 * 16).to_be_bytes());
+        assert_eq!(&sheet[20..24], &(192u32 * 18).to_be_bytes());
         for i in 32..304 {
             assert_eq!(painted_cell(i, 5) < 100, !(96..128).contains(&i));
         }
