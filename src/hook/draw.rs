@@ -36,6 +36,8 @@ const HAUL: f32 = 88.;
 const BREATH: u32 = 108;
 /// 선 자세에서 달려 나갈 때 시작하는 자리. 뒷발이 막 땅을 민다.
 const PUSH: f32 = STRIDE * 12. / 16.;
+/// 첫 타를 다 휘두른 틱. 이때부터 다시 달릴 수 있다.
+const FIRST: u8 = 13;
 
 // Keep the same grip while the boots catch up. A full reversal takes at
 // least nine simulation ticks. Small speed changes don't toggle the pose.
@@ -129,6 +131,8 @@ impl Crescent {
 /// 바늘 끝에서 줄이 묶인 고리까지.
 const RING: Vec2 = vec2(-31., 4.);
 const EMBER: u8 = 6;
+/// 다시 나올 때 실이 모이는 틱.
+const WAKE: u8 = 9;
 /// 허공을 내려 벨 때 검끝에서 휘어 내려가는 빛의 크기.
 const HOOK: Vec2 = vec2(46., 62.);
 /// 땅에서 앞을 베는 세 타의 빛. 그림을 구울 때 잰 검끝의 길을 그대로 따라간다.
@@ -315,6 +319,9 @@ pub struct Show {
     climb: u16,
     length: Option<f32>,
     /// 공중 베기의 마지막 빛과 내려앉은 뒤로 지난 틱.
+    /// 막 맞은 자리. 어느 쪽에서 맞았는지는 다음 틱에 안다.
+    wound: Option<Vec2>,
+    wake: u8,
     /// 앞 틱에 검이 몸 앞에 있었는가, 그리고 그 검을 뒤로 넘기는 데 남은 틱.
     ahead: bool,
     gather: u8,
@@ -504,6 +511,8 @@ impl Show {
             climb: 0,
             length: None,
             ember: None,
+            wound: None,
+            wake: 0,
             ahead: false,
             gather: 0,
             tossed: 0,
@@ -561,6 +570,7 @@ impl Show {
         self.recoil = 0;
         self.ember = None;
         (self.ahead, self.gather) = (false, 0);
+        (self.wound, self.wake) = (None, 0);
         self.tossed = 0;
         self.righting = 0;
         self.line = line::Line::default();
@@ -754,8 +764,7 @@ impl Show {
             }
             Event::Hurt(p) => {
                 self.recoil = 12;
-                self.spray(p, 14, 8., 12., THREAD, Look::Spark, 20.);
-                self.ring(p, 60., THREAD, 16.);
+                self.wound = Some(p);
             }
             Event::Slam(p) => {
                 for side in [-1., 1.] {
@@ -849,7 +858,8 @@ impl Show {
                 self.spray(p, 22, 9., 14., HOT, Look::Spark, 34.);
                 self.jolt(0.3);
             }
-            Event::Wake(p) => self.ring(p, 80., PALE, 20.),
+            // 흩어졌던 실이 모여 몸이 된다. 조작은 첫 틱부터 된다.
+            Event::Wake(_) => self.wake = WAKE,
             Event::Win => self.cheer = 300,
             Event::Shoot | Event::Slash | Event::Tell(_) => {}
         }
@@ -870,15 +880,48 @@ impl Show {
         };
         self.recoil = self.recoil.saturating_sub(1);
         let h = &s.hero;
+        self.wake = self.wake.saturating_sub(1);
         if h.swing == Some(0) {
             self.linked = self.cutting;
         }
         self.cutting = h.swing.unwrap_or(16);
+        // 달려 나간 몸이 다음 타를 이으면 검은 아직 뒤에 있다.
+        if h.swing.is_some_and(|age| self.departs(s, age)) {
+            self.cutting = FIRST - 1;
+        }
         let still = h.ground && h.v.x.abs() <= 0.8 && h.swing.is_none();
         let away = !h.ground && h.v.x * h.face < 0. && h.down == 0;
         let hit = self.recoil == 11 && h.hurt > 0;
         if hit && s.freeze == 5 {
             self.lens.push(vec2(h.v.x.signum(), -0.3), 9.);
+        }
+        if let Some(p) = self.wound.take() {
+            // 맞은 쪽 몸 끝에서 터진다. 가운데는 비워 놀란 몸짓이 그대로 보인다.
+            let side = -h.v.x.signum();
+            let at = p + vec2(side * 30., 4.);
+            self.jet(
+                at,
+                vec2(side, -0.35),
+                1.1,
+                12,
+                10.,
+                14.,
+                THREAD,
+                Look::Spark,
+                20.,
+            );
+            self.jet(
+                at,
+                vec2(-side * 0.5, -1.),
+                0.5,
+                5,
+                7.,
+                11.,
+                THREAD,
+                Look::Spark,
+                16.,
+            );
+            self.ring(at, 42., THREAD, 14.);
         }
         self.flinch
             .tick(if hit { 7 } else { 0 }, h.v.x.signum(), s.freeze > 0);
@@ -928,7 +971,8 @@ impl Show {
             n => n.saturating_sub(u8::from(s.freeze == 0)),
         };
         // 내려앉는 발이 곧바로 딛는 발이 된다.
-        if self.gather == 3 {
+        let departs = h.swing == Some(FIRST) && self.departs(s, FIRST) && s.freeze == 0;
+        if self.gather == 3 || departs {
             self.travel = PUSH;
         } else if h.ground && self.landing == 8 {
             self.travel = 0.;
@@ -1834,7 +1878,7 @@ impl Show {
                     self.stars(foot - vec2(0., 52.));
                 }
                 if f.mood == Mood::Tell {
-                    self.alarm(foot - vec2(0., 66.), age / f.tell() as f32);
+                    self.alarm(foot - vec2(0., 66.), age, f.tell() as f32);
                 }
             }
             Kind::Guard => {
@@ -1845,7 +1889,7 @@ impl Show {
                     guard.draw(art, &self.guard_art, k == 1., alpha, tint);
                 }
                 if f.mood == Mood::Tell {
-                    self.alarm(p + vec2(f.face * 40., -158.), age / tell);
+                    self.alarm(p + vec2(f.face * 40., -158.), age, tell);
                     // 바닥을 타고 닿을 자리.
                     let x = if right {
                         at.x + size.x * 0.6
@@ -1881,7 +1925,8 @@ impl Show {
         let c = Cell::at(foot + vec2(0., 1.));
         let floor = |y: &i32| {
             let t = s.map.get(Cell(c.0, *y));
-            t.blocks() || t == Tile::Plank
+            // 지나가는 널빤지는 발이 그 위에 있을 때만 그림자를 받는다.
+            t.blocks() || t == Tile::Plank && *y as f32 * TILE >= foot.y - 3.
         };
         let y = match (c.1..c.1 + 6).find(floor) {
             _ if ground => foot.y,
@@ -1900,8 +1945,26 @@ impl Show {
             );
         }
     }
-    fn alarm(&self, at: Vec2, k: f32) {
-        let s = 1. + 0.25 * k;
+    /// 적이 곧 친다는 표시. 톡 튀어나와 커지다가, 치기 직전에는 빠르게 떨며 번쩍인다.
+    /// 보이는 틱은 규칙의 알림과 처음부터 끝까지 같다.
+    fn alarm(&self, at: Vec2, age: f32, tell: f32) {
+        let k = age / tell;
+        let last = (1. - (tell - age) / 9.).max(0.);
+        let pop = match age as u8 {
+            0 => 0.65,
+            1 => 1.15,
+            2 => 1.4,
+            3 => 1.2,
+            4 => 1.05,
+            _ => 1. + 0.25 * k + 0.22 * last * (age * 1.6).sin().abs(),
+        };
+        let s = pop;
+        let at = at - vec2(0., 5. * last);
+        let hot = if last > 0.3 && age as u32 % 4 < 2 {
+            WHITE
+        } else {
+            HOT
+        };
         draw_triangle(
             at + vec2(-9., -17.) * s,
             at + vec2(9., -17.) * s,
@@ -1912,10 +1975,10 @@ impl Show {
             at + vec2(-5.5, -15.) * s,
             at + vec2(5.5, -15.) * s,
             at + vec2(0., 2.) * s,
-            HOT,
+            hot,
         );
-        draw_circle(at.x, at.y + 13. * s, 5., INK);
-        draw_circle(at.x, at.y + 13. * s, 3., HOT);
+        draw_circle(at.x, at.y + 13. * s, 5. * s, INK);
+        draw_circle(at.x, at.y + 13. * s, 3. * s, hot);
     }
     fn stars(&self, at: Vec2) {
         for i in 0..3 {
@@ -2059,6 +2122,9 @@ impl Show {
         };
         (from, tip, turn, slack)
     }
+    fn braces(&self) -> bool {
+        cel::wall_cell(&self.footing).is_some()
+    }
     fn rope(&self, s: &Stage, alpha: f32) {
         if let (Rope::Idle, Some(l)) = (&s.rope, self.line.loose()) {
             // 쥐었던 손에서 등 뒤로 미끄러지며 감긴다. 몸이 줄 앞에 그려져 끝이 허공에 뜨지 않는다.
@@ -2072,7 +2138,9 @@ impl Show {
             let d = tip - hand;
             // 고리가 앞서 끌려오므로 바늘 끝은 늘 손의 반대쪽을 본다.
             let turn = l.turn + ease_turn(d.to_angle() - l.turn);
-            self.strand(s, hand, tip, (turn, 0.), |k, far| l.bow(k, far, alpha));
+            self.strand(s, hand, tip, (turn, 0., false), |k, far| {
+                l.bow(k, far, alpha)
+            });
             return;
         }
         if matches!(s.rope, Rope::Idle) {
@@ -2093,8 +2161,18 @@ impl Show {
             Rope::Stuck { foe: None, .. } => (30. - (tip - from).length()).clamp(0., 19.),
             _ => 0.,
         };
-        self.strand(s, from, tip, (turn, deep), |k, far| {
-            (self.line.bow(k, far, alpha), sag * (k * PI).sin())
+        // 벽을 짚은 동안에는 박힌 바늘의 고리가 벽 밖에 나와 있고, 줄은 거기서 주먹까지 곧다.
+        let wall = matches!(s.rope, Rope::Stuck { .. }) && self.braces();
+        let (turn, deep) = if wall {
+            (if s.hero.face < 0. { PI } else { 0. }, 15.)
+        } else {
+            (turn, deep)
+        };
+        self.strand(s, from, tip, (turn, deep, wall), |k, far| {
+            // 짧은 줄은 물결치거나 처질 길이가 없다. 손에 뭉쳐 보이지 않게 곧게 편다.
+            let calm = ((far - 14.) / 46.).clamp(0., 1.);
+            let bow = self.line.bow(k, far, alpha);
+            (bow * calm, sag * calm * (k * PI).sin())
         });
     }
     /// 손에서 바늘까지 한 가닥. `bow`는 그 자리가 옆과 아래로 벗어난 만큼이다.
@@ -2103,12 +2181,16 @@ impl Show {
         s: &Stage,
         from: Vec2,
         tip: Vec2,
-        (turn, deep): (f32, f32),
+        (turn, deep, tied): (f32, f32, bool),
         bow: impl Fn(f32, f32) -> (f32, f32),
     ) {
         // 줄은 바늘 끝이 아니라 그 뒤의 고리에 묶여 있다.
         let ring = tip + Vec2::from_angle(turn).rotate(RING + vec2(deep, 0.));
-        let near = (tip - from).length() / RING.length();
+        let near = if tied {
+            1.
+        } else {
+            (tip - from).length() / RING.length()
+        };
         let d = mix(tip, ring, near.min(1.)) - from;
         let (far, across) = (d.length(), d.normalize_or_zero().perp());
         let n = 24;
@@ -2170,6 +2252,13 @@ impl Show {
         let since = 8_u8.saturating_sub(self.landing);
         h.ground && self.landing > 0 && age > since && age >= h.windup() + T.active
     }
+    /// 첫 타를 다 휘두른 뒤 계속 달린다. 검이 이미 뒤에 있으니 멈춘 채 미끄러지지 않고
+    /// 거두는 동안 다리가 먼저 달려 나간다.
+    fn departs(&self, s: &Stage, age: u8) -> bool {
+        let h = &s.hero;
+        let level = h.ground && h.swing_dir.y == 0. && h.chain < 2;
+        level && age >= FIRST && h.v.x * h.face > 0.8
+    }
     pub fn pose(&self, s: &Stage, alpha: f32) -> usize {
         let h = &s.hero;
         let t = self.time as usize;
@@ -2196,7 +2285,10 @@ impl Show {
                 && !cel::trails(s, &self.footing)
         {
             96 + t * 32 / 40 % 32
-        } else if let Some(age) = h.swing.filter(|age| !self.lands_after(s, *age)) {
+        } else if let Some(age) = h
+            .swing
+            .filter(|age| !self.lands_after(s, *age) && !self.departs(s, *age))
+        {
             128 + age as usize * 32 / h.duration() as usize
         } else if self.recoil > 0 {
             208 + 11_usize.saturating_sub(self.recoil.into()) * 15 / 11
@@ -2234,12 +2326,44 @@ impl Show {
         self.cloth.draw(pose.foot, neck, alpha, pose.tint);
         self.cel.draw(s, &self.clamp, pose);
         self.near(s, foot);
+        if self.wake > 0 {
+            self.gathers(foot, alpha);
+        }
+    }
+    /// 다시 나온 몸이 다 모인 몫.
+    fn waking(&self, alpha: f32) -> f32 {
+        let k = ((WAKE - self.wake) as f32 + alpha) / WAKE as f32;
+        k.clamp(0., 1.)
+    }
+    /// 사방에서 휘어 들어오는 실. 머리부터 발까지 저마다 제자리로 간다.
+    fn gathers(&self, foot: Vec2, alpha: f32) {
+        let k = self.waking(alpha);
+        for i in 0..11 {
+            let n = i as f32;
+            let home = foot + vec2((n * 2.3).sin() * 8., -6. - n * 5.2);
+            let far = |k: f32| {
+                let turn = Vec2::from_angle(n * 2.4 + (1. - k) * 1.3);
+                let p = home + turn * (1. - k) * (44. + (n * 1.7).sin() * 12.);
+                vec2(p.x, p.y.min(foot.y - 2.))
+            };
+            let (a, b) = (far(k), far((k - 0.16).max(0.)));
+            // 몸에 닿은 실은 몸이 되어 보이지 않는다.
+            let wide = ((1. - k) * 5.).min(1.);
+            draw_line(a.x, a.y, b.x, b.y, 5.5 * wide, fade(INK, wide));
+            draw_line(a.x, a.y, b.x, b.y, 3. * wide, THREAD);
+        }
     }
     /// 지금 몸을 어떤 자세로 어디에 그릴지.
     fn stance(&self, s: &Stage, alpha: f32) -> cel::Pose {
         let mut pose = self.bare(s, alpha);
         self.ease.apply(&mut pose, cel::aloft(s, &self.footing));
         pose.stretch *= Vec2::ONE + vec2(0.08, -0.12) * self.flinch.press(alpha);
+        if self.wake > 0 {
+            // 가늘고 길게 나타나 제 몸이 된다.
+            let k = self.waking(alpha);
+            pose.stretch *= Vec2::ONE + vec2(-0.34, 0.12) * (1. - k);
+            pose.tint = fade(WHITE, 0.25 + 0.75 * k);
+        }
         pose
     }
     /// 앞 몸짓과 잇기 전의 자세.
@@ -2323,6 +2447,7 @@ impl Show {
             legs: self.legs.frame,
             turn: None,
             hold: cel::hold(s, &self.footing),
+            wall: cel::wall_cell(&self.footing),
             stride,
             face: fall.map_or(h.face, |f| f.face),
             own,

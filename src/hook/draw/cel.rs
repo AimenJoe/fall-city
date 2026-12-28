@@ -130,12 +130,21 @@ pub(super) fn trails(s: &Stage, footing: &Footing) -> bool {
     hold(s, footing) == Hold::Tow && line(s).is_some_and(|d| d.x * s.hero.face < -14.)
 }
 
+/// 벽을 짚은 자세의 칸. 두 발과 주먹이 한 벽면에 닿는다.
+pub(super) fn wall_cell(footing: &Footing) -> Option<usize> {
+    match footing.near {
+        0 => None,
+        1..=3 => Some(204),
+        _ => Some(37),
+    }
+}
+
 /// 공중에서 앞으로 뻗은 손의 줄이 몸을 가로질러 발아래로 가는가.
 pub(super) fn crosses(s: &Stage, footing: &Footing) -> bool {
     !s.hero.ground
         && s.hero.swing.is_none()
         && hold(s, footing) == Hold::Reach
-        && line(s).is_some_and(|d| d.y > d.x.abs() * 0.5)
+        && (footing.near > 0 || line(s).is_some_and(|d| d.y > d.x.abs() * 0.5))
 }
 
 /// 발에서 바로 아래 바닥까지. 멀면 80에서 그친다.
@@ -159,8 +168,8 @@ pub(super) fn sway(s: &Stage, footing: &Footing, now: f32, reach: f32) -> f32 {
             let room = 0.22 + 0.88 * (clearance(s) / 70.).min(1.);
             d.x.atan2((-d.y).max(1.)).clamp(-room, room) * taut
         }
-        // 벽을 딛고 뒤로 버틴다.
-        Some(_) if braces(s, footing).is_some() => -0.3 * s.hero.face,
+        // 벽을 짚은 몸은 곧게 선다.
+        Some(_) if braces(s, footing).is_some() => -0.06 * s.hero.face,
         _ => 0.,
     };
     // 벽이 가까우면 그쪽으로 눕지 않는다. 투구와 주먹이 돌 속에 묻힌다. 곧 닿을 벽도 미리 본다.
@@ -187,7 +196,11 @@ pub(super) fn sink(s: &Stage, footing: &Footing) -> Vec2 {
         }
         // 뻗은 손과 디딘 발이 벽 면에 놓이게 몸을 조금 물린다.
         Some(_) => match braces(s, footing) {
-            Some(far) => return vec2((far - 26.).clamp(-11., 10.) * s.hero.face, 0.),
+            Some(far) => {
+                // 매달려 처져 있던 몸은 다가가며 제 높이로 올라온다.
+                let low = 22. * (0.8 - 0.25 * f32::from(footing.near.max(1) - 1)).max(0.);
+                return vec2((far - 28.).clamp(-13., 8.) * s.hero.face, low);
+            }
             None => 0.,
         },
         _ => 0.,
@@ -255,6 +268,8 @@ pub(super) struct Footing {
     cut: Option<(bool, u8)>,
     /// 벽을 짚었는가. 놓은 줄이 돌아오는 동안에도 다시 매달리지 않는다.
     brace: bool,
+    /// 짚은 자세로 그린 틱. 처음 세 틱은 무릎을 접으며 다가간다.
+    near: u8,
 }
 /// 공중에서 한 번 잡은 자세를 지키는 틱.
 const KEEP: u8 = 7;
@@ -290,6 +305,11 @@ impl Footing {
             let hung = same.or_else(|| (!s.hero.ground).then(|| hangs(s, self)))?;
             Some((hung, age))
         });
+        self.near = if self.brace && matches!(self.kept, Some((Hold::Reach, _))) {
+            self.near.saturating_add(1)
+        } else {
+            0
+        };
         // 매달려 벤 몸은 베고 난 뒤에도 잠깐 매달린 채다. 베는 동안 가려진 자세가 한두
         // 틱 튀어나왔다 돌아가지 않는다.
         if let (Some((true, _)), Some((Hold::Reach, _))) = (self.cut, self.kept) {
@@ -594,6 +614,8 @@ pub(super) struct Pose {
     /// 공중에서 돌아서는 동안의 칸.
     pub turn: Option<usize>,
     pub hold: Hold,
+    /// 벽을 짚었으면 그 칸.
+    pub wall: Option<usize>,
     pub stride: Option<usize>,
     pub face: f32,
     /// 표에 없는 자세(쓰러지기, 공중 던지기, 미끄러지며 돌기)의 칸.
@@ -647,12 +669,9 @@ impl Frame {
             pose.swing
         };
         let back = pose.rewind.filter(|_| level.is_some());
-        // 달리면서 벤 첫 타는 검을 앞으로 돌려놓지 않는다. 뒤에 둔 채로 다시 달린다.
-        let runs = h.v.x * h.face > 0.8;
-        let first = level.map(|t| if h.chain < 2 && runs { t.min(12) } else { t });
         let combo = back
             .filter(|_| h.chain == 2)
-            .or(first.and_then(|t| palm_frame(h.chain.max(1), t)))
+            .or(level.and_then(|t| palm_frame(h.chain.max(1), t)))
             .map(|cell| (Sheet::Palm, cell, vec2(288., 192.), 41.))
             .or(back
                 .or(level.and_then(|t| followup_frame(h.chain, t)))
@@ -677,7 +696,7 @@ impl Frame {
             _ if pose.turn.is_some() => pose.turn.unwrap_or_default(),
             _ if !roped => pose.own.unwrap_or_else(|| painted_cell(index, 0)),
             Hold::Tow => tow_cell(pose.stride),
-            Hold::Reach => 32 + usize::from(pose.legs),
+            Hold::Reach => pose.wall.unwrap_or(32 + usize::from(pose.legs)),
             Hold::Hang => hang_cell(pose.legs, h.swing),
         };
         Self {
@@ -1279,13 +1298,18 @@ mod tests {
                     age: 9,
                 };
             };
-            // 고리가 가슴 높이면 벽을 짚고 뒤로 버틴다.
+            // 고리가 가슴 높이면 다가가 벽을 짚는다.
             hook(&mut s, 6.);
             let mut feet = Footing::default();
             feet.step(&s);
             assert_eq!(hold(&s, &feet), Hold::Reach);
             let lean = (0..40).fold(0., |now, _| sway(&s, &feet, now, 0.));
-            assert!(lean * face < -0.2, "{lean}");
+            assert!(lean * face < 0.02, "{lean}");
+            assert_eq!(wall_cell(&feet), Some(204));
+            for _ in 0..3 {
+                feet.step(&s);
+            }
+            assert_eq!(wall_cell(&feet), Some(37));
             // 고리가 높으면 매달리되 벽 쪽으로 눕지 않는다.
             hook(&mut s, 60.);
             let mut feet = Footing::default();
