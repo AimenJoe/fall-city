@@ -313,7 +313,7 @@ impl Default for Loom {
     }
 }
 /// 자락의 길이와 세 띠의 너비를 나누는 점의 수. 잘게 칠한 점이 비지 않는 만큼이다.
-const LONG: usize = 130;
+const LONG: usize = 200;
 const WIDE: [usize; 3] = [2, 11, 2];
 
 impl Loom {
@@ -535,26 +535,35 @@ mod tests {
     }
     #[test]
     fn the_painted_cloth_has_no_holes_and_repaints_only_when_it_moves() {
-        let s = Stage::with("######\n#....#\n#....#\n#....#\n#..P.#\n######");
-        let (mut cloth, mut loom) = (Tails::default(), Loom::default());
-        let mut holes = 0;
-        for t in 0..240 {
-            let mut p = pull(&s);
-            p.neck += vec2((t as f32 * 0.21).sin() * 9., (t as f32 * 0.13).cos() * 12.);
-            p.face = if t / 50 % 2 == 0 { 1. } else { -1. };
-            cloth.tick(&p);
-            let mid = Vec2::splat(PAGE as f32 * 0.5);
-            assert!(loom.weave(&cloth.now, mid, cloth.face), "{t}");
-            assert!(!loom.weave(&cloth.now, mid, cloth.face), "{t}");
-            let at = |x: usize, y: usize| loom.cover[y * PAGE + x];
-            for y in 1..PAGE - 1 {
-                for x in 1..PAGE - 1 {
-                    let round = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)];
-                    holes += i32::from(at(x, y) < 0.5 && round.iter().all(|a| *a > 0.9));
+        // 넓은 곳에서 흔들릴 때와, 벽을 등지고 늘어질 때.
+        for (room, sway, most) in [
+            ("######\n#....#\n#....#\n#....#\n#..P.#\n######", 1., 60),
+            ("######\n#....#\n#....#\n##...#\n##P..#\n######", 0., 24),
+        ] {
+            let s = Stage::with(room);
+            let (mut cloth, mut loom) = (Tails::default(), Loom::default());
+            let mut holes = 0;
+            for t in 0..240 {
+                let mut p = pull(&s);
+                p.neck += vec2((t as f32 * 0.21).sin() * 9., (t as f32 * 0.13).cos() * 12.) * sway;
+                if sway > 0. {
+                    p.face = if t / 50 % 2 == 0 { 1. } else { -1. };
+                }
+                cloth.tick(&p);
+                let mid = Vec2::splat(PAGE as f32 * 0.5);
+                let anew = loom.weave(&cloth.now, mid, cloth.face);
+                assert!(anew || sway == 0., "{t}");
+                assert!(!loom.weave(&cloth.now, mid, cloth.face), "{t}");
+                let at = |x: usize, y: usize| loom.cover[y * PAGE + x];
+                for y in 1..PAGE - 1 {
+                    for x in 1..PAGE - 1 {
+                        let round = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)];
+                        holes += i32::from(at(x, y) < 0.9 && round.iter().all(|a| *a > 0.9));
+                    }
                 }
             }
+            assert!(holes < most, "{holes} {sway}");
         }
-        assert!(holes < 24, "{holes}");
     }
     #[test]
     fn the_cloth_hangs_down_when_a_wall_is_close_behind() {
