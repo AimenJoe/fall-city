@@ -177,7 +177,7 @@ impl Stage {
             self.events.push(Event::Smash(at));
             if b.kind == Kind::Crab {
                 // 작은 것은 줄줄이 뚫고 간다.
-                self.freeze = 4;
+                self.freeze = self.freeze.max(4);
                 self.burst(j);
                 continue;
             }
@@ -207,16 +207,21 @@ impl Stage {
                 }
             }
             (Kind::Crab, Mood::Walk) => {
-                let near = up && to.x.abs() < 230. && to.y.abs() < 70.;
-                if near && to.x * f.face < 0. {
-                    f.face = to.x.signum();
-                }
-                if near && f.ground && f.age > 30 && self.map.sees(f.mid(), hero) {
-                    f.go(Mood::Tell);
-                    events.push(Event::Tell(f.mid()));
-                } else if f.ground {
-                    let want = f.face * if near { 2.1 } else { 1.1 };
-                    f.v.x += (want - f.v.x).clamp(-0.4, 0.4);
+                // A walking crab absorbs the blow before it can step back in.
+                if f.flash > 0 {
+                    f.v.x *= 0.88;
+                } else {
+                    let near = up && to.x.abs() < 230. && to.y.abs() < 70.;
+                    if near && to.x * f.face < 0. {
+                        f.face = to.x.signum();
+                    }
+                    if near && f.ground && f.age > 30 && self.map.sees(f.mid(), hero) {
+                        f.go(Mood::Tell);
+                        events.push(Event::Tell(f.mid()));
+                    } else if f.ground {
+                        let want = f.face * if near { 2.1 } else { 1.1 };
+                        f.v.x += (want - f.v.x).clamp(-0.4, 0.4);
+                    }
                 }
             }
             (Kind::Crab, Mood::Tell) => {

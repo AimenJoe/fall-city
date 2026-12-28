@@ -48,6 +48,56 @@ struct Bit {
     turn: f32,
 }
 const STRIDE: f32 = 88.;
+
+// Keep the same grip while the boots catch up. A full reversal takes at
+// least nine simulation ticks. Small speed changes don't toggle the pose.
+#[derive(Default)]
+struct SwingLegs {
+    frame: u8,
+    wait: u8,
+}
+impl SwingLegs {
+    fn step(&mut self, hanging: bool, forward: f32) {
+        if !hanging {
+            *self = Self::default();
+            return;
+        }
+        if self.wait > 0 {
+            self.wait -= 1;
+            return;
+        }
+        let target = (2.0 + forward * 0.28).clamp(0., 5.);
+        if (target - self.frame as f32).abs() > 0.7 {
+            if target > self.frame as f32 {
+                self.frame += 1;
+            } else {
+                self.frame -= 1;
+            }
+            self.wait = 1;
+        }
+    }
+}
+fn slash_cell(age: u8) -> usize {
+    if age < T.windup {
+        24 + age as usize * 3 / T.windup as usize
+    } else if age < T.windup + T.active {
+        27
+    } else {
+        28 + usize::from(age - T.windup - T.active >= 3)
+    }
+}
+fn painted_cell(index: usize, legs: u8) -> usize {
+    match index {
+        0..=31 => 12,
+        32..=63 => (index - 32) * 12 / 32,
+        64..=77 => 14,
+        78..=89 => 15,
+        90..=93 => 13,
+        94..=95 => 12,
+        _ => 18 + legs as usize,
+    }
+}
+
 pub struct Show {
     // Keep one costume resident. The original hero remains a control for comparison.
     costume: usize,
@@ -56,6 +106,7 @@ pub struct Show {
     impact: Option<(Vec2, u8)>,
     sprite: Option<(Texture2D, Texture2D)>,
     travel: f32,
+    legs: SwingLegs,
     idle: u32,
     landing: u8,
     grabbing: u8,
@@ -134,6 +185,7 @@ impl Show {
             impact: None,
             sprite: None,
             travel: 0.,
+            legs: SwingLegs::default(),
             idle: 0,
             landing: 0,
             grabbing: 0,
@@ -184,6 +236,7 @@ impl Show {
     }
     pub fn reset(&mut self, s: &Stage) {
         self.travel = 0.;
+        self.legs = SwingLegs::default();
         self.idle = 0;
         self.time = 0;
         self.lean = 0.;
@@ -283,11 +336,11 @@ impl Show {
                 self.jolt(0.14);
             }
             Event::Hit(p, hard) => {
-                self.impact = Some((p, if hard { 6 } else { 4 }));
+                self.impact = Some((p, if hard { 8 } else { 6 }));
                 let (n, s) = if hard { (16, 12.) } else { (8, 8.) };
                 self.spray(p, n, s, 13., HOT, Look::Spark, 16.);
                 self.ring(p, if hard { 64. } else { 38. }, PALE, 12.);
-                self.jolt(if hard { 0.4 } else { 0.18 });
+                self.jolt(if hard { 0.48 } else { 0.31 });
             }
             Event::Clang(p) => {
                 self.spray(p, 14, 9., 14., PALE, Look::Spark, 14.);
@@ -389,6 +442,7 @@ impl Show {
         } else {
             0
         };
+        self.legs.step(s.hanging(), h.v.x * h.face);
         self.lean += ((h.v.x * 0.018).clamp(-0.3, 0.3) - self.lean) * 0.25;
         self.cam_was = self.cam;
         let speed = h.v.length();
@@ -1184,18 +1238,12 @@ impl Show {
                 }
                 _ => 0.,
             };
-            // The painted trial shares combat poses and the existing hand pivot.
-            if self.costume == 0 && index < 128 {
-                let cell = match index {
-                    0..=31 => 6,
-                    32..=63 => (index - 32) * 6 / 32,
-                    64..=77 => 8,
-                    78..=89 => 9,
-                    90..=93 => 7,
-                    94..=95 => 6,
-                    _ if h.v.x * h.face > 4. => 11,
-                    _ => 10,
-                };
+            // Keep airborne and vertical attacks on the articulated sheet.
+            let slash = h
+                .swing
+                .filter(|_| (128..160).contains(&index) && h.ground && h.swing_dir.y == 0.);
+            if self.costume == 0 && (index < 128 || slash.is_some()) {
+                let cell = slash.map_or_else(|| painted_cell(index, self.legs.frame), slash_cell);
                 let scale = size * (1.2 / 1.8);
                 draw_texture_ex(
                     &self.cels,
@@ -1357,15 +1405,19 @@ impl Show {
         } else {
             (82., -FRAC_PI_2 - 0.4 * h.face, TAU * h.face)
         };
-        let n = 22;
-        let head = (k * 1.7).min(1.);
+        // The first live tick can freeze. The edge must already cross the target.
+        let n = 36;
+        let head = (0.56 + 0.44 * (1. - (1. - k * 2.5).max(0.).powi(2))).min(1.);
+        let tail = k * k;
+        let light = (1. - k * k).max(0.);
         for i in 0..n {
             let u = i as f32 / n as f32;
             if u > head {
                 break;
             }
             let v = (i + 1) as f32 / n as f32;
-            let thick = (1. - (head - u) * 1.25).max(0.) * (1. - k * k);
+            let phase = ((u - tail) / (head - tail)).clamp(0., 1.);
+            let thick = (phase * (1. - phase) * 4.).sqrt() * light;
             if thick <= 0. {
                 continue;
             }
@@ -1373,13 +1425,17 @@ impl Show {
                 Vec2::from_angle(from + arc * u),
                 Vec2::from_angle(from + arc * v),
             );
-            let w = if rush { 34. } else { 25. } * thick;
+            let w = if rush { 29. } else { 19. } * thick;
             let c = if rush { HOT } else { PALE };
             let (p0, p1) = (mid + a * r, mid + b * r);
             let (q0, q1) = (mid + a * (r - w), mid + b * (r - w));
-            draw_triangle(p0, p1, q0, fade(c, 0.9));
-            draw_triangle(q0, p1, q1, fade(c, 0.9));
-            draw_line(p0.x, p0.y, p1.x, p1.y, 3., fade(THREAD, 0.9));
+            let inner = mid + a * (r - w * 1.6);
+            let next = mid + b * (r - w * 1.6);
+            draw_triangle(q0, q1, inner, fade(THREAD, light * 0.62));
+            draw_triangle(inner, q1, next, fade(THREAD, light * 0.62));
+            draw_triangle(p0, p1, q0, fade(c, light * 0.95));
+            draw_triangle(q0, p1, q1, fade(c, light * 0.95));
+            draw_line(p0.x, p0.y, p1.x, p1.y, 3., fade(WHITE, light));
         }
     }
     fn pieces(&self) {
@@ -1464,5 +1520,47 @@ impl Show {
             }
             self.part(sheet::BELL, p, 0., false, Vec2::splat(0.42), c);
         }
+    }
+}
+
+#[cfg(test)]
+mod cel_tests {
+    use super::*;
+    #[test]
+    fn slash_reaches_forward_only_during_active_ticks() {
+        assert_eq!(slash_cell(0), 24);
+        assert_eq!(slash_cell(T.windup - 1), 26);
+        assert_eq!(slash_cell(T.windup), 27);
+        assert_eq!(slash_cell(T.windup + T.active - 1), 27);
+        assert_eq!(slash_cell(T.windup + T.active), 28);
+        assert_eq!(slash_cell(T.windup + T.active + T.recovery - 1), 29);
+    }
+    #[test]
+    fn one_stride_covers_both_contacts_without_skipping_art() {
+        let mut frames: Vec<_> = (32..64).map(|i| painted_cell(i, 0)).collect();
+        frames.dedup();
+        assert_eq!(frames, (0..12).collect::<Vec<_>>());
+    }
+    #[test]
+    fn hanging_reverses_through_every_pose_and_ignores_jitter() {
+        let mut legs = SwingLegs::default();
+        let mut trace = vec![legs.frame];
+        for speed in [18., -18.] {
+            for _ in 0..12 {
+                legs.step(true, speed);
+                trace.push(legs.frame);
+            }
+        }
+        trace.dedup();
+        assert_eq!(trace, [0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0]);
+        for _ in 0..10 {
+            legs.step(true, 0.);
+        }
+        for speed in [1.8, 1.7, 1.9, -2.0] {
+            legs.step(true, speed);
+            assert_eq!(legs.frame, 2);
+        }
+        legs.step(false, 20.);
+        assert_eq!(painted_cell(96, legs.frame), 18);
     }
 }

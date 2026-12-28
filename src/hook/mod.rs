@@ -1,6 +1,8 @@
 //! 문 없이 이어진 구간에서 갈고리로 노는 시험판. 기준과 까닭은 docs/decisions/0010.
 //! 규칙만 있고 그리지 않는다. 그리기는 draw.rs, 소리는 sound.rs.
 mod draw;
+const CUT_STOP: u8 = 5;
+const RUSH_STOP: u8 = 8;
 mod foe;
 mod map;
 mod play;
@@ -422,11 +424,8 @@ impl Stage {
             } else {
                 raw
             };
-        if self.freeze > 0 {
-            self.freeze -= 1;
-            return;
-        }
-        self.ticks += 1;
+        // On the last frozen tick alpha resumes. Never interpolate back
+        // to the position just before contact.
         self.hero.was = self.hero.at;
         for f in &mut self.foes {
             f.was = f.at;
@@ -434,6 +433,11 @@ impl Stage {
         for s in &mut self.slabs {
             s.was = s.at;
         }
+        if self.freeze > 0 {
+            self.freeze -= 1;
+            return;
+        }
+        self.ticks += 1;
         for b in &mut self.bells {
             b.sway = b.sway.saturating_sub(1);
         }
@@ -733,8 +737,12 @@ impl Stage {
         }
         // 좌우
         if h.ground && !hanging {
-            let want = x * T.run;
-            let rate = if x == 0. || h.v.x.abs() > T.run {
+            // Plant the foot for the cut. Never brake a launch, jump or grapple.
+            let plant = h.swing.is_some_and(|age| age <= T.windup) && h.v.length() <= T.run + 0.01;
+            let want = x * T.run * if plant { 0.68 } else { 1. };
+            let rate = if plant {
+                T.run / 3.
+            } else if x == 0. || h.v.x.abs() > T.run {
                 T.run_brake
             } else {
                 T.run_accel
@@ -1000,13 +1008,13 @@ impl Stage {
             if block {
                 // 앞치마 갑옷. 검은 튕기고 곧바로 되받아친다.
                 self.events.push(Event::Clang((p + mid) * 0.5));
-                self.freeze = 4;
+                self.freeze = self.freeze.max(4);
                 self.hero.v.x = (mid.x - p.x).signum() * 8.;
                 self.foes[i].provoke();
                 continue;
             }
             let hit = if rush { 2 } else { 1 };
-            self.freeze = if rush { 6 } else { 3 };
+            self.freeze = self.freeze.max(if rush { RUSH_STOP } else { CUT_STOP });
             self.events.push(Event::Hit(p, rush));
             let push = (p.x - mid.x).signum() * if rush { 7. } else { 3.5 };
             if self.foes[i].wound(hit, push) {
@@ -1047,7 +1055,7 @@ impl Stage {
             return;
         }
         b.rung = true;
-        self.freeze = 6;
+        self.freeze = self.freeze.max(6);
         self.hero.hp = HP;
         if self.rung() == self.bells.len() {
             self.done = Some(self.clock);
