@@ -163,18 +163,28 @@ fn hook_button(width: f32, large: bool, i: usize) -> (Vec2, f32) {
     let (x, y, r) = [(100., 104., 72.), (242., 74., 54.), (86., 246., 54.)][i];
     (vec2(width - 32. - (x - 32.) * s, 540. - y * s), r * s)
 }
-/// 오른쪽 끝으로 갈수록 카메라가 더 따라가는 거리. 주인공이 회피 버튼 밑에 들어가지 않게 한다.
-fn thumb_shift(x: f32, width: f32, large: bool) -> f32 {
-    const EASE: f32 = 200.;
-    let (dodge, r) = button(width, large, 2);
-    // 몸의 반폭 14에 여유 20을 둔다.
-    let limit = dodge.x - r - 34.;
-    let over = (x - 480. + width * 0.5 - limit + EASE).max(0.);
-    if over < 2. * EASE {
-        over * over / (4. * EASE)
-    } else {
-        over - EASE
+/// 화면 좌표에서 조작부에 닿기 전에 서서히 카메라를 따라 보낸다.
+/// 원점은 스틱 중심 120, 바깥 고리 96. 움직임과 충돌은 월드 좌표 그대로다.
+fn touch_shift(screen_x: f32, right: f32, margin: f32) -> f32 {
+    fn ease(distance: f32) -> f32 {
+        const RAMP: f32 = 94.;
+        if distance >= RAMP {
+            distance
+        } else {
+            (distance + RAMP).max(0.).powi(2) / (4. * RAMP)
+        }
     }
+    ease(screen_x - right + margin) - ease(216. + margin - screen_x)
+}
+#[cfg(feature = "dev")]
+pub(crate) fn hook_shift(x: f32, width: f32) -> f32 {
+    // 큰 버튼을 기준으로 손·발 56과 카메라 흔들림 15를 비운다.
+    let (jump, r) = hook_button(width, true, 1);
+    touch_shift(x, jump.x - r, 72.)
+}
+fn thumb_shift(x: f32, width: f32, large: bool) -> f32 {
+    let (jump, r) = button(width, large, 1);
+    touch_shift(x - 480. + width * 0.5, jump.x - r, 38.)
 }
 /// 감시자의 탄은 선 사람의 머리 위로 지나간다. 뛰어올라 정면으로 베어야 닿는다.
 fn shot_tip(w: &World) -> (&'static str, usize) {
@@ -293,6 +303,9 @@ impl Panel {
     }
     fn choices(&self) -> &'static [&'static str] {
         match self.page {
+            Pause if self.hook && self.resume.is_some() => {
+                &["계속하기", "설정", "첫 화면", "다시 시작", "탐험 이어하기"]
+            }
             Pause if self.hook => &["계속하기", "설정", "첫 화면", "다시 시작"],
             Pause if cfg!(feature = "dev") => &[
                 "계속하기",
@@ -412,6 +425,12 @@ impl Panel {
         }
         match self.page {
             Pause if self.hook => {
+                if i == 4 && self.resume.is_some() {
+                    self.hook = false;
+                    ui.begin = Some(Begin::Resume);
+                    self.open(Play);
+                    return;
+                }
                 ui.reset = i == 3;
                 self.hook = i != 2;
                 self.open([Play, Settings, Title, Play][i]);
@@ -1043,6 +1062,9 @@ impl Panel {
         if s.hero.holding.is_some() && s.throws == 0 {
             return self.device("갈고리로 던지기", "B   던지기", "K   던지기");
         }
+        if s.hooks == 0 && time < 80 {
+            return "종 셋을 찾아 울려 보세요";
+        }
         if s.hooks == 0 && (80..380).contains(&time) {
             return self.device("갈고리를 눌러 보세요", "B를 눌러 보세요", "K를 눌러 보세요");
         }
@@ -1396,7 +1418,12 @@ impl Panel {
             self.caption(hint, x, 52.);
         }
         if arrived {
-            self.pill(ARRIVED, vec2(x, 97.), 18, BRASS);
+            self.pill(
+                &format!("{}   ·   {ARRIVED}", place_name(w.route.checkpoint)),
+                vec2(x, 97.),
+                18,
+                BRASS,
+            );
         }
         let pulse = 0.5 + 0.5 * (w.ticks as f32 * 0.1).sin();
         if w.echo.ready() {
@@ -1734,6 +1761,7 @@ impl Panel {
                 }
             }
             let suffix = match (self.page, i) {
+                (Pause, 4) if self.hook => self.resume.map_or("", place_name),
                 (Title, 0) => self.resume.map_or("", place_name),
                 (Armory, 0..=2) if i == self.weapon as usize => "   장착",
                 (Armory, 3) => {
@@ -1780,11 +1808,12 @@ impl Panel {
                 }
                 _ => "",
             };
-            let gap = if self.page == Title && !suffix.is_empty() {
-                "   "
-            } else {
-                ""
-            };
+            let gap =
+                if (self.page == Title || self.hook && self.page == Pause) && !suffix.is_empty() {
+                    "   "
+                } else {
+                    ""
+                };
             if self.page == Settings && i < 4 {
                 self.label(name, p - vec2(86., 0.), 23, WHITE, false);
                 self.label(suffix.trim(), p + vec2(135., 0.), 22, ICE, false);
@@ -1805,13 +1834,18 @@ impl Panel {
             return;
         }
         let hint = match self.page {
-            Title if self.touch && self.resume.is_none() => "",
+            Title if cfg!(feature = "dev") && self.focus + 2 >= self.choices().len() => {
+                "연습은 탐험 기록을 바꾸지 않습니다"
+            }
+            Title if self.focus == 2 => "연습은 탐험 기록을 바꾸지 않습니다",
+            Title if self.focus == 3 && self.resume.is_some() => "이 기기의 탐험 기록이 지워집니다",
+            Title if self.focus == 1 => "설정은 이 기기에 자동으로 저장됩니다",
             Title if self.resume.is_some() => "이어하기는 마지막 거점에서 시작합니다",
             Title if self.hide_tips => "설정에서 플레이 안내를 켤 수 있습니다",
             Title => self.device(
-                "멈춤 메뉴에서 조작법을 다시 볼 수 있습니다",
-                "왼쪽 스틱으로 이동   /   A로 선택",
-                "방향키로 이동   /   Enter로 선택",
+                "오른쪽 시장에 도착하면 자동 저장됩니다",
+                "A로 선택   /   시장에 도착하면 자동 저장",
+                "Enter로 선택   /   시장에 도착하면 자동 저장",
             ),
             Armory if self.parent == Title => "연습은 탐험 기록을 바꾸지 않습니다",
             Armory => "무기는 공격이 끝난 뒤 바뀝니다",
@@ -2017,6 +2051,7 @@ mod tests {
                 for x in 14..=946 {
                     let x = x as f32;
                     let screen = x - 480. - thumb_shift(x, width, large) + width * 0.5;
+                    assert!(screen >= 254. - 0.01);
                     assert!(screen + 14. <= dodge.x - r - 19.9, "{width} {large} {x}");
                     // 오른쪽으로 걷는데 화면에서 왼쪽으로 밀리지 않는다.
                     assert!(screen >= last, "{width} {large} {x}");
@@ -2026,6 +2061,26 @@ mod tests {
         }
         // 852×393에서는 방 가운데까지 화면이 움직이지 않는다.
         assert_eq!(thumb_shift(480., 1170., false), 0.);
+    }
+    #[cfg(feature = "dev")]
+    #[test]
+    fn cel_touch_clearance_survives_zoom_and_shake() {
+        for (w, h) in [(568., 320.), (1024., 768.), (844., 390.)] {
+            let width = (540_f32 * w / h).max(960.);
+            let (jump, r) = hook_button(width, true, 1);
+            for zoom in [0.87, 1.] {
+                let mut last = 0.;
+                for x in -200..width as i32 + 200 {
+                    let x = x as f32;
+                    let projected = x - hook_shift(x, width);
+                    assert!(projected >= last - 0.001);
+                    last = projected;
+                    // 손과 발 반경 56, 최대 흔들림 15.
+                    assert!(projected - 71. * zoom > 216.);
+                    assert!(projected + 71. * zoom < jump.x - r);
+                }
+            }
+        }
     }
     #[test]
     fn vertical_gaze_has_neutral_zone() {

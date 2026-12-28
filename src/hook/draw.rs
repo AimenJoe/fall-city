@@ -1502,7 +1502,14 @@ impl Show {
     }
     /// 구간을 그리고 화면 좌표로 되돌릴 카메라는 부른 쪽이 다시 세운다.
     pub fn world(&self, s: &Stage, sky: &Texture2D, screen: Vec2, alpha: f32) {
-        let (c, size) = self.view(s, screen, alpha);
+        let (mut c, size) = self.view(s, screen, alpha);
+        if self.touch {
+            // 화면 효과까지 반영한 좌표를 기준으로 조작부의 여백을 확보한다.
+            let zoom = screen.x / size.x;
+            let hero = mix(s.hero.was, s.hero.at, alpha) + BODY * 0.5;
+            let x = (hero.x - c.x) * zoom + screen.x * 0.5;
+            c.x += crate::interface::hook_shift(x, screen.x) / zoom;
+        }
         let left = c - size * 0.5;
         self.far(s, sky, c, size);
         let mut camera = Camera2D::from_display_rect(Rect::new(left.x, left.y, size.x, size.y));
@@ -2447,6 +2454,40 @@ impl Show {
                 draw_circle(p.x, 41., 14., fade(BRASS, 0.26));
             }
             self.part(sheet::BELL, p, 0., false, Vec2::splat(0.42), c);
+        }
+    }
+}
+
+#[cfg(test)]
+mod touch_tests {
+    use super::*;
+    #[test]
+    fn wall_grip_and_carried_hands_clear_the_stick() {
+        let mut s = Stage::with("#P...#\n#....#\n#....#\n#....#\n#....#\n######");
+        s.hero.ground = false;
+        let core = s.hero.at + BODY * 0.5;
+        let feet = cel::Footing::default();
+        let x = core.x - crate::interface::hook_shift(core.x, 960.);
+        for face in [-1., 1.] {
+            s.hero.face = face;
+            s.rope = Rope::Stuck {
+                at: core + vec2(-20., -130.),
+                len: 132.,
+                foe: None,
+                crack: false,
+                age: 9,
+            };
+            for angle in -12..=12 {
+                let hand = cel::hand(&s, &feet, angle as f32 / 10.);
+                assert!(x + hand.x - 15. > 216.);
+            }
+            for [gx, gy] in crate::hook::cel_map::GRASP {
+                let grip = vec2(face * gx as f32, -(gy as f32));
+                for angle in [-0.13, 0.13] {
+                    let hand = grip.rotate(Vec2::from_angle(angle));
+                    assert!(x + hand.x - 15. > 216.);
+                }
+            }
         }
     }
 }
