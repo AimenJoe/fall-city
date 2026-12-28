@@ -52,10 +52,46 @@ pub(super) fn hold(s: &Stage, footing: &Footing) -> Hold {
     }
     footing.kept.map_or_else(|| reach(s, footing), |k| k.0)
 }
+/// 몸 가운데에서 `side` 쪽 벽까지. 발에서 잰 높이마다 보고, 멀면 60에서 그친다.
+fn gap(s: &Stage, side: f32, heights: &[f32]) -> f32 {
+    let foot = s.hero.at + vec2(BODY.x * 0.5, BODY.y);
+    let wall = |y: &f32| {
+        let cells = (0..5).map(|i| Cell::at(foot + vec2(i as f32 * 15. * side, -y)));
+        let hit = cells.into_iter().find(|c| s.map.get(*c).blocks())?;
+        // 그 칸에서 몸 쪽을 보는 면까지.
+        let face = (hit.0 as f32 + if side > 0. { 0. } else { 1. }) * crate::hook::TILE;
+        Some(((face - foot.x) * side).clamp(0., 60.))
+    };
+    heights.iter().filter_map(wall).fold(60., f32::min)
+}
+
+/// 앞의 벽에 걸고 바짝 당겨져 짧은 줄을 쥐었는가. 그때는 벽까지의 거리를 준다.
+/// 두 발로 벽을 딛고 손은 고리 옆을 짚는다.
+fn braced(s: &Stage, was: bool) -> Option<f32> {
+    // 한 번 짚은 벽은 조금 멀어져도 놓지 않는다.
+    let spare = if was { 12. } else { 0. };
+    let near = matches!(s.rope, Rope::Stuck { foe: None, .. })
+        && line(s).is_some_and(|d| d.y > -34. && d.y < 34. + spare && d.x * s.hero.face > 8.);
+    if !near || s.hero.ground || s.hero.swing.is_some() {
+        return None;
+    }
+    let far = |heights: &[f32]| gap(s, s.hero.face, heights);
+    // 발과 손이 모두 닿을 벽이라야 한다.
+    let (low, high) = (far(&[14.]), far(&[50.]));
+    (low.max(high) < 36. + spare).then_some(low.min(high))
+}
+
+/// 벽을 짚은 자세로 그리는 동안의 벽까지 거리.
+fn braces(s: &Stage, footing: &Footing) -> Option<f32> {
+    braced(s, footing.brace).filter(|_| hold(s, footing) == Hold::Reach)
+}
 /// 지금 틱만 보고 고른 자세.
 fn reach(s: &Stage, footing: &Footing) -> Hold {
     if footing.planted(s) {
         return Hold::Tow;
+    }
+    if footing.brace {
+        return Hold::Reach;
     }
     // 줄을 타고 고리보다 조금 높이 솟을 때까지는 매달린 자세를 지킨다. 고리로 날아가는
     // 줄도 걸린 뒤와 같은 자로 재야, 걸리는 틱에 자세가 바뀌지 않는다.
@@ -123,10 +159,24 @@ pub(super) fn sway(s: &Stage, footing: &Footing, now: f32, reach: f32) -> f32 {
             let room = 0.22 + 0.88 * (clearance(s) / 70.).min(1.);
             d.x.atan2((-d.y).max(1.)).clamp(-room, room) * taut
         }
+        // 벽을 딛고 뒤로 버틴다.
+        Some(_) if braces(s, footing).is_some() => -0.3 * s.hero.face,
         _ => 0.,
     };
+    // 벽이 가까우면 그쪽으로 눕지 않는다. 투구와 주먹이 돌 속에 묻힌다. 곧 닿을 벽도 미리 본다.
+    let lean = |side: f32| {
+        let far = gap(s, side, &[40., 56., 72.]) - (s.hero.v.x * side * 2.).max(0.);
+        ((far - 17.) / 28.).min(far / 51.).clamp(0.05, 0.9).asin()
+    };
+    let (left, right) = (-lean(-1.), lean(1.));
+    let goal = goal.clamp(left, right);
+    let rate = if (left..=right).contains(&now) {
+        0.24
+    } else {
+        0.5
+    };
     // 줄을 감아 오를 때는 한 번 당길 때마다 몸이 살짝 튕긴다.
-    now + (goal + reach * 0.1 - now) * 0.24
+    now + (goal + reach * 0.1 - now) * rate
 }
 
 /// 고리에 바짝 당겨지면 주먹이 고리를 뚫지 않을 만큼 몸을 조금 낮춰 그린다.
@@ -135,6 +185,11 @@ pub(super) fn sink(s: &Stage, footing: &Footing) -> Vec2 {
         Some(d) if s.hanging() && hold(s, footing) == Hold::Hang => {
             (FIST.length() - d.length()).clamp(0., 22.)
         }
+        // 뻗은 손과 디딘 발이 벽 면에 놓이게 몸을 조금 물린다.
+        Some(_) => match braces(s, footing) {
+            Some(far) => return vec2((far - 26.).clamp(-11., 10.) * s.hero.face, 0.),
+            None => 0.,
+        },
         _ => 0.,
     };
     vec2(0., near)
@@ -151,7 +206,7 @@ pub(super) fn hand(s: &Stage, footing: &Footing, sway: f32) -> Vec2 {
         // 매달리지 않고 베는 동안에는 줄이 허리에 걸린다.
         _ if s.hero.swing.is_some() && !hangs(s, footing) => CORE,
         Hold::Hang => CORE + sink(s, footing) + turn.rotate(FIST * side),
-        Hold::Reach => CORE + turn.rotate(REACH * side - CORE),
+        Hold::Reach => CORE + sink(s, footing) + turn.rotate(REACH * side - CORE),
         Hold::Tow => REACH * side,
     }
 }
@@ -198,6 +253,8 @@ pub(super) struct Footing {
     /// 공중에서 베기 시작할 때 매달려 있었는가, 그리고 그 베기의 나이. 도중에 줄을
     /// 걸거나 놓아도 휘두르던 검은 그 몸짓으로 끝난다.
     cut: Option<(bool, u8)>,
+    /// 벽을 짚었는가. 놓은 줄이 돌아오는 동안에도 다시 매달리지 않는다.
+    brace: bool,
 }
 /// 공중에서 한 번 잡은 자세를 지키는 틱.
 const KEEP: u8 = 7;
@@ -217,6 +274,8 @@ impl Footing {
             // 달리다 낮은 천장에 걸면 여러 틱을 낮게 떠 간다.
             self.set &= self.off < 8 && s.hero.v.y.abs() < 3.;
         }
+        self.brace =
+            braced(s, self.brace).is_some() || self.brace && matches!(s.rope, Rope::Back { .. });
         let now = (!matches!(s.rope, Rope::Idle)).then(|| reach(s, self));
         self.kept = now.map(|now| match self.kept {
             Some((old, n)) if old == now => (old, n.saturating_add(1)),
@@ -440,6 +499,10 @@ pub(super) fn halt(age: u8) -> Option<usize> {
         21..=22 => Some(64),
         23..=25 => Some(68),
         26..=28 => Some(69),
+        // 검을 앞에 둔 채 내려앉아 멈출 때는 그대로 웅크렸다 일어선다.
+        31..=33 => Some(30),
+        34..=37 => Some(31),
+        38..=40 => Some(186),
         _ => None,
     }
 }
@@ -584,9 +647,12 @@ impl Frame {
             pose.swing
         };
         let back = pose.rewind.filter(|_| level.is_some());
+        // 달리면서 벤 첫 타는 검을 앞으로 돌려놓지 않는다. 뒤에 둔 채로 다시 달린다.
+        let runs = h.v.x * h.face > 0.8;
+        let first = level.map(|t| if h.chain < 2 && runs { t.min(12) } else { t });
         let combo = back
             .filter(|_| h.chain == 2)
-            .or(level.and_then(|t| palm_frame(h.chain.max(1), t)))
+            .or(first.and_then(|t| palm_frame(h.chain.max(1), t)))
             .map(|cell| (Sheet::Palm, cell, vec2(288., 192.), 41.))
             .or(back
                 .or(level.and_then(|t| followup_frame(h.chain, t)))
@@ -632,6 +698,8 @@ pub(super) struct Body {
     pub face: f32,
     pub neck: Vec2,
     pub lean: f32,
+    /// 검이 몸 앞에 있는가.
+    pub ahead: bool,
 }
 
 impl Body {
@@ -653,8 +721,23 @@ impl Body {
             face: pose.face,
             neck: at - pose.foot,
             lean: spot[2] * pose.face + f.swing,
+            ahead: match f.sheet {
+                Sheet::Moves => front(f.cell),
+                // 다 베고 검을 앞으로 거두는 칸들.
+                Sheet::Arc => matches!(f.cell, 11 | 23 | 34 | 35 | 39 | 40 | 44 | 45 | 48..=50),
+                Sheet::Palm => f.cell > 13,
+                Sheet::Followups => matches!(f.cell, 13..=16 | 23..),
+            },
         }
     }
+}
+
+/// 검이 몸 앞에 있는 칸. 달리는 칸에서는 늘 뒤에 있다.
+fn front(cell: usize) -> bool {
+    matches!(
+        cell,
+        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191
+    )
 }
 
 /// 이어서 도는 칸들은 한 갈래다.
@@ -1175,6 +1258,51 @@ mod tests {
             })
             .collect();
         assert!(seen.iter().all(|h| *h == Hold::Hang), "{seen:?}");
+    }
+    #[test]
+    fn a_body_pulled_to_a_wall_braces_against_it_and_keeps_its_head_out() {
+        let room = format!("########\n{}########", "#......#\n".repeat(6));
+        for face in [-1., 1.] {
+            let mut s = Stage::with(&room.replacen("#......#", "#P.....#", 1));
+            let wall = if face > 0. { 7. } else { 1. } * crate::hook::TILE;
+            s.hero.at = vec2(wall - BODY.x * 0.5 - face * 22., 130.);
+            s.hero.ground = false;
+            s.hero.face = face;
+            let core = s.hero.at + vec2(BODY.x * 0.5, BODY.y) + CORE;
+            assert_eq!(gap(&s, face, &[50.]), 22.);
+            let hook = |s: &mut Stage, rise: f32| {
+                s.rope = Rope::Stuck {
+                    at: vec2(wall, core.y - rise),
+                    len: 24.,
+                    foe: None,
+                    crack: false,
+                    age: 9,
+                };
+            };
+            // 고리가 가슴 높이면 벽을 짚고 뒤로 버틴다.
+            hook(&mut s, 6.);
+            let mut feet = Footing::default();
+            feet.step(&s);
+            assert_eq!(hold(&s, &feet), Hold::Reach);
+            let lean = (0..40).fold(0., |now, _| sway(&s, &feet, now, 0.));
+            assert!(lean * face < -0.2, "{lean}");
+            // 고리가 높으면 매달리되 벽 쪽으로 눕지 않는다.
+            hook(&mut s, 60.);
+            let mut feet = Footing::default();
+            feet.step(&s);
+            assert_eq!(hold(&s, &feet), Hold::Hang);
+            let lean = (0..40).fold(1.1 * face, |now, _| sway(&s, &feet, now, 0.));
+            assert!((0. ..0.25).contains(&(lean * face)), "{lean}");
+        }
+    }
+    #[test]
+    fn a_sword_held_in_front_is_known_before_the_run_takes_it_back() {
+        // 달리는 칸과 검을 뒤로 넘기는 칸에서는 검이 뒤에 있다.
+        assert!((8..=23).chain(113..=115).all(|c| !front(c)));
+        // 검을 앞에 든 채 멈출 때는 앞에 든 칸만 지난다.
+        let cells: Vec<_> = (31..=40).map(|n| halt(n).unwrap()).collect();
+        assert!(cells.iter().all(|c| front(*c)));
+        assert_eq!((cells[0], cells[9], halt(41)), (30, 186, None));
     }
     #[test]
     fn a_body_close_to_the_floor_does_not_lie_down() {

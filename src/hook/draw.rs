@@ -315,6 +315,9 @@ pub struct Show {
     climb: u16,
     length: Option<f32>,
     /// 공중 베기의 마지막 빛과 내려앉은 뒤로 지난 틱.
+    /// 앞 틱에 검이 몸 앞에 있었는가, 그리고 그 검을 뒤로 넘기는 데 남은 틱.
+    ahead: bool,
+    gather: u8,
     ember: Option<(Crescent, u8)>,
     /// 맞고 뒤로 뜬 뒤로 지난 틱.
     tossed: u8,
@@ -501,6 +504,8 @@ impl Show {
             climb: 0,
             length: None,
             ember: None,
+            ahead: false,
+            gather: 0,
             tossed: 0,
             righting: 0,
             soar: None,
@@ -555,6 +560,7 @@ impl Show {
         self.grabbing = 0;
         self.recoil = 0;
         self.ember = None;
+        (self.ahead, self.gather) = (false, 0);
         self.tossed = 0;
         self.righting = 0;
         self.line = line::Line::default();
@@ -908,8 +914,23 @@ impl Show {
             self.travel = (self.travel + (h.at.x - h.was.x).abs()) % (HAUL * 3.);
         }
         let pace = if h.ground { h.v.x * h.face } else { 0. };
+        // 앞에 든 검은 달리는 다리와 함께 세 틱에 걸쳐 뒤로 넘긴다. 내려앉는 틱에는 먼저
+        // 웅크려 받고, 곧바로 멈추는 몸이면 검을 앞에 둔 채 일어선다.
+        let cuts = h.swing.is_some_and(|age| !self.lands_after(s, age));
+        let runs = pace > 0.8 && !cuts && h.holding.is_none();
+        let runs = runs && matches!(s.rope, Rope::Idle);
+        let lands = runs && self.landing == 8 && self.ahead;
+        let stops = self.gather == 4 && self.pace - pace > 0.4;
+        self.gather = match self.gather {
+            _ if !runs || stops => 0,
+            _ if lands => 4,
+            0 if self.ahead => 3,
+            n => n.saturating_sub(u8::from(s.freeze == 0)),
+        };
         // 내려앉는 발이 곧바로 딛는 발이 된다.
-        if h.ground && self.landing == 8 {
+        if self.gather == 3 {
+            self.travel = PUSH;
+        } else if h.ground && self.landing == 8 {
             self.travel = 0.;
         } else if self.pace <= 0.8 && pace > 0.8 {
             self.travel = PUSH;
@@ -919,18 +940,22 @@ impl Show {
             let toe = h.at + vec2(BODY.x * 0.5 + h.face * x, BODY.y - 4.);
             s.map.get(Cell::at(toe)).blocks()
         };
-        self.halt =
-            if pace > self.pace || !h.ground || h.swing.is_some() || matches!(self.halt, 15 | 28..)
-            {
-                0
-            } else if self.halt > 0 || self.pace > 3.5 && self.pace - pace > 0.4 {
-                // 바로 앞이 벽이면 발을 뻗지 않고 웅크렸다 일어선다.
-                (self.halt + 1).max(if blocked(20.) { 9 } else { 0 })
-            } else if threw {
-                16
-            } else {
-                0
-            };
+        self.halt = if pace > self.pace
+            || !h.ground
+            || h.swing.is_some()
+            || matches!(self.halt, 15 | 28 | 40..)
+        {
+            0
+        } else if stops {
+            31
+        } else if self.halt > 0 || self.pace > 3.5 && self.pace - pace > 0.4 {
+            // 바로 앞이 벽이면 발을 뻗지 않고 웅크렸다 일어선다.
+            (self.halt + 1).max(if blocked(20.) { 9 } else { 0 })
+        } else if threw {
+            16
+        } else {
+            0
+        };
         self.pace = pace;
         self.idle = if h.ground
             && h.v.x.abs() <= 0.8
@@ -958,7 +983,12 @@ impl Show {
                 (k < 1.).then(|| (self.crescent(s, h.at + BODY * 0.5, age, k), 0))
             }
             // 땅에 닿아 맞는 네모가 바뀌어도, 돌던 빛은 그 자리에서 잦아든다.
-            (_, Some((ring, age))) if h.ground && age < EMBER => Some((ring, age + 1)),
+            // 베다가 줄을 던져도 마찬가지다.
+            (_, Some((ring, age)))
+                if (h.ground || !matches!(s.rope, Rope::Idle)) && age < EMBER =>
+            {
+                Some((ring, age + 1))
+            }
             _ => None,
         };
         if s.freeze == 0 && h.ground && h.swing_dir.y > 0. && cut == Some(h.windup()) {
@@ -1089,6 +1119,7 @@ impl Show {
             self.ease
                 .step(&body, cel::aloft(s, &self.footing), s.freeze > 0);
         }
+        self.ahead = body.ahead;
         let pose = self.stance(s, 1.);
         self.clasp *= 0.6;
         if let (Some(at), Some(_)) = (self.yanked, h.holding) {
@@ -2269,6 +2300,7 @@ impl Show {
             // 멈춰 서는 한두 틱에 벌떡 섰다가 다시 달리지 않는다.
             0..=31 if self.skid > 0 => Some(174),
             0..=63 if self.halt > 0 => cel::halt(self.halt),
+            32..=63 if self.gather > 0 => Some([115, 114, 113, 31][self.gather as usize - 1]),
             _ => None,
         };
         let soar = self.soar.filter(|_| (64..96).contains(&index));
