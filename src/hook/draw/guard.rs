@@ -16,6 +16,8 @@ const STEP: f32 = 13.;
 const HANG: f32 = 15.;
 const LINK: Color = color_u8!(206, 142, 52, 255);
 const LANDED: f32 = -35.;
+/// 든 추의 고리 자리와 천장 사이.
+const ROOM: f32 = 40.;
 /// 내려치기 시작해 바닥에 닿을 때까지. 닿는 틱은 규칙이 때리는 틱과 같다.
 const FALL: f32 = 7.;
 /// 내리친 추가 바닥에 박혀 있는 틱.
@@ -132,7 +134,8 @@ fn toward(a: &mut f32, b: f32, step: f32) {
     *a += (b - *a).clamp(-step, step);
 }
 impl Guard {
-    pub fn tick(&mut self, f: &Foe) {
+    /// `roof`는 머리 위 천장의 높이. 든 추가 벽돌 위에 그려지지 않게 한다.
+    pub fn tick(&mut self, f: &Foe, roof: f32) {
         self.was = self.now;
         self.thud = None;
         let size = f.size();
@@ -150,6 +153,7 @@ impl Guard {
         self.turn(f);
         self.walk(f, foot, old.foot);
         self.act(f, old);
+        self.now.block.y = self.now.block.y.max(roof + ROOM);
         if fresh {
             self.was = self.now;
         }
@@ -308,7 +312,9 @@ impl Guard {
                     let goal = low
                         .lerp(mid, (k * 2.).min(1.))
                         .lerp(over, (k * 2. - 1.).max(0.));
-                    n.block += (goal - n.block) * 0.4 + (tip - last) * 0.6;
+                    // 쉬다가 되받아칠 때도 추는 끌려 올라온다.
+                    let pull = ((goal - n.block) * 0.4).clamp_length_max(22.);
+                    n.block += pull + (tip - last) * 0.6;
                     n.tilt += (-2.5 * k - n.tilt) * 0.3;
                 } else {
                     let k = ((age - fall + 1.) / FALL).clamp(0., 1.);
@@ -380,6 +386,8 @@ impl Guard {
             let q = local(p);
             let up = smooth(262., 178., p.y);
             let mut q = l.lift_leg(q).lerp(l.lift(q, 13.), up);
+            // 빈손도 물레처럼 제 자리를 따로 지나간다.
+            q = q.lerp(l.lift(local(p), local(FIST).x), fist(p));
             // 앞치마는 몸보다 늦게 따라온다.
             let skirt = smooth(108., 130., p.x) * smooth(240., 186., p.x);
             let hem = ((p.y - 180.) / 105.).clamp(0., 1.).powi(2) * skirt;
@@ -496,6 +504,11 @@ impl Look {
                 p.y + self.dip * (1. - keep),
             )
     }
+}
+/// 빈손의 가운데. 앞치마와 다리 갑옷에서 떨어진 팔뚝부터 주먹까지만 따로 돈다.
+const FIST: Vec2 = Vec2::new(243., 205.);
+fn fist(p: Vec2) -> f32 {
+    smooth(178., 222., p.x) * smooth(136., 172., p.y) * smooth(256., 236., p.y)
 }
 fn smooth(a: f32, b: f32, x: f32) -> f32 {
     ease((x - a) / (b - a))
@@ -628,7 +641,7 @@ mod tests {
                 a.stick.x = stick(t);
                 s.step(a);
                 s.events.clear();
-                g.tick(&s.foes[0]);
+                g.tick(&s.foes[0], f32::MIN);
                 (s.foes[0].clone(), g.clone())
             })
             .collect()
@@ -679,6 +692,27 @@ mod tests {
             assert!((a.lean - b.lean).abs() < 0.3);
             assert!(fast || (a.arm - b.arm).abs() < 0.31);
             assert!(fast || (a.block - b.block).length() < 26., "{a:?} {b:?}");
+            let hand = |l: Look| l.lift(local(FIST), local(FIST).x);
+            assert!((hand(a) - hand(b)).length() < 20., "{a:?} {b:?}");
+        }
+    }
+    #[test]
+    fn a_countered_block_is_hauled_and_stays_under_the_roof() {
+        let mut f = Foe::new(Kind::Guard, vec2(400., 400.));
+        f.ground = true;
+        let floor = f.at.y + f.size().y;
+        let roof = floor - 170.;
+        let mut g = Guard::default();
+        for (mood, ages) in [(Mood::Rest, 0..20), (Mood::Tell, 22..44)] {
+            for age in ages {
+                (f.mood, f.age) = (mood, age);
+                let old = g.now.block;
+                g.tick(&f, roof);
+                assert!(g.now.block.y >= roof + ROOM);
+                if mood == Mood::Tell && age < 37 {
+                    assert!((g.now.block - old).length() < 30., "{age}");
+                }
+            }
         }
     }
 }
