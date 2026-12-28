@@ -1414,9 +1414,10 @@ impl Show {
             .or(cel::flung(self.tossed, index));
         let swing = if skid.is_some() { 0. } else { swing };
         // 누운 몸은 잠깐 남았다가 실이 풀리듯 옅어진다.
-        let (foot, tint) = fall.map_or((foot, tint), |f| {
-            let foot = mix(f.was, f.at, alpha) + vec2(BODY.x * 0.5, BODY.y);
-            (foot, fade(WHITE, (h.down as f32 / 12.).min(1.)))
+        let (foot, pivot, swing, tint) = fall.map_or((foot, pivot, swing, tint), |f| {
+            // 달리던 기울기는 두고, 등이 땅에 묻히지 않게 놓는다.
+            let foot = mix(f.was, f.at, alpha) + vec2(BODY.x * 0.5, BODY.y - f.bed());
+            (foot, foot, 0., fade(WHITE, (h.down as f32 / 12.).min(1.)))
         });
         self.cel.draw(
             s,
