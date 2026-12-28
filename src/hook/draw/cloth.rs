@@ -133,6 +133,13 @@ impl Tails {
         self.was = self.now;
         self.neck_was = self.neck;
         if p.still && self.hung {
+            // 멈춘 첫 틱에 몸 그림이 바뀐다. 천은 흐르지 않고 목과 등만 따라간다.
+            let moved = self.neck != p.neck;
+            self.neck = p.neck;
+            if moved && p.painted.is_none() && p.face == self.face {
+                self.clear(p.lean);
+                self.now = self.shape(p);
+            }
             return;
         }
         let step = p.neck - self.neck;
@@ -175,18 +182,7 @@ impl Tails {
         let next = (yaw + turn.clamp(-0.85, 0.85), pitch + self.swing);
         self.trail.rotate_right(1);
         self.trail[0] = next;
-        // 등과 다리에 가리지 않게 몸에서 비켜난다. 거꾸로 돌면 등을 따라 함께 돈다.
-        self.spine += (PI * 0.5 - p.lean - self.spine + PI).rem_euclid(TAU) - PI;
-        if self.spine < -PI {
-            self.spine += TAU;
-            for t in &mut self.trail {
-                t.1 += TAU;
-            }
-        }
-        for t in &mut self.trail {
-            let over = (t.1 - self.spine + CLEAR).max(0.);
-            t.1 -= over * (0.4 + over).min(0.88);
-        }
+        self.clear(p.lean);
         for v in self.rest.iter_mut().flatten() {
             *v *= 0.72;
         }
@@ -202,6 +198,20 @@ impl Tails {
             }
         }
         self.now = self.shape(p);
+    }
+    /// 등과 다리에 가리지 않게 몸에서 비켜난다. 거꾸로 돌면 등을 따라 함께 돈다.
+    fn clear(&mut self, lean: f32) {
+        self.spine += (PI * 0.5 - lean - self.spine + PI).rem_euclid(TAU) - PI;
+        if self.spine < -PI {
+            self.spine += TAU;
+            for t in &mut self.trail {
+                t.1 += TAU;
+            }
+        }
+        for t in &mut self.trail {
+            let over = (t.1 - self.spine + CLEAR).max(0.);
+            t.1 -= over * (0.4 + over).min(0.88);
+        }
     }
     /// 여덟 마디를 목에서부터 잇는다. `scarf.py`의 `flutter`와 같은 굽이다.
     fn shape(&mut self, p: &Pull) -> [Sheet; 2] {
@@ -451,10 +461,13 @@ mod tests {
             (a.jump_held, a.hook_held, a.attack) = (held == 1, held == 2, roll(20) == 0);
             s.step(a);
             s.events.clear();
-            let before = cloth.now;
+            let (before, hung, wave) = (cloth.now, cloth.neck, cloth.wave);
             cloth.tick(&pull(&s));
+            // 멈춘 동안 천은 흐르지 않고, 목에서 떨어지지도 않는다.
+            assert_eq!(cloth.neck, pull(&s).neck);
             if s.freeze > 0 {
-                assert_eq!(before, cloth.now);
+                assert_eq!(wave, cloth.wave);
+                assert!(hung != cloth.neck || before == cloth.now);
             }
             for at in knots(&cloth) {
                 far = far.max((at - cloth.neck).length());

@@ -24,6 +24,11 @@ impl Ease {
         // 맞고 때린 순간 멈춘 동안에도 돌아서던 몸은 마저 돈다.
         self.flip = self.flip.saturating_sub(1);
         if still {
+            // 맞은 몸짓은 멈춘 첫 틱에 다 보인다. 풀릴 때 앞 몸짓으로 되돌아가지 않는다.
+            if self.last.is_some_and(|(kind, ..)| kind != body.kind) {
+                (self.off, self.turn) = (Vec2::ZERO, 0.);
+                self.last = Some((body.kind, body.face, body.neck, body.lean));
+            }
             return;
         }
         let (off, turn) = (self.off * KEEP, self.turn * KEEP);
