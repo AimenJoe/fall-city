@@ -139,9 +139,13 @@ pub struct Show {
     footing: cel::Footing,
     /// 매달린 몸이 줄 쪽으로 기운 각도.
     sway: f32,
+    /// 바늘이 가리키던 각도. 손에 바짝 붙으면 이것을 지킨다.
+    needle: f32,
     fall: Option<cel::Fall>,
     /// 미끄러지며 돈 뒤 달려 나가기까지 웅크림을 지키는 틱.
     skid: u8,
+    /// 쓰러진 동안 주인공 말고 모두를 덮는 어둠. 0에서 1까지.
+    dusk: f32,
     idle: u32,
     landing: u8,
     grabbing: u8,
@@ -221,8 +225,10 @@ impl Show {
             legs: SwingLegs::default(),
             footing: cel::Footing::default(),
             sway: 0.,
+            needle: 0.,
             fall: None,
             skid: 0,
+            dusk: 0.,
             idle: 0,
             landing: 0,
             grabbing: 0,
@@ -251,6 +257,7 @@ impl Show {
         self.sway = 0.;
         self.fall = None;
         self.skid = 0;
+        self.dusk = 0.;
         self.idle = 0;
         self.time = 0;
         self.lean = 0.;
@@ -460,6 +467,7 @@ impl Show {
         self.legs.step(s.hanging(), h.v.x * h.face);
         self.footing.step(s);
         self.sway = cel::sway(s, &self.footing, self.sway);
+        self.needle = self.point(s, 1.).2;
         if (1..14).contains(&h.down) && self.time.is_multiple_of(2) {
             if let Some(f) = &self.fall {
                 let at = f.at + vec2(BODY.x * 0.5 - f.face * 6., BODY.y - 8.);
@@ -493,6 +501,7 @@ impl Show {
                 18.,
             );
         }
+        self.dusk = (self.dusk + if h.down > 0 { 0.07 } else { -0.05 }).clamp(0., 1.);
         if cel::Fall::step(&mut self.fall, s) {
             if let Some(at) = self
                 .fall
@@ -707,6 +716,11 @@ impl Show {
         }
         for (i, f) in s.foes.iter().enumerate().filter(|(_, f)| visible(f.mid())) {
             self.foe(f, i, alpha);
+        }
+        if self.dusk > 0. {
+            // 달려든 적 위에 누워도 투구와 윗몸이 묻히지 않는다.
+            let shade = fade(color_u8!(6, 14, 28, 255), 0.62 * self.dusk);
+            draw_rectangle(left.x, left.y, size.x, size.y, shade);
         }
         self.sight(s, alpha);
         self.rope(s, alpha);
@@ -1099,11 +1113,12 @@ impl Show {
             }
         }
     }
-    fn rope(&self, s: &Stage, alpha: f32) {
+    /// 줄의 두 끝과 바늘의 각도, 늘어진 길이.
+    fn point(&self, s: &Stage, alpha: f32) -> (Vec2, Vec2, f32, f32) {
         let grip = vec2(0., BODY.y) + cel::hand(s, &self.footing, self.sway);
         let from = mix(s.hero.was, s.hero.at, alpha) + vec2(BODY.x * 0.5, 0.) + grip;
         let (tip, slack) = match s.rope {
-            Rope::Idle => return,
+            Rope::Idle => return (from, from, self.needle, 0.),
             Rope::Fly { tip, .. } | Rope::Back { tip } => (tip, 0.),
             Rope::Yank { foe, .. } => {
                 let f = &s.foes[foe];
@@ -1120,11 +1135,30 @@ impl Show {
             }
         };
         let d = tip - from;
+        let turn = if d.length() < 18. {
+            self.needle
+        } else {
+            d.y.atan2(d.x)
+        };
+        (from, tip, turn, slack)
+    }
+    fn rope(&self, s: &Stage, alpha: f32) {
+        if matches!(s.rope, Rope::Idle) {
+            return;
+        }
+        let (from, tip, turn, slack) = self.point(s, alpha);
+        let d = tip - from;
         let n = 14;
         let sag = (slack * 0.4).min(60.);
         let at = |i: i32| {
             let k = i as f32 / n as f32;
-            from + d * k + vec2(0., sag * (k * PI).sin())
+            let p = from + d * k;
+            // 처진 줄은 바닥 속으로 들어가지 않고 그 위에 눕는다.
+            let (top, low) = (Cell::at(p), p.y + sag * (k * PI).sin());
+            let floor = (top.1 + 1..=Cell::at(vec2(p.x, low)).1)
+                .find(|y| !s.map.get(top).blocks() && s.map.get(Cell(top.0, *y)).blocks())
+                .map_or(low, |y| y as f32 * TILE - 4.);
+            vec2(p.x, low.min(floor.max(p.y)))
         };
         for (w, c) in [(8., INK), (4.4, THREAD)] {
             for i in 0..n {
@@ -1139,7 +1173,6 @@ impl Show {
             let k = mix(a, b, 0.65);
             draw_line(m.x, m.y, k.x, k.y, 1.8, PALE);
         }
-        let turn = d.y.atan2(d.x);
         self.part(sheet::NEEDLE, tip, turn, false, Vec2::splat(1.1), WHITE);
     }
     /// 16 columns of 128 px cells. Pose interpolation is baked in tools/hero_motion.
@@ -1233,6 +1266,9 @@ impl Show {
             // 매달린 몸은 가운데를 축으로 줄을 따라 기운다. 디딘 발은 돌리지 않는다.
             let foot = foot + cel::sink(s, &self.footing);
             (foot, foot + cel::CORE, self.sway)
+        } else if (64..96).contains(&index) && !h.ground {
+            // 크게 기운 채 줄을 놓으면 몇 틱에 걸쳐 바로 선다.
+            (foot, foot + cel::CORE, swing + self.sway)
         } else {
             (foot, pivot, swing)
         };
@@ -1283,21 +1319,23 @@ impl Show {
             ground_cut(mid, h.chain, h.swing_dir.x, k, rush || h.chain == 3);
             return;
         }
-        // 빛의 머리는 그 틱의 검끝이다. 꼬리는 칼을 들어 올린 자리에서 뒤따라온다.
-        // 아래로 벨 때는 땅속까지 조금 더 뻗는다.
+        // 빛의 머리는 그 틱의 검끝이고, 꼬리는 칼을 들어 올린 자리에서 뒤따라온다.
+        // 땅에서 위아래로 벨 때 맞는 네모는 몸 앞뒤로 같은 폭이다. 검끝이 멈춘 뒤에도
+        // 빛은 그 폭의 뒤쪽 끝까지 미끄러져 나간다.
         let hanging = !h.ground && cel::hangs(s, &self.footing);
-        let down = h.ground && h.swing_dir.y > 0.;
         let r = if h.ground { 78. } else { 82. };
-        let deep = if down { 0.6 } else { 0. };
         let edge = |age| cel::edge(h.ground, h.swing_dir.y, hanging, age);
-        // 땅에서는 맞지 않는 앞쪽을 비추지 않게 그 뒤부터 빛난다.
-        let start = match (h.ground, down) {
-            (true, true) => -0.35,
-            (true, false) => -0.26,
-            _ => edge(h.windup() - 1),
+        let (start, head) = if h.ground {
+            cel::sweep(h.swing_dir.y, age)
+        } else {
+            (edge(h.windup() - 1), edge(age))
         };
-        let head = edge(age) + deep;
-        let tail = start + (edge(h.windup() + 5) + deep - start) * k * k;
+        let end = if h.ground {
+            cel::sweep(h.swing_dir.y, h.windup() + 5).1
+        } else {
+            edge(h.windup() + 5)
+        };
+        let tail = start + (end - start) * k * k;
         let light = (1. - k * k).max(0.);
         let turn = |u: f32| {
             let v = Vec2::from_angle(tail + (head - tail) * u);

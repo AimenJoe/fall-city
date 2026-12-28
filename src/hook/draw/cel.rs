@@ -43,6 +43,10 @@ fn line(s: &Stage) -> Option<Vec2> {
 }
 
 pub(super) fn hold(s: &Stage, footing: &Footing) -> Hold {
+    footing.kept.map_or_else(|| reach(s, footing), |k| k.0)
+}
+/// 지금 틱만 보고 고른 자세.
+fn reach(s: &Stage, footing: &Footing) -> Hold {
     if footing.planted(s) {
         return Hold::Tow;
     }
@@ -62,7 +66,7 @@ pub(super) fn hangs(s: &Stage, footing: &Footing) -> bool {
 /// 땅에서 갈고리를 지나쳐 줄이 등 뒤로 넘어갔는가. 앞으로 뻗은 손에서 줄이 나오면
 /// 몸을 꿰뚫어 보이므로 허리에서 끌고 간다.
 pub(super) fn trails(s: &Stage, footing: &Footing) -> bool {
-    footing.planted(s) && line(s).is_some_and(|d| d.x * s.hero.face < -14.)
+    hold(s, footing) == Hold::Tow && line(s).is_some_and(|d| d.x * s.hero.face < -14.)
 }
 
 /// 다음 틱의 기울기. 줄이 늘어지면 몸이 다시 곧게 처진다.
@@ -131,7 +135,11 @@ pub(super) struct Footing {
     on: u8,
     off: u8,
     set: bool,
+    /// 줄을 쥔 자세와 그 자세로 지낸 틱.
+    kept: Option<(Hold, u8)>,
 }
+/// 공중에서 한 번 잡은 자세를 지키는 틱.
+const KEEP: u8 = 4;
 impl Footing {
     pub(super) fn step(&mut self, s: &Stage) {
         if s.hero.ground {
@@ -141,8 +149,16 @@ impl Footing {
         } else {
             self.on = 0;
             self.off = self.off.saturating_add(1);
-            self.set &= self.off < 4 && s.hero.v.y.abs() < 3.;
+            // 달리다 낮은 천장에 걸면 여러 틱을 낮게 떠 간다.
+            self.set &= self.off < 8 && s.hero.v.y.abs() < 3.;
         }
+        let now = (!matches!(s.rope, Rope::Idle)).then(|| reach(s, self));
+        self.kept = now.map(|now| match self.kept {
+            Some((old, n)) if old == now => (old, n.saturating_add(1)),
+            // 디디고 뛰는 것은 곧바로 바꾼다. 공중의 두 자세만 번갈아 튀지 않게 한다.
+            Some((old, n)) if n < KEEP && old != Hold::Tow && now != Hold::Tow => (old, n + 1),
+            _ => (now, 1),
+        });
     }
     fn planted(&self, s: &Stage) -> bool {
         self.set && !matches!(s.rope, Rope::Idle)
@@ -254,6 +270,20 @@ pub(super) fn edge(ground: bool, y: f32, hanging: bool, age: u8) -> f32 {
     // 휘두른 뒤 검을 거두는 동안 빛은 끝까지 간 자리에 머문다.
     let cell = cel_map::ARCS[usize::from(age).min(16)].min(8);
     (cel_map::TIPS[cut][cell] as f32).to_radians()
+}
+
+/// 땅에서 위아래로 벨 때 빛이 시작하는 곳과 그 틱의 머리. 라디안.
+/// 맞는 네모의 앞쪽 끝에서 나와 뒤쪽 끝에서 멈춘다.
+pub(super) fn sweep(y: f32, age: u8) -> (f32, f32) {
+    // 첫 판정 틱부터 네모 한가운데를 넘고, 세 틱이면 뒤쪽 끝에 닿는다.
+    let past = age.saturating_sub(T.windup).min(3) as f32 / 3.;
+    let ease = 1. - (1. - past) * (1. - past);
+    let tip = edge(true, y, false, age.min(T.windup + 5));
+    if y > 0. {
+        (0.5, tip + 0.85 + 0.45 * ease)
+    } else {
+        (-0.5, tip - 0.45 - 0.25 * ease)
+    }
 }
 
 pub(super) struct Cel {
@@ -385,6 +415,21 @@ mod tests {
     use super::*;
     use crate::hook::{draw::SwingLegs, T};
     #[test]
+    fn a_rope_coming_back_stays_in_the_raised_fist() {
+        let mut s = Stage::with("######\n#.P..#\n######");
+        s.hero.ground = false;
+        for face in [-1., 1.] {
+            s.hero.face = face;
+            s.rope = Rope::Back {
+                tip: s.hero.at - vec2(0., 200.),
+            };
+            // 줄이 돌아오는 동안 몸도 매달린 자세라 줄 끝은 그 주먹에 있다.
+            assert!(hangs(&s, &Footing::default()));
+            let hand = hand(&s, &Footing::default(), 0.);
+            assert_eq!(hand, CORE + FIST * vec2(face, 1.));
+        }
+    }
+    #[test]
     fn followup_cells_cover_the_two_full_swings() {
         let duration = T.windup + T.active + T.recovery;
         let cells: Vec<_> = (0..duration)
@@ -461,6 +506,28 @@ mod tests {
             s.hero.ground = ground;
             assert_eq!(hurl(&s, 200).zip(hurl(&s, 207)), cells);
             assert_eq!(hurl(&s, 199), None);
+        }
+    }
+    #[test]
+    fn the_light_spans_the_whole_box_it_cuts() {
+        let mut s = Stage::with(&["#######", "#..P..#", "#######"].join("\n"));
+        s.hero.ground = true;
+        let mid = s.hero.at + BODY * 0.5;
+        for y in [-1., 1.] {
+            s.hero.swing_dir = vec2(0., y);
+            s.hero.swing = Some(s.hero.windup());
+            let (at, size) = s.strike().unwrap();
+            let (front, back) = (at.x + size.x - mid.x, at.x - mid.x);
+            let x = |a: f32| a.cos() * 78.;
+            let (start, first) = sweep(y, T.windup);
+            assert!(x(start) >= front);
+            // 첫 판정 틱에 가운데를 넘고, 판정이 살아 있는 동안 뒤쪽 끝에 닿는다.
+            assert!(x(first) < 0., "{y} {}", x(first));
+            assert!(x(sweep(y, T.windup + T.active - 1).1) <= back);
+            for age in T.windup..16 {
+                let step = (sweep(y, age + 1).1 - sweep(y, age).1) * y;
+                assert!((0. ..0.6).contains(&step), "{y} {age} {step}");
+            }
         }
     }
     #[test]
@@ -560,6 +627,26 @@ mod tests {
         assert_eq!(step(&mut s, true, 0.), Hold::Tow);
         assert_eq!(step(&mut s, false, -9.), Hold::Reach);
         assert_eq!(step(&mut s, true, 0.), Hold::Reach);
+    }
+    #[test]
+    fn an_air_pose_lasts_at_least_four_ticks() {
+        let mut s = Stage::new();
+        s.hero.ground = false;
+        let core = s.hero.at + vec2(BODY.x * 0.5, BODY.y) + CORE;
+        let mut feet = Footing::default();
+        let mut seen = vec![];
+        // 고리가 옆과 위를 두 틱마다 오가도 몸은 네 틱보다 자주 바뀌지 않는다.
+        for t in 0..40 {
+            let dir = if t / 2 % 2 == 0 { -1. } else { 1. };
+            s.rope = Rope::Back {
+                tip: core + vec2(30., 160. * dir),
+            };
+            feet.step(&s);
+            seen.push(hold(&s, &feet));
+        }
+        let runs: Vec<_> = seen.chunk_by(|a, b| a == b).map(<[_]>::len).collect();
+        assert!(runs.len() > 2);
+        assert!(runs[..runs.len() - 1].iter().all(|n| *n >= 4), "{runs:?}");
     }
     #[test]
     fn the_rope_leaves_the_fist_of_a_hanging_body() {
