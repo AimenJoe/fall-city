@@ -822,3 +822,54 @@ fn rush_contact_is_heavier_and_whiffs_do_not_freeze() {
     run(&mut empty, 5, push(1., 0.));
     assert_eq!(empty.hero.v.x, T.run);
 }
+
+#[test]
+fn combo_edges_during_contact_finish_three_distinct_cuts() {
+    let mut s = Stage::with(&hall(30, 11, "....P.c"));
+    run(&mut s, 3, Input::default());
+    s.foes[0].mood = Mood::Tell;
+    let mut stops = vec![];
+    let mut tap = true;
+    for _ in 0..90 {
+        let before = s.freeze;
+        s.step(Input {
+            attack: tap,
+            ..Input::default()
+        });
+        tap = false;
+        if before == 0 && s.freeze > 0 {
+            stops.push((s.hero.chain, s.freeze, s.foes[0].hp));
+            tap = stops.len() < 3;
+        }
+    }
+    assert_eq!(stops, [(1, 5, 2), (2, 6, 1), (3, 10, 0)]);
+    assert_eq!(s.hero.swing_id, 3);
+    assert!(s.hero.swing.is_none());
+}
+#[test]
+fn combo_times_out_or_breaks_on_vertical_attack_and_hurt() {
+    let tap = Input {
+        attack: true,
+        ..Default::default()
+    };
+    for (delay, expected) in [(18, 2), (25, 1)] {
+        let mut s = Stage::with(&hall(30, 11, "....P"));
+        s.step(tap);
+        run(&mut s, delay, Input::default());
+        assert_eq!(s.hero.swing_id, 1);
+        s.step(tap);
+        assert_eq!(s.hero.chain, expected);
+        run(&mut s, 17, Input::default());
+        s.step(Input {
+            stick: -Vec2::Y,
+            ..tap
+        });
+        assert_eq!((s.hero.chain, s.hero.swing_dir), (0, -Vec2::Y));
+    }
+    let mut s = Stage::with(&hall(30, 11, "....P"));
+    s.step(tap);
+    s.step(tap);
+    s.hurt(Vec2::ZERO);
+    run(&mut s, 24, Input::default());
+    assert_eq!((s.hero.chain, s.hero.swing_id), (0, 1));
+}

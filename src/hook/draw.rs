@@ -86,6 +86,31 @@ fn slash_cell(age: u8) -> usize {
         28 + usize::from(age - T.windup - T.active >= 3)
     }
 }
+fn chain_cell(chain: u8, age: u8) -> usize {
+    match chain {
+        2 => {
+            30 + match age {
+                0 => 0,
+                1 => 1,
+                2..=3 => 2,
+                4..=6 => 3,
+                7..=9 => 4,
+                _ => 5,
+            }
+        }
+        3 => {
+            36 + match age {
+                0..=2 => 0,
+                3..=5 => 1,
+                6..=7 => 2,
+                8..=13 => 3,
+                14..=18 => 4,
+                _ => 5,
+            }
+        }
+        _ => slash_cell(age),
+    }
+}
 fn painted_cell(index: usize, legs: u8) -> usize {
     match index {
         0..=31 => 12,
@@ -1167,7 +1192,7 @@ impl Show {
         ) {
             96 + t * 32 / 40 % 32
         } else if let Some(age) = h.swing {
-            128 + age as usize * 32 / (T.windup + T.active + T.recovery) as usize
+            128 + age as usize * 32 / h.duration() as usize
         } else if self.recoil > 0 {
             208 + (11 - self.recoil as usize) * 15 / 11
         } else if !h.ground {
@@ -1243,7 +1268,10 @@ impl Show {
                 .swing
                 .filter(|_| (128..160).contains(&index) && h.ground && h.swing_dir.y == 0.);
             if self.costume == 0 && (index < 128 || slash.is_some()) {
-                let cell = slash.map_or_else(|| painted_cell(index, self.legs.frame), slash_cell);
+                let cell = slash.map_or_else(
+                    || painted_cell(index, self.legs.frame),
+                    |age| chain_cell(h.chain, age),
+                );
                 let scale = size * (1.2 / 1.8);
                 draw_texture_ex(
                     &self.cels,
@@ -1335,7 +1363,7 @@ impl Show {
         } else if h.thrown > 0 {
             self.part(sheet::THROW, foot, 0., flip, grow, tint);
         } else if let (Some(age), false) = (h.swing, h.ground) {
-            let k = age as f32 / (T.windup + T.active + T.recovery) as f32;
+            let k = age as f32 / h.duration() as f32;
             let turn = side * TAU * (1. - (1. - k) * (1. - k));
             self.part(sheet::RISE, mid, turn, flip, grow, tint);
         } else if hanging {
@@ -1364,7 +1392,7 @@ impl Show {
                 self.part(art, foot, turn, flip, grow, tint);
             }
         } else if let Some(age) = h.swing {
-            let k = if age < T.windup { -5. } else { 8. };
+            let k = if age < h.windup() { -5. } else { 8. };
             self.part(
                 sheet::RUN,
                 foot + vec2(side * k, 0.),
@@ -1391,17 +1419,22 @@ impl Show {
     fn slash(&self, s: &Stage, mid: Vec2) {
         let h = &s.hero;
         let Some(age) = h.swing else { return };
-        if age < T.windup {
+        if age < h.windup() {
             return;
         }
-        let k = ((age - T.windup) as f32 / (T.active + 4) as f32).min(1.);
+        let k = ((age - h.windup()) as f32 / (T.active + 4) as f32).min(1.);
         if k >= 1. {
             return;
         }
-        let rush = h.v.length() > T.rush;
+        let rush = h.v.length() > T.rush || (h.chain == 3 && h.ground);
         let (r, from, arc) = if h.ground {
             let base = h.swing_dir.y.atan2(h.swing_dir.x);
-            (78., base - 1.35 * h.face, 2.7 * h.face)
+            let side = if h.chain == 2 { -h.face } else { h.face };
+            (
+                if h.chain == 3 { 87. } else { 78. },
+                base - 1.35 * side,
+                2.7 * side,
+            )
         } else {
             (82., -FRAC_PI_2 - 0.4 * h.face, TAU * h.face)
         };

@@ -107,6 +107,9 @@ pub struct Hero {
     pub hurt: u8,
     pub down: u8,
     pub swing: Option<u8>,
+    // Ground chain. A single buffered edge can advance exactly one cut.
+    chain: u8,
+    grace: u8,
     pub swing_id: u32,
     pub swing_dir: Vec2,
     pub holding: Option<usize>,
@@ -134,6 +137,8 @@ impl Hero {
             down: 0,
             swing: None,
             swing_id: 0,
+            chain: 0,
+            grace: 0,
             swing_dir: Vec2::X,
             holding: None,
             thrown: 0,
@@ -146,6 +151,15 @@ impl Hero {
             jumping: false,
             drop: 0,
         }
+    }
+    fn windup(&self) -> u8 {
+        T.windup + if self.chain == 3 { 3 } else { 0 }
+    }
+    fn duration(&self) -> u8 {
+        self.windup() + T.active + T.recovery + if self.chain == 3 { 4 } else { 0 }
+    }
+    fn linkable(&self) -> bool {
+        matches!(self.chain, 1 | 2)
     }
     pub fn chest(&self) -> Vec2 {
         self.at + vec2(BODY.x * 0.5, 26.)
@@ -414,6 +428,9 @@ impl Stage {
         let busy = self.freeze > 0;
         arm(input.jump, &mut h.jump_buffer, busy);
         arm(input.attack, &mut h.attack_buffer, busy);
+        if input.attack && h.linkable() && h.swing.is_some() {
+            h.attack_buffer = 12;
+        }
         arm(input.hook, &mut h.hook_buffer, busy);
         // Filter small directional tremors, never delay a fresh flick or release.
         let old = self.stick;
@@ -738,7 +755,8 @@ impl Stage {
         // 좌우
         if h.ground && !hanging {
             // Plant the foot for the cut. Never brake a launch, jump or grapple.
-            let plant = h.swing.is_some_and(|age| age <= T.windup) && h.v.length() <= T.run + 0.01;
+            let plant =
+                h.swing.is_some_and(|age| age <= h.windup()) && h.v.length() <= T.run + 0.01;
             let want = x * T.run * if plant { 0.68 } else { 1. };
             let rate = if plant {
                 T.run / 3.
@@ -909,6 +927,9 @@ impl Stage {
         h.hp = h.hp.saturating_sub(1);
         h.hurt = 80;
         h.swing = None;
+        h.chain = 0;
+        h.grace = 0;
+        h.attack_buffer = 0;
         h.jumping = false;
         h.v = vec2(if h.chest().x < from.x { -7. } else { 7. }, -7.);
         h.ground = false;
@@ -928,7 +949,7 @@ impl Stage {
     pub fn strike(&self) -> Option<(Vec2, Vec2)> {
         let h = &self.hero;
         let age = h.swing?;
-        if !(T.windup..T.windup + T.active).contains(&age) {
+        if !(h.windup()..h.windup() + T.active).contains(&age) {
             return None;
         }
         let mid = h.at + BODY * 0.5;
@@ -949,12 +970,44 @@ impl Stage {
     }
     fn blade(&mut self, stick: Vec2) {
         let h = &mut self.hero;
+        let grounded = h.ground && h.holding.is_none() && matches!(self.rope, Rope::Idle);
+        let vertical = stick.y.abs() > 0.6 && stick.y.abs() > stick.x.abs();
+        if !grounded {
+            h.grace = 0;
+        }
+        let mut link = grounded && !vertical && h.linkable() && h.grace > 0;
         if let Some(age) = h.swing {
-            let end = T.windup + T.active + T.recovery;
-            h.swing = (age + 1 < end).then_some(age + 1);
+            let next = age + 1;
+            if next >= h.duration() {
+                h.swing = None;
+                if grounded && h.linkable() {
+                    h.grace = 6;
+                    link = !vertical;
+                }
+            } else if h.attack_buffer > 0
+                && grounded
+                && !vertical
+                && h.linkable()
+                && next >= h.windup() + T.active + 2
+            {
+                h.swing = None;
+                link = true;
+            } else {
+                h.swing = Some(next);
+            }
+        } else {
+            h.grace = h.grace.saturating_sub(1);
         }
         if h.attack_buffer > 0 && h.swing.is_none() {
             h.attack_buffer = 0;
+            h.chain = if link {
+                h.chain + 1
+            } else if grounded && !vertical {
+                1
+            } else {
+                0
+            };
+            h.grace = 0;
             if let Some(i) = h.holding.take() {
                 let aim = {
                     self.hero.holding = Some(i);
@@ -967,7 +1020,7 @@ impl Stage {
             }
             h.swing = Some(0);
             h.swing_id += 1;
-            h.swing_dir = if stick.y.abs() > 0.6 && stick.y.abs() > stick.x.abs() {
+            h.swing_dir = if vertical {
                 vec2(0., stick.y.signum())
             } else {
                 vec2(h.face, 0.)
@@ -1013,10 +1066,32 @@ impl Stage {
                 self.foes[i].provoke();
                 continue;
             }
-            let hit = if rush { 2 } else { 1 };
-            self.freeze = self.freeze.max(if rush { RUSH_STOP } else { CUT_STOP });
-            self.events.push(Event::Hit(p, rush));
-            let push = (p.x - mid.x).signum() * if rush { 7. } else { 3.5 };
+            let finish = self.hero.chain == 3 && self.hero.ground;
+            let hard = rush || finish;
+            let hit = if hard { 2 } else { 1 };
+            self.freeze = self.freeze.max(if finish {
+                10
+            } else if rush {
+                RUSH_STOP
+            } else if self.hero.chain == 2 {
+                6
+            } else {
+                CUT_STOP
+            });
+            self.events.push(Event::Hit(p, hard));
+            // Catch the light enemy before it launches. An active charge
+            // and the guard's armored tell remain dangerous.
+            if self.hero.linkable() && self.hero.ground && !hard {
+                self.foes[i].interrupt_windup();
+            }
+            let push = (p.x - mid.x).signum()
+                * if hard {
+                    7.
+                } else if self.hero.linkable() && self.hero.ground {
+                    1.4
+                } else {
+                    3.5
+                };
             if self.foes[i].wound(hit, push) {
                 self.burst(i);
             }

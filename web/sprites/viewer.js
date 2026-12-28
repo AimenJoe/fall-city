@@ -21,7 +21,23 @@ const labels = [
   "던지기",
   "피격",
   "돌진",
+  "3연격",
 ];
+// Snapshot the earliest three-button route with a hit on each first active tick.
+clips.push(["combo", 67, 1, false]);
+function combo(t) {
+  const hit = t < 16 ? 1 : t < 33 ? 2 : 3;
+  const local = t - [0, 0, 16, 33][hit];
+  const wind = hit === 3 ? 6 : 3;
+  const age = local - Math.min(Math.max(0, local - wind), [0, 5, 6, 10][hit]);
+  const cell = hit === 1 ? cut(age) :
+    hit === 2 ? 30 + [1,2,4,7,10].filter(n => age >= n).length :
+    36 + [3,6,8,14,19].filter(n => age >= n).length;
+  return { cell, frame: Math.floor(age * 32 / (hit === 3 ? 24 : 17)) };
+}
+function cut(age) {
+  return age < 3 ? 24 + age : age < 9 ? 27 : age < 12 ? 28 : 29;
+}
 let action = 1,
   frame = 0,
   playing = false,
@@ -31,6 +47,11 @@ function render(k, f) {
   const bright = active("#light"),
     dir = active("#flip") ? -1 : 1,
     size = Number($("#zoom").value);
+  const chain = k === 10 ? combo(f) : null;
+  if (chain) {
+    k = 4;
+    f = chain.frame;
+  }
   const id = clips.slice(0, k).reduce((a, b) => a + b[1], 0) + f;
   const g = c.createLinearGradient(0, 0, 0, 220);
   g.addColorStop(0, bright ? "#ecd2a7" : "#14253a");
@@ -97,7 +118,7 @@ function render(k, f) {
       const swing = Math.round(2.5 * (1 - Math.cos((f * Math.PI) / 16)));
       // Same 3 / 6 / 8 tick phases as the grounded slash.
       const age = Math.floor((f * 17) / 32);
-      const slash = age < 3 ? 24 + age : age < 9 ? 27 : age < 12 ? 28 : 29;
+      const slash = chain ? chain.cell : cut(age);
       const cell =
         k === 4
           ? slash
@@ -217,7 +238,7 @@ Promise.all(sheets.map((im) => im.decode()))
     };
     layout();
     $("#zoom").onchange = show;
-    choose(1);
+    choose(location.hash === "#combo" ? 10 : 1);
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) toggle(false);
     requestAnimationFrame(loop);
   })
