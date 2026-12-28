@@ -43,7 +43,38 @@ def carry(B, armed):
             obj.matrix_world = place
 
 
+def cloth():
+    """Where the two tails leave the collar in every cell, and where the painted tails
+    of the combo run. World units from the soles, up is negative, then the lean of the
+    chest in radians."""
+    import math
+    from moves import move, alternate, COUNT
+
+    def spot(p):
+        return [round(p.x * 42, 1), round(-p.z * 42, 1)]
+
+    def neck(B):
+        up = B["Chest"].to_3x3() @ V((0, 0, 1))
+        lean = round(math.atan2(up.x, up.z), 2)
+        return spot(B["Chest"] @ V((-0.122, 0.0225, 0.426))) + [lean]
+
+    combo = [attack(1, i) for i in range(17)]
+    combo += [attack(2, i) for i in range(17)] + [attack(3, i) for i in range(24)]
+    return {
+        "neck": [neck(move(i)) for i in range(COUNT)],
+        "cutneck": [neck(alternate(i)) for i in range(51)],
+        "comboneck": [neck(B) for B in combo],
+        "tails": [
+            [[spot(B[f"Ribbon{k}.{n}"].translation) for n in range(8)] for k in (0, 1)]
+            for B in combo
+        ],
+    }
+
+
 def render(B, group, i, armed=True):
+    # The game hangs its own cloth from the collar. Only the combo sheets carry it.
+    for name in ("Scarf", "Scarf.001"):
+        b.data.objects[name].hide_render = group in ("moves", "arc")
     bind(B)
     carry(B, armed)
     for side, j in [("R", -1), ("L", 1)]:
@@ -352,6 +383,7 @@ if "moves" in sys.argv:
     from moves import move, alternate, tips, COUNT
 
     (dest / "tips.json").write_text(json.dumps(tips()))
+    (dest / "cloth.json").write_text(json.dumps(cloth()))
 
     for i in range(COUNT):
         render(move(i), "moves", i, not (38 <= i < 62 or 78 <= i < 100 or 175 <= i < 183 or 192 <= i < 197))

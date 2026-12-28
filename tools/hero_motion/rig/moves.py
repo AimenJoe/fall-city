@@ -16,7 +16,7 @@ HURL = SKID + 3
 STOP = HURL + 8
 AIR = STOP + 4
 HANG = AIR + 10
-# Half steps for the two air rows, then two more beats of the hanging cloth.
+# Half steps for the two air rows, then two more beats of the dangling legs.
 COUNT = HANG + 2 * SWINGS
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16

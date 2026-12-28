@@ -179,7 +179,7 @@ impl Crab {
         );
         n.pace = self.pace;
         n.rise = -lift.y;
-        let flat = self.flat.clamp(-0.3, 0.42);
+        let flat = self.flat.clamp(-0.3, 0.3);
         // 옆으로 돌아선 만큼 바닥에서 띄운다. 모서리가 땅을 파고들지 않는다.
         let tall = TALL * n.grow.y * (1. - flat) + 13. * n.turn.sin().abs();
         let hop = (self.hop * PI).sin() * 13.;
@@ -201,7 +201,7 @@ impl Crab {
         let (a, b) = (&self.was, &self.now);
         let f = |a: f32, b: f32| a + (b - a) * alpha;
         let side = f(a.side, b.side);
-        let flat = self.flat.clamp(-0.3, 0.42);
+        let flat = self.flat.clamp(-0.3, 0.3);
         let grow =
             mix(a.grow, b.grow, alpha) * vec2((1. + flat * 0.45) * side.abs().max(0.6), 1. - flat);
         let jaw = f(a.jaw, b.jaw);

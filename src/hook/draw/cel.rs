@@ -1,5 +1,5 @@
 //! CEL 길잡이의 그림 선택과 접점. 시뮬레이션에는 쓰지 않는다.
-use super::{Rope, Stage, BODY, T};
+use super::{cloth, Mark, Rope, Stage, BODY, T};
 use crate::hook::{
     cel_map,
     map::{Cell, Map, Tile},
@@ -47,6 +47,9 @@ fn line(s: &Stage) -> Option<Vec2> {
 }
 
 pub(super) fn hold(s: &Stage, footing: &Footing) -> Hold {
+    if !s.hero.ground && footing.cut.is_some_and(|c| c.0) {
+        return Hold::Hang;
+    }
     footing.kept.map_or_else(|| reach(s, footing), |k| k.0)
 }
 /// 지금 틱만 보고 고른 자세.
@@ -54,8 +57,15 @@ fn reach(s: &Stage, footing: &Footing) -> Hold {
     if footing.planted(s) {
         return Hold::Tow;
     }
-    // 줄을 타고 고리보다 조금 높이 솟을 때까지는 매달린 자세를 지킨다.
-    let low = if s.hanging() { 0.5 } else { -0.2 };
+    // 줄을 타고 고리보다 조금 높이 솟을 때까지는 매달린 자세를 지킨다. 고리로 날아가는
+    // 줄도 걸린 뒤와 같은 자로 재야, 걸리는 틱에 자세가 바뀌지 않는다.
+    let bound = match s.rope {
+        Rope::Fly { aim, .. } => {
+            !s.hero.ground && matches!(aim.mark, Mark::Wall | Mark::Crack | Mark::Bell(_))
+        }
+        _ => s.hanging(),
+    };
+    let low = if bound { 0.5 } else { -0.2 };
     match line(s) {
         Some(d) if d.y > d.length() * low => Hold::Reach,
         _ => Hold::Hang,
@@ -64,7 +74,12 @@ fn reach(s: &Stage, footing: &Footing) -> Hold {
 
 /// 줄에 매달려 있는가. 줄이 없으면 어떤 자세로도 쥐지 않는다.
 pub(super) fn hangs(s: &Stage, footing: &Footing) -> bool {
-    !matches!(s.rope, Rope::Idle) && hold(s, footing) == Hold::Hang
+    let hung = || !matches!(s.rope, Rope::Idle) && hold(s, footing) == Hold::Hang;
+    match footing.cut {
+        Some((true, _)) => !s.hero.ground || hung(),
+        Some((false, _)) => false,
+        None => hung(),
+    }
 }
 
 /// 땅에서 갈고리를 지나쳐 줄이 등 뒤로 넘어갔는가. 앞으로 뻗은 손에서 줄이 나오면
@@ -120,7 +135,7 @@ pub(super) fn hand(s: &Stage, footing: &Footing, sway: f32) -> Vec2 {
     }
     match hold(s, footing) {
         // 매달리지 않고 베는 동안에는 줄이 허리에 걸린다.
-        Hold::Reach | Hold::Tow if s.hero.swing.is_some() => CORE,
+        _ if s.hero.swing.is_some() && !hangs(s, footing) => CORE,
         Hold::Hang => CORE + sink(s, footing) + turn.rotate(FIST * side),
         Hold::Reach => CORE + turn.rotate(REACH * side - CORE),
         Hold::Tow => REACH * side,
@@ -131,7 +146,7 @@ pub(super) fn hand(s: &Stage, footing: &Footing, sway: f32) -> Vec2 {
 fn hang_cell(legs: u8, swing: Option<u8>, beat: usize) -> usize {
     match swing {
         Some(age) => 147 + cel_map::ARCS[usize::from(age).min(16)],
-        // 매달린 동안 목도리가 세 박자로 나부낀다.
+        // 매달린 동안 늘어진 다리가 세 박자로 흔들린다.
         None => [141, 197, 203][beat % 3] + usize::from(legs.min(5)),
     }
 }
@@ -154,6 +169,9 @@ pub(super) struct Footing {
     set: bool,
     /// 줄을 쥔 자세와 그 자세로 지낸 틱.
     kept: Option<(Hold, u8)>,
+    /// 공중에서 베기 시작할 때 매달려 있었는가, 그리고 그 베기의 나이. 도중에 줄을
+    /// 걸거나 놓아도 휘두르던 검은 그 몸짓으로 끝난다.
+    cut: Option<(bool, u8)>,
 }
 /// 공중에서 한 번 잡은 자세를 지키는 틱.
 const KEEP: u8 = 4;
@@ -175,6 +193,13 @@ impl Footing {
             // 디디고 뛰는 것은 곧바로 바꾼다. 공중의 두 자세만 번갈아 튀지 않게 한다.
             Some((old, n)) if n < KEEP && old != Hold::Tow && now != Hold::Tow => (old, n + 1),
             _ => (now, 1),
+        });
+        let last = self.cut.take();
+        self.cut = s.hero.swing.and_then(|age| {
+            let same = last.filter(|(_, was)| *was <= age).map(|c| c.0);
+            // 바닥을 한 틱 스치고 다시 떠도 몸짓을 새로 고르지 않는다.
+            let hung = same.or_else(|| (!s.hero.ground).then(|| hangs(s, self)))?;
+            Some((hung, age))
         });
     }
     fn planted(&self, s: &Stage) -> bool {
@@ -274,11 +299,7 @@ impl Fall {
             }
         }
         let off = best.1 - rest;
-        let push = if off.abs() < 4. {
-            0.
-        } else {
-            off.clamp(-4., 4.)
-        };
+        let push = (off * 0.2).clamp(-4., 4.);
         let next = vec2(self.v.x + push, 0.);
         if stands(self.at.x + next.x) {
             s.map.slide(&mut self.at, BODY, vec2(push, 0.), true);
@@ -346,6 +367,12 @@ pub(super) fn hurl(s: &Stage, index: usize) -> Option<usize> {
 }
 
 /// 땅에 선 채 줄을 던지거나 당길 때. 버티는 한 장과, 줄을 쥐고 달리는 16장.
+/// 잡은 적은 앞에서 머리 위로 올라간다. 땅에서는 일어서는 칸과 같은 틱에 넘어간다.
+pub(super) fn lift(grabbing: u8) -> usize {
+    let index = 160 + 11_usize.saturating_sub(grabbing.into()) * 15 / 11;
+    cel_map::CELLS[index].saturating_sub(38).min(7)
+}
+
 pub(super) fn tow_cell(stride: Option<usize>) -> usize {
     stride.map_or(100, |i| 101 + i / 2)
 }
@@ -407,7 +434,7 @@ impl Cel {
 pub(super) struct Pose {
     pub index: usize,
     pub legs: u8,
-    /// 목도리의 박자.
+    /// 늘어진 다리의 박자.
     pub beat: usize,
     pub hold: Hold,
     pub stride: Option<usize>,
@@ -417,72 +444,196 @@ pub(super) struct Pose {
     pub foot: Vec2,
     pub pivot: Vec2,
     pub size: Vec2,
+    /// 잡은 적이 머리 위로 올라간 만큼. 0에서 7까지.
+    pub lift: usize,
+    /// 줄에 끌려온 적이 손에 닿기까지 남은 거리.
+    pub clasp: Vec2,
+    /// 몸짓을 잇느라 눌리고 늘어난 만큼.
+    pub stretch: Vec2,
     pub swing: f32,
     pub tint: Color,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Sheet {
+    Moves,
+    Arc,
+    Palm,
+    Followups,
+}
+
+/// 이 자세로 그릴 칸과 놓는 법.
+struct Frame {
+    sheet: Sheet,
+    cell: usize,
+    size: Vec2,
+    cols: usize,
+    base: f32,
+    scale: Vec2,
+    swing: f32,
+}
+
+impl Frame {
+    fn of(s: &Stage, pose: &Pose) -> Self {
+        let h = &s.hero;
+        let index = pose.index;
+        let cut = h.swing.filter(|_| (128..160).contains(&index));
+        let level = cut.filter(|_| h.ground && h.swing_dir.y == 0.);
+        let roped = (96..128).contains(&index);
+        let swing = if roped && pose.hold == Hold::Tow {
+            0.
+        } else {
+            pose.swing
+        };
+        let combo = level
+            .and_then(|t| palm_frame(h.chain.max(1), t))
+            .map(|cell| (Sheet::Palm, cell, vec2(288., 192.), 41.))
+            .or(level
+                .and_then(|t| followup_frame(h.chain, t))
+                .map(|cell| (Sheet::Followups, cell, vec2(288., 224.), 41.)))
+            .or(cut.map(|age| {
+                let cell = arc_cell(h.ground, h.swing_dir.y, age);
+                let base = if h.ground { 41. } else { 77. };
+                (Sheet::Arc, cell, vec2(288., 224.), base)
+            }));
+        if let Some((sheet, cell, size, base)) = combo {
+            return Self {
+                sheet,
+                cell,
+                size,
+                cols: 6,
+                base,
+                scale: pose.stretch * 0.76,
+                swing,
+            };
+        }
+        let cell = match pose.hold {
+            _ if !roped => pose.own.unwrap_or_else(|| painted_cell(index, 0)),
+            Hold::Tow => tow_cell(pose.stride),
+            Hold::Reach => 32 + usize::from(pose.legs),
+            Hold::Hang => hang_cell(pose.legs, h.swing, pose.beat),
+        };
+        Self {
+            sheet: Sheet::Moves,
+            cell,
+            size: Vec2::splat(192.),
+            cols: 10,
+            base: 41.,
+            scale: pose.size * 1.2 * pose.stretch,
+            swing,
+        }
+    }
+}
+
+/// 몸짓의 갈래와 그 칸에서 목이 놓인 자리, 윗몸의 기울기.
+pub(super) struct Body {
+    pub kind: u8,
+    pub face: f32,
+    pub neck: Vec2,
+    pub lean: f32,
+}
+
+impl Body {
+    pub(super) fn of(s: &Stage, pose: &Pose) -> Self {
+        let f = Frame::of(s, pose);
+        let (at, _) = collar(s, pose);
+        let (kind, spot) = match f.sheet {
+            Sheet::Moves => (kind(f.cell), cel_map::NECK[f.cell]),
+            Sheet::Arc => {
+                // 뒤에 덧붙은 열다섯 칸은 세 베기의 거두는 동작이다.
+                let cut = f.cell.checked_sub(36).map_or(f.cell / 12, |i| i / 5);
+                (20 + cut as u8, cel_map::CUTNECK[f.cell])
+            }
+            Sheet::Palm => (30, cel_map::COMBONECK[f.cell]),
+            Sheet::Followups => (31, cel_map::COMBONECK[17 + f.cell]),
+        };
+        Self {
+            kind,
+            face: pose.face,
+            neck: at - pose.foot,
+            lean: spot[2] * pose.face + f.swing,
+        }
+    }
+}
+
+/// 이어서 도는 칸들은 한 갈래다.
+fn kind(cell: usize) -> u8 {
+    match cell {
+        0..=7 | 117..=140 => 0,
+        8..=23 => 1,
+        24..=29 | 187..=191 => 2,
+        30 | 31 => 3,
+        32..=37 => 4,
+        38..=53 => 5,
+        54..=61 => 6,
+        62..=69 => 7,
+        70..=77 => 8,
+        78..=93 => 9,
+        94..=99 | 192..=196 => 10,
+        100..=116 => 11,
+        141..=146 | 197..=208 => 12,
+        147..=158 => 13,
+        159..=171 => 14,
+        172..=174 => 15,
+        175..=182 => 16,
+        _ => 17,
+    }
+}
+
+/// 목도리가 매달린 자리, 그리고 그 칸에 함께 그려진 자락.
+pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, Option<cloth::Knots>) {
+    let f = Frame::of(s, pose);
+    let (neck, combo) = match f.sheet {
+        Sheet::Moves => (cel_map::NECK[f.cell], None),
+        Sheet::Arc => (cel_map::CUTNECK[f.cell], None),
+        Sheet::Palm => (cel_map::COMBONECK[f.cell], Some(f.cell)),
+        Sheet::Followups => (cel_map::COMBONECK[17 + f.cell], Some(17 + f.cell)),
+    };
+    // 자락의 표는 규칙의 단위라 배율은 눌리고 늘어난 만큼만 곱한다.
+    let squash = if f.sheet == Sheet::Moves {
+        f.scale
+    } else {
+        pose.stretch
+    };
+    let at = pose.foot + vec2(neck[0] * pose.face, neck[1]) * squash;
+    let at = pose.pivot + Vec2::from_angle(f.swing).rotate(at - pose.pivot);
+    (at, combo.map(|c| cloth::painted(c, pose.foot, pose.face)))
 }
 
 impl Cel {
     pub(super) fn draw(&self, s: &Stage, clamp: &Texture2D, pose: Pose) {
         let h = &s.hero;
         let Pose {
-            index,
-            foot,
-            pivot,
-            size,
-            mut swing,
-            tint,
-            ..
+            foot, pivot, tint, ..
         } = pose;
-        let cut = h.swing.filter(|_| (128..160).contains(&index));
-        let level = cut.filter(|_| h.ground && h.swing_dir.y == 0.);
-        let roped = (96..128).contains(&index);
-        if roped && pose.hold == Hold::Tow {
-            swing = 0.;
-        }
-        let (sheet, cell, width, height, cols, base, scale) =
-            if let Some(cell) = level.and_then(|t| palm_frame(h.chain.max(1), t)) {
-                (&self.palm, cell, 288., 192., 6, 41., Vec2::splat(0.76))
-            } else if let Some(cell) = level.and_then(|t| followup_frame(h.chain, t)) {
-                (&self.followups, cell, 288., 224., 6, 41., Vec2::splat(0.76))
-            } else if let Some(age) = cut {
-                (
-                    &self.arc,
-                    arc_cell(h.ground, h.swing_dir.y, age),
-                    288.,
-                    224.,
-                    6,
-                    if h.ground { 41. } else { 77. },
-                    Vec2::splat(0.76),
-                )
-            } else {
-                (
-                    &self.moves,
-                    match pose.hold {
-                        _ if !roped => pose.own.unwrap_or_else(|| painted_cell(index, 0)),
-                        Hold::Tow => tow_cell(pose.stride),
-                        Hold::Reach => 32 + usize::from(pose.legs),
-                        Hold::Hang => hang_cell(pose.legs, h.swing, pose.beat),
-                    },
-                    192.,
-                    192.,
-                    10,
-                    41.,
-                    size * 1.2,
-                )
-            };
+        let Frame {
+            sheet,
+            cell,
+            size,
+            cols,
+            base,
+            scale,
+            swing,
+        } = Frame::of(s, &pose);
+        let sheet = match sheet {
+            Sheet::Moves => &self.moves,
+            Sheet::Arc => &self.arc,
+            Sheet::Palm => &self.palm,
+            Sheet::Followups => &self.followups,
+        };
         draw_texture_ex(
             sheet,
-            foot.x - width * 0.5 * scale.x,
-            foot.y - (height - base) * scale.y,
+            foot.x - size.x * 0.5 * scale.x,
+            foot.y - (size.y - base) * scale.y,
             tint,
             DrawTextureParams {
                 source: Some(Rect::new(
-                    (cell % cols) as f32 * width,
-                    (cell / cols) as f32 * height,
-                    width,
-                    height,
+                    (cell % cols) as f32 * size.x,
+                    (cell / cols) as f32 * size.y,
+                    size.x,
+                    size.y,
                 )),
-                dest_size: Some(scale * vec2(width, height)),
+                dest_size: Some(scale * size),
                 rotation: swing,
                 pivot: Some(pivot),
                 flip_x: pose.face < 0.,
@@ -491,11 +642,8 @@ impl Cel {
         );
         if let Some(i) = h.holding {
             let age = usize::from(s.foes[i].age);
-            let [x, y] = cel_map::GRASP[cell.saturating_sub(38).min(7)];
-            let y = y as f32 + heft(cell);
             let beat = (age as f32 * (0.26 + 0.004 * age as f32)).sin();
-            let center =
-                foot + (vec2(h.face * x as f32, -y) * scale).rotate(Vec2::from_angle(swing));
+            let center = grasp(s, &pose) + pose.clasp;
             draw_texture_ex(
                 clamp,
                 center.x - 30.,
@@ -511,6 +659,13 @@ impl Cel {
             );
         }
     }
+}
+/// 든 집게의 가운데.
+pub(super) fn grasp(s: &Stage, pose: &Pose) -> Vec2 {
+    let f = Frame::of(s, pose);
+    let [x, y] = cel_map::GRASP[pose.lift];
+    let at = vec2(pose.face * x as f32, -(y as f32 + heft(f.cell))) * f.scale;
+    pose.foot + at.rotate(Vec2::from_angle(f.swing))
 }
 /// 머리 위의 집게가 두 손을 따라 오르내리는 만큼. 뛸 때는 한 박자 늦게 눌린다.
 /// 리그가 엉덩이를 내리는 식과 같다.

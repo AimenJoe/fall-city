@@ -70,6 +70,38 @@ function combo(t) {
   const age = local - Math.min(Math.max(0, local - wind), [0, 5, 6, 10][hit]);
   return { hit, age, frame: Math.floor((age * 32) / (hit === 3 ? 24 : 17)) };
 }
+// 게임의 목도리는 그림이 아니라 매달린 천이다. 여기서는 목에서 뒤로 날리는 모습만 그린다.
+function scarf([x, y], t, lift) {
+  c.save();
+  c.scale(2.4, 2.4);
+  c.lineCap = "round";
+  for (const [k, len, half] of [
+    [1, 38, 2.3],
+    [0, 51, 3],
+  ]) {
+    const at = (u) => {
+      const wave = Math.sin(t * 0.17 - u * 5.4 - k * 0.9);
+      const down = lift ? 0.75 : 0.32;
+      return [x - len * u * (1 - down * 0.35), y + len * u * down + (2 + 5 * u) * u * wave];
+    };
+    for (const [grow, color] of [
+      [1.2, "#0a1224"],
+      [0, "#a81b2f"],
+      [-1.4, "#e9322e"],
+    ]) {
+      c.strokeStyle = color;
+      for (let i = 0; i < 16; i++) {
+        const u = i / 16;
+        c.lineWidth = Math.max(0.1, 2 * (half * (1 - 0.52 * u ** 3) + grow));
+        c.beginPath();
+        c.moveTo(...at(u));
+        c.lineTo(...at(u + 1 / 16));
+        c.stroke();
+      }
+    }
+  }
+  c.restore();
+}
 let action = 1,
   frame = 0,
   playing = false,
@@ -157,6 +189,7 @@ function render(k, f) {
   if (extra >= 11 && extra <= 13) {
     const cell = ticks[extra - 11][sample];
     const scale = 2.4 * 0.76;
+    scarf(cutneck[cell], sample, extra === 13);
     c.drawImage(
       sheets.arc,
       (cell % 6) * 288,
@@ -191,6 +224,7 @@ function render(k, f) {
     const cell = strip
       ? strip.list[f]
       : cells[extra === 14 ? 256 + f : extra === 15 ? 288 + f : id] + swing;
+    scarf(neck[cell], sample, k === 2 || k === 3 || strip?.lift);
     c.scale(2.4, 2.4);
     c.drawImage(
       sheets.cels,
