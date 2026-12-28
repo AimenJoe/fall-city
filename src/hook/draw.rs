@@ -160,6 +160,7 @@ pub struct Show {
     seed: u32,
     /// 문지기마다 디딘 발과 사슬. 적 순서와 같고, 문지기가 아니면 쓰지 않는다.
     guards: Vec<guard::Guard>,
+    guard_art: guard::Art,
     pub touch: bool,
 }
 /// 네 점을 하나로 줄인다. 비치는 점의 색은 비치는 만큼만 섞는다.
@@ -236,6 +237,7 @@ impl Show {
             cheer: 0,
             seed: 1,
             guards: vec![],
+            guard_art: guard::Art::new(&full),
             touch: false,
         }
     }
@@ -963,7 +965,8 @@ impl Show {
                 let tell = f.tell() as f32;
                 let p = foot;
                 if let Some(guard) = guard {
-                    guard.draw(self.sheet().0, alpha, tint);
+                    let (art, k) = self.sheet();
+                    guard.draw(art, &self.guard_art, k == 1., alpha, tint);
                 }
                 if f.mood == Mood::Tell {
                     self.alarm(p - vec2(0., 166.), age / tell);

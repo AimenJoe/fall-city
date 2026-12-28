@@ -2,9 +2,9 @@
 //! 규칙은 읽기만 한다. 언제 때리고 어디가 아픈지는 `foe.rs`가 정한다.
 use super::super::foe::{Foe, Mood};
 use super::super::sheet;
-use super::{mix, DENSE, INK};
+use super::{half, mix, DENSE, INK};
 use macroquad::prelude::*;
-use std::f32::consts::PI;
+use std::f32::consts::{FRAC_PI_2, PI};
 
 /// 발 가운데에서 앞발과 뒷발까지.
 const STANCE: f32 = 51.;
@@ -38,6 +38,8 @@ struct Look {
     boots: [Vec2; 2],
     /// 보는 쪽. 돌아설 때 -1과 1 사이를 지난다.
     side: f32,
+    /// 팔과 추가 보는 쪽. 몸보다 늦게 돈다.
+    late: f32,
     arm: f32,
     lean: f32,
     push: f32,
@@ -57,6 +59,7 @@ impl Look {
                 mix(self.boots[1], to.boots[1], k),
             ],
             side: f(self.side, to.side),
+            late: f(self.late, to.late),
             arm: f(self.arm, to.arm),
             lean: f(self.lean, to.lean),
             push: f(self.push, to.push),
@@ -66,28 +69,44 @@ impl Look {
             tilt: f(self.tilt, to.tilt),
         }
     }
-    /// 보는 쪽으로 양수인 자리를 화면으로 옮기는 배율. 도는 동안 좁아진다.
+    /// 몸통이 화면에서 도는 너비. 앞을 볼 때도 어깨가 넓어 크게 줄지 않는다.
     fn wide(&self) -> f32 {
         let s = if self.side < 0. { -1. } else { 1. };
-        s * self.side.abs().max(0.52)
+        s * (0.84 + 0.16 * around(self.side).abs())
     }
-    fn hip(&self) -> Vec2 {
-        self.foot + vec2(self.wide() * self.push, self.dip - 43.)
+    /// 몸 가운데에서 `middle`만큼 앞에 있는 덩어리를 돌린다. 덩어리마다 제 너비로
+    /// 가운데를 지나가서, 종이가 뒤집히듯 얇아지지 않는다.
+    fn spun(&self, x: f32, middle: f32) -> f32 {
+        self.wide() * (x - middle) + around(self.side) * middle
     }
-    fn lift(&self, p: Vec2) -> Vec2 {
-        // 엉덩이를 축으로 윗몸을 기울인다. 앞이 양수다.
+    /// 엉덩이를 축으로 윗몸을 기울인 자리. 앞이 양수다.
+    fn bent(&self, p: Vec2) -> Vec2 {
         let q = Vec2::from_angle(self.lean).rotate(vec2(p.x, p.y + 43.));
-        self.hip() + vec2(q.x * self.wide(), q.y)
+        vec2(q.x + self.push, q.y + self.dip - 43.)
+    }
+    fn lift(&self, p: Vec2, middle: f32) -> Vec2 {
+        let q = self.bent(p);
+        self.foot + vec2(self.spun(q.x, middle), q.y)
     }
     fn shoulder(&self) -> Vec2 {
         let (x, y) = sheet::SHOULDER;
-        self.lift(vec2(-x, y) / DENSE)
+        let q = self.bent(vec2(-x, y) / DENSE);
+        self.foot + vec2(q.x * around(self.late), q.y)
     }
     /// 팔 끝, 사슬이 걸린 자리.
     fn tip(&self) -> Vec2 {
         let q = Vec2::from_angle(-self.arm).rotate(vec2(15., -40.));
-        self.shoulder() + vec2(q.x * self.wide(), q.y)
+        self.shoulder() + vec2(q.x * around(self.late), q.y)
     }
+    /// 팔은 화면 앞쪽을 지나며 짧아 보인다. 굵기는 남긴다.
+    fn sleeve(&self) -> f32 {
+        let s = if self.late < 0. { -1. } else { 1. };
+        s * around(self.late).abs().max(0.5)
+    }
+}
+/// 고르게 도는 값을 화면의 앞뒤로. 옆을 볼 때 느리고 앞을 지날 때 빠르다.
+fn around(side: f32) -> f32 {
+    (side.clamp(-1., 1.) * FRAC_PI_2).sin()
 }
 
 #[derive(Clone, Debug, Default)]
@@ -146,22 +165,35 @@ impl Guard {
         self.now = Look {
             foot,
             side: f.face,
+            late: f.face,
             arm: -0.95,
             ..Look::default()
         };
         self.now.boots = [self.feet[0].at, self.feet[1].at];
         self.now.block = self.now.tip() + vec2(0., HANG);
     }
-    /// 규칙은 한 틱에 뒤집는다. 그림은 그 앞뒤로 나눠 돈다.
+    /// 규칙은 한 틱에 뒤집는다. 그림은 발을 모으며 먼저 돌기 시작하고, 팔과 추는
+    /// 몸이 다 돈 뒤에 따라온다.
     fn turn(&mut self, f: &Foe) {
-        let about = ease((f.turning() - 0.6) / 0.4) * 0.7;
-        toward(&mut self.now.side, f.face * (1. - about), 0.17);
+        let about = ease((f.turning() - 0.62) / 0.38) * 0.75;
+        let n = &mut self.now;
+        toward(&mut n.side, f.face * (1. - about), 0.12);
+        let gap = n.side - n.late;
+        n.late += gap * 0.2 + gap.signum() * gap.abs().min(0.025);
     }
     /// 디딘 발은 땅에 붙어 있고, 몸이 앞서 나가면 뒤처진 발을 옮긴다.
     fn walk(&mut self, f: &Foe, foot: Vec2, old: Vec2) {
         let v = foot.x - old.x;
-        // 걸을 때는 조금 좁게 선다.
-        let reach = STANCE * if v.abs() > 0.2 { 0.84 } else { 1. };
+        // 걸을 때는 조금 좁게, 돌아설 때는 더 모아 선다.
+        let turning = f.turning() > 0.4 || self.now.side.abs() < 0.9;
+        let reach = STANCE
+            * if turning {
+                0.7
+            } else if v.abs() > 0.2 {
+                0.84
+            } else {
+                1.
+            };
         let home = |i: usize| foot.x + if i == 0 { -reach } else { reach };
         for i in 0..2 {
             let b = &mut self.feet[i];
@@ -174,7 +206,8 @@ impl Guard {
             b.to = home(i) + v.clamp(-2., 2.) * STEP * 0.75;
             let k = (b.age / STEP).min(1.);
             b.at.x = b.from + (b.to - b.from) * ease(k);
-            b.at.y = foot.y - 13. * (PI * k.powf(0.8)).sin();
+            b.at.y =
+                foot.y - (6. + (b.to - b.from).abs() * 0.3).min(13.) * (PI * k.powf(0.8)).sin();
             if k >= 1. {
                 b.at.y = foot.y;
                 b.age = 0.;
@@ -254,13 +287,14 @@ impl Guard {
             + (age * 0.07).sin() * 1.6
             - n.cloth)
             * 0.14;
+        n.cloth = n.cloth.clamp(-2.2, 2.2);
         self.chain(f, old, age, fall);
     }
     /// 추는 사슬 끝에서 흔들리고, 내려칠 때는 사슬이 풀려 바닥까지 닿는다.
     fn chain(&mut self, f: &Foe, old: Look, age: f32, fall: f32) {
         let n = &mut self.now;
         let (tip, last) = (n.tip(), old.tip());
-        let w = n.wide();
+        let w = around(n.late);
         // 바닥에 박히는 자리. 규칙이 `Event::Slam`을 내는 곳과 같다.
         let down = n.foot + vec2(f.face * f.size().x * 0.9, LANDED);
         match f.mood {
@@ -296,12 +330,13 @@ impl Guard {
             }
             _ => {
                 let haul = tip.x - last.x;
-                let pull = (haul - self.haul) * w.signum();
+                let s = if n.late < 0. { -1. } else { 1. };
+                let pull = (haul - self.haul) * s;
                 self.haul = haul;
                 self.spin -= 0.055 * self.swing.sin() + pull.clamp(-3., 3.) * 0.035;
                 self.spin *= 0.955;
                 self.swing = (self.swing + self.spin).clamp(-1.2, 1.2);
-                let goal = tip + vec2(self.swing.sin() * w, self.swing.cos()) * HANG;
+                let goal = tip + vec2(self.swing.sin() * s, self.swing.cos()) * HANG;
                 let far = (goal - n.block).length();
                 // 박혔던 추는 사슬을 감아 들어 올린다. 다 올라오면 흔들림만 남는다.
                 let reel = if far > 6. { 0.13 } else { 0.55 };
@@ -311,26 +346,29 @@ impl Guard {
             }
         }
     }
-    pub fn draw(&self, art: &Texture2D, alpha: f32, tint: Color) {
+    pub fn draw(&self, art: &Texture2D, own: &Art, fine: bool, alpha: f32, tint: Color) {
         let l = self.was.mix(&self.now, alpha);
-        let (w, side) = (l.wide(), l.wide().signum());
         block(art, &l, tint);
         links(l.tip(), l.block);
         let pivot = vec2(sheet::GUARD_ARM.px, sheet::GUARD_ARM.py);
         let turn = Vec2::from_angle(-l.arm);
-        let shoulder = l.shoulder();
+        let (shoulder, w) = (l.shoulder(), l.sleeve());
         fan(art, sheet::GUARD_ARM, &ARM, tint, |p| {
             let q = turn.rotate(vec2(pivot.x - p.x, p.y - pivot.y) / DENSE);
             shoulder + vec2(q.x * w, q.y)
         });
-        self.body(art, &l, side, tint);
+        let k = usize::from(!fine);
+        weave(&own.drum[k], tint, |p| {
+            // 등의 물레는 몸 뒤를 돌아 반대편으로 간다.
+            let flag = smooth(268., 282., p.x) * ((p.y - 104.) / 78.).clamp(0., 1.).powi(2);
+            let q = l.lift(local(p), -31.);
+            q + vec2(l.cloth * l.wide() * flag * 4., 0.)
+        });
+        self.body(&own.body[k], &l, tint);
     }
-    fn body(&self, art: &Texture2D, l: &Look, side: f32, tint: Color) {
-        let g = sheet::GUARD;
-        let origin = vec2(g.px, g.py);
-        let local = |p: Vec2| vec2(origin.x - p.x, p.y - origin.y) / DENSE;
+    fn body(&self, art: &Texture2D, l: &Look, tint: Color) {
         // 앞발은 보는 쪽 발이다.
-        let boots = if side < 0. {
+        let boots = if l.wide() < 0. {
             l.boots
         } else {
             [l.boots[1], l.boots[0]]
@@ -338,51 +376,115 @@ impl Guard {
         let soles = [vec2(41., 344.), vec2(287., 339.)];
         let shift = |i: usize| boots[i] - l.lift_leg(local(soles[i]));
         let shift = [shift(0), shift(1)];
-        let place = |p: Vec2| {
+        weave(art, tint, |p| {
             let q = local(p);
-            let mut q = {
-                let up = smooth(262., 178., p.y);
-                l.lift_leg(q).lerp(l.lift(q), up)
-            };
-            // 앞치마와 자락은 몸보다 늦게 따라온다.
-            let skirt = smooth(108., 130., p.x) * smooth(236., 212., p.x);
+            let up = smooth(262., 178., p.y);
+            let mut q = l.lift_leg(q).lerp(l.lift(q, 13.), up);
+            // 앞치마는 몸보다 늦게 따라온다.
+            let skirt = smooth(108., 130., p.x) * smooth(240., 186., p.x);
             let hem = ((p.y - 180.) / 105.).clamp(0., 1.).powi(2) * skirt;
-            let flag = smooth(268., 282., p.x) * ((p.y - 104.) / 78.).clamp(0., 1.).powi(2);
-            let flag = if p.y < 190. { flag } else { 0. };
-            q.x += l.cloth * l.wide() * (hem * 5. + flag * 4.);
+            q.x += l.cloth * l.wide() * hem * 5.;
             for (i, d) in shift.iter().enumerate() {
                 let (knee, ankle) = leg(i, p);
                 // 든 발은 무릎부터 접힌다.
                 let bend = vec2(l.wide() * -d.y * 0.55, d.y * 0.62);
-                q += vec2(d.x * 0.46, 0.) * knee
-                    + bend * knee
-                    + (*d - vec2(d.x * 0.46, 0.) - bend) * ankle;
+                let half = vec2(d.x * 0.46, 0.) + bend;
+                q += half * knee + (*d - half) * ankle;
             }
             q
-        };
-        const CELL: f32 = 13.;
-        let (nx, ny) = ((g.w / CELL).ceil() as usize, (g.h / CELL).ceil() as usize);
-        let mut vertices = Vec::with_capacity((nx + 1) * (ny + 1));
-        for j in 0..=ny {
-            for i in 0..=nx {
-                let p = vec2((i as f32 * CELL).min(g.w), (j as f32 * CELL).min(g.h));
-                vertices.push(vertex(art, g, p, place(p), tint));
-            }
-        }
-        let mut indices = Vec::with_capacity(nx * ny * 6);
-        let row = nx as u16 + 1;
-        for j in 0..ny as u16 {
-            for i in 0..nx as u16 {
-                let a = j * row + i;
-                indices.extend([a, a + 1, a + row, a + 1, a + row + 1, a + row]);
-            }
-        }
-        draw_mesh(&Mesh {
-            vertices,
-            indices,
-            texture: Some(art.clone()),
         });
     }
+}
+/// 그림의 px을 발 가운데에서 잰 자리로. 앞이 양수다.
+fn local(p: Vec2) -> Vec2 {
+    vec2(sheet::GUARD.px - p.x, p.y - sheet::GUARD.py) / DENSE
+}
+/// 문지기 그림 한 장을 그물로 휘어 그린다.
+fn weave(art: &Texture2D, tint: Color, place: impl Fn(Vec2) -> Vec2) {
+    const CELL: f32 = 13.;
+    let g = sheet::GUARD;
+    let (nx, ny) = ((g.w / CELL).ceil() as u16, (g.h / CELL).ceil() as u16);
+    let mut vertices = Vec::with_capacity((nx as usize + 1) * (ny as usize + 1));
+    for j in 0..=ny {
+        for i in 0..=nx {
+            let p = vec2((i as f32 * CELL).min(g.w), (j as f32 * CELL).min(g.h));
+            let at = place(p);
+            vertices.push(Vertex::new(at.x, at.y, 0., p.x / g.w, p.y / g.h, tint));
+        }
+    }
+    let row = nx + 1;
+    let indices = (0..ny)
+        .flat_map(|j| (0..nx).map(move |i| j * row + i))
+        .flat_map(|a| [a, a + 1, a + row, a + 1, a + row + 1, a + row])
+        .collect();
+    draw_mesh(&Mesh {
+        vertices,
+        indices,
+        texture: Some(art.clone()),
+    });
+}
+/// 몸에서 등의 물레를 떼어 낸 두 장. 돌아설 때 따로 돈다. 저마다 원본과 반 크기.
+pub struct Art {
+    body: [Texture2D; 2],
+    drum: [Texture2D; 2],
+}
+impl Art {
+    pub fn new(atlas: &Image) -> Self {
+        let g = sheet::GUARD;
+        let whole = atlas.sub_image(Rect::new(g.x, g.y, g.w, g.h));
+        let keep = |drum: bool| {
+            let mut i = whole.clone();
+            for y in 0..i.height as usize {
+                for x in 0..i.width as usize {
+                    if inside(vec2(x as f32 + 0.5, y as f32 + 0.5)) != drum {
+                        i.bytes[(y * i.width as usize + x) * 4 + 3] = 0;
+                    }
+                }
+            }
+            [Texture2D::from_image(&i), Texture2D::from_image(&half(&i))]
+        };
+        let art = Self {
+            body: keep(false),
+            drum: keep(true),
+        };
+        for t in art.body.iter().chain(&art.drum) {
+            t.set_filter(FilterMode::Linear);
+        }
+        art
+    }
+}
+const DRUM: [(f32, f32); 21] = [
+    (160., 0.),
+    (300., 0.),
+    (322., 60.),
+    (325., 200.),
+    (285., 190.),
+    (264., 170.),
+    (260., 152.),
+    (233., 162.),
+    (228., 156.),
+    (222., 142.),
+    (205., 132.),
+    (196., 129.),
+    (190., 122.),
+    (189., 106.),
+    (178., 104.),
+    (172., 92.),
+    (172., 84.),
+    (164., 78.),
+    (162., 60.),
+    (160., 58.),
+    (160., 40.),
+];
+fn inside(p: Vec2) -> bool {
+    let mut odd = false;
+    for (i, &(ax, ay)) in DRUM.iter().enumerate() {
+        let (bx, by) = DRUM[(i + 1) % DRUM.len()];
+        if (ay > p.y) != (by > p.y) && p.x < ax + (p.y - ay) / (by - ay) * (bx - ax) {
+            odd = !odd;
+        }
+    }
+    odd
 }
 impl Look {
     /// 다리는 엉덩이와 함께 움직이고 윗몸처럼 기울지 않는다.
@@ -474,7 +576,7 @@ const EYE: Vec2 = Vec2::new(83., 57.);
 const LEVEL: f32 = 0.56;
 fn block(art: &Texture2D, l: &Look, tint: Color) {
     let turn = Vec2::from_angle(LEVEL - l.tilt);
-    let w = l.wide();
+    let w = l.sleeve();
     fan(art, sheet::GUARD_ARM, &BLOCK, tint, |p| {
         let q = turn.rotate(vec2(EYE.x - p.x, p.y - EYE.y) / DENSE);
         l.block + vec2(q.x * w, q.y)
