@@ -29,24 +29,6 @@ const BRASS: Color = color_u8!(250, 200, 104, 255);
 const HOT: Color = color_u8!(255, 214, 120, 255);
 /// 건물 안쪽 벽이 보이는 칸(왼쪽, 위, 오른쪽, 아래).
 const INSIDE: [(i32, i32, i32, i32); 2] = [(31, 22, 56, 32), (19, 12, 38, 18)];
-#[derive(Clone, Copy, PartialEq)]
-enum Look {
-    Chunk,
-    Spark,
-    Dust,
-    Ring,
-}
-#[derive(Clone, Copy)]
-struct Bit {
-    at: Vec2,
-    v: Vec2,
-    age: f32,
-    life: f32,
-    size: f32,
-    color: Color,
-    look: Look,
-    turn: f32,
-}
 const STRIDE: f32 = 132.;
 /// 줄을 끌며 뛸 때의 짧은 한 바퀴.
 const HAUL: f32 = 88.;
@@ -187,11 +169,15 @@ fn ground_cut(mid: Vec2, chain: u8, face: f32, k: f32, rush: bool) {
 
 // One sampled pose per simulation tick. A hit stop repeats the same
 // cell, and a buffered link replaces the recovery immediately.
+mod bits;
 mod cel;
 mod cloth;
 mod crab;
 mod ease;
 mod guard;
+mod lens;
+mod line;
+use bits::{Bit, Bits, Look};
 use cel::Cel;
 
 pub struct Show {
@@ -207,6 +193,7 @@ pub struct Show {
     sway: f32,
     /// 바늘이 가리키던 각도. 손에 바짝 붙으면 이것을 지킨다.
     needle: f32,
+    line: line::Line,
     /// 앞 틱에도 줄이 나가 있었다.
     reeling: bool,
     /// 바늘이 박힌 벽의 안쪽.
@@ -249,16 +236,16 @@ pub struct Show {
 
     /// 원본과 반으로 줄인 것. 화면이 성기면 줄인 쪽이 덜 지글거린다.
     art: [Texture2D; 2],
-    bits: Vec<Bit>,
-    cam: Vec2,
-    cam_was: Vec2,
-    zoom: f32,
-    shake: f32,
+    bits: Bits,
+    lens: lens::Lens,
+    /// 마지막으로 그린 화면의 크기.
+    screen: std::cell::Cell<Vec2>,
+    /// 몸 가운데. 때린 쪽을 여기서 잰다.
+    mid: Vec2,
     squash: f32,
     lean: f32,
     pub time: u32,
     pub cheer: u16,
-    seed: u32,
     /// 문지기마다 디딘 발과 사슬. 적 순서와 같고, 문지기가 아니면 쓰지 않는다.
     guards: Vec<guard::Guard>,
     crabs: Vec<crab::Crab>,
@@ -292,6 +279,10 @@ fn half(i: &Image) -> Image {
 fn fade(c: Color, a: f32) -> Color {
     Color::new(c.r, c.g, c.b, c.a * a)
 }
+/// 두 각도의 차이를 가까운 쪽으로 잰다.
+fn ease_turn(gap: f32) -> f32 {
+    (gap + PI).rem_euclid(TAU) - PI
+}
 fn mix(a: Vec2, b: Vec2, k: f32) -> Vec2 {
     a + (b - a) * k
 }
@@ -309,7 +300,6 @@ impl Show {
         for t in &art {
             t.set_filter(FilterMode::Linear);
         }
-        let cam = s.hero.at + BODY * 0.5;
         Self {
             cel: Cel::load(),
             clamp: Texture2D::from_file_with_format(
@@ -324,6 +314,7 @@ impl Show {
             ease: ease::Ease::default(),
             sway: 0.,
             needle: 0.,
+            line: line::Line::default(),
             reeling: false,
             bite: None,
             fall: None,
@@ -349,16 +340,14 @@ impl Show {
             roped: false,
             flinch: ease::Flinch::default(),
             art,
-            bits: vec![],
-            cam,
-            cam_was: cam,
-            zoom: 1.,
-            shake: 0.,
+            bits: Bits::default(),
+            lens: lens::Lens::new(s.hero.at),
+            screen: std::cell::Cell::new(vec2(960., 540.)),
+            mid: s.hero.at + BODY * 0.5,
             squash: 0.,
             lean: 0.,
             time: 0,
             cheer: 0,
-            seed: 1,
             guards: vec![],
             crabs: vec![],
             guard_art: guard::Art::new(&full),
@@ -391,23 +380,14 @@ impl Show {
         self.ember = None;
         self.tossed = 0;
         self.righting = 0;
+        self.line = line::Line::default();
         self.soar = None;
         self.bits.clear();
         self.impact = None;
-        self.cam = s.hero.at + BODY * 0.5;
-        self.cam_was = self.cam;
-        self.zoom = 1.;
-        self.shake = 0.;
+        self.lens = lens::Lens::new(s.hero.at);
         self.cheer = 0;
         self.guards.clear();
         self.crabs.clear();
-    }
-    fn rnd(&mut self, a: f32, b: f32) -> f32 {
-        self.seed = self
-            .seed
-            .wrapping_mul(1_664_525)
-            .wrapping_add(1_013_904_223);
-        a + (b - a) * (self.seed >> 8) as f32 / 16_777_216.
     }
     #[allow(clippy::too_many_arguments)]
     fn spray(
@@ -420,42 +400,18 @@ impl Show {
         look: Look,
         life: f32,
     ) {
-        for _ in 0..n {
-            if self.bits.len() > 420 {
-                self.bits.remove(0);
-            }
-            let d = Vec2::from_angle(self.rnd(0., TAU)) * self.rnd(0.25, 1.) * speed;
-            let bit = Bit {
-                at: at + d * 0.8,
-                v: d + if look == Look::Chunk {
-                    vec2(0., -speed * 0.35)
-                } else {
-                    Vec2::ZERO
-                },
-                age: 0.,
-                life: life * self.rnd(0.7, 1.2),
-                size: size * self.rnd(0.6, 1.25),
-                color,
-                look,
-                turn: self.rnd(0., TAU),
-            };
-            self.bits.push(bit);
-        }
+        self.bits.spray(at, n, speed, size, color, look, life);
     }
     fn ring(&mut self, at: Vec2, size: f32, color: Color, life: f32) {
-        self.bits.push(Bit {
-            at,
-            v: Vec2::ZERO,
-            age: 0.,
-            life,
-            size,
-            color,
-            look: Look::Ring,
-            turn: 0.,
-        });
+        self.bits
+            .add(Bit::new(at, Vec2::ZERO, life, size, color, Look::Ring));
     }
     fn jolt(&mut self, n: f32) {
-        self.shake = (self.shake + n).min(1.);
+        self.lens.shake(n);
+    }
+    /// 몸에서 `p` 쪽으로 화면을 민다.
+    fn push(&mut self, p: Vec2, n: f32) {
+        self.lens.push(p - self.mid, n);
     }
     pub fn feel(&mut self, e: Event) {
         let brick = color_u8!(186, 116, 84, 255);
@@ -464,7 +420,7 @@ impl Show {
             Event::Stick(p) => {
                 self.spray(p, 7, 6., 9., HOT, Look::Spark, 14.);
                 self.ring(p, 26., PALE, 12.);
-                self.jolt(0.12);
+                self.push(p, 2.5);
             }
             Event::Miss(p) => self.spray(p, 3, 2.5, 7., stone, Look::Dust, 14.),
             Event::Release(p) => self.spray(p, 5, 3., 7., PALE, Look::Dust, 16.),
@@ -478,23 +434,23 @@ impl Show {
                 let n = (v / 2.) as usize;
                 self.spray(p, n, 3. + v * 0.16, 10., stone, Look::Dust, 22.);
                 if v > 13. {
-                    self.jolt(0.2);
+                    self.lens.push(Vec2::Y, 4.5);
                 }
             }
             Event::Bump(p) => {
                 self.spray(p, 6, 4., 9., stone, Look::Dust, 18.);
-                self.jolt(0.14);
+                self.push(p, 3.);
             }
             Event::Hit(p, hard) => {
                 self.impact = Some((p, if hard { 8 } else { 6 }));
                 let (n, s) = if hard { (16, 12.) } else { (8, 8.) };
                 self.spray(p, n, s, 13., HOT, Look::Spark, 16.);
                 self.ring(p, if hard { 64. } else { 38. }, PALE, 12.);
-                self.jolt(if hard { 0.48 } else { 0.31 });
+                self.push(p, if hard { 9. } else { 5. });
             }
             Event::Clang(p) => {
                 self.spray(p, 14, 9., 14., PALE, Look::Spark, 14.);
-                self.jolt(0.22);
+                self.push(self.mid * 2. - p, 5.);
             }
             Event::Grab(p) => {
                 self.grabbing = 12;
@@ -503,24 +459,24 @@ impl Show {
             }
             Event::Throw(p) => {
                 self.spray(p, 7, 5., 9., PALE, Look::Dust, 14.);
-                self.jolt(0.16);
+                self.push(p + vec2(self.facing, 0.), 3.);
             }
             Event::Hurt(p) => {
                 self.recoil = 12;
                 self.spray(p, 14, 8., 12., THREAD, Look::Spark, 20.);
                 self.ring(p, 60., THREAD, 16.);
-                self.jolt(0.5);
             }
             Event::Slam(p) => {
                 self.spray(p, 16, 9., 13., HOT, Look::Spark, 18.);
                 self.spray(p, 12, 6., 14., stone, Look::Dust, 30.);
                 self.ring(p, 120., HOT, 16.);
-                self.jolt(0.45);
+                self.lens.push(Vec2::Y, 8.);
+                self.jolt(0.35);
             }
             Event::Smash(p) => {
                 self.spray(p, 18, 12., 15., HOT, Look::Spark, 18.);
                 self.ring(p, 90., PALE, 14.);
-                self.jolt(0.5);
+                self.push(p, 9.);
             }
             Event::Burst(p, big) => {
                 let n = if big { 3 } else { 1 };
@@ -529,7 +485,8 @@ impl Show {
                 self.spray(p, 8 * n, 8., 9., BRASS, Look::Chunk, 50.);
                 self.spray(p, 8 * n, 5., 22., stone, Look::Dust, 30.);
                 self.ring(p, 80. * n as f32, PALE, 18.);
-                self.jolt(if big { 0.9 } else { 0.35 });
+                self.push(p, 3.);
+                self.jolt(if big { 0.7 } else { 0.2 });
             }
             Event::Brick(p) => {
                 self.spray(p, 6, 6., 13., brick, Look::Chunk, 44.);
@@ -568,7 +525,6 @@ impl Show {
             .impact
             .and_then(|(at, n)| (n > 1).then_some((at, n - 1)));
         self.cheer = self.cheer.saturating_sub(1);
-        self.shake = (self.shake - 0.035).max(0.);
         self.squash *= 0.82;
         self.grabbing = self.grabbing.saturating_sub(1);
         self.landing = if s.hero.ground {
@@ -581,6 +537,9 @@ impl Show {
         let still = h.ground && h.v.x.abs() <= 0.8 && h.swing.is_none();
         let away = !h.ground && h.v.x * h.face < 0. && h.down == 0;
         let hit = self.recoil == 11 && h.hurt > 0;
+        if hit && s.freeze == 5 {
+            self.lens.push(vec2(h.v.x.signum(), -0.3), 9.);
+        }
         self.flinch
             .tick(if hit { 7 } else { 0 }, h.v.x.signum(), s.freeze > 0);
         self.righting = if h.ground || h.swing.is_some() {
@@ -723,22 +682,20 @@ impl Show {
             self.needle + (gap * share).clamp(-0.34, 0.34)
         };
         self.reeling = !matches!(s.rope, Rope::Idle);
+        let (hand, tip, _, slack) = self.point(s, 1.);
+        self.line.tick(
+            &s.rope,
+            (hand, tip, self.needle, slack),
+            h.down > 0 || h.holding.is_some(),
+            s.freeze > 0,
+        );
         self.bite = bite.map(|_| inward);
         if (1..14).contains(&h.down) && self.time.is_multiple_of(2) {
             if let Some(f) = &self.fall {
                 let at = f.at + vec2(BODY.x * 0.5 - f.face * 6., BODY.y - 8.);
-                let at = at + vec2(self.rnd(-38., 38.), self.rnd(-8., 4.));
-                let v = vec2(self.rnd(-0.6, 0.6), -self.rnd(1., 2.6));
-                self.bits.push(Bit {
-                    at,
-                    v,
-                    age: 0.,
-                    life: 26.,
-                    size: 9.,
-                    color: THREAD,
-                    look: Look::Spark,
-                    turn: 0.,
-                });
+                let at = at + vec2(self.bits.rnd(-38., 38.), self.bits.rnd(-8., 4.));
+                let v = vec2(self.bits.rnd(-0.6, 0.6), -self.bits.rnd(1., 2.6));
+                self.bits.add(Bit::new(at, v, 26., 9., THREAD, Look::Spark));
             }
         }
         self.skid = match cel::skid(s) {
@@ -809,23 +766,24 @@ impl Show {
             painted,
             still: s.freeze > 0,
         });
-        self.cam_was = self.cam;
         let speed = h.v.length();
-        let ahead = vec2(h.v.x * 13., h.v.y * 7.).clamp(vec2(-190., -90.), vec2(190., 120.));
-        let goal = h.at + BODY * 0.5 + ahead;
-        self.cam += (goal - self.cam) * 0.1;
-        let wide = 1. - 0.13 * ((speed - 8.) / 10.).clamp(0., 1.);
-        self.zoom += (wide - self.zoom) * 0.035;
-        for b in &mut self.bits {
-            b.age += 1.;
-            b.at += b.v;
-            b.v *= if b.look == Look::Chunk { 0.985 } else { 0.88 };
-            if b.look == Look::Chunk {
-                b.v.y += 0.42;
-                b.turn += b.v.x * 0.04;
-            }
-        }
-        self.bits.retain(|b| b.age < b.life);
+        self.mid = h.at + BODY * 0.5;
+        let windy = s
+            .map
+            .wind
+            .is_some_and(|(l, r, _)| (l..r).contains(&self.mid.x));
+        let edges = self.edges(s, self.screen.get() / self.lens.zoom, h.at.y);
+        self.lens.tick(
+            &lens::Subject {
+                at: h.at,
+                v: h.v,
+                ground: h.ground,
+                loose: s.hanging() || windy,
+            },
+            edges,
+            T.rush,
+        );
+        self.bits.tick(&s.map);
         self.crabs.resize_with(s.foes.len(), Default::default);
         let grasp = cel::grasp(s, &pose) + self.clasp;
         let turned = self.facing * h.face < 0.;
@@ -892,32 +850,28 @@ impl Show {
             }
         }
         if speed > T.rush && self.time.is_multiple_of(2) {
-            let at = h.at + BODY * vec2(0.5, self.rnd(0.1, 0.9));
-            self.bits.push(Bit {
+            let at = h.at + BODY * vec2(0.5, self.bits.rnd(0.1, 0.9));
+            self.bits.add(Bit::new(
                 at,
-                v: h.v * 0.12,
-                age: 0.,
-                life: 13.,
-                size: speed * 2.6,
-                color: fade(PALE, 0.42),
-                look: Look::Spark,
-                turn: 0.,
-            });
+                h.v * 0.12,
+                13.,
+                speed * 2.6,
+                fade(PALE, 0.42),
+                Look::Spark,
+            ));
         }
         if let Some((l, r, top)) = s.map.wind {
             if self.time.is_multiple_of(3) {
-                let at = vec2(self.rnd(l, r), self.rnd(top, top + 200.));
-                let v = vec2(0., -self.rnd(5., 9.));
-                self.bits.push(Bit {
+                let at = vec2(self.bits.rnd(l, r), self.bits.rnd(top, top + 200.));
+                let v = vec2(0., -self.bits.rnd(5., 9.));
+                self.bits.add(Bit::new(
                     at,
                     v,
-                    age: 0.,
-                    life: 40.,
-                    size: 46.,
-                    color: color_u8!(190, 240, 236, 120),
-                    look: Look::Spark,
-                    turn: 0.,
-                });
+                    40.,
+                    46.,
+                    color_u8!(190, 240, 236, 120),
+                    Look::Spark,
+                ));
             }
         }
     }
@@ -989,24 +943,26 @@ impl Show {
             },
         );
     }
-    /// 보이는 자리(가운데와 너비, 높이). 터치에서는 아래 버튼만큼 더 내려다본다.
-    fn view(&self, s: &Stage, screen: Vec2, alpha: f32) -> (Vec2, Vec2) {
-        let size = screen / self.zoom;
+    /// 화면 가운데가 갈 수 있는 끝. 터치에서는 아래 버튼만큼 더 내려다본다.
+    fn edges(&self, s: &Stage, size: Vec2, hero: f32) -> (Vec2, Vec2) {
         let world = s.map.size();
-        let mut c = mix(self.cam_was, self.cam, alpha);
         let low = if self.touch { 110. } else { 24. };
         let half = size * 0.5;
         // 오른쪽 끝에서는 주인공이 버튼 밑에 들어가지 않게 바깥 벽까지 비춘다.
         let side = if self.touch { 230. } else { 0. };
-        c.x = c.x.clamp(half.x, (world.x + side - half.x).max(half.x));
         // 하늘로 솟구치면 주인공이 화면 위로 나가지 않을 만큼만 따라 올라간다.
-        let hero = mix(s.hero.was, s.hero.at, alpha).y - 130.;
-        let top = half.y + hero.min(-30.);
-        c.y = c.y.clamp(top, (world.y + low - half.y).max(top));
-        let k = self.shake * self.shake * 15.;
-        let t = self.time as f32;
-        c += vec2((t * 2.3).sin(), (t * 3.1).cos()) * k;
-        (c, size)
+        let top = half.y + (hero - 130.).min(-30.);
+        let far = vec2(world.x + side, world.y + low) - half;
+        let near = vec2(half.x, top);
+        (near, far.max(near))
+    }
+    /// 보이는 자리(가운데와 너비, 높이).
+    fn view(&self, s: &Stage, screen: Vec2, alpha: f32) -> (Vec2, Vec2) {
+        self.screen.set(screen);
+        let size = screen / self.lens.zoom;
+        let (near, far) = self.edges(s, size, mix(s.hero.was, s.hero.at, alpha).y);
+        let c = self.lens.at(alpha).clamp(near, far);
+        (c + self.lens.jolt(self.time as f32, alpha), size)
     }
     /// 구간을 그리고 화면 좌표로 되돌릴 카메라는 부른 쪽이 다시 세운다.
     pub fn world(&self, s: &Stage, sky: &Texture2D, screen: Vec2, alpha: f32) {
@@ -1061,7 +1017,7 @@ impl Show {
                 }
             }
         }
-        self.pieces();
+        self.bits.draw(alpha);
         if let Some((at, n)) = self.impact {
             let length = 10. + n as f32 * 6.;
             for i in 0..6 {
@@ -1496,39 +1452,83 @@ impl Show {
         (from, tip, turn, slack)
     }
     fn rope(&self, s: &Stage, alpha: f32) {
+        if let (Rope::Idle, Some(l)) = (&s.rope, self.line.loose()) {
+            // 등 뒤로 감긴다. 몸이 줄 앞에 그려져 끝이 허공에 뜨지 않는다.
+            let hand = cel::collar(s, &self.stance(s, alpha)).0 + vec2(0., 13.);
+            let tip = l.tip(hand, alpha);
+            let d = tip - hand;
+            // 고리가 앞서 끌려오므로 바늘 끝은 늘 손의 반대쪽을 본다.
+            let turn = l.turn + ease_turn(d.to_angle() - l.turn);
+            self.strand(s, hand, tip, turn, |k, far| l.bow(k, far, alpha));
+            return;
+        }
         if matches!(s.rope, Rope::Idle) {
             return;
         }
         let (from, tip, turn, slack) = self.point(s, alpha);
         let turn = if self.reeling { self.needle } else { turn };
+        let sag = (slack * 0.4).min(60.);
+        self.strand(s, from, tip, turn, |k, far| {
+            (self.line.bow(k, far, alpha), sag * (k * PI).sin())
+        });
+    }
+    /// 손에서 바늘까지 한 가닥. `bow`는 그 자리가 옆과 아래로 벗어난 만큼이다.
+    fn strand(
+        &self,
+        s: &Stage,
+        from: Vec2,
+        tip: Vec2,
+        turn: f32,
+        bow: impl Fn(f32, f32) -> (f32, f32),
+    ) {
         // 줄은 바늘 끝이 아니라 그 뒤의 고리에 묶여 있다.
         let ring = tip + Vec2::from_angle(turn).rotate(RING);
         let near = (tip - from).length() / RING.length();
         let d = mix(tip, ring, near.min(1.)) - from;
-        let n = 14;
-        let sag = (slack * 0.4).min(60.);
-        let at = |i: i32| {
-            let k = i as f32 / n as f32;
-            let p = from + d * k;
-            // 처진 줄은 바닥 속으로 들어가지 않고 그 위에 눕는다.
-            let (top, low) = (Cell::at(p), p.y + sag * (k * PI).sin());
-            let floor = (top.1 + 1..=Cell::at(vec2(p.x, low)).1)
-                .find(|y| !s.map.get(top).blocks() && s.map.get(Cell(top.0, *y)).blocks())
-                .map_or(low, |y| y as f32 * TILE - 4.);
-            vec2(p.x, low.min(floor.max(p.y)))
-        };
+        let (far, across) = (d.length(), d.normalize_or_zero().perp());
+        let n = 24;
+        let path: Vec<Vec2> = (0..=n)
+            .map(|i| {
+                let k = i as f32 / n as f32;
+                let (side, sag) = bow(k, far);
+                let p = from + d * k;
+                // 벽에 붙은 자리에서는 물결이 돌 속으로 들어가지 않는다.
+                let q = p + across * side;
+                let p = if s.map.get(Cell::at(q)).blocks() {
+                    p
+                } else {
+                    q
+                };
+                // 처진 줄은 바닥 속으로 들어가지 않고 그 위에 눕는다.
+                let (top, low) = (Cell::at(p), p.y + sag);
+                let floor = (top.1 + 1..=Cell::at(vec2(p.x, low)).1)
+                    .find(|y| !s.map.get(top).blocks() && s.map.get(Cell(top.0, *y)).blocks())
+                    .map_or(low, |y| y as f32 * TILE - 4.);
+                vec2(p.x, low.min(floor.max(p.y)))
+            })
+            .collect();
         for (w, c) in [(8., INK), (4.4, THREAD)] {
-            for i in 0..n {
-                let (a, b) = (at(i), at(i + 1));
-                draw_line(a.x, a.y, b.x, b.y, w, c);
+            for (i, l) in path.windows(2).enumerate() {
+                draw_line(l[0].x, l[0].y, l[1].x, l[1].y, w, c);
+                if i > 0 {
+                    // 꺾인 자리가 벌어지지 않는다.
+                    draw_circle(l[0].x, l[0].y, w * 0.5, c);
+                }
             }
         }
         // 실의 꼬임. 붉은색이 안 보여도 줄이 읽힌다.
-        for i in 0..n {
-            let (a, b) = (at(i), at(i + 1));
-            let m = mix(a, b, 0.35);
-            let k = mix(a, b, 0.65);
-            draw_line(m.x, m.y, k.x, k.y, 1.8, PALE);
+        let twists = (far / 22.).clamp(3., 24.);
+        let along = |k: f32| {
+            let x = k.clamp(0., 1.) * n as f32;
+            let i = (x as usize).min(n - 1);
+            mix(path[i], path[i + 1], x - i as f32)
+        };
+        for i in 0..twists as usize {
+            let (a, b) = (
+                along((i as f32 + 0.35) / twists),
+                along((i as f32 + 0.65) / twists),
+            );
+            draw_line(a.x, a.y, b.x, b.y, 1.8, PALE);
         }
         self.part(sheet::NEEDLE, tip, turn, false, Vec2::splat(1.1), WHITE);
     }
@@ -1796,41 +1796,6 @@ impl Show {
         // 뒤쪽 끝까지 미끄러져 나간다.
         let end = cel::sweep(h.swing_dir.y, h.windup() + 5).1;
         of(vec2(78., 78.), start + (end - start) * k * k, head, 0.5)
-    }
-    fn pieces(&self) {
-        for b in &self.bits {
-            let k = 1. - b.age / b.life;
-            match b.look {
-                Look::Chunk => {
-                    let r = b.size * 0.5 * (0.5 + 0.5 * k);
-                    draw_poly(b.at.x, b.at.y, 4, r + 1.6, b.turn.to_degrees(), INK);
-                    draw_poly(b.at.x, b.at.y, 4, r, b.turn.to_degrees(), b.color);
-                }
-                Look::Spark => {
-                    let d = b.v.normalize_or_zero() * b.size * k;
-                    draw_line(
-                        b.at.x,
-                        b.at.y,
-                        b.at.x - d.x,
-                        b.at.y - d.y,
-                        1.4 + 2.4 * k,
-                        fade(b.color, k),
-                    );
-                }
-                Look::Dust => {
-                    draw_circle(
-                        b.at.x,
-                        b.at.y,
-                        b.size * (1.2 - 0.6 * k),
-                        fade(b.color, 0.42 * k),
-                    );
-                }
-                Look::Ring => {
-                    let r = b.size * (1. - k * k);
-                    draw_circle_lines(b.at.x, b.at.y, r, 1. + 5. * k, fade(b.color, k));
-                }
-            }
-        }
     }
     /// 체력과 종. 글 대신 그림으로 센다.
     pub fn gauges(&self, s: &Stage) {
