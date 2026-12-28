@@ -21,6 +21,9 @@ const LANES: [f32; 4] = [-1., -0.78, 0.8, 1.];
 const LATE: usize = 7;
 /// 천이 등에서 떨어져 있으려는 각.
 const CLEAR: f32 = 0.7;
+/// 돌아선 첫 틱에 천이 가 있는 각과, 넘어가는 동안 머리 위로 뜨는 각.
+const WHIP: f32 = 0.7;
+const OVER: f32 = 0.9;
 /// 그림 한 장의 한 변. 가장 긴 자락이 어느 쪽으로 뻗어도 들어온다.
 const PAGE: usize = 136;
 const INK: Vec3 = vec3(10., 18., 36.);
@@ -158,10 +161,10 @@ impl Tails {
         }
         self.neck = p.neck;
         if p.face != self.face {
-            // 몸이 돌면 천은 있던 자리에 남았다가, 등 뒤를 돌아 넘어온다.
+            // 몸이 돌면 천은 첫 틱부터 얼굴 앞을 떠나, 머리 뒤를 넘어 등으로 간다.
             self.face = p.face;
             for t in &mut self.trail {
-                t.0 = PI - t.0;
+                t.0 = (PI - t.0).max(WHIP);
             }
             for v in self.was.iter_mut().flatten().flatten() {
                 v.x = -v.x;
@@ -172,10 +175,12 @@ impl Tails {
         }
         self.wind += (step.clamp_length_max(16.) - self.wind) * 0.3;
         let rush = (self.wind.length() / 7.).min(1.4);
-        self.wave = (self.wave + 0.09 + 0.17 * rush) % (TAU * 100.);
+        // 가만히 서면 바람이 잦아들어 더 처지고 느리게 흔들린다.
+        let calm = (1. - self.wind.length() / 2.5).max(0.);
+        self.wave = (self.wave + 0.09 + 0.17 * rush - 0.02 * calm) % (TAU * 100.);
         // 서면 조금 처지고, 달리면 들리고, 솟으면 끌려 내려가고, 떨어지면 날아오른다.
         let run = (self.wind.x.abs() / 6.).min(1.);
-        let goal = 13. - 20. * run - 4.4 * self.wind.y;
+        let goal = 13. + 14. * calm - 20. * run - 4.4 * self.wind.y;
         let (yaw, pitch) = self.trail[0];
         self.swing = (self.swing + (goal.clamp(-46., 36.).to_radians() - pitch) * 0.075) * 0.7;
         let turn = (PI - yaw) * 0.42;
@@ -229,7 +234,8 @@ impl Tails {
                     (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
                 };
                 // 돌아설 때는 처질 때보다 빨리 따라온다. 얼굴 앞에 남지 않는다.
-                let (yaw, pitch) = (past(u * 2.5).0, past(u * LATE as f32).1);
+                let yaw = past(u * 2.5).0;
+                let pitch = past(u * LATE as f32).1 - OVER * yaw.sin().max(0.);
                 let wave = self.wave - (4.3 - 0.62 * c) * u - 0.83 * c;
                 let bend = 13. * c
                     + 12. * u

@@ -237,6 +237,11 @@ pub struct Show {
     tossed: u8,
     /// 떠밀리기를 마치고 젖힌 허리를 도로 세우는 남은 틱.
     righting: u8,
+    /// 빠르게 흔들리다 줄을 놓고 몸을 길게 뻗은 남은 틱.
+    loose: u8,
+    roped: bool,
+    /// 맞은 틱의 눌림과 떨림.
+    flinch: ease::Flinch,
 
     /// 원본과 반으로 줄인 것. 화면이 성기면 줄인 쪽이 덜 지글거린다.
     art: [Texture2D; 2],
@@ -336,6 +341,9 @@ impl Show {
             ember: None,
             tossed: 0,
             righting: 0,
+            loose: 0,
+            roped: false,
+            flinch: ease::Flinch::default(),
             art,
             bits: vec![],
             cam,
@@ -379,6 +387,7 @@ impl Show {
         self.ember = None;
         self.tossed = 0;
         self.righting = 0;
+        self.loose = 0;
         self.bits.clear();
         self.impact = None;
         self.cam = s.hero.at + BODY * 0.5;
@@ -567,6 +576,9 @@ impl Show {
         let h = &s.hero;
         let still = h.ground && h.v.x.abs() <= 0.8 && h.swing.is_none();
         let away = !h.ground && h.v.x * h.face < 0. && h.down == 0;
+        let hit = self.recoil == 11 && h.hurt > 0;
+        self.flinch
+            .tick(if hit { 7 } else { 0 }, h.v.x.signum(), s.freeze > 0);
         self.righting = if h.ground || h.swing.is_some() {
             0
         } else if self.tossed > 0 && !away {
@@ -670,6 +682,15 @@ impl Show {
         self.legs.step(s.hanging(), h.v.x * h.face + kick * 11.);
         self.footing.step(s);
         self.sway = cel::sway(s, &self.footing, self.sway, kick);
+        let roped = cel::hangs(s, &self.footing);
+        self.loose = if roped || h.ground || h.swing.is_some() || h.hurt > 40 {
+            0
+        } else if self.roped && h.v.length() > T.rush && h.v.y < 3. {
+            14
+        } else {
+            self.loose - u8::from(self.loose > 0 && s.freeze == 0)
+        };
+        self.roped = roped;
         // 벽에 박힌 바늘은 몸을 따라 천천히 기울되, 끝은 늘 벽 속을 향한다.
         let live = self.point(s, 1.).2;
         let bite = match s.rope {
@@ -814,6 +835,8 @@ impl Show {
                 continue;
             }
             self.crabs[i].tick(f, s.hero.chest());
+            let away = (f.mid().x - h.chest().x).signum();
+            self.crabs[i].flinch.tick(f.flash, away, s.freeze > 0);
             if self.crabs[i].thud {
                 let foot = f.at + f.size() * vec2(0.5, 1.);
                 self.spray(
@@ -838,7 +861,18 @@ impl Show {
             let roof = (0..8)
                 .find(|k| (-1..=1).any(|x| s.map.get(Cell(c.0 + x, c.1 - k)).blocks()))
                 .map_or(f32::MIN, |k| (c.1 - k + 1) as f32 * TILE);
+            if f.mood == Mood::Dead && f.age <= 1 {
+                let foot = f.at + vec2(f.size().x * 0.5, f.size().y);
+                let tile = |x: f32, y: f32| s.map.get(Cell::at(foot + vec2(x, y)));
+                self.guards[i].topple(f.face, |x| {
+                    let under = tile(x, 4.);
+                    let wall = [-10., -40.].iter().any(|y| tile(x, *y).blocks());
+                    (under.blocks() || under == Tile::Plank) && !wall
+                });
+            }
             self.guards[i].tick(f, roof);
+            let away = (f.mid().x - h.chest().x).signum();
+            self.guards[i].flinch.tick(f.flash, away, s.freeze > 0);
             if let Some(at) = self.guards[i].thud {
                 self.spray(
                     at,
@@ -1569,15 +1603,19 @@ impl Show {
     fn stance(&self, s: &Stage, alpha: f32) -> cel::Pose {
         let mut pose = self.bare(s, alpha);
         self.ease.apply(&mut pose, !s.hero.ground);
+        pose.stretch *= Vec2::ONE + vec2(0.08, -0.12) * self.flinch.press(alpha);
         pose
     }
     /// 앞 몸짓과 잇기 전의 자세.
     fn bare(&self, s: &Stage, alpha: f32) -> cel::Pose {
         let h = &s.hero;
         let at = mix(h.was, h.at, alpha);
-        let foot = at + vec2(BODY.x * 0.5, BODY.y);
+        let foot = at + vec2(BODY.x * 0.5 + self.flinch.buzz(), BODY.y);
         let index = self.pose(s, alpha);
-        let tint = if h.hurt > 0 && h.hurt % 10 < 5 {
+        let tint = if self.flinch.press(0.) >= 1. {
+            // 맞은 순간의 몸짓은 옅어지지 않고 또렷이 보인다.
+            color_u8!(255, 170, 150, 255)
+        } else if h.hurt > 0 && h.hurt % 10 < 5 {
             Color::new(1., 0.75, 0.7, 0.6)
         } else {
             WHITE
@@ -1628,7 +1666,8 @@ impl Show {
             .map(cel::Fall::cell)
             .or(skid)
             .or(cel::hurl(s, index))
-            .or(cel::flung(self.tossed.max(self.righting * 2), index));
+            .or(cel::flung(self.tossed, self.righting, index))
+            .or(cel::fly(self.loose, index));
         let swing = if skid.is_some() { 0. } else { swing };
         // 누운 몸은 잠깐 남았다가 실이 풀리듯 옅어진다.
         let (foot, pivot, swing, tint) = fall.map_or((foot, pivot, swing, tint), |f| {
@@ -1714,7 +1753,13 @@ impl Show {
             let tip = cel::edge(true, 1., false, h.windup() + 5);
             let (from, to) = (start + (tip - start) * k * k, head + (tip - head) * k * k);
             let peak = ((tip - from) / (to - from).max(0.01)).clamp(0.1, 0.85);
-            return of(vec2(78., 45.), from, to, peak);
+            // 검끝 아래가 비었거나 널빤지면 그 아래까지 맞는다. 빛도 둥글게 내려간다.
+            let foot = h.at + vec2(BODY.x * 0.5, BODY.y + 4.);
+            let open = [0., 34.]
+                .iter()
+                .any(|x| !s.map.get(Cell::at(foot + vec2(h.face * x, 0.))).blocks());
+            let deep = if open { 82. } else { 45. };
+            return of(vec2(78., deep), from, to, peak);
         }
         // 위로 벨 때 맞는 네모는 몸 앞뒤로 같은 폭이다. 검끝이 멈춘 뒤에도 빛은 그 폭의
         // 뒤쪽 끝까지 미끄러져 나간다.

@@ -98,6 +98,44 @@ impl Ease {
     }
 }
 
+/// 맞은 순간의 눌림. 화면이 멈춘 동안에는 눌린 채 떨고, 풀리면 몇 틱에 돌아온다.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Flinch {
+    flash: u8,
+    was: f32,
+    now: f32,
+    /// 밀리는 쪽.
+    side: f32,
+    buzz: f32,
+}
+impl Flinch {
+    /// `flash`는 규칙이 맞은 틱에 올리고 틱마다 하나씩 내리는 값이다.
+    pub(super) fn tick(&mut self, flash: u8, side: f32, still: bool) {
+        self.was = self.now;
+        if flash > self.flash {
+            (self.was, self.now, self.side, self.buzz) = (1., 1., side, 1.);
+        } else if still {
+            self.buzz = -self.buzz;
+        } else {
+            self.buzz = 0.;
+            self.now = if self.now < 0.05 { 0. } else { self.now * 0.68 };
+        }
+        self.flash = flash;
+    }
+    /// 눌린 정도(0~1).
+    pub(super) fn press(&self, alpha: f32) -> f32 {
+        self.was + (self.now - self.was) * alpha
+    }
+    /// 맞은 쪽의 반대로 밀린 정도(-1~1).
+    pub(super) fn shove(&self, alpha: f32) -> f32 {
+        self.press(alpha) * self.side
+    }
+    /// 멈춘 동안의 떨림.
+    pub(super) fn buzz(&self) -> f32 {
+        self.buzz * 1.4
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -123,5 +161,22 @@ mod tests {
         // 거꾸로 선 몸에는 기울기를 잇지 않는다.
         e.step(&body(22, 6., -10., 3.), true, false);
         assert_eq!(e.turn, 0.);
+    }
+    #[test]
+    fn a_blow_presses_at_once_and_lets_go_in_a_few_ticks() {
+        let mut f = Flinch::default();
+        f.tick(7, -1., true);
+        assert_eq!((f.press(0.), f.shove(1.)), (1., -1.));
+        for _ in 0..6 {
+            f.tick(7, -1., true);
+        }
+        assert_eq!(f.press(1.), 1.);
+        for t in 1..=5 {
+            f.tick(7 - t, -1., false);
+        }
+        assert!(f.press(1.) < 0.2 && f.buzz() == 0.);
+        // 이어 맞으면 다시 눌린다.
+        f.tick(6, 1., true);
+        assert_eq!(f.shove(1.), 1.);
     }
 }

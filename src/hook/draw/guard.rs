@@ -2,7 +2,7 @@
 //! 규칙은 읽기만 한다. 언제 때리고 어디가 아픈지는 `foe.rs`가 정한다.
 use super::super::foe::{Foe, Mood};
 use super::super::sheet;
-use super::{half, mix, DENSE, INK};
+use super::{ease::Flinch, half, mix, DENSE, INK};
 use macroquad::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI};
 
@@ -10,6 +10,8 @@ use std::f32::consts::{FRAC_PI_2, PI};
 const STANCE: f32 = 51.;
 /// 발이 제자리에서 이만큼 벗어나면 옮겨 디딘다.
 const SLACK: f32 = 5.;
+/// 엎어진 몸이 발 가운데에서 앞으로 닿는 거리.
+const LYING: f32 = 124.;
 /// 한 걸음에 걸리는 틱.
 const STEP: f32 = 13.;
 /// 쥐고 있을 때와 내리친 뒤의 사슬 고리 자리 높이.
@@ -142,6 +144,10 @@ pub struct Guard {
     pub thud: Option<Vec2>,
     /// 이미 주저앉은 채 마지막 한 대를 맞았다.
     slumped: bool,
+    pub flinch: Flinch,
+    /// 엎어질 자리가 모자라 몸을 옮길 거리와, 지금까지 옮긴 거리.
+    shift: f32,
+    slid: [f32; 2],
 }
 fn ease(k: f32) -> f32 {
     let k = k.clamp(0., 1.);
@@ -154,6 +160,7 @@ impl Guard {
     /// `roof`는 머리 위 천장의 높이. 든 추가 벽돌 위에 그려지지 않게 한다.
     pub fn tick(&mut self, f: &Foe, roof: f32) {
         self.was = self.now;
+        self.slid[0] = self.slid[1];
         self.thud = None;
         let size = f.size();
         let foot = f.at + vec2(size.x * 0.5, size.y);
@@ -184,9 +191,31 @@ impl Guard {
                 self.thud = Some(foot + vec2(f.face * (95. - 150. * k), 0.));
             }
         }
+        let k = if f.mood == Mood::Dead {
+            ease(self.falling(f.age as f32) / DOWN)
+        } else {
+            0.
+        };
+        self.slid[1] = self.shift * k;
+        if let Some(at) = &mut self.thud {
+            at.x += self.slid[1];
+        }
         if fresh {
             self.was = self.now;
         }
+    }
+    /// 쓰러지기 시작할 때 앞에 엎어질 바닥이 모자라거나 벽이 있으면, 그만큼 뒤로 끌려가며
+    /// 엎어진다. 그림만 옮긴다. `lies`는 그 자리에 몸이 놓이는지 답한다.
+    pub fn topple(&mut self, face: f32, lies: impl Fn(f32) -> bool) {
+        let reach = |side: f32, far: i32| {
+            (0..=far / 4)
+                .map(|i| i as f32 * 4.)
+                .take_while(|x| lies(side * x))
+                .last()
+                .unwrap_or(0.)
+        };
+        let short = LYING - reach(face, LYING as i32);
+        self.shift = -face * short.min((reach(-face, 130) - 40.).max(0.));
     }
     /// 쓰러지는 흐름의 어디쯤인지. 주저앉아 있었으면 일어서지 않고 그 자리에서 이어진다.
     fn falling(&self, age: f32) -> f32 {
@@ -195,6 +224,7 @@ impl Guard {
     fn place(&mut self, f: &Foe, foot: Vec2) {
         *self = Self {
             seen: self.seen,
+            flinch: self.flinch,
             ..Self::default()
         };
         for (i, x) in [-STANCE, STANCE].into_iter().enumerate() {
@@ -249,7 +279,7 @@ impl Guard {
             if k >= 1. {
                 b.at.y = foot.y;
                 b.age = 0.;
-                self.drop += 1.5;
+                self.drop += 3.2;
                 self.thud = Some(b.at);
             }
         }
@@ -336,8 +366,16 @@ impl Guard {
                 }
             }
             _ => {
-                let lean = 0.035 * (step * PI).sin() + 0.03 * (age * 0.05).sin();
-                (-0.95 + 0.05 * (age * 0.05).sin(), lean, 0., 0., 0.09)
+                // 발을 들면 몸이 솟으며 앞으로 실리고, 디디면 털썩 내려앉는다.
+                let up = (step * PI).sin();
+                let lean = 0.065 * up + 0.03 * (age * 0.05).sin();
+                (
+                    -0.95 + 0.05 * (age * 0.05).sin(),
+                    lean,
+                    5. * up,
+                    -5. * up,
+                    0.12,
+                )
             }
         };
         // 등 뒤를 맞으면 앞으로 휘청인다. 앞에서는 검이 튕긴다.
@@ -447,7 +485,20 @@ impl Guard {
         self.was.mix(&self.now, alpha).lift(vec2(-55., -128.), 0.)
     }
     pub fn draw(&self, art: &Texture2D, own: &Art, fine: bool, alpha: f32, tint: Color) {
-        let l = self.was.mix(&self.now, alpha);
+        let mut l = self.was.mix(&self.now, alpha);
+        // 맞으면 발은 두고 윗몸이 눌리며 밀린다.
+        let (press, shove) = (self.flinch.press(alpha), self.flinch.shove(alpha));
+        let ahead = if l.side < 0. { -1. } else { 1. };
+        l.dip += 11. * press;
+        l.lean += 0.15 * shove * ahead;
+        l.push += 9. * shove * ahead;
+        let slid = self.slid[0] + (self.slid[1] - self.slid[0]) * alpha;
+        let [a, b] = &mut l.boots;
+        for p in [&mut l.foot, a, b, &mut l.block] {
+            p.x += slid;
+        }
+        l.foot.x += self.flinch.buzz();
+        let l = l;
         let (tint, shards) = match self.seen {
             Some((Mood::Dead, age)) => {
                 let dim = 1. - 0.3 * smooth(DOWN, CRUMBLE, age as f32);
