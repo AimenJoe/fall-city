@@ -23,9 +23,9 @@ with ZipFile(out/(prefix+'.zip'),'w',ZIP_DEFLATED,strict_timestamps=False) as z:
   headers=headers.replace('/game.wasm','/play/game.wasm').replace('/manifest','/play/manifest')
  else:
   # Motion study uses the same atlas bytes as the playable dev build.
-  for name in ('index.html','viewer.js','clips.js'):
+  for name in ('index.html','viewer.js','clips.js','cel-map.js'):
    z.write(Path('web/sprites')/name,'sprites/'+name)
-  for name in ('palm.png','followups.png','cels.png','action.png','guide.png','lamp.png','sail.png'):
+  for name in ('arc.png','clamp.png','palm.png','followups.png','cels.png','action.png','guide.png','lamp.png','sail.png'):
    z.write(Path('assets/hook')/name,'sprites/'+name)
   # Both editions can sit on one home screen, so the development one says so.
   html=html.replace('content="Fall City"','content="Fall City dev"')

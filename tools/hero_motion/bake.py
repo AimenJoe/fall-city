@@ -24,13 +24,4 @@ with sync_playwright() as pw:
         image.with_name(extra["image"]).write_bytes(base64.b64decode(png))
     Path("../../web/sprites/clips.js").write_text("const clips = " + json.dumps(page.evaluate("clips")) + ";\n")
     Path("../../assets/hook/clamp.png").write_bytes(base64.b64decode(page.evaluate("bakeClamp()")))
-    sources = [base64.b64encode(Path("cels",name+".png").read_bytes()).decode() for name in ("run","air","passing","swing","slash","rise","finish")]
-    png = page.evaluate("""async sources=>{
-        const images=await Promise.all(sources.map(async data=>{
-            const im=new Image(); im.src="data:image/png;base64,"+data;
-            await im.decode();return im;
-        }));
-        return bakeCels(...images);
-    }""",sources)
-    Path("../../assets/hook/cels.png").write_bytes(base64.b64decode(png))
     browser.close()

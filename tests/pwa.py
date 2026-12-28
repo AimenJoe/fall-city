@@ -115,8 +115,8 @@ with sync_playwright() as pw:
         viewer.on('pageerror', lambda error: errors.append(str(error)))
         viewer.goto(url + 'sprites/')
         viewer.locator('nav button').first.wait_for()
-        assert viewer.locator('nav button').count() == 11
-        assert viewer.locator('.labels span').all_text_contents() == ['관절 동작', '원화 시안']
+        assert viewer.locator('nav button').count() == 16
+        assert viewer.locator('.labels span').all_text_contents() == ['관절 동작', 'CEL 길잡이']
         for button in viewer.locator('nav button').all():
             button.tap()
             viewer.locator('#play').tap()
@@ -124,8 +124,11 @@ with sync_playwright() as pw:
             count = viewer.locator('output').inner_text().split()[-1]
             if button.inner_text() == '3연격':
                 assert count == '67'
+            elif button.inner_text() in ('위 베기', '아래 베기', '공중 회전'):
+                assert count == '17'
             else:
                 assert count in ('16', '32')
+        viewer.get_by_role('button',name='3연격',exact=True).tap()
         for count in (3, 2):
             viewer.locator('#duo').tap()
             assert viewer.locator('.labels span').count() == count
