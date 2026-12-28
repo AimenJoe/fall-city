@@ -228,7 +228,10 @@ impl Tails {
                 let yaw = past(u * 2.5).0;
                 // 머리 위로 뜨면 투구 위에 뭉쳐 보인다. 목 높이에서 몸 뒤로 돈다.
                 let pitch = past(u * LATE as f32).1;
-                let pitch = pitch + (LEVEL - pitch) * 0.85 * yaw.sin().max(0.);
+                let deep = yaw.sin().max(0.);
+                let pitch = pitch + (LEVEL - pitch) * 0.95 * deep;
+                // 화면 안쪽을 지나는 마디는 굽이도 죽여, 끝이 직각으로 꺾여 보이지 않는다.
+                let flat = 1. - 0.9 * deep;
                 let down = (PI * 0.5 - pitch + PI).rem_euclid(TAU) - PI;
                 let pitch = pitch + down * self.droop;
                 let wave = self.wave - (4.3 - 0.62 * c) * u - 0.83 * c;
@@ -238,7 +241,7 @@ impl Tails {
                     + 8. * u * (2. * wave + 0.64 * c).sin();
                 let turn =
                     Mat3::from_rotation_z(yaw - (2. + 11. * c - 6. * u * wave.cos()).to_radians())
-                        * Mat3::from_rotation_y(pitch + bend.to_radians())
+                        * Mat3::from_rotation_y(pitch + bend.to_radians() * flat)
                         * Mat3::from_rotation_x((31. * u * (wave + 0.8).sin()).to_radians());
                 let wide = (0.068 - 0.024 * c) * (1. - 0.38 * (i as f32 / 8.).powi(3));
                 for (v, w) in row.iter_mut().zip(LANES) {

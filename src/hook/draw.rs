@@ -273,6 +273,8 @@ pub struct Show {
     line: line::Line,
     props: prop::Props,
     focus: prop::Focus,
+    /// 이 틱에 던져져 부서진 적의 자리, 날던 쪽, 먼지의 수.
+    crushed: Vec<(Vec2, Vec2, usize)>,
     /// 이 틱에 무너진 기둥의 칸과, 넘어가는 덩어리들.
     broken: Vec<Cell>,
     wrecks: Vec<prop::Wreck>,
@@ -473,6 +475,7 @@ impl Show {
             line: line::Line::default(),
             props: prop::Props::default(),
             focus: prop::Focus::default(),
+            crushed: vec![],
             broken: vec![],
             wrecks: vec![],
             trod: None,
@@ -526,6 +529,7 @@ impl Show {
         self.props.clear();
         self.focus = prop::Focus::default();
         self.trod = None;
+        self.crushed.clear();
         self.broken.clear();
         self.wrecks.clear();
         self.travel = 0.;
@@ -676,6 +680,9 @@ impl Show {
             Event::Hit(p, hard) => {
                 let cut = self.cut;
                 let slam = hard && self.slams;
+                // 키 큰 적을 내려쳐도 힘은 바닥에서 갈라진다. 별이 얼굴이나 투구를 지나지 않는다.
+                let low = self.mid.y + BODY.y * 0.5 - 20.;
+                let p = if slam { vec2(p.x, p.y.max(low)) } else { p };
                 self.impact = Some(Star {
                     at: p,
                     turn: if slam {
@@ -791,10 +798,8 @@ impl Show {
                 self.jet(p, out, wide, 6 * n, 10., 9., BRASS, Look::Chunk, 50.);
                 self.spray(p, 4 * n, 7., 9., wood, Look::Chunk, 46.);
                 if flung {
-                    for side in [-1., 1.] {
-                        let along = blow.perp() * side - blow * 0.25;
-                        self.jet(p, along, 0.5, 4 * n, 7., 18., stone, Look::Dust, 28.);
-                    }
+                    // 먼지는 부딪힌 면을 알아야 깔 수 있다. 지도를 보는 `tick`에서 낸다.
+                    self.crushed.push((p, blow, 4 * n));
                 } else {
                     let near =
                         |f: &&Vec2| (f.x - p.x).abs() < 40. && (0. ..90.).contains(&(f.y - p.y));
@@ -1161,6 +1166,7 @@ impl Show {
         }
         self.props.tick();
         self.topple(s);
+        self.smash(s);
         let (kind, spot) = match aim.mark {
             Mark::Wall => (0, aim.at),
             Mark::Crack => (1, aim.at),
@@ -1277,6 +1283,39 @@ impl Show {
         let k = f32::from(age) / f32::from(T.strain);
         let seed = (c.0 * 7 + c.1 * 3) as f32;
         (far < 260.).then(|| prop::Crumble::at(far, k, self.time as f32, seed))
+    }
+    /// 던진 적이 부딪힌 바닥, 벽, 천장을 따라 먼지가 양쪽으로 깔린다.
+    fn smash(&mut self, s: &Stage) {
+        let stone = color_u8!(150, 170, 180, 255);
+        for (p, blow, n) in std::mem::take(&mut self.crushed) {
+            // 가까운 면 가운데 날던 쪽을 마주 보는 것.
+            let face = [Vec2::Y, -Vec2::Y, Vec2::X, -Vec2::X]
+                .into_iter()
+                .filter_map(|d| Some((d, s.map.ray(p, d, 46.)?.0)))
+                .min_by(|a, b| {
+                    let far = |(d, q): &(Vec2, Vec2)| (*q - p).length() - 24. * d.dot(blow);
+                    far(a).total_cmp(&far(b))
+                });
+            match face {
+                Some((Vec2::Y, q)) => {
+                    self.bits.puff(q, blow.x * 0.4, 5 * n, 11., 11., stone);
+                }
+                Some((d, q)) => {
+                    for side in [-1., 1.] {
+                        let along = d.perp() * side - d * 0.12;
+                        let from = q - d * 9. + d.perp() * side * 6.;
+                        let n = n * 2;
+                        self.jet(from, along, 0.25, n, 10., 11., stone, Look::Dust, 24.);
+                    }
+                }
+                None => {
+                    for side in [-1., 1.] {
+                        let along = blow.perp() * side - blow * 0.25;
+                        self.jet(p, along, 0.5, n, 7., 18., stone, Look::Dust, 28.);
+                    }
+                }
+            }
+        }
     }
     /// 무너진 칸을 세로로 이어 금의 왼쪽과 오른쪽 덩어리로 나누고, 넘어간 것은 부순다.
     fn topple(&mut self, s: &Stage) {
