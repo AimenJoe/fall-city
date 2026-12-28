@@ -5,6 +5,7 @@ use crate::{
     world::World,
 };
 use macroquad::prelude::*;
+use std::{cell::RefCell, collections::HashSet};
 const INK: Color = color_u8!(7, 20, 34, 224);
 const BRASS: Color = color_u8!(250, 211, 146, 255);
 const ICE: Color = color_u8!(127, 250, 223, 255);
@@ -74,6 +75,8 @@ pub struct Panel {
     pub sky: Texture2D,
     serif: Font,
     body: Font,
+    /// 이미 글꼴 판에 올린 글자. 글꼴, 화면 밀도까지 곱한 크기, 글자.
+    inked: RefCell<HashSet<(bool, u16, char)>>,
     pub width: f32,
 }
 #[cfg(target_arch = "wasm32")]
@@ -180,11 +183,11 @@ fn shot_tip(w: &World) -> (&'static str, usize) {
         w.player.grounded as usize,
     )
 }
-// 두 열의 첫 화면과 세 열의 연습실은 실제 배치대로 이동한다.
 /// 이번에 새로 누른 쪽.
 fn pressed(was: [bool; 2], now: [bool; 2]) -> [bool; 2] {
     [now[0] && !was[0], now[1] && !was[1]]
 }
+// 두 열의 첫 화면과 세 열의 연습실은 실제 배치대로 이동한다.
 fn menu_step(page: Page, i: usize, n: usize, up: bool, down: bool, x: f32) -> usize {
     if page == Title && cfg!(feature = "dev") {
         let left = n - 2;
@@ -251,6 +254,7 @@ impl Panel {
             ),
             serif: load_ttf_font_from_bytes(include_bytes!("../assets/type/serif.ttf")).unwrap(),
             body: load_ttf_font_from_bytes(include_bytes!("../assets/type/body.ttf")).unwrap(),
+            inked: Default::default(),
         }
     }
     pub fn settings(&self) -> Choices {
@@ -759,9 +763,22 @@ impl Panel {
             a.hook_held |= self.held.iter().any(|(_, i)| self.action(*i) == 3);
         }
     }
-    fn label(&self, s: &str, p: Vec2, size: u16, c: Color, ornate: bool) {
+    /// 글자의 크기를 재고 글꼴 판에 올린다. 판이 가득 차면 macroquad는 앞의 판을 지우고
+    /// 두 배로 다시 만든다. 그 전에 그린 글자가 지운 판을 찾지 않게 먼저 화면에 내보낸다.
+    fn measure(&self, s: &str, size: u16, ornate: bool) -> TextDimensions {
+        let px = (size as f32 * screen_dpi_scale()).ceil() as u16;
+        let mut inked = self.inked.borrow_mut();
+        let old = inked.len();
+        inked.extend(s.chars().map(|c| (ornate, px, c)));
+        if inked.len() > old {
+            unsafe { get_internal_gl() }.flush();
+        }
         let font = if ornate { &self.serif } else { &self.body };
-        let m = measure_text(s, Some(font), size, 1.);
+        measure_text(s, Some(font), size, 1.)
+    }
+    fn label(&self, s: &str, p: Vec2, size: u16, c: Color, ornate: bool) {
+        let m = self.measure(s, size, ornate);
+        let font = if ornate { &self.serif } else { &self.body };
         let x = p.x - m.width * 0.5;
         let y = p.y + m.offset_y - m.height * 0.5;
         for (dy, col) in [(2., Color::new(0., 0., 0., 0.55)), (0., c)] {
@@ -1299,7 +1316,7 @@ impl Panel {
     }
     fn pill(&self, s: &str, p: Vec2, size: u16, c: Color) {
         let r = size as f32 - 1.;
-        let half = measure_text(s, Some(&self.body), size, 1.).width * 0.5 + 6.;
+        let half = self.measure(s, size, false).width * 0.5 + 6.;
         for edge in [p.x - half, p.x + half] {
             circle(vec2(edge, p.y), r, INK);
         }
@@ -1365,13 +1382,6 @@ impl Panel {
         let (hint, key) = self.hint(w);
         let show = !self.hide_tips && !hint.is_empty();
         let arrived = show && !self.practice && Self::arrived(w);
-        // 새 글자가 글꼴 판을 키우면 먼저 그린 글자가 깨진다. 이름 칸보다 앞서 모두 재 둔다.
-        if show {
-            measure_text(hint, Some(&self.body), 22, 1.);
-        }
-        if arrived {
-            measure_text(ARRIVED, Some(&self.body), 18, 1.);
-        }
         if w.fight.timer > 0 && !skill.is_empty() {
             draw_rectangle(BADGE.x, BADGE.y, BADGE.w, BADGE.h, INK);
             self.label(

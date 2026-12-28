@@ -54,3 +54,6 @@ miniquad를 올릴 때는 새 원본을 받아 같은 패치를 다시 넣는다
   `VibratorManager`, 그 아래 `VIBRATOR_SERVICE`, `VibrationEffect.createOneShot`, 세기를 못 고르는 기기는 기본 세기, ms 1..500)와
   `src/native/android.rs` `pub fn vibrate(ms, amp)`(JNI `call_void_method`). 매니페스트 권한 `VIBRATE`는 게임의 `Cargo.toml`이 붙인다.
   iOS — `src/native/ios.rs` `pub fn impact(heavy)`(`UIImpactFeedbackGenerator` heavy = 2 · light = 0, 만들고 한 번 울리고 놓는다 — 주 스레드에서 부른다).
+- 지운 그림 판 잊기(Fall City, 2026-12-29): 원본 `delete_texture`는 GL에서 판을 지우면서도 묶음 기록(`cache.textures`)에는 남겨 두어,
+  다음 `new_texture` · `texture_update`가 끝날 때 지운 판을 다시 묶었다(웹 콘솔의 `glBindTexture called with an already deleted texture`).
+  `src/graphics/gl/cache.rs` `forget_texture`가 그 기록을 지우고, `src/graphics/gl.rs` `delete_texture`가 부른다.
