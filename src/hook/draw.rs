@@ -138,6 +138,8 @@ pub struct Show {
     /// 매달린 몸이 줄 쪽으로 기운 각도.
     sway: f32,
     fall: Option<cel::Fall>,
+    /// 쓰러진 동안 주인공 말고 모두를 덮는 어둠. 0에서 1까지.
+    dusk: f32,
     idle: u32,
     landing: u8,
     grabbing: u8,
@@ -214,6 +216,7 @@ impl Show {
             footing: cel::Footing::default(),
             sway: 0.,
             fall: None,
+            dusk: 0.,
             idle: 0,
             landing: 0,
             grabbing: 0,
@@ -238,6 +241,7 @@ impl Show {
         self.footing = cel::Footing::default();
         self.sway = 0.;
         self.fall = None;
+        self.dusk = 0.;
         self.idle = 0;
         self.time = 0;
         self.lean = 0.;
@@ -462,6 +466,7 @@ impl Show {
                 });
             }
         }
+        self.dusk = (self.dusk + if h.down > 0 { 0.07 } else { -0.05 }).clamp(0., 1.);
         if cel::Fall::step(&mut self.fall, s) {
             if let Some(at) = self
                 .fall
@@ -637,6 +642,11 @@ impl Show {
         }
         for f in s.foes.iter().filter(|f| visible(f.mid())) {
             self.foe(f, alpha);
+        }
+        if self.dusk > 0. {
+            // 달려든 적 위에 누워도 투구와 윗몸이 묻히지 않는다.
+            let shade = fade(color_u8!(6, 14, 28, 255), 0.62 * self.dusk);
+            draw_rectangle(left.x, left.y, size.x, size.y, shade);
         }
         self.sight(s, alpha);
         self.rope(s, alpha);
