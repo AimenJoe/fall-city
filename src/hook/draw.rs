@@ -203,9 +203,22 @@ impl Trail {
         let mut last = section(0);
         for i in 1..=N {
             let next = section(i);
+            // 뻗은 팔과 검은 가리지 않는다. 몸통을 감는 쪽만 앞에 얹고, 팔에 닿기 전에
+            // 가늘어져 몸 뒤의 빛으로 넘어간다.
             let front = self.chain == 1 && last.0 + next.0 < 0.;
-            if front == near {
-                let (a, b) = (last.1, next.1);
+            let wrap = |p: Vec2| ((26. - (p.x - foot.x) * self.face) / 36.).clamp(0., 1.);
+            let (from, to) = (wrap(last.1[0]), wrap(next.1[0]));
+            let shown = if near {
+                front && from + to > 0.
+            } else {
+                !front || from.min(to) < 1.
+            };
+            if shown {
+                let thin = |p: [Vec2; 3], k: f32| match near {
+                    true => p.map(|q| p[0] + (q - p[0]) * k),
+                    false => p,
+                };
+                let (a, b) = (thin(last.1, from), thin(next.1, to));
                 for (j, c) in [fade(color, 0.95 * light), fade(THREAD, 0.62 * light)]
                     .into_iter()
                     .enumerate()

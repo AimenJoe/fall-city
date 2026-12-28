@@ -150,11 +150,17 @@ fn hang_cell(legs: u8, swing: Option<u8>) -> usize {
     }
 }
 
-/// 앞 타를 거두던 중이나 다 거둔 뒤에 늦게 이으면, 거두던 그림을 되감아 검을 다시 가져간다.
+/// 앞 타를 거두던 중이나 다 거둔 뒤에 늦게 이으면, 거두던 그림을 두 틱 되감아 검을 다시 가져간다.
+/// 셋째 타는 셋째 틱에 뛰어오르는 칸으로 넘어가야 몸이 한 번에 솟지 않는다.
 /// `from`은 이은 틱에 보이던 앞 타의 칸이다.
 pub(super) fn rewind(chain: u8, age: u8, from: u8) -> Option<usize> {
-    let (steps, back) = (if chain == 2 { 2 } else { 3 }, from.checked_sub(12)?);
-    (chain > 1 && age < steps).then(|| usize::from(12 + back * (2 - age) / 3))
+    let back = from.checked_sub(12)?;
+    let left = if chain == 2 {
+        back * 2u8.checked_sub(age)? / 3
+    } else {
+        back * 1u8.checked_sub(age)? / 2
+    };
+    (chain > 1 && age < 2).then(|| usize::from(12 + left))
 }
 
 fn painted_cell(index: usize, legs: u8) -> usize {
@@ -793,12 +799,14 @@ mod tests {
             assert!((0..12).all(|from| rewind(chain, 0, from).is_none()));
             for from in 12..=16u8 {
                 let cells: Vec<_> = (0..6).map_while(|t| rewind(chain, t, from)).collect();
-                assert_eq!(cells.len(), usize::from(chain));
+                assert_eq!(cells.len(), 2);
                 assert!(cells[0] <= from.into() && cells.is_sorted_by(|a, b| a >= b));
                 assert!(cells.last().unwrap() - 12 <= 1);
             }
         }
         assert!(rewind(1, 0, 16).is_none());
+        // 되감은 다음 틱은 뛰어오르는 칸이고, 그다음이 가장 높은 칸이다.
+        assert_eq!([2, 3].map(|t| followup_frame(3, t)), [Some(19), Some(20)]);
     }
     #[test]
     fn palm_strip_is_locked_to_opener_age() {
