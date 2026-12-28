@@ -473,7 +473,12 @@ impl Show {
                 self.guards[i] = guard::Guard::default();
                 continue;
             }
-            self.guards[i].tick(f);
+            // 추를 드는 자리 위의 가장 낮은 천장.
+            let c = Cell::at(f.mid());
+            let roof = (0..8)
+                .find(|k| (-1..=1).any(|x| s.map.get(Cell(c.0 + x, c.1 - k)).blocks()))
+                .map_or(f32::MIN, |k| (c.1 - k + 1) as f32 * TILE);
+            self.guards[i].tick(f, roof);
             if let Some(at) = self.guards[i].thud {
                 self.spray(
                     at,
@@ -913,7 +918,7 @@ impl Show {
                     guard.draw(art, &self.guard_art, k == 1., alpha, tint);
                 }
                 if f.mood == Mood::Tell {
-                    self.alarm(p - vec2(0., 166.), age / tell);
+                    self.alarm(p + vec2(side * 40., -158.), age / tell);
                     // 바닥을 타고 닿을 자리.
                     let x = if right {
                         at.x + size.x * 0.6
