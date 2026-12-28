@@ -852,14 +852,8 @@ impl Show {
         // 오른쪽 끝에서는 주인공이 버튼 밑에 들어가지 않게 바깥 벽까지 비춘다.
         let side = if self.touch { 230. } else { 0. };
         c.x = c.x.clamp(half.x, (world.x + side - half.x).max(half.x));
-        let at = mix(s.hero.was, s.hero.at, alpha);
-        if self.touch {
-            // 확대율과 관계없이 양손 조작부의 폭은 화면 기준이다.
-            let x = (at.x + BODY.x * 0.5 - c.x) * self.zoom + screen.x * 0.5;
-            c.x += crate::interface::hook_shift(x, screen.x) / self.zoom;
-        }
         // 하늘로 솟구치면 주인공이 화면 위로 나가지 않을 만큼만 따라 올라간다.
-        let hero = at.y - 130.;
+        let hero = mix(s.hero.was, s.hero.at, alpha).y - 130.;
         let top = half.y + hero.min(-30.);
         c.y = c.y.clamp(top, (world.y + low - half.y).max(top));
         let k = self.shake * self.shake * 15.;
@@ -869,7 +863,14 @@ impl Show {
     }
     /// 구간을 그리고 화면 좌표로 되돌릴 카메라는 부른 쪽이 다시 세운다.
     pub fn world(&self, s: &Stage, sky: &Texture2D, screen: Vec2, alpha: f32) {
-        let (c, size) = self.view(s, screen, alpha);
+        let (mut c, size) = self.view(s, screen, alpha);
+        if self.touch {
+            // 화면 효과까지 반영한 좌표를 기준으로 조작부의 여백을 확보한다.
+            let zoom = screen.x / size.x;
+            let hero = mix(s.hero.was, s.hero.at, alpha) + BODY * 0.5;
+            let x = (hero.x - c.x) * zoom + screen.x * 0.5;
+            c.x += crate::interface::hook_shift(x, screen.x) / zoom;
+        }
         let left = c - size * 0.5;
         self.far(s, sky, c, size);
         let mut camera = Camera2D::from_display_rect(Rect::new(left.x, left.y, size.x, size.y));
@@ -1668,7 +1669,7 @@ impl Show {
 }
 
 #[cfg(test)]
-mod cel_tests {
+mod touch_tests {
     use super::*;
     #[test]
     fn wall_grip_and_carried_hands_clear_the_stick() {
@@ -1699,6 +1700,11 @@ mod cel_tests {
             }
         }
     }
+}
+
+#[cfg(test)]
+mod cel_tests {
+    use super::*;
     #[test]
     fn grounded_blade_paths_mirror_and_keep_separate_axes() {
         for i in 0..=24 {
