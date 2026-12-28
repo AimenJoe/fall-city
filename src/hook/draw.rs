@@ -1164,7 +1164,13 @@ impl Show {
         let sag = (slack * 0.4).min(60.);
         let at = |i: i32| {
             let k = i as f32 / n as f32;
-            from + d * k + vec2(0., sag * (k * PI).sin())
+            let p = from + d * k;
+            // 처진 줄은 바닥 속으로 들어가지 않고 그 위에 눕는다.
+            let (top, low) = (Cell::at(p), p.y + sag * (k * PI).sin());
+            let floor = (top.1 + 1..=Cell::at(vec2(p.x, low)).1)
+                .find(|y| !s.map.get(top).blocks() && s.map.get(Cell(top.0, *y)).blocks())
+                .map_or(low, |y| y as f32 * TILE - 4.);
+            vec2(p.x, low.min(floor.max(p.y)))
         };
         for (w, c) in [(8., INK), (4.4, THREAD)] {
             for i in 0..n {
