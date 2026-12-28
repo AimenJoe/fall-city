@@ -2,7 +2,7 @@
 //! 규칙은 읽기만 한다. 언제 때리고 어디가 아픈지는 `foe.rs`가 정한다.
 use super::super::foe::{Foe, Mood};
 use super::super::sheet;
-use super::{half, mix, DENSE, INK};
+use super::{ease::Flinch, half, mix, DENSE, INK};
 use macroquad::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI};
 
@@ -10,6 +10,16 @@ use std::f32::consts::{FRAC_PI_2, PI};
 const STANCE: f32 = 51.;
 /// 발이 제자리에서 이만큼 벗어나면 옮겨 디딘다.
 const SLACK: f32 = 5.;
+/// 엎어진 몸이 발 가운데에서 앞으로 닿는 거리.
+const LYING: f32 = 124.;
+/// 이보다 많이 모자라면 엎어지지 않는다.
+const NUDGE: f32 = 20.;
+/// 떨어뜨린 추가 놓이는 자리.
+const DROP: f32 = 62.;
+/// 발 가운데에서 발끝까지.
+const TOE: f32 = 16.;
+/// 무릎 꿇은 몸에서 발까지.
+const KNEEL: f32 = 40.;
 /// 한 걸음에 걸리는 틱.
 const STEP: f32 = 13.;
 /// 쥐고 있을 때와 내리친 뒤의 사슬 고리 자리 높이.
@@ -53,6 +63,8 @@ struct Look {
     /// 무릎이 앞으로 꺾인 만큼.
     knee: f32,
     cloth: f32,
+    /// 걸을 때 팔과 앞치마가 몸보다 늦게 오르내리는 만큼. 양수가 위다.
+    sag: f32,
     /// 추의 고리 자리와 기운 각도.
     block: Vec2,
     tilt: f32,
@@ -74,6 +86,7 @@ impl Look {
             dip: f(self.dip, to.dip),
             knee: f(self.knee, to.knee),
             cloth: f(self.cloth, to.cloth),
+            sag: f(self.sag, to.sag),
             block: mix(self.block, to.block, k),
             tilt: f(self.tilt, to.tilt),
         }
@@ -96,6 +109,13 @@ impl Look {
     fn lift(&self, p: Vec2, middle: f32) -> Vec2 {
         let q = self.bent(p);
         self.foot + vec2(self.spun(q.x, middle), q.y)
+    }
+    /// 다리에서 윗몸으로 이어지는 자리. 위로 갈수록 조금씩 더 돌아 허벅지가 납작해지지 않는다.
+    fn hip(&self, p: Vec2, up: f32) -> Vec2 {
+        let keep = ((p.y + 60.) / 60.).clamp(0., 1.);
+        let bend = Vec2::from_angle(self.lean * up).rotate(vec2(p.x, p.y + 43.));
+        let q = bend + vec2(self.push, self.dip) * (1. - keep).max(up) - vec2(0., 43.);
+        self.foot + vec2(self.spun(q.x, 13. * up), q.y)
     }
     /// 빈손은 앞치마 위에서 팔꿈치부터 따로 움직인다. 돌아설 때 몸 앞을 지나고,
     /// 몸이 숙으면 아래로 늘어진다.
@@ -142,6 +162,18 @@ pub struct Guard {
     pub thud: Option<Vec2>,
     /// 이미 주저앉은 채 마지막 한 대를 맞았다.
     slumped: bool,
+    pub flinch: Flinch,
+    /// 앞에 엎어질 자리가 없어 무릎 꿇은 채 무너진다.
+    kneels: bool,
+    /// 무릎 꿇을 때 앞발이 몸에서 나갈 수 있는 거리.
+    tuck: f32,
+    /// 앞이 벼랑이라 추가 바닥에 닿지 않고 매달린다.
+    void: bool,
+    /// 팔과 앞치마가 출렁이는 빠르기.
+    heave: f32,
+    /// 엎어질 자리가 모자라 몸을 옮길 거리와, 지금까지 옮긴 거리.
+    shift: f32,
+    slid: [f32; 2],
 }
 fn ease(k: f32) -> f32 {
     let k = k.clamp(0., 1.);
@@ -154,6 +186,7 @@ impl Guard {
     /// `roof`는 머리 위 천장의 높이. 든 추가 벽돌 위에 그려지지 않게 한다.
     pub fn tick(&mut self, f: &Foe, roof: f32) {
         self.was = self.now;
+        self.slid[0] = self.slid[1];
         self.thud = None;
         let size = f.size();
         let foot = f.at + vec2(size.x * 0.5, size.y);
@@ -172,6 +205,14 @@ impl Guard {
         self.now.foot = foot;
         self.turn(f);
         self.walk(f, foot, old.foot);
+        if f.mood == Mood::Dead && self.kneels && self.falling(f.age as f32) > 8. {
+            for (b, seen) in self.feet.iter_mut().zip(&mut self.now.boots) {
+                let ahead = (b.at.x - foot.x) * f.face;
+                let into = ahead.clamp(-KNEEL, self.tuck.min(KNEEL));
+                b.at.x += f.face * (into - ahead).clamp(-5., 5.);
+                seen.x = b.at.x;
+            }
+        }
         self.act(f, old, roof + ROOM);
         self.now.block.y = self.now.block.y.max(roof + ROOM);
         if f.mood == Mood::Dead {
@@ -184,9 +225,43 @@ impl Guard {
                 self.thud = Some(foot + vec2(f.face * (95. - 150. * k), 0.));
             }
         }
+        let k = if f.mood == Mood::Dead {
+            ease(self.falling(f.age as f32) / DOWN)
+        } else {
+            0.
+        };
+        self.slid[1] = self.shift * k;
+        if let Some(at) = &mut self.thud {
+            at.x += self.slid[1];
+        }
         if fresh {
             self.was = self.now;
         }
+    }
+    /// 쓰러지기 시작할 때 앞에 엎어질 바닥이 모자라거나 벽이 있으면, 무릎 꿇은 채 그 자리에서
+    /// 무너진다. 조금 모자랄 때만 그만큼 뒤로 끌려가며 엎어진다. 그림만 바뀐다.
+    /// `lies`는 그 자리에 몸이 놓이는지 답한다.
+    pub fn topple(&mut self, face: f32, lies: impl Fn(f32) -> bool, void: impl Fn(f32) -> bool) {
+        let reach = |side: f32, far: i32| {
+            (0..=far / 4)
+                .map(|i| i as f32 * 4.)
+                .take_while(|x| lies(side * x))
+                .last()
+                .unwrap_or(0.)
+        };
+        let room = reach(face, LYING as i32);
+        let short = LYING - room;
+        let back = (reach(-face, 70) - 45.).max(0.);
+        self.kneels = short > NUDGE.min(back);
+        // 무릎 꿇을 때도 앞발은 바닥 안쪽에 둔다.
+        let need = if self.kneels {
+            (STANCE + TOE - room).clamp(0., NUDGE.min(back))
+        } else {
+            short
+        };
+        self.shift = -face * need;
+        self.tuck = room + need - TOE;
+        self.void = self.kneels && void(face * DROP);
     }
     /// 쓰러지는 흐름의 어디쯤인지. 주저앉아 있었으면 일어서지 않고 그 자리에서 이어진다.
     fn falling(&self, age: f32) -> f32 {
@@ -195,6 +270,7 @@ impl Guard {
     fn place(&mut self, f: &Foe, foot: Vec2) {
         *self = Self {
             seen: self.seen,
+            flinch: self.flinch,
             ..Self::default()
         };
         for (i, x) in [-STANCE, STANCE].into_iter().enumerate() {
@@ -249,14 +325,22 @@ impl Guard {
             if k >= 1. {
                 b.at.y = foot.y;
                 b.age = 0.;
-                self.drop += 1.5;
+                self.drop += 4.6;
                 self.thud = Some(b.at);
             }
         }
         let idle = self.feet.iter().all(|b| b.age <= 0.);
         let settled = matches!(f.mood, Mood::Walk | Mood::Tell | Mood::Stunned) && f.ground;
         if idle && settled {
-            let late = |i: usize| (self.feet[i].at.x - home(i)).abs();
+            // 걷는 쪽으로 앞서 디딘 발은 늦은 발이 아니다. 갓 디딘 발을 또 들지 않는다.
+            let late = |i: usize| {
+                let gap = home(i) - self.feet[i].at.x;
+                if v.abs() > 0.2 {
+                    gap * v.signum()
+                } else {
+                    gap.abs()
+                }
+            };
             let slack = if v.abs() > 0.2 { SLACK } else { 3. };
             // 번갈아 딛되, 다른 쪽이 훨씬 뒤처졌으면 그쪽부터.
             let mut i = self.next;
@@ -309,7 +393,7 @@ impl Guard {
                     -2.55 - 0.16 * sway,
                     0.74 + sway * 0.08 + sag * 0.14,
                     2. + sway * 5.,
-                    19. + sag * 5.,
+                    11. + sag * 4.,
                     0.16,
                 )
             }
@@ -324,6 +408,10 @@ impl Guard {
                 };
                 if t < 9. {
                     (-0.8, -0.26, -8., 4., 0.3)
+                } else if self.kneels {
+                    // 버티려다 고개부터 떨구고 주저앉는다.
+                    let sag = ((t - 16.) / 40.).clamp(0., 1.);
+                    (-2.5, 0.66 + 0.24 * sag, -2., 10. + 4. * sag, 0.3)
                 } else {
                     // 배와 물레의 두께만큼 엉덩이가 바닥에서 떠 있다.
                     (
@@ -336,8 +424,16 @@ impl Guard {
                 }
             }
             _ => {
-                let lean = 0.035 * (step * PI).sin() + 0.03 * (age * 0.05).sin();
-                (-0.95 + 0.05 * (age * 0.05).sin(), lean, 0., 0., 0.09)
+                // 발을 들면 몸이 솟으며 앞으로 실리고, 디디면 털썩 내려앉는다.
+                let up = (step * PI).sin();
+                let lean = 0.09 * up + 0.03 * (age * 0.05).sin();
+                (
+                    -0.95 + 0.05 * (age * 0.05).sin(),
+                    lean,
+                    7. * up,
+                    -8. * up,
+                    0.14,
+                )
             }
         };
         // 등 뒤를 맞으면 앞으로 휘청인다. 앞에서는 검이 튕긴다.
@@ -350,7 +446,7 @@ impl Guard {
         toward(&mut n.arm, arm, rate);
         toward(&mut n.lean, lean, rate * 0.4);
         toward(&mut n.push, push, rate * 22.);
-        toward(&mut n.dip, dip + self.drop * 1.8, 2.2);
+        toward(&mut n.dip, dip + self.drop * 1.8, 3.4);
         let knee = if matches!(f.mood, Mood::Stunned | Mood::Dead) {
             n.dip * 0.9
         } else {
@@ -362,6 +458,12 @@ impl Guard {
             - n.cloth)
             * 0.14;
         n.cloth = n.cloth.clamp(-2.2, 2.2);
+        // 몸이 내려앉으면 추를 든 팔과 앞치마는 잠깐 남았다가 따라 떨어지고, 한 번 더 출렁인다.
+        if f.mood == Mood::Walk {
+            self.heave += (n.dip - old.dip) * 0.34;
+        }
+        self.heave = (self.heave - n.sag * 0.2) * 0.84;
+        n.sag = (n.sag + self.heave).clamp(-10., 10.);
         self.chain(f, old, age, fall, roof);
     }
     /// 추는 사슬 끝에서 흔들리고, 내려칠 때는 사슬이 풀려 바닥까지 닿는다.
@@ -405,11 +507,18 @@ impl Guard {
             // 버틸 힘이 없어 추를 바닥에 떨어뜨린다.
             Mood::Stunned | Mood::Dead => {
                 let ground = n.foot.y + LANDED;
-                let rest = n.foot.x + f.face * 62.;
+                let ground = if self.void { tip.y + HANG * 2. } else { ground };
+                let rest = if self.kneels && !self.void {
+                    DROP.min(self.tuck - 8.)
+                } else {
+                    DROP
+                };
+                let rest = n.foot.x + f.face * rest;
                 self.spin = (self.spin + 0.9).min(9.);
                 n.block.y += self.spin;
                 if n.block.y >= ground {
-                    if last.y < ground && self.spin > 3. && old.block.y < ground {
+                    let hard = !self.void && self.spin > 3.;
+                    if last.y < ground && hard && old.block.y < ground {
                         self.thud = Some(vec2(n.block.x, n.foot.y));
                         self.drop += 1.;
                     }
@@ -447,7 +556,23 @@ impl Guard {
         self.was.mix(&self.now, alpha).lift(vec2(-55., -128.), 0.)
     }
     pub fn draw(&self, art: &Texture2D, own: &Art, fine: bool, alpha: f32, tint: Color) {
-        let l = self.was.mix(&self.now, alpha);
+        let mut l = self.was.mix(&self.now, alpha);
+        // 맞으면 발은 두고 윗몸이 눌리며 밀린다.
+        let (press, shove) = (self.flinch.press(alpha), self.flinch.shove(alpha));
+        let ahead = if l.side < 0. { -1. } else { 1. };
+        l.dip += 11. * press;
+        l.lean += 0.15 * shove * ahead;
+        l.push += 9. * shove * ahead;
+        let slid = self.slid[0] + (self.slid[1] - self.slid[0]) * alpha;
+        let [a, b] = &mut l.boots;
+        for p in [&mut l.foot, a, b, &mut l.block] {
+            p.x += slid;
+        }
+        l.foot.x += self.flinch.buzz();
+        let hand = l.tip();
+        l.arm += l.sag * 0.022;
+        l.block += l.tip() - hand;
+        let l = l;
         let (tint, shards) = match self.seen {
             Some((Mood::Dead, age)) => {
                 let dim = 1. - 0.3 * smooth(DOWN, CRUMBLE, age as f32);
@@ -475,7 +600,7 @@ impl Guard {
             // 등의 물레는 몸 뒤를 돌아 반대편으로 간다.
             let flag = smooth(268., 282., p.x) * ((p.y - 104.) / 78.).clamp(0., 1.).powi(2);
             let q = l.lift(local(p), -31.);
-            lay(q + vec2(l.cloth * l.wide() * flag * 4., 0.))
+            lay(q + vec2(l.cloth * l.wide() * 4., -l.sag * 0.7) * flag)
         });
         self.body(&own.body[k], &l, tint, shards);
         weave(&own.glove[k], tint, shards, |p| lay(l.glove(p)));
@@ -493,11 +618,11 @@ impl Guard {
         weave(art, tint, shards, |p| {
             let q = local(p);
             let up = smooth(262., 178., p.y);
-            let mut q = l.lift_leg(q).lerp(l.lift(q, 13.), up);
+            let mut q = l.hip(q, up);
             // 앞치마는 몸보다 늦게 따라온다.
             let skirt = smooth(108., 130., p.x) * smooth(240., 186., p.x);
             let hem = ((p.y - 180.) / 105.).clamp(0., 1.).powi(2) * skirt;
-            q.x += l.cloth * l.wide() * hem * 5.;
+            q += vec2(l.cloth * l.wide() * 5., -l.sag * 0.7) * hem;
             for (i, d) in shift.iter().enumerate() {
                 let (knee, ankle) = leg(i, p);
                 // 든 발은 무릎부터 접힌다.
@@ -820,6 +945,19 @@ mod tests {
     use super::super::super::{foe::Kind, Input, Stage};
     use super::*;
 
+    #[test]
+    fn a_guard_with_no_room_ahead_crumbles_on_its_knees() {
+        let fall = |room: f32| {
+            let mut g = Guard::default();
+            g.topple(1., |x| x < room, |_| false);
+            (g.kneels, g.shift)
+        };
+        assert_eq!(fall(200.), (false, 0.));
+        assert_eq!(fall(30.), (true, -20.));
+        // 조금 모자라면 그만큼만 뒤로 끌려간다.
+        let (kneels, shift) = fall(110.);
+        assert!(!kneels && (-20. ..0.).contains(&shift), "{shift}");
+    }
     /// 왼쪽을 보는 문지기와 주인공. 틱마다 문지기의 모습을 모은다.
     fn watch(gap: usize, ticks: usize, stick: impl Fn(usize) -> f32) -> Vec<(Foe, Guard)> {
         let wall = "#".repeat(60);
@@ -862,6 +1000,26 @@ mod tests {
             assert!(w[1].1.feet.iter().filter(|f| f.age > 0.).count() < 2);
         }
         assert!(steps >= 5, "{steps}");
+    }
+    #[test]
+    fn a_walking_guard_puts_one_boot_down_before_the_other() {
+        let seen = watch(330, 100, |_| 0.);
+        let mut lands = vec![];
+        for w in seen.windows(2) {
+            for i in 0..2 {
+                if w[0].1.feet[i].age > 0. && w[1].1.feet[i].age <= 0. {
+                    lands.push(i);
+                }
+            }
+            // 적어도 한 발은 늘 바닥에 있고, 디딘 발은 뜨지 않는다.
+            let (f, g) = &w[1];
+            let floor = f.at.y + f.size().y;
+            let down: Vec<_> = g.feet.iter().filter(|b| b.age <= 0.).collect();
+            assert!(!down.is_empty());
+            assert!(down.iter().all(|b| (b.at.y - floor).abs() < 0.01));
+        }
+        assert!(lands.len() >= 4, "{lands:?}");
+        assert!(lands.windows(2).all(|w| w[0] != w[1]), "{lands:?}");
     }
     #[test]
     fn the_block_lands_on_the_tick_that_hurts() {

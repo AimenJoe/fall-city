@@ -2,7 +2,7 @@
 //! 다리는 여기서 그린다. 디딘 발이 바닥의 한 자리에 붙어 있어야 해서다.
 //! 규칙은 읽기만 한다. 언제 물고 어디가 아픈지는 `foe.rs`가 정한다.
 use super::super::foe::{Foe, Mood};
-use super::mix;
+use super::{ease::Flinch, mix};
 use macroquad::prelude::*;
 use std::f32::consts::PI;
 
@@ -49,6 +49,7 @@ pub struct Crab {
     bounce: f32,
     hop: f32,
     seen: Option<(Mood, u16)>,
+    pub flinch: Flinch,
     /// 이 틱에 돌진을 마치고 내려앉았다. 먼지를 일으킨다.
     pub thud: bool,
 }
@@ -225,7 +226,8 @@ impl Crab {
         let (a, b) = (&self.was, &self.now);
         let f = |a: f32, b: f32| a + (b - a) * alpha;
         let side = f(a.side, b.side);
-        let flat = self.flat.clamp(-0.3, 0.3);
+        let (press, shove) = (self.flinch.press(alpha), self.flinch.shove(alpha));
+        let flat = (self.flat + 0.3 * press).clamp(-0.3, 0.36);
         let grow =
             mix(a.grow, b.grow, alpha) * vec2((1. + flat * 0.45) * side.abs().max(0.6), 1. - flat);
         let jaw = f(a.jaw, b.jaw);
@@ -235,8 +237,9 @@ impl Crab {
             (self.pace.rem_euclid(8.).floor(), 0.)
         };
         let dims = vec2(80., 64.) * grow;
-        let at = mix(a.at, b.at, alpha);
-        let turn = f(a.turn, b.turn);
+        // 맞은 쪽의 반대로 밀리며 기운다.
+        let at = mix(a.at, b.at, alpha) + vec2(11. * shove + self.flinch.buzz(), 5. * press);
+        let turn = f(a.turn, b.turn) + 0.12 * shove;
         let l = Look {
             pace: f(a.pace, b.pace),
             gait: f(a.gait, b.gait),
