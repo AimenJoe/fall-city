@@ -28,11 +28,41 @@ const labels = [
   "공중 회전",
   "운반 달리기",
   "운반 점프",
+  "멈춰 서기",
+  "돌아서기",
+  "줄 끌며 뛰기",
+  "매달려 베기",
+  "공중 던지기",
+  "검 다시 뽑기",
+  "맞고 뜨기",
+  "쓰러지기",
 ];
 // Snapshot the earliest three-button route with a hit on each first active tick.
 clips.push(["combo", 67, 1, false]);
 for (const name of ["up", "down", "spin"]) clips.push([name, 17, 1, false]);
 clips.push(["carryRun", 32, 1, true], ["carryAir", 16, 1, true]);
+// 게임이 `cels.png`의 칸을 직접 고르는 몸짓. 칸마다 머무는 틱을 적는다.
+const strips = [
+  ["stop", { 183: 3, 184: 5, 185: 3, 186: 4, 0: 12 }],
+  ["turn", { 172: 4, 173: 4, 174: 6, 0: 10 }],
+  ["tow", Object.fromEntries([...Array(16)].map((_, i) => [101 + i, 1])), true],
+  ["hangCut", arcs.map((a) => 147 + a), false, 34],
+  ["airThrow", { 175: 9, 176: 1, 177: 1, 178: 1, 179: 1, 180: 1, 181: 1, 182: 2 }, false, 34],
+  ["draw", { 59: 1, 60: 1, 61: 2, 62: 5, 63: 2, 64: 2, 68: 3, 69: 3, 0: 8 }],
+  ["flung", { 159: 6, 160: 6, 161: 14 }, false, 34],
+  [
+    "fall",
+    { 159: 4, 160: 4, 161: 4, 162: 4, 163: 4, 164: 4, 165: 3, 166: 4, 167: 3, 168: 6, 169: 6, 170: 6, 171: 14 },
+  ],
+].map(([name, held, again = false, lift = 0]) => {
+  const list = Array.isArray(held)
+    ? held
+    : Object.entries(held)
+        .sort(([a], [b]) => (a === "0") - (b === "0"))
+        .flatMap(([cell, n]) => Array(n).fill(Number(cell)));
+  clips.push([name, list.length, name === "tow" ? 2 : 1, again]);
+  return { list, lift };
+});
 function combo(t) {
   const hit = t < 16 ? 1 : t < 33 ? 2 : 3;
   const local = t - [0, 0, 16, 33][hit];
@@ -55,6 +85,7 @@ function render(k, f) {
   const extra = k;
   const sample = f;
   if (k === 14 || k === 15) k = k === 14 ? 1 : 2;
+  const strip = strips[extra - 16];
   const chain = k === 10 ? combo(f) : null;
   if (chain) {
     k = 4;
@@ -97,7 +128,9 @@ function render(k, f) {
   c.fill();
   const y =
     220 -
-    (k === 13
+    (strip
+      ? strip.lift
+      : k === 13
       ? 34
       : k === 2
         ? Math.round(Math.sin((Math.min(f, 26) * Math.PI) / 26) * size * 21)
@@ -155,8 +188,9 @@ function render(k, f) {
   } else {
     const swing =
       k === 3 ? Math.round(2.5 * (1 - Math.cos((f * Math.PI) / 16))) : 0;
-    const cell =
-      cells[extra === 14 ? 256 + f : extra === 15 ? 288 + f : id] + swing;
+    const cell = strip
+      ? strip.list[f]
+      : cells[extra === 14 ? 256 + f : extra === 15 ? 288 + f : id] + swing;
     c.scale(2.4, 2.4);
     c.drawImage(
       sheets.cels,
@@ -169,14 +203,14 @@ function render(k, f) {
       192,
       192,
     );
-    if (k === 5 || k === 6 || (k === 7 && f < 8) || extra >= 14) {
+    if (k === 5 || k === 6 || (k === 7 && f < 8) || (!strip && extra >= 14)) {
       const [gx, gy] = grasp[Math.min(7, cell - 38)];
       c.translate(gx, -gy + 2 * Math.sin(f * 0.6));
       c.rotate(0.19 * Math.sin(f * 0.6));
       c.drawImage(
         sheets.clamp,
         (Math.floor(f / 2) % 8) * 160,
-        128,
+        256,
         160,
         128,
         -30,

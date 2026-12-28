@@ -1,4 +1,5 @@
-//! 집게의 몸짓. 그림 한 장(`clamp.png`)의 걷기 여덟 칸과 입 벌리기 여덟 칸을 쓴다.
+//! 집게의 몸짓. 그림 한 장(`clamp.png`)의 숨쉬기 여덟 칸과 입 벌리기 여덟 칸을 쓰고,
+//! 다리는 여기서 그린다. 디딘 발이 바닥의 한 자리에 붙어 있어야 해서다.
 //! 규칙은 읽기만 한다. 언제 물고 어디가 아픈지는 `foe.rs`가 정한다.
 use super::super::foe::{Foe, Mood};
 use super::mix;
@@ -6,7 +7,18 @@ use macroquad::prelude::*;
 use std::f32::consts::PI;
 
 /// 다리 한 바퀴에 나아가는 거리의 8분의 1. 이만큼 움직일 때마다 한 칸 넘긴다.
-const PACE: f32 = 2.7;
+const PACE: f32 = 3.;
+/// 몸 가운데에서 디딘 발끝까지.
+const TALL: f32 = 22.;
+/// 다리마다 쉬는 자리(왼쪽을 볼 때), 먼 쪽인지, 걸음의 어디쯤인지.
+const LEGS: [(f32, bool, f32); 4] = [
+    (-7., true, 0.5),
+    (22., true, 0.),
+    (-19., false, 0.),
+    (9., false, 0.5),
+];
+/// 한 바퀴에서 발이 땅에 붙어 있는 몫.
+const PLANT: f32 = 0.6;
 /// 그림 가운데에서 등의 고리까지. 왼쪽을 볼 때의 자리다.
 const LOOP: Vec2 = vec2(14., -23.);
 
@@ -20,6 +32,12 @@ struct Look {
     grow: Vec2,
     /// 입을 벌린 정도(0~1).
     jaw: f32,
+    pace: f32,
+    /// 걷느라 발을 드는 정도와, 떠서 다리를 접은 정도.
+    gait: f32,
+    tuck: f32,
+    /// 걸으며 몸이 들린 높이. 발은 따라 들리지 않는다.
+    rise: f32,
 }
 #[derive(Clone, Debug, Default)]
 pub struct Crab {
@@ -84,6 +102,10 @@ impl Crab {
             self.pace += ahead / PACE;
         }
         let bob = (self.pace * PI / 4.).sin().abs() * ahead.clamp(0., 1.) * 2.2;
+        let busy = f.mood == Mood::Stunned || f.ground && ahead > 0.2;
+        toward(&mut n.gait, f32::from(u8::from(busy)), 0.14);
+        let air = matches!(f.mood, Mood::Strike | Mood::Pulled | Mood::Flung);
+        toward(&mut n.tuck, f32::from(u8::from(air)), 0.22);
         let mut lift = vec2(0., 0.);
         let mut spin = None;
         let (turn, grow, jaw, rate) = match f.mood {
@@ -155,16 +177,18 @@ impl Crab {
             jaw,
             if f.mood == Mood::Rest { 0.4 } else { 0.16 },
         );
+        n.pace = self.pace;
+        n.rise = -lift.y;
         let flat = self.flat.clamp(-0.3, 0.42);
         // 옆으로 돌아선 만큼 바닥에서 띄운다. 모서리가 땅을 파고들지 않는다.
-        let tall = 19. * n.grow.y * (1. - flat) + 13. * n.turn.sin().abs();
+        let tall = TALL * n.grow.y * (1. - flat) + 13. * n.turn.sin().abs();
         let hop = (self.hop * PI).sin() * 13.;
         n.at = match f.mood {
             Mood::Pulled => {
                 let ring = Vec2::from_angle(n.turn).rotate(vec2(-LOOP.x * s, LOOP.y));
                 let at = f.mid() - ring * (age / 5.).min(1.) * 0.7;
                 // 바닥에서 끌려 올 때 몸이 땅을 파고들지 않게 한다.
-                vec2(at.x, at.y.min(foot.y - 24.))
+                vec2(at.x, at.y.min(foot.y - 27.))
             }
             Mood::Flung => f.mid(),
             _ => foot - vec2(0., tall + hop) + lift,
@@ -188,6 +212,17 @@ impl Crab {
         };
         let dims = vec2(80., 64.) * grow;
         let at = mix(a.at, b.at, alpha);
+        let turn = f(a.turn, b.turn);
+        let l = Look {
+            pace: f(a.pace, b.pace),
+            gait: f(a.gait, b.gait),
+            tuck: f(a.tuck, b.tuck),
+            rise: f(a.rise, b.rise),
+            ..*b
+        };
+        let flip = if side > 0. { -1. } else { 1. };
+        let spin = Vec2::from_angle(turn);
+        legs(&l, tint, |p| at + spin.rotate(vec2(p.x * flip, p.y) * grow));
         draw_texture_ex(
             art,
             at.x - dims.x / 2.,
@@ -196,11 +231,57 @@ impl Crab {
             DrawTextureParams {
                 source: Some(Rect::new(frame * 160., row * 128., 160., 128.)),
                 dest_size: Some(dims),
-                rotation: f(a.turn, b.turn),
+                rotation: turn,
                 flip_x: side > 0.,
                 ..Default::default()
             },
         );
+    }
+}
+
+/// 걸음의 한 때에 발이 쉬는 자리에서 벗어난 만큼. 디딘 동안에는 몸이 나아간 만큼
+/// 정확히 뒤로 간다. 두 번째 값은 땅에서 든 높이다.
+fn stride(k: f32) -> (f32, f32) {
+    let reach = PACE * 8. * PLANT * 0.5;
+    let k = k.rem_euclid(1.);
+    if k < PLANT {
+        (reach * (2. * k / PLANT - 1.), 0.)
+    } else {
+        let u = (k - PLANT) / (1. - PLANT);
+        (reach * (PI * u).cos(), 8.5 * (PI * u).sin())
+    }
+}
+/// 네 다리. 가까운 둘은 밝고 먼 둘은 어둡다. 색을 가리지 않아도 밝기로 갈린다.
+fn legs(l: &Look, tint: Color, place: impl Fn(Vec2) -> Vec2) {
+    let shade = |c: Color| Color::new(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a * tint.a);
+    let ink = shade(color_u8!(16, 24, 44, 255));
+    let navy = shade(color_u8!(27, 48, 71, 255));
+    let brass = shade(color_u8!(245, 163, 46, 255));
+    for (rest, far, share) in LEGS {
+        let (x, up) = stride(l.pace / 8. + share);
+        let x = rest + x * (1. - l.tuck * 0.7) + l.tuck * 7.;
+        let y = TALL + l.rise - up * l.gait - l.tuck * 6.;
+        let side = rest.signum();
+        let hip = vec2(side * 6., 3.);
+        let knee = vec2((rest + x) * 0.5 + side * 3., 4. + (y - TALL) * 0.35);
+        let tip = vec2(x, y);
+        let fill = shade(if far {
+            color_u8!(41, 81, 106, 255)
+        } else {
+            color_u8!(219, 169, 115, 255)
+        });
+        let (h, k) = (place(hip), place(knee));
+        let line = |w: f32, c| draw_line(h.x, h.y, k.x, k.y, w, c);
+        let spike = |w: f32, end: Vec2, c| {
+            let [a, b, t] = [knee - vec2(w, 0.), knee + vec2(w, 0.), end].map(&place);
+            draw_triangle(a, b, t, c);
+        };
+        line(6., ink);
+        line(3., navy);
+        spike(4.8, tip, ink);
+        spike(2.9, knee.lerp(tip, 0.8), fill);
+        draw_circle(k.x, k.y, 3.2, ink);
+        draw_circle(k.x, k.y, 1.8, brass);
     }
 }
 
@@ -237,6 +318,26 @@ mod tests {
             gone > 40. && (steps * PACE - gone).abs() < 3.,
             "{gone} {steps}"
         );
+    }
+    #[test]
+    fn a_planted_boot_keeps_its_spot_while_the_body_passes() {
+        let seen = watch(420., 60, Mood::Walk);
+        for (_, _, share) in LEGS {
+            let (mut held, mut lifted) = (0, 0);
+            for w in seen.windows(2) {
+                let k = |c: &Crab| (c.now.pace / 8. + share).rem_euclid(1.);
+                let (a, b) = (stride(k(&w[0].1)), stride(k(&w[1].1)));
+                let moved = w[1].0.at.x - w[0].0.at.x;
+                if a.1 == 0. && b.1 == 0. && k(&w[0].1) < k(&w[1].1) {
+                    // 왼쪽으로 걷는 몸이 나아간 만큼 발은 몸에서 뒤로 간다.
+                    assert!((b.0 - a.0 + moved).abs() < 0.05);
+                    held += 1;
+                } else if b.1 > 5. {
+                    lifted += 1;
+                }
+            }
+            assert!(held > 20 && lifted > 3, "{held} {lifted}");
+        }
     }
     #[test]
     fn the_jaw_stays_open_until_the_leap_is_over() {

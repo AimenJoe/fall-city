@@ -51,7 +51,7 @@ python3 pack.py --check
 
 ## 집게와 운반
 
-저장소 루트에서 `python3 tools/hook_art/atlas.py`로 지형과 문지기, 갈고리를 다시 묶는다. Pillow, numpy, scipy가 필요하다. 집게는 `tools/hook_art`에서 Playwright와 Chromium으로 `python3 clamp.py`를 실행해 만든다. 동작실의 재생 간격은 `web/sprites/clips.js`에서 설정한다.
+저장소 루트에서 `python3 tools/hook_art/atlas.py`로 지형과 문지기, 갈고리를 다시 묶는다. Pillow, numpy, scipy가 필요하다. 집게의 몸은 저장소 루트에서 `python3 tools/hook_art/clamp.py`로 만든다(Pillow). 다리는 `src/hook/draw/crab.rs`가 바닥에 맞춰 그린다. 동작실의 재생 간격은 `web/sprites/clips.js`에서 설정한다.
 
 제자리에서는 적이 탈출할 때가 가까워질수록 더 세게 몸을 비튼다. 막대가 줄어들고 양쪽에 짧은 선이 뜨면 곧 탈출한다. 타격 정지와 일시정지를 제외한 108틱 안에 공격 또는 갈고리로 던진다. 마지막 틱에도 던지기가 먼저다.
 
