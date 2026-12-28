@@ -126,6 +126,7 @@ fn ground_cut(mid: Vec2, chain: u8, face: f32, k: f32, rush: bool) {
 // One sampled pose per simulation tick. A hit stop repeats the same
 // cell, and a buffered link replaces the recovery immediately.
 mod cel;
+mod guard;
 use cel::Cel;
 
 pub struct Show {
@@ -157,6 +158,8 @@ pub struct Show {
     pub time: u32,
     pub cheer: u16,
     seed: u32,
+    /// 문지기마다 디딘 발과 사슬. 적 순서와 같고, 문지기가 아니면 쓰지 않는다.
+    guards: Vec<guard::Guard>,
     pub touch: bool,
 }
 /// 네 점을 하나로 줄인다. 비치는 점의 색은 비치는 만큼만 섞는다.
@@ -232,6 +235,7 @@ impl Show {
             time: 0,
             cheer: 0,
             seed: 1,
+            guards: vec![],
             touch: false,
         }
     }
@@ -283,6 +287,7 @@ impl Show {
         self.zoom = 1.;
         self.shake = 0.;
         self.cheer = 0;
+        self.guards.clear();
     }
     fn rnd(&mut self, a: f32, b: f32) -> f32 {
         self.seed = self
@@ -498,6 +503,25 @@ impl Show {
             }
         }
         self.bits.retain(|b| b.age < b.life);
+        self.guards.resize_with(s.foes.len(), Default::default);
+        for (i, f) in s.foes.iter().enumerate() {
+            if f.kind != Kind::Guard || f.mood == Mood::Dead {
+                self.guards[i] = guard::Guard::default();
+                continue;
+            }
+            self.guards[i].tick(f);
+            if let Some(at) = self.guards[i].thud {
+                self.spray(
+                    at,
+                    3,
+                    2.2,
+                    7.,
+                    color_u8!(150, 176, 190, 120),
+                    Look::Dust,
+                    20.,
+                );
+            }
+        }
         if speed > T.rush && self.time.is_multiple_of(2) {
             let at = h.at + BODY * vec2(0.5, self.rnd(0.1, 0.9));
             self.bits.push(Bit {
@@ -635,8 +659,8 @@ impl Show {
             let at = mix(q.was, q.at, alpha);
             self.slab(at, q.size);
         }
-        for f in s.foes.iter().filter(|f| visible(f.mid())) {
-            self.foe(f, alpha);
+        for (i, f) in s.foes.iter().enumerate().filter(|(_, f)| visible(f.mid())) {
+            self.foe(f, self.guards.get(i), alpha);
         }
         self.sight(s, alpha);
         self.rope(s, alpha);
@@ -841,7 +865,7 @@ impl Show {
         };
         self.part(sheet::BELL, top, turn, false, Vec2::splat(1.05), c);
     }
-    fn foe(&self, f: &Foe, alpha: f32) {
+    fn foe(&self, f: &Foe, guard: Option<&guard::Guard>, alpha: f32) {
         if matches!(f.mood, Mood::Dead | Mood::Held) {
             return;
         }
@@ -937,45 +961,10 @@ impl Show {
             Kind::Guard => {
                 self.shadow(foot, 62.);
                 let tell = f.tell() as f32;
-                let (mut arm, mut dip, mut push) = (-0.95, 0., 0.);
-                match f.mood {
-                    Mood::Walk => {
-                        dip = (t * 0.09).sin() * 1.5;
-                        arm += (t * 0.06).sin() * 0.05;
-                    }
-                    Mood::Tell => {
-                        let k = (age / tell).min(1.);
-                        arm = -0.95 + 1.35 * (1. - (1. - k) * (1. - k));
-                        push = -7. * k;
-                    }
-                    Mood::Strike => {
-                        arm = -1.35;
-                        push = 13.;
-                        dip = 4.;
-                    }
-                    Mood::Rest => {
-                        let k = (age / 46.).min(1.);
-                        arm = -1.35 + 0.4 * k;
-                        push = 13. * (1. - k);
-                    }
-                    Mood::Stunned => {
-                        arm = -1.2 + (t * 0.3).sin() * 0.04;
-                        dip = 7. + (t * 0.5).sin() * 1.5;
-                    }
-                    _ => {}
+                let p = foot;
+                if let Some(guard) = guard {
+                    guard.draw(self.sheet().0, alpha, tint);
                 }
-                let p = foot + vec2(side * push, dip);
-                let (sx, sy) = sheet::SHOULDER;
-                let shoulder = p + vec2(-sx * side, sy) / DENSE;
-                self.part(
-                    sheet::GUARD_ARM,
-                    shoulder,
-                    -arm * side,
-                    right,
-                    Vec2::ONE,
-                    tint,
-                );
-                self.part(sheet::GUARD, p, 0., right, Vec2::ONE, tint);
                 if f.mood == Mood::Tell {
                     self.alarm(p - vec2(0., 166.), age / tell);
                     // 바닥을 타고 닿을 자리.
