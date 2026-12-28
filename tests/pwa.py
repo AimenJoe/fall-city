@@ -115,7 +115,7 @@ with sync_playwright() as pw:
         viewer.on('pageerror', lambda error: errors.append(str(error)))
         viewer.goto(url + 'sprites/')
         viewer.locator('nav button').first.wait_for()
-        assert viewer.locator('nav button').count() == 24
+        assert viewer.locator('nav button').count() == 25
         assert viewer.locator('#duo').count() == 0
         assert {f.name for f in (root / 'sprites').glob('*.png')} == {
             'arc.png', 'palm.png', 'followups.png', 'cels.png', 'clamp.png'}
