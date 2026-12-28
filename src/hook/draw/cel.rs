@@ -201,7 +201,12 @@ mod tests {
     }
     #[test]
     fn cel_actions_stay_in_their_own_rows() {
-        for i in 0..304 {
+        for i in 0..32 {
+            assert_eq!(painted_cell(i, 0), if i < 8 { i } else { 109 + i });
+        }
+        let sheet = include_bytes!("../../../assets/hook/cels.png");
+        assert_eq!(&sheet[20..24], &(192u32 * 15).to_be_bytes());
+        for i in 32..304 {
             assert!(painted_cell(i, 5) < 100);
         }
         for (ground, y, base) in [(true, -1., 0), (true, 1., 12), (false, 0., 24)] {
@@ -234,7 +239,7 @@ mod tests {
         assert_eq!(frames, (101..117).collect::<Vec<_>>());
         let sheet = include_bytes!("../../../assets/hook/cels.png");
         assert_eq!(&sheet[16..20], &1920u32.to_be_bytes());
-        assert_eq!(&sheet[20..24], &2304u32.to_be_bytes());
+        assert!(frames.last().copied().unwrap() < painted_cell(8, 0));
     }
     #[test]
     fn pulling_from_the_ground_keeps_the_soles_down() {

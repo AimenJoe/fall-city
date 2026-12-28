@@ -7,7 +7,8 @@ root = Path(__file__).resolve().parents[3]
 src = Path(os.environ.get("CEL_OUT", "/tmp/cel-frames"))
 out = root / "assets/hook"
 cells = (
-    [i // 4 for i in range(32)]
+    list(range(8))
+    + list(range(117, 141))
     + [8 + i // 2 for i in range(32)]
     + [24 + min(5, i * 6 // 26) if i < 26 else 30 + int(i >= 29) for i in range(32)]
     + [32] * 32
@@ -74,7 +75,7 @@ def loose(cell):
 
 
 for name, n, w, h, cols in [
-    ("moves", 117, 192, 192, 10),
+    ("moves", 141, 192, 192, 10),
     ("arc", 36, 288, 224, 6),
     ("palm", 17, 288, 192, 6),
     ("followups", 41, 288, 224, 6),
@@ -91,7 +92,7 @@ for name, n, w, h, cols in [
                 if not (name == "followups" and 18 <= i <= 22)
                 else b < 2 * (h - 41) - 5
             ), (name, i, b)
-        if name == "moves" and i >= 100:
+        if name == "moves" and 100 <= i < 117:
             # Pulling from the ground keeps a sole down. Two running poses hop.
             assert abs(b - 2 * (h - 41)) <= (8 if i in (108, 116) else 4), (i, b)
         cell = frame.resize((w, h), Image.Resampling.LANCZOS)
