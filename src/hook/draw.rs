@@ -273,6 +273,9 @@ pub struct Show {
     line: line::Line,
     props: prop::Props,
     focus: prop::Focus,
+    /// 이 틱에 무너진 기둥의 칸과, 넘어가는 덩어리들.
+    broken: Vec<Cell>,
+    wrecks: Vec<prop::Wreck>,
     /// 이 틱에 내려앉은 발과 빠르기.
     trod: Option<(Vec2, f32)>,
     /// 이 틱에 울린 종.
@@ -470,6 +473,8 @@ impl Show {
             line: line::Line::default(),
             props: prop::Props::default(),
             focus: prop::Focus::default(),
+            broken: vec![],
+            wrecks: vec![],
             trod: None,
             struck: None,
             reeling: false,
@@ -521,6 +526,8 @@ impl Show {
         self.props.clear();
         self.focus = prop::Focus::default();
         self.trod = None;
+        self.broken.clear();
+        self.wrecks.clear();
         self.travel = 0.;
         self.legs = SwingLegs::default();
         self.footing = cel::Footing::default();
@@ -809,11 +816,10 @@ impl Show {
                 self.jolt(0.07);
             }
             Event::Crack(p) => {
-                // 당기던 쪽으로 무너진다. 큰 덩이와 잔 부스러기가 섞인다.
-                let pull = (self.mid - p).normalize_or(Vec2::Y) * 0.6 + Vec2::Y * 0.4;
-                self.jet(p, pull, 1.3, 4, 6., 16., PALE, Look::Chunk, 54.);
-                self.jet(p, pull, 1.7, 7, 8., 9., PALE, Look::Chunk, 46.);
-                self.spray(p, 2, 2.4, 20., stone, Look::Dust, 26.);
+                // 큰 덩어리로 갈라져 넘어간 다음에 부서진다. 처음에는 부스러기만 튄다.
+                self.broken.push(Cell::at(p));
+                self.spray(p, 3, 4., 6., PALE, Look::Chunk, 34.);
+                self.spray(p, 1, 1.6, 15., stone, Look::Dust, 20.);
                 self.jolt(0.16);
             }
             Event::Crash(p, k) => {
@@ -1154,6 +1160,7 @@ impl Show {
             }
         }
         self.props.tick();
+        self.topple(s);
         let (kind, spot) = match aim.mark {
             Mark::Wall => (0, aim.at),
             Mark::Crack => (1, aim.at),
@@ -1270,6 +1277,77 @@ impl Show {
         let k = f32::from(age) / f32::from(T.strain);
         let seed = (c.0 * 7 + c.1 * 3) as f32;
         (far < 260.).then(|| prop::Crumble::at(far, k, self.time as f32, seed))
+    }
+    /// 무너진 칸을 세로로 이어 금의 왼쪽과 오른쪽 덩어리로 나누고, 넘어간 것은 부순다.
+    fn topple(&mut self, s: &Stage) {
+        let mut cells = std::mem::take(&mut self.broken);
+        cells.sort_by_key(|c| (c.0, c.1));
+        for run in cells.chunk_by(|a, b| a.0 == b.0 && a.1 + 1 == b.1) {
+            let mid = run[run.len() / 2].mid();
+            let side = if self.mid.x < mid.x { -1. } else { 1. };
+            // 당기던 쪽 반이 먼저 통째로, 반대쪽은 둘로 나뉘어 뒤따른다.
+            let near = side < 0.;
+            let half = run.len().div_ceil(2);
+            self.wrecks
+                .push(prop::Wreck::new(run.to_vec(), near, side, 12.));
+            for (part, life) in [(&run[..half], 14.), (&run[half..], 10.)] {
+                if !part.is_empty() {
+                    let w = prop::Wreck::new(part.to_vec(), !near, side, life);
+                    self.wrecks.push(w);
+                }
+            }
+        }
+        let mut wrecks = std::mem::take(&mut self.wrecks);
+        wrecks.retain_mut(|w| {
+            let whole = w.tick(&s.map);
+            if !whole {
+                for c in &w.cells {
+                    let p = w.place(c.mid(), 1.);
+                    let v = w.speed();
+                    let n = v.length();
+                    let dust = color_u8!(150, 170, 180, 255);
+                    self.jet(p, v, 0.9, 1, n + 1., 19., PALE, Look::Chunk, 56.);
+                    self.jet(p, v, 1.4, 2, n + 3., 12., PALE, Look::Chunk, 50.);
+                    self.jet(p, v, 2.2, 3, n + 4., 6., PALE, Look::Chunk, 42.);
+                    self.spray(p, 1, 2., 18., dust, Look::Dust, 22.);
+                }
+            }
+            whole
+        });
+        self.wrecks = wrecks;
+    }
+    /// 금을 따라 갈라진 덩어리.
+    fn wreck(&self, w: &prop::Wreck, alpha: f32) {
+        let (art, k) = self.sheet();
+        let page = vec2(art.width(), art.height());
+        for c in &w.cells {
+            let home = vec2(c.0 as f32, c.1 as f32) * TILE;
+            let kind = (c.0 + c.1).rem_euclid(2) as usize;
+            let part = vec2(sheet::PILLAR.x + kind as f32 * 96., sheet::PILLAR.y);
+            let spot = |x: f32, y: f32| {
+                let at = w.place(home + vec2(x, y), alpha);
+                let uv = (part + vec2(x, y) * DENSE) * k / page;
+                Vertex::new(at.x, at.y, 0., uv.x, uv.y, WHITE)
+            };
+            let edge = if w.left { 0.6 } else { TILE - 0.6 };
+            let mut mesh = Mesh {
+                vertices: vec![],
+                indices: vec![],
+                texture: Some(art.clone()),
+            };
+            for (i, (x, y)) in CRACKS[kind].iter().enumerate() {
+                mesh.vertices.extend([spot(edge, *y), spot(*x, *y)]);
+                if i > 0 {
+                    let n = i as u16 * 2;
+                    mesh.indices.extend([n - 2, n - 1, n, n - 1, n + 1, n]);
+                }
+            }
+            draw_mesh(&mesh);
+            for l in CRACKS[kind].windows(2) {
+                let [a, b] = [l[0], l[1]].map(|p| w.place(home + vec2(p.0, p.1), alpha));
+                draw_line(a.x, a.y, b.x, b.y, 2.4, INK);
+            }
+        }
     }
     /// 뜯기는 기둥에서 가루와 돌 부스러기가 떨어진다.
     fn grit(&mut self, s: &Stage) {
@@ -1399,6 +1477,9 @@ impl Show {
         for (i, b) in s.bells.iter().enumerate().filter(|(_, b)| visible(b.at)) {
             self.bell(s, i, b, alpha);
         }
+        for w in &self.wrecks {
+            self.wreck(w, alpha);
+        }
         for q in s.slabs.iter().filter(|q| q.falling) {
             let at = mix(q.was, q.at, alpha);
             self.slab(at, q.size);
@@ -1421,8 +1502,15 @@ impl Show {
             draw_rectangle(left.x, left.y, size.x, size.y, shade);
         }
         self.sight(s, alpha);
-        self.rope(s, alpha);
+        // 줄이 발아래로 뻗으면 몸 앞을 지난다. 뒤에 그리면 등이나 발에서 솟은 듯 보인다.
+        let over = cel::crosses(s, &self.footing);
+        if !over {
+            self.rope(s, alpha);
+        }
         self.hero(s, alpha);
+        if over {
+            self.rope(s, alpha);
+        }
         if let Some(i) = s.hero.holding {
             let k = s.foes[i].age as f32 / super::BREAK_FREE as f32;
             let at = mix(s.hero.was, s.hero.at, alpha) + vec2(BODY.x * 0.5, -41.);
@@ -1610,6 +1698,14 @@ impl Show {
         let lean = (turn * 0.45).clamp(-12. / long.max(12.), 12. / long.max(12.));
         let hook = vec2(top.x, up);
         let top = hook + Vec2::from_angle(lean).rotate(vec2(0., long));
+        // 바닥에 닿는 종은 테두리와 추가 돌에 묻히지 않을 만큼 들린다.
+        let (sin, cos) = (turn.sin().abs(), turn.cos());
+        let deep = (60. * cos).max(53. * cos + 28. * sin);
+        let lift = s
+            .map
+            .ray(b.at, vec2(0., 1.), 90.)
+            .map_or(0., |r| (top.y + deep - r.0.y).max(0.));
+        let top = top - vec2(0., lift);
         draw_line(hook.x, hook.y, top.x, top.y, 7., INK);
         draw_line(hook.x, hook.y, top.x, top.y, 3., wood);
         if !b.rung {
@@ -1902,6 +1998,13 @@ impl Show {
             return;
         }
         let (from, tip, turn, slack) = self.point(s, alpha);
+        // 몸 앞을 지나는 줄은 주먹을 덮지 않고 그 밑에서 나온다.
+        let grip = if cel::crosses(s, &self.footing) {
+            7.
+        } else {
+            0.
+        };
+        let from = from + (tip - from).clamp_length_max(grip);
         let turn = if self.reeling { self.needle } else { turn };
         let sag = (slack * 0.4).min(60.);
         // 손이 바늘에 바짝 붙으면 바늘은 돌 속으로 더 깊이 박힌다. 고리가 얼굴 앞에 늘어지지 않는다.

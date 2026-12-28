@@ -1,10 +1,13 @@
 //! 건드린 물건의 움직임. 흔들리는 종과 휘는 널빤지다. 그림일 뿐이라 규칙은 이것을 모른다.
-use crate::hook::map::TILE;
+use crate::hook::map::{Cell, Map, TILE};
 use macroquad::prelude::*;
 
 /// 종이 제자리로 끌리는 세기와 한 틱마다 잦아드는 몫.
-const PULL: f32 = 0.085;
-const DAMP: f32 = 0.975;
+const PULL: f32 = 0.0171;
+const DAMP: f32 = 0.98;
+/// 맞은 종이 밀려나는 틱과 한 틱에 밀리는 각.
+const SHOVE: u8 = 7;
+const PUSH: f32 = 0.066;
 /// 널빤지가 휘는 너비의 반.
 const SPAN: f32 = 66.;
 
@@ -13,6 +16,9 @@ struct Sway {
     was: f32,
     turn: f32,
     v: f32,
+    /// 밀리고 있는 틱과 그쪽.
+    push: u8,
+    side: f32,
 }
 struct Bend {
     at: Vec2,
@@ -31,7 +37,7 @@ impl Props {
             self.bells.resize(i + 1, Sway::default());
         }
         // 화면에서 시계 방향으로 도는 각이라, 오른쪽으로 치면 아래가 왼쪽 각으로 돈다.
-        self.bells[i].v -= side * 0.125;
+        (self.bells[i].push, self.bells[i].side) = (SHOVE, side);
     }
     /// 널빤지의 `at`을 빠르기 `v`로 밟는다.
     pub fn press(&mut self, at: Vec2, v: f32) {
@@ -44,6 +50,13 @@ impl Props {
     pub fn tick(&mut self) {
         for b in &mut self.bells {
             b.was = b.turn;
+            if b.push > 0 {
+                // 크게 밀린 다음부터 제 무게로 천천히 오간다.
+                b.push -= 1;
+                b.v = -b.side * PUSH * (0.35 + f32::from(b.push) / f32::from(SHOVE));
+                b.turn += b.v;
+                continue;
+            }
             b.v = (b.v - b.turn * PULL) * DAMP;
             b.turn += b.v;
         }
@@ -107,6 +120,72 @@ impl Crumble {
     }
 }
 
+/// 무너지는 기둥에서 떨어져 나온 덩어리. 금을 따라 갈라진 한쪽이다.
+pub(super) struct Wreck {
+    /// 밑동의 자리와 기운 각.
+    was: (Vec2, f32),
+    now: (Vec2, f32),
+    v: Vec2,
+    spin: f32,
+    side: f32,
+    age: f32,
+    /// 부서질 때까지의 틱.
+    life: f32,
+    /// 금의 왼쪽 반인가.
+    pub left: bool,
+    /// 이 덩어리에 든 칸.
+    pub cells: Vec<Cell>,
+}
+impl Wreck {
+    /// 위아래로 이어진 `cells`가 `side` 쪽으로 넘어간다.
+    pub fn new(cells: Vec<Cell>, left: bool, side: f32, life: f32) -> Self {
+        let low = cells.iter().map(|c| c.1).max().unwrap_or(0) + 1;
+        let x = cells.first().map_or(0, |c| c.0) as f32 * TILE;
+        let foot = vec2(x + if left { 11. } else { 29. }, low as f32 * TILE);
+        Self {
+            was: (foot, 0.),
+            now: (foot, 0.),
+            v: Vec2::ZERO,
+            spin: 0.,
+            side,
+            age: 0.,
+            life,
+            left,
+            cells,
+        }
+    }
+    fn home(&self) -> Vec2 {
+        let low = self.cells.iter().map(|c| c.1).max().unwrap_or(0) + 1;
+        let x = self.cells.first().map_or(0, |c| c.0) as f32 * TILE;
+        vec2(x + if self.left { 11. } else { 29. }, low as f32 * TILE)
+    }
+    /// 부서질 때가 되면 거짓이다.
+    pub fn tick(&mut self, map: &Map) -> bool {
+        self.was = self.now;
+        self.age += 1.;
+        // 처음에는 밑동을 딛고 기울다가 갈수록 빨리 넘어간다.
+        self.spin += self.side * (0.013 + 0.001 * self.age);
+        let (at, turn) = self.now;
+        let held = map.get(Cell::at(at + vec2(0., 3.))).blocks();
+        if held {
+            self.v = vec2(self.side * 0.5, 0.);
+        } else if self.age > 3. {
+            self.v += vec2(self.side * 0.12, 0.5);
+        }
+        self.now = (at + self.v, turn + self.spin);
+        self.age < self.life && self.now.1.abs() < 1.35
+    }
+    /// 처음 자리 `p`가 지금 있는 곳.
+    pub fn place(&self, p: Vec2, alpha: f32) -> Vec2 {
+        let at = self.was.0 + (self.now.0 - self.was.0) * alpha;
+        let turn = self.was.1 + (self.now.1 - self.was.1) * alpha;
+        at + Vec2::from_angle(turn).rotate(p - self.home())
+    }
+    pub fn speed(&self) -> Vec2 {
+        self.v + vec2(self.side * 2.5, 1.)
+    }
+}
+
 /// 겨눈 곳이 바뀐 뒤로 지난 틱. 새 자리에서 표시가 조여들며 나타난다.
 #[derive(Default)]
 pub(super) struct Focus {
@@ -143,14 +222,14 @@ mod tests {
             let mut p = Props::default();
             p.ring(1, side);
             p.tick();
-            assert!((p.turn(1, 0.)).abs() < 0.01, "stands still at first");
+            assert!(p.turn(1, 0.) == 0., "stands still at first");
             let mut far = 0f32;
             for _ in 0..8 {
                 p.tick();
                 far = far.max(-p.turn(1, 1.) * side);
             }
-            assert!(far > 0.2, "{far}");
-            for _ in 0..240 {
+            assert!(far > 0.35, "{far}");
+            for _ in 0..600 {
                 p.tick();
             }
             assert!(p.turn(1, 1.).abs() < 0.01 && p.turn(0, 1.) == 0.);
@@ -167,5 +246,25 @@ mod tests {
             assert!(p.sag(vec2(180., 40.), 1.) == 0. && p.sag(vec2(100., 120.), 1.) == 0.);
         }
         assert!(low > 2. && p.sag(vec2(100., 40.), 1.) == 0., "{low}");
+    }
+    #[test]
+    fn a_broken_pillar_leans_before_it_shatters() {
+        let map = Map::load("######\n#....#\n#....#\n######");
+        for side in [-1., 1.] {
+            let mut w = Wreck::new(vec![Cell(2, 1), Cell(2, 2)], true, side, 14.);
+            let top = vec2(2.3, 1.) * TILE;
+            assert_eq!(w.place(top, 1.), top);
+            let mut last = top;
+            let mut ticks = 0;
+            while w.tick(&map) {
+                let now = w.place(top, 1.);
+                assert!((now.x - last.x) * side > 0. && (now - last).length() < 26.);
+                (last, ticks) = (now, ticks + 1);
+            }
+            assert!(
+                ticks >= 8 && (last.x - top.x) * side > 20.,
+                "{ticks} {last}"
+            );
+        }
     }
 }

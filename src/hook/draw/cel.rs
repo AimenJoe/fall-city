@@ -88,6 +88,14 @@ pub(super) fn trails(s: &Stage, footing: &Footing) -> bool {
     hold(s, footing) == Hold::Tow && line(s).is_some_and(|d| d.x * s.hero.face < -14.)
 }
 
+/// 공중에서 앞으로 뻗은 손의 줄이 몸을 가로질러 발아래로 가는가.
+pub(super) fn crosses(s: &Stage, footing: &Footing) -> bool {
+    !s.hero.ground
+        && s.hero.swing.is_none()
+        && hold(s, footing) == Hold::Reach
+        && line(s).is_some_and(|d| d.y > d.x.abs() * 0.5)
+}
+
 /// 발에서 바로 아래 바닥까지. 멀면 80에서 그친다.
 pub(super) fn clearance(s: &Stage) -> f32 {
     let foot = s.hero.at + vec2(BODY.x * 0.5, BODY.y);
@@ -194,7 +202,9 @@ impl Footing {
             self.off = 0;
             // 매달린 채 바닥을 스치면 더 오래 디뎌야 당기는 자세로 바꾼다. 곧 다시 떠오른다.
             let hung = matches!(self.kept, Some((Hold::Hang, _)));
-            self.set |= self.on > if hung { 6 } else { 2 };
+            // 바늘이 아직 날아가면 걸리자마자 떠오르므로 그대로 기다린다.
+            let flies = matches!(s.rope, Rope::Fly { .. });
+            self.set |= self.on > if hung { 6 } else { 2 } && !(hung && flies);
         } else {
             self.on = 0;
             self.off = self.off.saturating_add(1);

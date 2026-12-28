@@ -20,9 +20,9 @@ const LANES: [f32; 4] = [-1., -0.78, 0.8, 1.];
 const LATE: usize = 7;
 /// 천이 등에서 떨어져 있으려는 각.
 const CLEAR: f32 = 0.7;
-/// 돌아선 첫 틱에 천이 가 있는 각과, 넘어가는 동안 머리 위로 뜨는 각.
-const WHIP: f32 = 0.7;
-const OVER: f32 = 0.9;
+/// 돌아선 첫 틱에 천이 가 있는 각과, 넘어가는 동안 목 높이에 머무는 각.
+const WHIP: f32 = 1.15;
+const LEVEL: f32 = 0.05;
 /// 목에서 뒤로 뻗은 천의 길이.
 const REACH: f32 = 50.;
 /// 그림 한 장의 한 변. 가장 긴 자락이 어느 쪽으로 뻗어도 들어온다.
@@ -160,7 +160,7 @@ impl Tails {
         }
         self.neck = p.neck;
         if p.face != self.face {
-            // 몸이 돌면 천은 첫 틱부터 얼굴 앞을 떠나, 머리 뒤를 넘어 등으로 간다.
+            // 몸이 돌면 천은 첫 틱부터 얼굴 앞을 떠나, 목 뒤를 돌아 등으로 간다.
             self.face = p.face;
             for t in &mut self.trail {
                 t.0 = (PI - t.0).max(WHIP);
@@ -226,7 +226,9 @@ impl Tails {
                 };
                 // 돌아설 때는 처질 때보다 빨리 따라온다. 얼굴 앞에 남지 않는다.
                 let yaw = past(u * 2.5).0;
-                let pitch = past(u * LATE as f32).1 - OVER * yaw.sin().max(0.);
+                // 머리 위로 뜨면 투구 위에 뭉쳐 보인다. 목 높이에서 몸 뒤로 돈다.
+                let pitch = past(u * LATE as f32).1;
+                let pitch = pitch + (LEVEL - pitch) * 0.85 * yaw.sin().max(0.);
                 let down = (PI * 0.5 - pitch + PI).rem_euclid(TAU) - PI;
                 let pitch = pitch + down * self.droop;
                 let wave = self.wave - (4.3 - 0.62 * c) * u - 0.83 * c;
