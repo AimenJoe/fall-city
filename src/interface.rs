@@ -183,11 +183,11 @@ fn shot_tip(w: &World) -> (&'static str, usize) {
         w.player.grounded as usize,
     )
 }
-// 두 열의 첫 화면과 세 열의 연습실은 실제 배치대로 이동한다.
 /// 이번에 새로 누른 쪽.
 fn pressed(was: [bool; 2], now: [bool; 2]) -> [bool; 2] {
     [now[0] && !was[0], now[1] && !was[1]]
 }
+// 두 열의 첫 화면과 세 열의 연습실은 실제 배치대로 이동한다.
 fn menu_step(page: Page, i: usize, n: usize, up: bool, down: bool, x: f32) -> usize {
     if page == Title && cfg!(feature = "dev") {
         let left = n - 2;

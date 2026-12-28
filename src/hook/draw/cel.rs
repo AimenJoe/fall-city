@@ -1,6 +1,9 @@
 //! CEL 길잡이의 그림 선택과 접점. 시뮬레이션에는 쓰지 않는다.
 use super::{Rope, Stage, BODY, T};
-use crate::hook::cel_map;
+use crate::hook::{
+    cel_map,
+    map::{Cell, Map, Tile},
+};
 use macroquad::prelude::*;
 
 fn palm_frame(chain: u8, age: u8) -> Option<usize> {
@@ -148,6 +151,8 @@ pub(super) struct Fall {
     air: u8,
     floor: u8,
 }
+/// 누운 몸의 가운데에서 머리나 발끝까지.
+const LONG: i32 = 44;
 impl Fall {
     fn new(s: &Stage) -> Self {
         let h = &s.hero;
@@ -181,13 +186,72 @@ impl Fall {
         if hy {
             f.v.y = 0.;
         }
-        if ground || f.floor > 0 {
+        if ground {
             f.floor = f.floor.saturating_add(1);
             f.v.x *= 0.84;
+            f.settle(s);
         } else {
+            // 다시 허공에 뜨면 눕지 않고 떨어지는 자세로 돌아간다.
+            f.floor = 0;
             f.air = f.air.saturating_add(1);
         }
         f.floor == 1
+    }
+    /// 누운 몸은 부딪히는 네모보다 훨씬 길다. 미끄러져 설 자리 가까이에서 온몸이
+    /// 바닥에 놓이고 벽에 겹치지 않는 자리를 찾아 그리로 끌려간다.
+    fn settle(&mut self, s: &Stage) {
+        let stands = |x: f32| {
+            let at = vec2(x, self.at.y);
+            s.map.free(at, BODY) && !s.map.free(at + vec2(0., 2.), BODY)
+                || Map::cover(vec2(x, at.y + BODY.y + 1.), vec2(BODY.x, 1.))
+                    .any(|c| s.map.get(c) == Tile::Plank)
+        };
+        let fits = |x: f32| -> i32 {
+            let foot = vec2(x + BODY.x * 0.5, self.at.y + BODY.y);
+            let tile = |dx: i32, dy: f32| s.map.get(Cell::at(foot + vec2(dx as f32, dy)));
+            (-LONG..=LONG)
+                .step_by(4)
+                .map(|dx| {
+                    let under = tile(dx, 4.);
+                    let floor = under.solid() || under == Tile::Plank;
+                    let wall = [-10., -22.].iter().any(|dy| tile(dx, *dy).blocks());
+                    i32::from(floor) - 3 * i32::from(wall)
+                })
+                .sum()
+        };
+        // 이대로 미끄러지면 멈출 자리.
+        let rest = self.at.x + self.v.x * 0.84 / (1. - 0.84);
+        let mut best = (fits(self.at.x), self.at.x);
+        for side in [-1., 1.] {
+            let spots = (1..30).map(|i| self.at.x + side * 4. * i as f32);
+            for x in spots.take_while(|x| stands(*x)) {
+                let fit = fits(x);
+                let nearer = (x - rest).abs() < (best.1 - rest).abs();
+                if fit > best.0 || fit == best.0 && nearer {
+                    best = (fit, x);
+                }
+            }
+        }
+        let off = best.1 - rest;
+        let push = if off.abs() < 4. {
+            0.
+        } else {
+            off.clamp(-4., 4.)
+        };
+        let next = vec2(self.v.x + push, 0.);
+        if stands(self.at.x + next.x) {
+            s.map.slide(&mut self.at, BODY, vec2(push, 0.), true);
+        } else {
+            self.v.x = 0.;
+        }
+    }
+    /// 누운 그림은 등이 발바닥보다 조금 낮게 그려져 있다.
+    pub(super) fn bed(&self) -> f32 {
+        if self.floor > 0 {
+            2.5
+        } else {
+            0.
+        }
     }
     pub(super) fn cell(&self) -> usize {
         match self.floor {
@@ -487,6 +551,44 @@ mod tests {
         assert!((f.at.y - floor).abs() < 0.1 && f.at.x > rest.x + 40.);
         Fall::step(&mut fall, &s);
         assert!(fall.is_none());
+    }
+    #[test]
+    fn a_body_at_the_brink_rests_on_the_floor_and_clear_of_walls() {
+        let rows = [
+            "####################",
+            "#..................#",
+            "#..................#",
+            "#.....P............#",
+            "#.....####.........#",
+            "#..................#",
+            "#..................#",
+            "####################",
+        ];
+        for (x, from) in [(0., -1.), (0., 1.), (3., -1.), (3., 1.), (2., 1.)] {
+            let mut s = Stage::with(&rows.join("\n"));
+            s.foes.clear();
+            s.hero.at.x += x * crate::hook::map::TILE;
+            for _ in 0..20 {
+                s.step(Default::default());
+            }
+            let floor = s.hero.at.y;
+            s.hero.hp = 1;
+            s.hurt(s.hero.at + vec2(from * 200., 0.));
+            let mut fall = None;
+            while s.hero.down > 0 {
+                Fall::step(&mut fall, &s);
+                let f = fall.as_ref().unwrap();
+                // 허공에서는 누워 있지 않는다.
+                assert!(f.floor < 2 || f.at.y - f.was.y < 1.);
+                s.step(Default::default());
+            }
+            let f = fall.unwrap();
+            let foot = f.at + vec2(BODY.x * 0.5, BODY.y);
+            let under = |dx: f32| s.map.get(Cell::at(foot + vec2(dx, 4.))).solid();
+            if (f.at.y - floor).abs() < 1. {
+                assert!(under(-36.) && under(36.), "{x} {from} {foot}");
+            }
+        }
     }
     #[test]
     fn cel_actions_stay_in_their_own_rows() {
