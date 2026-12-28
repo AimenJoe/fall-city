@@ -69,12 +69,12 @@ def cloth():
 def sweep():
     """The path of the sword tip through each ground cut, eight points to a tick, from two
     ticks before the first live one to five after. World units from the soles, up is
-    negative, then the depth. A flat cut is seen a little from above: near dips, far lifts."""
+    negative, then the depth. A flat cut is seen a little from above, so its near side dips."""
 
     def spot(hit, t):
         tip = attack(hit, t)["Hand.R"] @ V((0.793, 0, 0))
-        dip = tip.y * abs(tip.y) * (0.24 if tip.y < 0 else 0.09)
-        return [v * 42 for v in (tip.x, -tip.z - dip, tip.y)]
+        dip = 0.24 * tip.y * tip.y if tip.y < 0 else 0
+        return [v * 42 for v in (tip.x, -tip.z + dip, tip.y)]
 
     paths = []
     for hit, live in ((1, 3), (2, 3), (3, 6)):

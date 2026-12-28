@@ -153,18 +153,26 @@ impl Trail {
     fn of(s: &Stage) -> Option<Self> {
         let h = &s.hero;
         let live = h.swing?.checked_sub(h.windup())? as f32;
-        let k = live / (T.active + 4) as f32;
-        if !h.ground || h.swing_dir.y != 0. || k >= 1. {
+        if !h.ground || h.swing_dir.y != 0. {
             return None;
         }
         let chain = h.chain.clamp(1, 3);
+        // 첫 타는 검이 등 뒤로 가면 앞쪽의 빛부터 바로 지운다.
+        let last = T.active + if chain == 1 { 1 } else { 4 };
+        let k = (live / last as f32).min(1.);
         // 머리는 그 틱에 그린 검끝이다. 꼬리는 칼을 당긴 자리에서 뒤따라온다.
         let (back, end) = [(-1., 5.), (-1.6, 5.), (-1.6, 1.)][usize::from(chain) - 1];
         Some(Self {
             chain,
             face: h.swing_dir.x,
             head: live.min(end),
-            tail: back + (end - back) * if chain == 3 { k * (2. - k) } else { k * k },
+            tail: back
+                + (end - back)
+                    * match chain {
+                        1 => k.powf(1.5),
+                        2 => k * k,
+                        _ => k * (2. - k),
+                    },
             light: 1. - k * k,
             rush: chain == 3 || h.v.length() > T.rush,
         })
@@ -180,6 +188,9 @@ impl Trail {
     /// `near`면 몸보다 앞에 있는 쪽만 그린다. 첫 타만 몸을 한 바퀴 감는다.
     fn draw(&self, foot: Vec2, near: bool) {
         const N: usize = 40;
+        if self.light <= 0. {
+            return;
+        }
         // 빛의 두께는 도는 가운데를 향한다. 납작하게 도는 첫 타는 위아래로 붙는다.
         let (hub, flat) = match self.chain {
             1 => (vec2(34. * self.face, -38.), 0.3),
@@ -1963,7 +1974,8 @@ mod cel_tests {
     #[test]
     fn grounded_light_mirrors_and_crosses_the_struck_box_on_the_first_live_tick() {
         for (s, a, b) in cuts() {
-            assert!(a.tail < a.head);
+            // 꺼진 뒤에도 땅의 길을 지킨다. 다른 베기의 휜 빛으로 바뀌지 않는다.
+            assert_eq!(a.tail < a.head, a.light > 0.);
             for i in 0..=20 {
                 let t = a.tail + (a.head - a.tail) * i as f32 / 20.;
                 let ((p, z), (q, y)) = (a.at(t), b.at(t));
