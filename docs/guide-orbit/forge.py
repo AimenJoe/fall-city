@@ -17,7 +17,7 @@ s.render.resolution_percentage=100
 s.view_settings.view_transform='Standard'
 s.render.fps=60
 s.frame_start=1
-s.frame_end=17
+s.frame_end=65
 s.render.use_persistent_data=True
 s.render.filepath='//png/'
 b.context.preferences.filepaths.save_version=0
@@ -184,47 +184,43 @@ def bend(a,c,pole,r1,r2):
     return a+n*x+(pole-n*pole.dot(n)).normalized()*m.sqrt(max(0,r1*r1-x*x)),a+n*d
 def pose(t):
     ch=lambda *k:herm(t,k)
-    yaw=ch((0,-18),(1.1,-72),(2,-39),(3,42),(4,81),(6,36),(8,-6),(10,51),(14,-23),(16,-18))
-    turn=ch((0,-7),(1,-39),(2,6),(3.5,27),(6,0),(10,26),(14,-9),(16,-7))
-    shift=ch((0,-.03),(1,-.233),(2,-.134),(3,.105),(5,.207),(7,.27),(9,.242),(11,.134),(14,-.045),(16,-.03))
-    drop=ch((0,.80),(1.27,.491),(2,.564),(3,.773),(5.5,1.18),(7,1.06),(9.5,.371),(10.5,.345),(14,.756),(16,.80))
-    lean=ch((0,9),(1,29),(2,43),(3,57),(4,40),(6,10),(8,26),(10,58),(11,52),(14,11),(16,9))
-    swivel=lambda v:herm(v,[(0,0),(3.25,0),(4.5,38),(6,178),(7.5,307),(9,360),(16,360)])
-    bank=ch((0,0),(3,0),(4,12),(6,32),(7,-14),(9,0),(16,0))
+    # 65 frames at 60 Hz. The pelvis leads into contact and brakes before
+    # the ribcage, arm and sword. One continuous sweep, never a root spin.
+    yaw=ch((0,-18),(2.52,-63),(3.65,-43),(5,37),(6.7,84),(7.7,89),(9.4,69),(12.5,3),(15.4,-18),(16,-18))
+    turn=ch((0,-7),(1.98,-31),(3.75,4),(5,32),(6.15,41),(8,35),(12,2),(15,-7))
+    shift=ch((0,-.03),(2.05,-.149),(3.8,.006),(5,.164),(6.55,.254),(7.7,.241),(10,.142),(14,-.021),(16,-.03))
+    drop=ch((0,.80),(2.43,.643),(4.26,.715),(5,.676),(6.86,.549),(8.1,.562),(11,.688),(14,.779),(16,.80))
+    lean=ch((0,9),(2.5,22),(4,31),(5,42),(6.46,46),(8.5,35),(11.5,16),(14.8,9))
     root=V((shift,0,drop));chest=root+V((0,0,.08))
     C=T(chest)@Y(lean)@Z(yaw)
     B={'Pelvis':T(root)@Z(turn),'Chest':C}
-    B['Helm']=at(C@V((.038,0,.583)),yaw*.23-9,lean*.49)
-    hand=ch((0,-28),(1.18,-154),(2,-92),(3,-8),(4,54),(6,-25),(8,-74),(10,-13),(12,-8),(16,-28))
-    blade=ch((0,-14),(1.22,-178),(2.14,-107),(3,-1),(4,64),(6,-22),(8,-130),(10,-3),(12,9),(16,-14))
-    tilt=ch((0,31),(1,-16),(2,0),(4,0),(6,-17),(8,6),(10,12),(12,21),(16,31))
+    B['Helm']=at(C@V((.038,0,.583)),yaw*.28-9,lean*.44)
+    hand=ch((0,-28),(2.84,-132),(3.6,-100),(4.47,-48),(5,-8),(6,43),(7.64,72),(9,63),(11.8,15),(14,-19),(16,-28))
+    blade=ch((0,-14),(3,-158),(3.9,-118),(4.55,-58),(5,-4),(6,65),(7.95,111),(9.1,104),(11.4,49),(14,-11),(16,-14))
+    tilt=ch((0,31),(2.5,1),(4.1,0),(5.7,0),(8,10),(10,32),(12,46),(14,39),(16,31))
     for suffix,j in [('R',-1),('L',1)]:
         hip=B['Pelvis']@V((0,.105*j,0))
-        # Lift the rear heel, tuck the leading leg, then catch the landing.
-        heel=ch((0,0),(1,9),(3,62),(6,66),(9,53),(11,29),(14,0)) if j==-1 else 0
-        extra=ch((0,0),(2,0),(8,.121),(11,.121),(15,0))
-        foot=T((j*(.466+extra),j*.135,.108))@Z(j*12)@T((.231,0,-.108))@Y(heel)@T((-.231,0,.108))
-        air=ch((0,0),(1.9,0),(3,1),(7,1),(9.3,0),(16,0))
-        if j<0:
-            fly=V((-.846,-.052,ch((0,-.187),(3,-.187),(6,.112),(8,-.15))))
-        else:
-            fly=V((ch((0,.35),(4,.37),(6,.026),(8,.43)),.13,ch((0,-.553),(3,-.553),(6,-.259),(8,-.62))))
-        ankle=foot.translation.lerp(hip+fly,air)
-        ankle.z=max(ankle.z,foot.translation.z)
-        knee,end=bend(hip,ankle,V((1,j*.45,0)),.445,.45)
-        foot.translation=end
+        # The leading sole and rear toe stay fixed in world space. The heel
+        # and hip pivot around the toe; no horizontal foot animation.
+        heel=ch((0,0),(2.2,0),(4,24),(5,43),(6.35,54),(9,39),(12,16),(14.8,0)) if j<0 else 0
+        pivot=V((.231,0,-.108))
+        rest=T((j*.466,j*.135,.108))@Z(j*12)
+        foot=rest@T(pivot)@Z(heel*.36)@Y(heel)@T(-pivot)
+        ankle=foot.translation
+        knee,end=bend(hip,ankle,V((1,j*.56,0)),.445,.45)
+        assert (end-ankle).length<.001,(t,suffix,(hip-ankle).length)
         B['Thigh.'+suffix]=link(hip,knee)
         B['Shin.'+suffix]=link(knee,ankle)
         B['Boot.'+suffix]=foot
         shoulder=C@V((0,j*.204,.313))
         if j<0:
-            reach=ch((0,.329),(1,.50),(2,.554),(3,.611),(5,.54),(8,.412),(12,.36),(16,.329))
+            reach=ch((0,.329),(2.85,.52),(4,.563),(5,.61),(6,.562),(7.6,.456),(9.4,.337),(11,.288),(14,.334),(16,.329))
             target=shoulder+Z(hand)@V((reach,0,0))
-            target.z=ch((0,.851),(1,.57),(2,.81),(3,.91),(4,1.025),(6,1.41),(8,.91),(10,.261),(12,.53),(16,.851))
+            target.z=ch((0,.851),(2.5,.695),(4,.858),(5,.892),(6,.878),(8,.813),(10,.79),(13,.819),(16,.851))
             elbow,wrist=bend(shoulder,target,V((-.48,-.42,-1)),.319,.322)
             B['Hand.R']=at(wrist,blade,tilt,8)
         else:
-            back=ch((0,33),(1,8),(3,146),(6,158),(11,76),(16,33))
+            back=ch((0,33),(2.2,16),(5,158),(7.1,179),(11,107),(16,33))
             target=shoulder+Z(back)@V((.484,0,-.17))
             elbow,wrist=bend(shoulder,target,V((-.42,1,-1)),.319,.322)
             B['Hand.L']=at(wrist,back,12)
@@ -233,24 +229,12 @@ def pose(t):
     for k in (0,1):
         p=C@V((-.122,.045*k,.426))
         for i in range(8):
-            lag=t-.34*i-.42*k
-            whip=herm(lag,[(0,-7),(1,-26),(3,21),(5,29),(8,-22),(11,4),(15,-7),(16,-7)])
-            sweep=herm(lag,[(0,4),(1,-31),(3,-9),(6,38),(10,-7),(14,4),(16,4)])
+            lag=t-.26*i-.36*k
+            whip=herm(lag,[(0,-7),(2,-28),(4,1),(6,27),(8,12),(11,-20),(14,0),(16,-7),(16,-7)])
+            sweep=herm(lag,[(0,4),(2.7,-29),(4,-9),(7,46),(11,12),(15,4),(16,4)])
             Q=T(p)@Z(180+sweep-12*k)@Y(-whip+18*k+10*sin(i*.96-lag*.73))
             B[f'Ribbon{k}.{i}']=Q
-            p=Q@V((.117-.019*k,0,0))
-    def spin(angle):return T(root)@X(bank)@Z(angle)@T(-root)
-    R=spin(swivel(t))
-    for key in B:
-        if not key.startswith("Ribbon"):B[key]=R@B[key]
-    for k in range(2):
-        pt=R@B[f"Ribbon{k}.0"].translation
-        for i in range(8):
-            key=f"Ribbon{k}.{i}"
-            frame=spin(swivel(t-.19*i))@B[key]
-            frame.translation=pt
-            B[key]=frame
-            pt=frame@V((.154-.02*k,0,0))
+            p=Q@V((.154-.02*k,0,0))
     return B
 B0=pose(0.)
 rig=b.data.armatures.new('Courier')
@@ -307,8 +291,8 @@ for i in range(65):
         pb.matrix_basis=rest.inverted()@P
         if name in prev and pb.rotation_quaternion.dot(prev[name])<0:pb.rotation_quaternion.negate()
         prev[name]=pb.rotation_quaternion.copy()
-        for prop in ['location','rotation_quaternion']:pb.keyframe_insert(data_path=prop,frame=1+f)
-for label,frame in [('Guard',1),('Load',2),('Near',3),('Contact',4),('Orbit',7),('Land',11),('Guard',17)]:
+        for prop in ['location','rotation_quaternion']:pb.keyframe_insert(data_path=prop,frame=1+i)
+for label,frame in [('Guard',1),('Load',10),('Near',18),('Contact',21),('Brace',28),('Cross',33),('Recover',46),('Ready',65)]:
     s.timeline_markers.new(label,frame=frame)
 def camera(name,pos,target,lens):
     d=b.data.cameras.new(name);o=b.data.objects.new(name,d);s.collection.objects.link(o)
@@ -316,7 +300,7 @@ def camera(name,pos,target,lens):
     return o
 side=camera('Side',(0,-6.6,1.10),(0,0,1.09),46)
 high=camera('Review',(.8,-3.7,5.5),(0,0,1.02),38)
-s.camera=side;s.frame_set(4)
+s.camera=side;s.frame_set(21)
 b.ops.wm.save_as_mainfile(filepath=str(out/'Guide.blend'),compress=True)
 for v in sys.argv[sys.argv.index('--')+1:]:
     s.frame_set(1+int(v));s.render.filepath=str(out/'png'/f'{int(v):03}.png')
