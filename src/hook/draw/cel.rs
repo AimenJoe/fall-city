@@ -399,6 +399,21 @@ mod tests {
     use super::*;
     use crate::hook::{draw::SwingLegs, T};
     #[test]
+    fn a_rope_coming_back_stays_in_the_raised_fist() {
+        let mut s = Stage::with("######\n#.P..#\n######");
+        s.hero.ground = false;
+        for face in [-1., 1.] {
+            s.hero.face = face;
+            s.rope = Rope::Back {
+                tip: s.hero.at - vec2(0., 200.),
+            };
+            // 줄이 돌아오는 동안 몸도 매달린 자세라 줄 끝은 그 주먹에 있다.
+            assert!(hangs(&s, &Footing::default()));
+            let hand = hand(&s, &Footing::default(), 0.);
+            assert_eq!(hand, CORE + FIST * vec2(face, 1.));
+        }
+    }
+    #[test]
     fn followup_cells_cover_the_two_full_swings() {
         let duration = T.windup + T.active + T.recovery;
         let cells: Vec<_> = (0..duration)
