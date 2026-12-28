@@ -194,9 +194,9 @@ if "attacks" in sys.argv:
         )
         render(B, "palm" if hit == 1 else "followups", i + (17 if hit == 3 else 0))
 if "moves" in sys.argv:
-    from moves import move, alternate
+    from moves import move, alternate, COUNT
 
-    for i in range(100):
+    for i in range(COUNT):
         render(move(i), "moves", i, not (32 <= i < 62 or i >= 78))
     for i in range(36):
         render(alternate(i), "arc", i)

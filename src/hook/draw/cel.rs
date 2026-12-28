@@ -1,5 +1,5 @@
 //! CEL 길잡이의 그림 선택과 접점. 시뮬레이션에는 쓰지 않는다.
-use super::Stage;
+use super::{Rope, Stage};
 use crate::hook::cel_map;
 use macroquad::prelude::*;
 
@@ -22,6 +22,22 @@ fn painted_cell(index: usize, legs: u8) -> usize {
         } else {
             0
         }
+}
+
+/// 줄을 다루지만 발은 땅에 있는가. 걸린 줄에 매달려 바닥을 한두 틱 스칠 때는
+/// 매달린 자세를 그대로 둔다. 바꾸면 자세가 깜빡인다.
+pub(super) fn planted(s: &Stage, footing: u8) -> bool {
+    s.hero.ground
+        && match s.rope {
+            Rope::Fly { .. } | Rope::Yank { .. } => true,
+            Rope::Stuck { .. } => footing > 2,
+            _ => false,
+        }
+}
+
+/// 땅에 선 채 줄을 던지거나 당길 때. 버티는 한 장과, 줄을 쥐고 달리는 16장.
+pub(super) fn tow_cell(stride: Option<usize>) -> usize {
+    stride.map_or(100, |i| 101 + i / 2)
 }
 
 fn arc_cell(ground: bool, y: f32, age: u8) -> usize {
@@ -57,6 +73,8 @@ impl Cel {
 pub(super) struct Pose {
     pub index: usize,
     pub legs: u8,
+    /// 발을 땅에 둔 채 줄을 쥔 칸. 있으면 매달린 자세 대신 쓴다.
+    pub tow: Option<usize>,
     pub foot: Vec2,
     pub pivot: Vec2,
     pub size: Vec2,
@@ -74,6 +92,7 @@ impl Cel {
             size,
             swing,
             tint,
+            tow,
             ..
         } = pose;
         let cut = h.swing.filter(|_| (128..160).contains(&index));
@@ -96,7 +115,7 @@ impl Cel {
             } else {
                 (
                     &self.moves,
-                    painted_cell(index, pose.legs),
+                    tow.unwrap_or_else(|| painted_cell(index, pose.legs)),
                     192.,
                     192.,
                     10,
@@ -206,6 +225,36 @@ mod tests {
         let mut frames: Vec<_> = (32..64).map(|i| painted_cell(i, 0)).collect();
         frames.dedup();
         assert_eq!(frames, (8..24).collect::<Vec<_>>());
+    }
+    #[test]
+    fn towing_uses_only_the_grounded_rows() {
+        assert_eq!(tow_cell(None), 100);
+        let mut frames: Vec<_> = (0..32).map(|i| tow_cell(Some(i))).collect();
+        frames.dedup();
+        assert_eq!(frames, (101..117).collect::<Vec<_>>());
+        let sheet = include_bytes!("../../../assets/hook/cels.png");
+        assert_eq!(&sheet[16..20], &1920u32.to_be_bytes());
+        assert_eq!(&sheet[20..24], &2304u32.to_be_bytes());
+    }
+    #[test]
+    fn pulling_from_the_ground_keeps_the_soles_down() {
+        let mut s = Stage::new();
+        s.rope = Rope::Yank { foe: 0, age: 0 };
+        s.hero.ground = true;
+        assert!(planted(&s, 0));
+        s.rope = Rope::Stuck {
+            at: Vec2::ZERO,
+            len: 100.,
+            foe: None,
+            crack: false,
+            age: 0,
+        };
+        assert!(!planted(&s, 1) && !planted(&s, 2) && planted(&s, 3));
+        s.hero.ground = false;
+        assert!(!planted(&s, 3));
+        s.hero.ground = true;
+        s.rope = Rope::Idle;
+        assert!(!planted(&s, 9));
     }
     #[test]
     fn hanging_reverses_through_every_pose_and_ignores_jitter() {

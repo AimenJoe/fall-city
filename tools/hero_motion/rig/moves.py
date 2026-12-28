@@ -4,13 +4,20 @@ from math import tau
 from __main__ import legs, boot
 from followups import *
 
+COUNT = 117
+
 
 def move(i):
-    run = 8 <= i < 24 or 78 <= i < 94
-    carry = 38 <= i < 54 or i >= 78
-    fly = 24 <= i < 30 or i >= 94
+    # 100 braces against the line, 101-116 keep running with it in hand.
+    # Both feet follow the ground while the right fist stays on the rope grip.
+    brace = i == 100
+    tow = i >= 100
+    run = 8 <= i < 24 or 78 <= i < 94 or i > 100
+    carry = 38 <= i < 54 or 78 <= i < 100
+    fly = 24 <= i < 30 or 94 <= i < 100
     hang = 32 <= i < 38
-    phase = (i - 78 if i >= 78 else i) * tau / 16
+    start = 101 if i > 100 else 78 if i >= 78 else 8
+    phase = (i if i < 78 else i - start) * tau / 16
     wave = sin(phase * 2)
     z = 0.784 + 0.016 * wave
     x = -0.03
@@ -26,7 +33,7 @@ def move(i):
         yaw = -turn * 1.45
         boots = []
         for j in [-1, 1]:
-            f = (i - (78 if i >= 78 else 8) + (8 if j < 0 else 0)) % 16
+            f = (i - start + (8 if j < 0 else 0)) % 16
             # Hold the stance foot fixed relative to world travel for six ticks.
             coords = [
                 (0.365, 0, -12),
@@ -98,6 +105,10 @@ def move(i):
             boot(-1, -0.38 - 0.23 * sin(pi * u), 0, 56 * sin(pi * u)),
             boot(1, 0.29 + 0.17 * sin(pi * u)),
         ]
+    if brace:
+        # Sit back over the rear leg so the pull reads without lifting a sole.
+        z, lean, x, yaw = 0.69, -4, -0.06, 0
+        boots = [boot(-1, -0.42), boot(1, 0.34)]
     root = V((x, 0, z))
     C = T(root + V((0, 0, 0.08))) @ Y(lean) @ Z(yaw)
     B = {
@@ -117,7 +128,7 @@ def move(i):
                 (0.48 * j * sweep + 0.087, j * 0.117, -0.29 + 0.22 * j * sweep)
             )
             pitch = 96 + 67 * sweep
-        if hang:
+        if hang or tow and j < 0:
             target = (
                 V((25 / 42, j * 0.115, 47 / 42))
                 if j < 0
@@ -140,7 +151,7 @@ def move(i):
             pitch = 168
         pole = V((-0.69, j * 0.84, -1))
         elbow, wrist = bend(shoulder, target, pole, 0.319, 0.398)
-        if hang and j < 0:
+        if (hang or tow) and j < 0:
             assert (target - wrist).length < 0.001
         B["Arm." + side] = link(shoulder, elbow)
         B["Forearm." + side] = link(elbow, wrist)

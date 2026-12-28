@@ -137,6 +137,8 @@ pub struct Show {
     sprite: Option<(Texture2D, Texture2D)>,
     travel: f32,
     legs: SwingLegs,
+    /// 줄을 다루는 동안 발이 땅에 이어서 닿은 틱.
+    footing: u8,
     idle: u32,
     landing: u8,
     grabbing: u8,
@@ -213,6 +215,7 @@ impl Show {
             sprite: None,
             travel: 0.,
             legs: SwingLegs::default(),
+            footing: 0,
             idle: 0,
             landing: 0,
             grabbing: 0,
@@ -265,6 +268,7 @@ impl Show {
     pub fn reset(&mut self, s: &Stage) {
         self.travel = 0.;
         self.legs = SwingLegs::default();
+        self.footing = 0;
         self.idle = 0;
         self.time = 0;
         self.lean = 0.;
@@ -471,6 +475,11 @@ impl Show {
             0
         };
         self.legs.step(s.hanging(), h.v.x * h.face);
+        self.footing = if h.ground {
+            self.footing.saturating_add(1)
+        } else {
+            0
+        };
         self.lean += ((h.v.x * 0.018).clamp(-0.3, 0.3) - self.lean) * 0.25;
         self.cam_was = self.cam;
         let speed = h.v.length();
@@ -1262,12 +1271,19 @@ impl Show {
                 _ => 0.,
             };
             if let Some(cel) = &self.cel {
+                let tow =
+                    ((96..128).contains(&index) && cel::planted(s, self.footing)).then(|| {
+                        cel::tow_cell((h.v.x.abs() > 0.8).then(|| self.stride_frame(s, alpha)))
+                    });
+                // 발을 디딘 동안에는 손을 축으로 몸을 돌리지 않는다. 돌리면 발이 뜬다.
+                let swing = if tow.is_some() { 0. } else { swing };
                 cel.draw(
                     s,
                     &self.clamp,
                     cel::Pose {
                         index,
                         legs: self.legs.frame,
+                        tow,
                         foot,
                         pivot,
                         size,
