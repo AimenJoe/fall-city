@@ -51,12 +51,12 @@ def move(i):
     if idle:
         phase = idle_step * tau / 64
     wave = sin(phase * 2)
-    z = 0.784 + 0.016 * wave
+    z = 0.784 + (0.026 if idle else 0.016) * wave
     x = -0.03
     lean = 9 + wave * 1.8
     yaw = -18 + 3 * wave
     turn = -7
-    pitch = 32 + wave * 3
+    pitch = 32 + wave * (6 if idle else 3)
     boots = [boot(-1, -0.38), boot(1, 0.29)]
     if run and start == 8:
         phase = (i - start) * tau / 16

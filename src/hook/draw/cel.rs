@@ -227,6 +227,13 @@ impl Fall {
     }
 }
 
+/// 맞고 뒤로 떠 가는 동안에는 땅에서 버티는 그림을 쓰지 않는다. 쓰러질 때 날아가는
+/// 앞의 세 장을 함께 쓴다.
+pub(super) fn flung(s: &Stage, index: usize) -> Option<usize> {
+    let back = !s.hero.ground && s.hero.v.x * s.hero.face < 0.;
+    (back && (208..224).contains(&index)).then(|| 159 + (index - 208) / 6)
+}
+
 /// 달리다 멈추는 네 장. 앞의 둘은 미끄러지는 동안, 뒤의 둘은 일어서는 동안이다.
 pub(super) fn halt(age: u8) -> Option<usize> {
     match age {
@@ -605,6 +612,16 @@ mod tests {
         let mut frames: Vec<_> = (32..64).map(|i| painted_cell(i, 0)).collect();
         frames.dedup();
         assert_eq!(frames, (8..24).collect::<Vec<_>>());
+    }
+    #[test]
+    fn a_blow_that_lifts_the_body_never_shows_planted_feet() {
+        let mut s = Stage::new();
+        (s.hero.face, s.hero.v.x) = (1., -6.);
+        for (ground, cells) in [(true, None), (false, Some((159, 161)))] {
+            s.hero.ground = ground;
+            assert_eq!(flung(&s, 208).zip(flung(&s, 223)), cells);
+        }
+        assert_eq!(flung(&s, 200), None);
     }
     #[test]
     fn a_stop_digs_in_and_then_stands_up() {

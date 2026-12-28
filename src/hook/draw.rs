@@ -50,6 +50,8 @@ struct Bit {
 const STRIDE: f32 = 132.;
 /// 줄을 끌거나 적을 들고 뛸 때의 짧은 한 바퀴.
 const HAUL: f32 = 88.;
+/// 가만히 서서 한 번 숨 쉬는 틱.
+const BREATH: u32 = 108;
 /// 선 자세에서 달려 나갈 때 시작하는 자리. 뒷발이 막 땅을 민다.
 const PUSH: f32 = STRIDE * 12. / 16.;
 
@@ -146,6 +148,8 @@ pub struct Show {
     /// 바늘이 가리키던 각도. 손에 바짝 붙으면 이것을 지킨다.
     needle: f32,
     fall: Option<cel::Fall>,
+    /// 앞 틱에 적을 들고 있었는가.
+    held: bool,
     /// 달리다 멈출 때 뒤꿈치를 박은 뒤로 지난 틱.
     halt: u8,
     /// 앞 틱의 빠르기.
@@ -235,6 +239,7 @@ impl Show {
             sway: 0.,
             needle: 0.,
             fall: None,
+            held: false,
             halt: 0,
             pace: 0.,
             skid: 0,
@@ -266,6 +271,7 @@ impl Show {
         self.footing = cel::Footing::default();
         self.sway = 0.;
         self.fall = None;
+        self.held = false;
         self.halt = 0;
         self.pace = 0.;
         self.skid = 0;
@@ -463,6 +469,12 @@ impl Show {
         };
         self.recoil = self.recoil.saturating_sub(1);
         let h = &s.hero;
+        // 들고 있던 적이 뿌리치고 나가면 그 힘에 휘청인다.
+        let still = h.ground && h.v.x.abs() <= 0.8 && h.swing.is_none();
+        if self.held && h.holding.is_none() && h.thrown == 0 && h.hurt == 0 && still {
+            self.recoil = 11;
+        }
+        self.held = h.holding.is_some();
         if h.ground {
             self.travel = (self.travel + (h.at.x - h.was.x).abs()) % (HAUL * 3.);
         }
@@ -488,7 +500,7 @@ impl Show {
             && h.holding.is_none()
             && !s.hanging()
         {
-            (self.idle + 1) % 72
+            (self.idle + 1) % BREATH
         } else {
             0
         };
@@ -752,6 +764,14 @@ impl Show {
             self.slab(at, q.size);
         }
         for (i, f) in s.foes.iter().enumerate().filter(|(_, f)| visible(f.mid())) {
+            let r = match (f.kind, f.mood) {
+                (_, Mood::Dead | Mood::Held) => 0.,
+                (Kind::Crab, _) => 26.,
+                (Kind::Guard, _) => 62.,
+            };
+            let foot = mix(f.was, f.at, alpha) + f.size() * vec2(0.5, 1.);
+            let stands = f.ground && !matches!(f.mood, Mood::Flung | Mood::Pulled);
+            self.shadow(s, foot, stands, r);
             self.foe(f, i, alpha);
         }
         if self.dusk > 0. {
@@ -978,9 +998,6 @@ impl Show {
         let age = f.age as f32;
         match f.kind {
             Kind::Crab => {
-                if !matches!(f.mood, Mood::Flung | Mood::Pulled) {
-                    self.shadow(foot, 26.);
-                }
                 if let Some(crab) = self.crabs.get(i) {
                     crab.draw(&self.clamp, alpha, tint);
                 }
@@ -992,7 +1009,6 @@ impl Show {
                 }
             }
             Kind::Guard => {
-                self.shadow(foot, 62.);
                 let tell = f.tell() as f32;
                 let p = foot;
                 if let Some(guard) = self.guards.get(i) {
@@ -1030,8 +1046,29 @@ impl Show {
             }
         }
     }
-    fn shadow(&self, foot: Vec2, r: f32) {
-        draw_ellipse(foot.x, foot.y, r, 4.5, 0., Color::new(0., 0., 0., 0.36));
+    /// 그림자는 몸이 아니라 바닥에 붙는다. 높이 뜰수록 작고 옅다.
+    fn shadow(&self, s: &Stage, foot: Vec2, ground: bool, r: f32) {
+        let c = Cell::at(foot + vec2(0., 1.));
+        let floor = |y: &i32| {
+            let t = s.map.get(Cell(c.0, *y));
+            t.blocks() || t == Tile::Plank
+        };
+        let y = match (c.1..c.1 + 6).find(floor) {
+            _ if ground => foot.y,
+            Some(y) => (y as f32 * TILE).max(foot.y),
+            None => return,
+        };
+        let k = 1. - (y - foot.y) / 240.;
+        if k > 0. {
+            draw_ellipse(
+                foot.x,
+                y,
+                r * k,
+                4.5 * k,
+                0.,
+                Color::new(0., 0., 0., 0.36 * k),
+            );
+        }
     }
     fn alarm(&self, at: Vec2, k: f32) {
         let s = 1. + 0.25 * k;
@@ -1241,7 +1278,7 @@ impl Show {
         } else if let Some(age) = h.swing {
             128 + age as usize * 32 / h.duration() as usize
         } else if self.recoil > 0 {
-            208 + (11 - self.recoil as usize) * 15 / 11
+            208 + 11_usize.saturating_sub(self.recoil.into()) * 15 / 11
         } else if !h.ground {
             let rise = h.v.y.min(0.) / T.jump;
             let fall = h.v.y.max(0.) / T.fall;
@@ -1252,7 +1289,7 @@ impl Show {
             // Compress into the last jump pose, then extend from the crouch.
             64 + [31, 31, 30, 30, 29, 28, 27, 26][self.landing as usize - 1]
         } else {
-            self.idle as usize * 32 / 72
+            (self.idle * 32 / BREATH) as usize
         }
     }
     fn stride_frame(&self, s: &Stage, alpha: f32, cycle: f32) -> usize {
@@ -1265,8 +1302,8 @@ impl Show {
         let foot = at + vec2(BODY.x * 0.5, BODY.y);
         let mid = at + BODY * 0.5;
 
-        if h.ground && h.down == 0 {
-            self.shadow(foot, 25.);
+        if h.down == 0 {
+            self.shadow(s, foot, h.ground, 25.);
         }
         self.slash(s, mid);
         let index = self.pose(s, alpha);
@@ -1317,7 +1354,11 @@ impl Show {
             0..=63 if self.halt > 0 => cel::halt(self.halt),
             _ => None,
         };
-        let own = fall.map(cel::Fall::cell).or(skid).or(cel::hurl(s, index));
+        let own = fall
+            .map(cel::Fall::cell)
+            .or(skid)
+            .or(cel::hurl(s, index))
+            .or(cel::flung(s, index));
         let swing = if skid.is_some() { 0. } else { swing };
         // 누운 몸은 잠깐 남았다가 실이 풀리듯 옅어진다.
         let (foot, tint) = fall.map_or((foot, tint), |f| {
