@@ -22,10 +22,30 @@ for side in "RL":
     yoke.rotation_mode = "QUATERNION"
 
 
+# Both hands are busy overhead. The blade rides point down behind the ribs.
+STOW = T((-0.19, -0.07, 0.36)) @ Y(101)
+grips = [
+    (o, o.parent_bone, o.matrix_parent_inverse.copy(), o.matrix_basis.copy())
+    for o in weapon
+]
+
+
+def carry(B, armed):
+    for obj, bone, inverse, basis in grips:
+        obj.parent, obj.parent_type, obj.parent_bone = actor, "BONE", bone
+        obj.matrix_parent_inverse, obj.matrix_basis = inverse, basis
+    if not armed:
+        b.context.view_layer.update()
+        change = B["Chest"] @ STOW @ B["Hand.R"].inverted()
+        for obj in weapon:
+            place = change @ obj.matrix_world
+            obj.parent = None
+            obj.matrix_world = place
+
+
 def render(B, group, i, armed=True):
     bind(B)
-    for obj in weapon:
-        obj.hide_render = not armed
+    carry(B, armed)
     for side, j in [("R", -1), ("L", 1)]:
         a = B["Chest"] @ V((0, j * 0.13, 0.295))
         v = B["Arm." + side].translation - a
@@ -334,6 +354,6 @@ if "moves" in sys.argv:
     (dest / "tips.json").write_text(json.dumps(tips()))
 
     for i in range(COUNT):
-        render(move(i), "moves", i, not (38 <= i < 62 or 78 <= i < 100 or i >= 175))
+        render(move(i), "moves", i, not (38 <= i < 62 or 78 <= i < 100 or 175 <= i < 183 or 192 <= i < 197))
     for i in range(36):
         render(alternate(i), "arc", i)

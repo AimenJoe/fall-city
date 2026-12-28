@@ -5,6 +5,7 @@ use crate::hook::{
     map::{Cell, Map, Tile},
 };
 use macroquad::prelude::*;
+use std::f32::consts::TAU;
 
 fn palm_frame(chain: u8, age: u8) -> Option<usize> {
     (chain == 1 && age < 17).then_some(age as usize)
@@ -72,19 +73,31 @@ pub(super) fn trails(s: &Stage, footing: &Footing) -> bool {
     hold(s, footing) == Hold::Tow && line(s).is_some_and(|d| d.x * s.hero.face < -14.)
 }
 
+/// 발에서 바로 아래 바닥까지. 멀면 80에서 그친다.
+pub(super) fn clearance(s: &Stage) -> f32 {
+    let foot = s.hero.at + vec2(BODY.x * 0.5, BODY.y);
+    (0..20)
+        .map(|i| i as f32 * 4.)
+        .find(|d| s.map.get(Cell::at(foot + vec2(0., *d + 1.))).blocks())
+        .unwrap_or(80.)
+}
+
 /// 다음 틱의 기울기. 줄이 늘어지면 몸이 다시 곧게 처진다.
-pub(super) fn sway(s: &Stage, footing: &Footing, now: f32) -> f32 {
+pub(super) fn sway(s: &Stage, footing: &Footing, now: f32, reach: f32) -> f32 {
     let goal = match line(s) {
         Some(d) if hold(s, footing) == Hold::Hang => {
             let taut = match s.rope {
                 Rope::Stuck { len, .. } => (1.2 - (len - d.length()) / 70.).clamp(0., 1.),
                 _ => 0.6,
             };
-            d.x.atan2((-d.y).max(1.)).clamp(-1.1, 1.1) * taut
+            // 바닥이 가까우면 몸을 눕히지 않는다. 다리와 검이 땅에 묻힌다.
+            let room = 0.22 + 0.88 * (clearance(s) / 70.).min(1.);
+            d.x.atan2((-d.y).max(1.)).clamp(-room, room) * taut
         }
         _ => 0.,
     };
-    now + (goal - now) * 0.24
+    // 줄을 감아 오를 때는 한 번 당길 때마다 몸이 살짝 튕긴다.
+    now + (goal + reach * 0.1 - now) * 0.24
 }
 
 /// 고리에 바짝 당겨지면 주먹이 고리를 뚫지 않을 만큼 몸을 조금 낮춰 그린다.
@@ -115,10 +128,11 @@ pub(super) fn hand(s: &Stage, footing: &Footing, sway: f32) -> Vec2 {
 }
 
 /// 매달린 채 베는 열두 장은 공중 베기와 같은 틱에 넘어간다.
-fn hang_cell(legs: u8, swing: Option<u8>) -> usize {
+fn hang_cell(legs: u8, swing: Option<u8>, beat: usize) -> usize {
     match swing {
         Some(age) => 147 + cel_map::ARCS[usize::from(age).min(16)],
-        None => 141 + usize::from(legs.min(5)),
+        // 매달린 동안 목도리가 세 박자로 나부낀다.
+        None => [141, 197, 203][beat % 3] + usize::from(legs.min(5)),
     }
 }
 
@@ -291,6 +305,30 @@ impl Fall {
     }
 }
 
+/// 맞고 뒤로 떠 가는 몸. 허리가 꺾이고 고개와 팔이 늦게 따라온다. 쓰러질 때 날아가는
+/// 앞의 세 장을 쓰고, 뛰어오른 자세와 섞지 않는다.
+pub(super) fn flung(tossed: u8, index: usize) -> Option<usize> {
+    let free = matches!(index, 64..=95 | 208..=223);
+    (tossed > 0 && free).then(|| 159 + usize::from(tossed / 6).min(2))
+}
+
+/// 달리다 멈추는 네 장. 앞의 둘은 미끄러지는 동안, 뒤의 둘은 일어서는 동안이다.
+pub(super) fn halt(age: u8) -> Option<usize> {
+    match age {
+        1..=3 => Some(183),
+        4..=8 => Some(184),
+        9..=11 => Some(185),
+        12..=15 => Some(186),
+        // 던진 손이 칼자루를 쥔 뒤, 어깨 위로 뽑아 앞으로 내린다.
+        16..=18 => Some(62),
+        19..=20 => Some(63),
+        21..=22 => Some(64),
+        23..=25 => Some(68),
+        26..=28 => Some(69),
+        _ => None,
+    }
+}
+
 /// 몸은 새 쪽을 보는데 발은 아직 앞서 가던 쪽으로 미끄러질 때. 느려질수록 일어선다.
 pub(super) fn skid(s: &Stage) -> Option<usize> {
     let h = &s.hero;
@@ -372,6 +410,8 @@ impl Cel {
 pub(super) struct Pose {
     pub index: usize,
     pub legs: u8,
+    /// 목도리의 박자.
+    pub beat: usize,
     pub hold: Hold,
     pub stride: Option<usize>,
     pub face: f32,
@@ -424,7 +464,7 @@ impl Cel {
                         _ if !roped => pose.own.unwrap_or_else(|| painted_cell(index, 0)),
                         Hold::Tow => tow_cell(pose.stride),
                         Hold::Reach => 32 + usize::from(pose.legs),
-                        Hold::Hang => hang_cell(pose.legs, h.swing),
+                        Hold::Hang => hang_cell(pose.legs, h.swing, pose.beat),
                     },
                     192.,
                     192.,
@@ -455,9 +495,10 @@ impl Cel {
         if let Some(i) = h.holding {
             let age = usize::from(s.foes[i].age);
             let [x, y] = cel_map::GRASP[cell.saturating_sub(38).min(7)];
+            let y = y as f32 + heft(cell);
             let beat = (age as f32 * (0.26 + 0.004 * age as f32)).sin();
-            let center = foot
-                + (vec2(h.face * x as f32, -(y as f32)) * scale).rotate(Vec2::from_angle(swing));
+            let center =
+                foot + (vec2(h.face * x as f32, -y) * scale).rotate(Vec2::from_angle(swing));
             draw_texture_ex(
                 clamp,
                 center.x - 30.,
@@ -472,6 +513,19 @@ impl Cel {
                 },
             );
         }
+    }
+}
+/// 머리 위의 집게가 두 손을 따라 오르내리는 만큼. 뛸 때는 한 박자 늦게 눌린다.
+/// 리그가 엉덩이를 내리는 식과 같다.
+fn heft(cell: usize) -> f32 {
+    match cell {
+        78..=93 => {
+            let phase = (cell - 78) as f32 * TAU / 16.;
+            42. * (-0.019 - 0.075 * (2. * phase - 1.35 - 0.7).cos())
+        }
+        94..=99 => [5.7, 2.4, 0.3, 0.6, 2.9, 4.][cell - 94],
+        192..=196 => [4., 1., 0., 1.7, 3.6][cell - 192],
+        _ => 0.,
     }
 }
 #[cfg(test)]
@@ -671,9 +725,11 @@ mod tests {
             assert_eq!(painted_cell(i, 0), if i < 8 { i } else { 109 + i });
         }
         let sheet = include_bytes!("../../../assets/hook/cels.png");
-        assert_eq!(&sheet[20..24], &(192u32 * 19).to_be_bytes());
+        assert_eq!(&sheet[20..24], &(192u32 * 21).to_be_bytes());
         for i in 32..304 {
-            assert_eq!(painted_cell(i, 5) < 100, !(96..128).contains(&i));
+            // 줄을 쥔 칸(100~186)은 줄이 있을 때만 쓴다.
+            let roped = (100..187).contains(&painted_cell(i, 5));
+            assert_eq!(roped, (96..128).contains(&i));
         }
         for (ground, y, base) in [(true, -1., 0), (true, 1., 12), (false, 0., 24)] {
             assert_eq!(arc_cell(ground, y, T.windup), base + 3);
@@ -696,6 +752,25 @@ mod tests {
         let mut frames: Vec<_> = (32..64).map(|i| painted_cell(i, 0)).collect();
         frames.dedup();
         assert_eq!(frames, (8..24).collect::<Vec<_>>());
+    }
+    #[test]
+    fn a_blow_that_lifts_the_body_never_looks_like_a_jump() {
+        let cells: Vec<_> = (1..40).map(|n| flung(n, 70).unwrap()).collect();
+        assert!(cells.windows(2).all(|w| w[0] <= w[1]));
+        assert_eq!((cells[0], cells[38]), (159, 161));
+        assert_eq!(flung(9, 215), Some(160));
+        // 줄을 던지거나 베면 그 몸짓이 먼저다.
+        assert_eq!(
+            (flung(0, 70), flung(9, 100), flung(9, 140)),
+            (None, None, None)
+        );
+    }
+    #[test]
+    fn a_stop_digs_in_and_then_stands_up() {
+        let cells: Vec<_> = (1..=15).map(|n| halt(n).unwrap()).collect();
+        assert!(cells.windows(2).all(|w| w[1] - w[0] <= 1));
+        assert_eq!((cells[0], cells[14]), (183, 186));
+        assert_eq!((halt(0), halt(29)), (None, None));
     }
     #[test]
     fn towing_uses_only_the_grounded_rows() {
@@ -751,8 +826,29 @@ mod tests {
         assert!(runs[..runs.len() - 1].iter().all(|n| *n >= 4), "{runs:?}");
     }
     #[test]
+    fn a_body_close_to_the_floor_does_not_lie_down() {
+        let lean = |drop: &str| {
+            let mut s = Stage::with(&format!("#.P..#\n{drop}######"));
+            s.hero.ground = false;
+            let from = s.hero.at + vec2(BODY.x * 0.5, BODY.y) + CORE;
+            s.rope = Rope::Stuck {
+                at: from + vec2(-160., -30.),
+                len: 160.,
+                foe: None,
+                crack: false,
+                age: 9,
+            };
+            let feet = Footing::default();
+            assert_eq!(hold(&s, &feet), Hold::Hang);
+            (0..60).fold(0., |now, _| sway(&s, &feet, now, 0.)).abs()
+        };
+        assert!(lean("") < 0.3);
+        assert!(lean(&"#....#\n".repeat(4)) > 0.9);
+    }
+    #[test]
     fn the_rope_leaves_the_fist_of_a_hanging_body() {
-        let mut s = Stage::new();
+        let mut s = Stage::with("#.P..#\n#....#\n#....#\n#....#\n#....#\n######");
+        s.hero.ground = false;
         let core = s.hero.at + vec2(BODY.x * 0.5, BODY.y) + CORE;
         let feet = Footing::default();
         for dx in [-160., 0., 160.] {
@@ -766,7 +862,7 @@ mod tests {
                 age: 9,
             };
             assert_eq!(hold(&s, &feet), Hold::Hang);
-            let lean = (0..60).fold(0., |now, _| sway(&s, &feet, now));
+            let lean = (0..60).fold(0., |now, _| sway(&s, &feet, now, 0.));
             // 몸과 팔과 줄이 한 줄로 선다.
             let arm = hand(&s, &feet, lean) - CORE;
             assert!(arm.angle_between(at - core).abs() < 0.12, "{dx} {arm}");
@@ -783,11 +879,11 @@ mod tests {
     }
     #[test]
     fn the_hanging_cut_turns_on_the_same_tick_as_the_air_cut() {
-        let cells: Vec<_> = (0..17).map(|age| hang_cell(2, Some(age))).collect();
+        let cells: Vec<_> = (0..17).map(|age| hang_cell(2, Some(age), 1)).collect();
         let air: Vec<_> = (0..17).map(|age| arc_cell(false, 0., age) + 123).collect();
         assert_eq!(cells, air);
         for legs in 0..6 {
-            assert_eq!(hang_cell(legs, None), 141 + usize::from(legs));
+            assert_eq!(hang_cell(legs, None, 0), 141 + usize::from(legs));
         }
     }
     #[test]

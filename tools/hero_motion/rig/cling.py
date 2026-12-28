@@ -16,7 +16,8 @@ def foot(hip, swing, reach, point):
     return T(ankle) @ Y(point)
 
 
-def cling(i):
+def cling(i, beat=0):
+    wave = beat * 2 * pi / 3
     cut = AGES[i - SWINGS] if i >= SWINGS else None
     # 0 swings backwards with the boots thrown ahead, 1 rushes forward.
     u = 0.46 if cut is not None else i / (SWINGS - 1)
@@ -44,7 +45,7 @@ def cling(i):
         "Pelvis": T(root) @ Y(lean) @ Z(-12 + 0.4 * twist),
         "Helm": at(C @ V((0.038, 0, 0.583)), -14 + 0.2 * twist, lean * 0.35 - 7),
     }
-    trail = 31 - 69 * u - kick
+    trail = 31 - 69 * u - kick + (3 * sin(wave) if cut is None else 0)
     for j, swing, reach, point in [
         (-1, trail - 9, 0.79 - 0.05 * u, 34 + 21 * u),
         (1, trail + 21, 0.62, 30 + 24 * u),
@@ -69,5 +70,5 @@ def cling(i):
         B["Arm." + side] = link(shoulder, elbow)
         B["Forearm." + side] = link(elbow, wrist)
         B["Hand." + side] = at(wrist, *turn)
-    flutter(B, 1.1 * i, 70 - 62 * u, 15)
+    flutter(B, 1.1 * i + wave, 70 - 62 * u, 15)
     return B
