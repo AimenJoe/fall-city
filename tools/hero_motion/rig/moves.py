@@ -4,20 +4,29 @@ from math import tau
 from __main__ import legs, boot
 from followups import *
 
-COUNT = 117
+from scarf import flutter
+
+COUNT = 141
 
 
 def move(i):
     # 100 braces against the line, 101-116 keep running with it in hand.
     # Both feet follow the ground while the right fist stays on the rope grip.
+    idle = i < 8 or i >= 117
+    idle_step = i if i < 8 else i - 109
+    if i >= 117:
+        i = 0
     brace = i == 100
     tow = i >= 100
     run = 8 <= i < 24 or 78 <= i < 94 or i > 100
+    run = run and not idle
     carry = 38 <= i < 54 or 78 <= i < 100
     fly = 24 <= i < 30 or 94 <= i < 100
     hang = 32 <= i < 38
     start = 101 if i > 100 else 78 if i >= 78 else 8
     phase = (i if i < 78 else i - start) * tau / 16
+    if idle:
+        phase = idle_step * tau / 64
     wave = sin(phase * 2)
     z = 0.784 + 0.016 * wave
     x = -0.03
@@ -156,22 +165,14 @@ def move(i):
         B["Arm." + side] = link(shoulder, elbow)
         B["Forearm." + side] = link(elbow, wrist)
         B["Hand." + side] = at(wrist, -14 if j < 0 else 33, pitch if j < 0 else 12, 8)
-    for k in (0, 1):
-        p = C @ V((-0.122, 0.045 * k, 0.426))
-        for n in range(8):
-            wave_phase = phase * (1 if run else 2)
-            Q = (
-                T(p)
-                @ Z(178 - 11 * k)
-                @ Y(
-                    (4 if run else 15)
-                    + 13 * k
-                    + 14 * sin(0.91 * n - wave_phase)
-                    + (0.45 * lean - 10)
-                )
-            )
-            B[f"Ribbon{k}.{n}"] = Q
-            p = Q @ V((0.154 - 0.02 * k, 0, 0))
+    if idle:
+        flutter(B, 2 * phase, 11 + 5 * sin(2 * phase), 32)
+    elif run:
+        flutter(B, phase, -7, 29)
+    elif fly:
+        flutter(B, 3.7 * u, 23 - 56 * u, 25)
+    else:
+        flutter(B, 2 * phase, 1 + 0.32 * lean, 24)
     return B
 
 

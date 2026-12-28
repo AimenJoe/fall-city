@@ -7,7 +7,8 @@ root = Path(__file__).resolve().parents[3]
 src = Path(os.environ.get("CEL_OUT", "/tmp/cel-frames"))
 out = root / "assets/hook"
 cells = (
-    [i // 4 for i in range(32)]
+    list(range(8))
+    + list(range(117, 141))
     + [8 + i // 2 for i in range(32)]
     + [24 + min(5, i * 6 // 26) if i < 26 else 30 + int(i >= 29) for i in range(32)]
     + [32] * 32
@@ -47,7 +48,21 @@ emit(root / "src/hook/cel_map.rs", rs)
 emit(root / "web/sprites/cel-map.js", js)
 if "--check" in sys.argv:
     sys.exit()
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
+
+
+def silhouette(cell):
+    """Ink behind coverage only. One solid texel, a soft outer fraction."""
+    alpha = cell.getchannel("A")
+    mask = alpha.point(lambda a: 0 if a < 48 else min(255, a * 2))
+    core = mask.filter(ImageFilter.MaxFilter(3))
+    fringe = mask.filter(ImageFilter.MaxFilter(5))
+    ink = Image.new("RGBA", cell.size, (10, 18, 36, 0))
+    ink.putalpha(Image.blend(core, fringe, 0.29).point(lambda a: round(a * 0.86)))
+    ink.alpha_composite(cell)
+    x, y, right, bottom = ink.getchannel("A").point(lambda a: 255 * (a > 8)).getbbox()
+    assert min(x, y, cell.width - right, cell.height - bottom) >= 1
+    return ink
 
 
 def loose(cell):
@@ -60,7 +75,7 @@ def loose(cell):
 
 
 for name, n, w, h, cols in [
-    ("moves", 117, 192, 192, 10),
+    ("moves", 141, 192, 192, 10),
     ("arc", 36, 288, 224, 6),
     ("palm", 17, 288, 192, 6),
     ("followups", 41, 288, 224, 6),
@@ -77,10 +92,10 @@ for name, n, w, h, cols in [
                 if not (name == "followups" and 18 <= i <= 22)
                 else b < 2 * (h - 41) - 5
             ), (name, i, b)
-        if name == "moves" and i >= 100:
+        if name == "moves" and 100 <= i < 117:
             # Pulling from the ground keeps a sole down. Two running poses hop.
             assert abs(b - 2 * (h - 41)) <= (8 if i in (108, 116) else 4), (i, b)
         cell = frame.resize((w, h), Image.Resampling.LANCZOS)
         assert loose(cell) < 9, (name, i, loose(cell))
-        sheet.paste(cell, (i % cols * w, i // cols * h))
+        sheet.paste(silhouette(cell), (i % cols * w, i // cols * h))
     sheet.save(out / (("cels" if name == "moves" else name) + ".png"))
