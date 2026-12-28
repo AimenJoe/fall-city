@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from followups import *
-from scarf import flutter
+from combo import swing
 
 dest = Path(os.environ.get("CEL_OUT", "/tmp/cel-frames"))
 dest.mkdir(parents=True, exist_ok=True)
@@ -44,9 +44,8 @@ def carry(B, armed):
 
 
 def cloth():
-    """Where the two tails leave the collar in every cell, and where the painted tails
-    of the combo run. World units from the soles, up is negative, then the lean of the
-    chest in radians."""
+    """Where the two tails leave the collar in every cell. World units from the soles,
+    up is negative, then the lean of the chest in radians."""
     import math
     from moves import move, alternate, COUNT
 
@@ -64,17 +63,38 @@ def cloth():
         "neck": [neck(move(i)) for i in range(COUNT)],
         "cutneck": [neck(alternate(i)) for i in range(51)],
         "comboneck": [neck(B) for B in combo],
-        "tails": [
-            [[spot(B[f"Ribbon{k}.{n}"].translation) for n in range(8)] for k in (0, 1)]
-            for B in combo
-        ],
     }
 
 
+def sweep():
+    """The path of the sword tip through each ground cut, eight points to a tick, from two
+    ticks before the first live one to five after. World units from the soles, up is
+    negative, then the depth. A flat cut is seen a little from above: near dips, far lifts."""
+
+    def spot(hit, t):
+        tip = attack(hit, t)["Hand.R"] @ V((0.793, 0, 0))
+        dip = tip.y * abs(tip.y) * (0.24 if tip.y < 0 else 0.09)
+        return [v * 42 for v in (tip.x, -tip.z - dip, tip.y)]
+
+    paths = []
+    for hit, live in ((1, 3), (2, 3), (3, 6)):
+        path = [spot(hit, live + n / 8) for n in range(-16, 41)]
+        # The pose only bends at whole ticks. Round those corners off the light.
+        for _ in range(0 if hit == 1 else 6):
+            path = [
+                [(a + 2 * v + c) / 4 for a, v, c in zip(*path[max(0, n - 1) : n + 2])]
+                if 0 < n < len(path) - 1
+                else path[n]
+                for n in range(len(path))
+            ]
+        paths.append([[round(v, 1) for v in at] for at in path])
+    return paths
+
+
 def render(B, group, i, armed=True):
-    # The game hangs its own cloth from the collar. Only the combo sheets carry it.
+    # The game hangs its own cloth from the collar.
     for name in ("Scarf", "Scarf.001"):
-        b.data.objects[name].hide_render = group in ("moves", "arc")
+        b.data.objects[name].hide_render = True
     bind(B)
     carry(B, armed)
     for side, j in [("R", -1), ("L", 1)]:
@@ -124,47 +144,8 @@ def boot(j, x, z=0, pitch=0, yaw=0):
     )
 
 
-def lead_rise(B, tick):
-    """Coil the ribcage under the helmet. Turn the cuff with the hilt.
-    Local +X reaches the guard, +Z is the thumb side of the right glove.
-    Release the offset before the support hand closes.
-    """
-    # Rib yaw, shoulder bank, upper arm, forearm and grip yaw/pitch/roll.
-    keys = {
-        1: (12, 8, (0.18, -0.24, -0.018), (0.32, -0.148, -0.061), (44, 26, 128)),
-        2: (20, 6, (0.235, -0.19, 0.131), (0.22, -0.273, -0.264), (19, 36, 144)),
-        3: (15, -7, (0.267, -0.115, 0.128), (0.296, -0.233, -0.148), (9, 8, 155)),
-        4: (6, -13, (0.242, -0.084, 0.191), (0.275, -0.185, 0.013), (6, -28, 161)),
-        5: (2, -6, (0.223, -0.063, 0.218), (0.245, -0.131, 0.131), (0, -54, 169)),
-    }
-    if tick not in keys:
-        return
-    yaw, bank, upper, lower, angles = keys[tick]
-    C = B["Chest"]
-    delta = C @ Z(yaw) @ X(bank) @ C.inverted()
-    for name in ("Chest", "Arm.L", "Forearm.L", "Hand.L", "Arm.R"):
-        B[name] = delta @ B[name]
-    head = B["Helm"]
-    head.translation = delta @ head.translation
-    B["Helm"] = (
-        T(head.translation) @ Z(0.28 * yaw) @ X(0.25 * bank) @ head.to_3x3().to_4x4()
-    )
-    shoulder = B["Arm.R"].translation
-    elbow = shoulder + 0.319 * V(upper).normalized()
-    grip = B["Hand.R"]
-    span = (grip.translation - B["Forearm.R"].translation).length
-    wrist = elbow + span * V(lower).normalized()
-    grip = at(wrist, *angles)
-    B["Hand.R"] = grip
-    B["Arm.R"] = link(shoulder, elbow)
-    B["Forearm.R"] = link(elbow, wrist)
-
-
-def whip(B, hit, t):
+def whip(B, t):
     """Start the turn at the belt. Transfer it outwards across the chain."""
-
-    def sample(points):
-        return herm(t, points)
 
     def pivot(name, rotation, bones):
         p = B[name].translation
@@ -174,106 +155,59 @@ def whip(B, hit, t):
 
     arms = ["Arm.R", "Forearm.R", "Hand.R", "Arm.L", "Forearm.L", "Hand.L"]
     torso = ["Chest", "Helm", *arms]
-    if hit == 1:
-        # Let the hilt lag in depth, then carry the blade across the waist.
-        hips = sample([(0, 0), (1, 11), (2, 22), (3, 9), (5, -9), (9, -4), (11, 0)])
-        ribs = sample([(0, 0), (1, -7), (2, 12), (3, 14), (5, 4), (8, -9), (11, 0)])
-        arm = sample(
-            [(0, 0), (1, 3), (2, -13), (3, -8), (4, 3), (6, 12), (9, -2), (11, 0)]
-        )
-        wrist = sample(
-            [(0, 0), (1, -8), (2, -10), (3, -11), (4, 4), (6, 11), (8, 6), (11, 0)]
-        )
-        B["Pelvis"] @= Z(hips)
-        pivot("Chest", Z(ribs), torso)
-        pivot("Arm.R", Z(arm), arms[:3])
-        pivot("Forearm.R", Z(-arm * 0.43), arms[1:3])
-        pivot("Hand.R", Z(wrist), ["Hand.R"])
-    elif hit == 2:
-        # Rise off a compressed hip before the glove clears the elbow.
-        hip = sample([(0, 0), (1, 10), (2, -10), (3, -18), (5, -8), (8, 5), (11, 0)])
-        arch = sample([(0, 0), (1, 3), (2, 1), (3, -4), (4, -10), (6, -5), (9, 0)])
-        B["Pelvis"] @= Z(hip)
-        pivot("Chest", Y(arch), torso)
-        lag = sample([(0, 0), (1, -6), (2, 1), (3, 6), (4, -3), (5, -3), (6, 0)])
-        pivot("Hand.R", Y(lag), ["Hand.R"])
-    else:
-        # The leading hip drops while the blade is still high. Rotate both
-        # gloves as a single handle. Refit each elbow to its own grip point.
-        if t > 12:
-            return
-        hip = sample([(0, 0), (1, -6), (3, 17), (4, 21), (6, 2), (8, -7), (12, 0)])
-        chest = sample(
-            [(0, 0), (2, -4), (3, 3), (4, 10), (5, 8), (6, 0), (9, -3), (12, 0)]
-        )
-        lag = sample(
-            [(0, 0), (2, -4), (3, -12), (4, -29), (5, -27), (6, 1), (7, 3), (9, 0)]
-        )
-        B["Pelvis"] @= Z(hip)
-        pivot("Chest", Y(chest), torso)
-        if lag:
-            pivot("Hand.R", Y(lag), ["Hand.R", "Hand.L"])
-            for side, j in [("R", -1), ("L", 1)]:
-                a = B["Arm." + side].translation
-                e = B["Forearm." + side].translation
-                g = B["Hand." + side].translation
-                elbow, end = bend(a, g, e - a, 0.319, 0.398)
-                assert (end - g).length < 0.002, (t, side, (a - g).length)
-                B["Arm." + side] = link(a, elbow)
-                B["Forearm." + side] = link(elbow, g)
+    # The leading hip drops while the blade is still high. Rotate both
+    # gloves as a single handle. Refit each elbow to its own grip point.
+    if t > 12:
+        return
+    hip = herm(t, [(0, 0), (1, -6), (3, 17), (4, 21), (6, 2), (8, -7), (12, 0)])
+    chest = herm(
+        t, [(0, 0), (2, -4), (3, 3), (4, 10), (5, 8), (6, 0), (9, -3), (12, 0)]
+    )
+    lag = herm(
+        t, [(0, 0), (2, -4), (3, -12), (4, -29), (5, -27), (6, 1), (7, 3), (9, 0)]
+    )
+    B["Pelvis"] @= Z(hip)
+    pivot("Chest", Y(chest), torso)
+    if lag:
+        pivot("Hand.R", Y(lag), ["Hand.R", "Hand.L"])
+        for side, j in [("R", -1), ("L", 1)]:
+            a = B["Arm." + side].translation
+            e = B["Forearm." + side].translation
+            g = B["Hand." + side].translation
+            elbow, end = bend(a, g, e - a, 0.319, 0.398)
+            assert (end - g).length < 0.002, (t, side, (a - g).length)
+            B["Arm." + side] = link(a, elbow)
+            B["Forearm." + side] = link(elbow, g)
+
+
+CATCH = 3
 
 
 def attack(hit, i):
-    B = (
-        pose(
-            [
-                0,
-                2.17,
-                4.15,
-                5,
-                5.74,
-                6,
-                6.75,
-                7.5,
-                8.25,
-                9,
-                9.75,
-                10.5,
-                11.25,
-                12.25,
-                13.5,
-                14.75,
-                16,
-            ][i]
-        )
-        if hit == 1
-        else follow(rise if hit == 2 else slam, i)
-    )
-
-    if hit == 2:
-        lead_rise(B, i)
-    whip(B, hit, i)
+    # combo.py carries the phrase until both gloves are on the hilt.
+    keyed = hit < 3 or i < CATCH
+    if keyed:
+        B = swing(hit, i)
+    else:
+        B = follow(slam, i)
+        whip(B, i)
 
     def curve(*knots):
         return herm(i, knots)
 
     # Wind up over the rear leg. An advancing heel lands just before the freeze.
     if hit == 1:
-        x = curve((0, 0), (1, -0.092), (3, 0.104), (6, 0.149), (10, 0.091), (16, 0))
         front = curve((0, 0.29), (1, 0.32), (3, 0.629), (11, 0.629), (16, 0.29))
         lift = curve((0, 0), (1, 0.105), (3, 0), (11, 0), (13, 0.063), (16, 0))
         pitch = curve((0, 0), (1, -16), (2, -9), (3, 0), (11, 0), (13, 13), (16, 0))
         heel = curve((0, 0), (1, 0), (2, 26), (3, 48), (6, 61), (10, 39), (15, 0))
         rear = -0.38
-        bank = curve((0, 0), (1, 9), (3, -8), (6, -12), (12, 3), (16, 0))
     elif hit == 2:
-        x = curve((0, 0.091), (2, 0.14), (4, 0.047), (8, -0.102), (10, -0.102), (16, 0))
         front = curve((0, 0.629), (5, 0.629), (9, 0.235), (16, 0.235))
         lift = curve((0, 0), (5, 0), (7, 0.146), (9, 0), (16, 0))
         pitch = curve((0, 0), (5, 0), (7, 23), (9, 0), (16, 0))
         heel = curve((0, 39), (3, 52), (5, 32), (8, 0))
         rear = -0.38
-        bank = curve((0, -6), (2, -13), (6, 8), (10, 6), (16, 0))
     else:
         x = curve(
             (0, -0.102), (2, -0.122), (5, 0.083), (7, 0.166), (13, 0.107), (23, 0)
@@ -288,22 +222,7 @@ def attack(hit, i):
         heel = curve((0, 0), (3, 47), (6, 60), (8, 65), (15, 26), (19, 0))
         rear = curve((0, -0.38), (3, -0.44), (6, -0.38))
         bank = curve((0, 6), (3, 14), (6, -10), (9, -13), (18, 4), (23, 0))
-    # Sink into contact, then drive up from the loaded knee before take-off.
-    if hit == 1:
-        dz = curve(
-            (0, 0),
-            (1, -0.078),
-            (2, 0.012),
-            (3, -0.039),
-            (6, -0.081),
-            (10, -0.055),
-            (16, 0),
-        )
-    elif hit == 2:
-        dz = curve(
-            (0, -0.055), (1, -0.089), (3, -0.031), (6, 0.032), (9, 0.041), (16, 0)
-        )
-    else:
+    if not keyed:
         dz = curve(
             (0, 0.037),
             (2, 0.066),
@@ -314,10 +233,10 @@ def attack(hit, i):
             (14, -0.046),
             (20, 0),
         )
-    for bone in B.values():
-        bone.translation.z += dz
-        bone.translation.x += x
-    B["Pelvis"] = B["Pelvis"] @ X(bank)
+        for bone in B.values():
+            bone.translation.z += dz
+            bone.translation.x += x
+        B["Pelvis"] = B["Pelvis"] @ X(bank)
     legs(B, 1, boot(1, front, lift, pitch, -pitch * 0.5))
     legs(
         B,
@@ -330,20 +249,6 @@ def attack(hit, i):
             heel * 0.48,
         ),
     )
-    # The 11th pose hands off to the next cut. Keep the wave in phase
-    # through that join, and let the cloth overshoot on recovery.
-    clock = i + 11 * (hit - 1)
-    drape = [
-        [(0, 11), (2, 25), (5, -26), (9, -12), (11, 1), (14, 18), (16, 11)],
-        [(0, 1), (2, -19), (6, 29), (10, 18), (11, 8), (14, -14), (16, 11)],
-        [(0, 8), (3, 28), (6, -29), (9, -38), (14, 19), (19, 4), (23, 11)],
-    ][hit - 1]
-    wave = clock * 0.49
-    recovery = max(0, (i - drape[-1][0] + 5) / 5)
-    wave += (
-        round((drape[-1][0] + 11 * (hit - 1)) * 0.49 / (2 * pi)) * 2 * pi - wave
-    ) * recovery
-    flutter(B, wave, herm(i, drape), 30)
     return B
 
 
@@ -354,21 +259,42 @@ if "attacks" in sys.argv:
         for i in range(n)
     ]
     # Check the final world pose, including vertical travel of the pelvis.
-    lift = [B for hit, _, B in poses if hit == 2]
+    def edge(B, x):
+        return B["Hand.R"] @ V((x, 0, 0))
+
+    def facing(B, axis):
+        return B["Hand.R"].to_3x3() @ V(axis)
+
+    cut, lift, drop = [[B for hit, _, B in poses if hit == n] for n in (1, 2, 3)]
+    # A flat cut: palm up, thumb outside, reach kept, tip out behind the back.
+    for B in cut[2:6]:
+        assert facing(B, (0, 1, 0)).z > 0.8
+    assert facing(cut[3], (0, 0, 1)).y < -0.8
+    assert edge(cut[3], 0.793).x > 2.1
+    wrap = cut[8]["Hand.R"].translation - cut[8]["Chest"].translation
+    assert wrap.y > 0.35 and edge(cut[8], 0.793).x < cut[8]["Pelvis"].translation.x - 0.7
+    # The next cut leaves from the exact pose the last one reached.
+    for last, first in [(cut[11], lift[0]), (lift[11], drop[0])]:
+        for name in ("Chest", "Hand.R", "Hand.L", "Forearm.R"):
+            assert (last[name].translation - first[name].translation).length < 0.002
+        assert facing(last, (1, 0, 0)).angle(facing(first, (1, 0, 0))) < 0.002
+    # The cuff turns over through thumb-up, never through thumb-down.
+    assert facing(lift[0], (0, 0, 1)).z > 0.8 and facing(lift[1], (0, 0, 1)).z > 0.5
+    assert facing(lift[3], (0, 1, 0)).z < -0.2
+    # Elbow opens the rise, the glove passes it, the tip arrives last.
     elbow = [B["Forearm.R"].translation.z for B in lift]
     hand = [B["Hand.R"].translation.z for B in lift]
-    tip = [(B["Hand.R"] @ V((0.793, 0, 0))).z for B in lift]
-    assert elbow[0] < elbow[1] < elbow[2] < elbow[3]
-    assert hand[1] < hand[0] and tip[2] < tip[1] < tip[0]
-    assert elbow[2] - hand[2] > 0.25 and hand[3] < elbow[3] < hand[4]
-    assert tip[3] > tip[2] + 0.6
-    for B in lift[1:6]:
-        grip = B["Hand.R"]
-        axis = grip.to_3x3() @ V((1, 0, 0))
-        arm = grip.translation - B["Forearm.R"].translation
-        # This shot previously hid the pommel inside the cuff.
-        assert axis.angle(arm) > rad(33)
-        assert (grip.to_3x3() @ V((0, 0, 1))).z < -0.38
+    tip = [edge(B, 0.793).z for B in lift]
+    assert elbow[0] < elbow[1] < elbow[2] and elbow[2] - hand[2] > 0.2
+    assert tip[2] < tip[1] < tip[0] and tip[3] < hand[3] and tip[4] > hand[4] + 0.6
+    assert edge(lift[3], 0.793).x > 1.8
+    for B in lift[1:4]:
+        axis = facing(B, (1, 0, 0))
+        arm = B["Hand.R"].translation - B["Forearm.R"].translation
+        assert axis.angle(arm) > rad(28)
+    import json
+
+    (dest / "sweep.json").write_text(json.dumps(sweep()))
     for hit, i, B in poses:
         print(
             "WEIGHT",
