@@ -82,6 +82,12 @@ pub(super) fn hangs(s: &Stage, footing: &Footing) -> bool {
     }
 }
 
+/// 떠 있는 몸처럼 그리는가. 줄에 매달린 채 바닥을 스치는 몸은 아직 디디지 않았으니
+/// 가운데를 축으로 기운다. 발을 축으로 돌리면 주먹이 줄에서 떨어진다.
+pub(super) fn aloft(s: &Stage, footing: &Footing) -> bool {
+    !s.hero.ground || hangs(s, footing)
+}
+
 /// 땅에서 갈고리를 지나쳐 줄이 등 뒤로 넘어갔는가. 앞으로 뻗은 손에서 줄이 나오면
 /// 몸을 꿰뚫어 보이므로 허리에서 끌고 간다.
 pub(super) fn trails(s: &Stage, footing: &Footing) -> bool {
@@ -1102,6 +1108,28 @@ mod tests {
         assert_eq!(step(&mut s, true, 0.), Hold::Tow);
         assert_eq!(step(&mut s, false, -9.), Hold::Reach);
         assert_eq!(step(&mut s, true, 0.), Hold::Reach);
+    }
+    #[test]
+    fn a_hanging_body_that_brushes_the_floor_still_leans_from_its_middle() {
+        let mut s = Stage::new();
+        let core = s.hero.at + vec2(BODY.x * 0.5, BODY.y) + CORE;
+        s.rope = Rope::Back {
+            tip: core + vec2(60., -90.),
+        };
+        let mut feet = Footing::default();
+        // 떠 있다 바닥을 스치는 동안은 매달린 몸이고, 디디고 나면 발로 선다.
+        let seen: Vec<_> = (0..14)
+            .map(|t| {
+                s.hero.ground = t >= 4;
+                feet.step(&s);
+                (hold(&s, &feet), aloft(&s, &feet))
+            })
+            .collect();
+        assert!(seen.iter().all(|(h, up)| *up == (*h == Hold::Hang)));
+        assert_eq!(
+            (seen[4], seen[13]),
+            ((Hold::Hang, true), (Hold::Tow, false))
+        );
     }
     #[test]
     fn an_air_pose_lasts_at_least_seven_ticks() {

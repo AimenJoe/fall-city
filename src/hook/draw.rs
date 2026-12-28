@@ -1086,7 +1086,8 @@ impl Show {
         if self.fall.is_some() {
             self.ease.reset();
         } else {
-            self.ease.step(&body, !h.ground, s.freeze > 0);
+            self.ease
+                .step(&body, cel::aloft(s, &self.footing), s.freeze > 0);
         }
         let pose = self.stance(s, 1.);
         self.clasp *= 0.6;
@@ -1990,7 +1991,7 @@ impl Show {
     /// 줄의 두 끝과 바늘의 각도, 늘어진 길이.
     fn point(&self, s: &Stage, alpha: f32) -> (Vec2, Vec2, f32, f32) {
         let mut hand = cel::hand(s, &self.footing, self.sway);
-        if !s.hero.ground {
+        if cel::aloft(s, &self.footing) {
             hand = self.ease.carry(hand);
         }
         let grip = vec2(0., BODY.y) + hand;
@@ -2032,7 +2033,10 @@ impl Show {
             // 쥐었던 손에서 등 뒤로 미끄러지며 감긴다. 몸이 줄 앞에 그려져 끝이 허공에 뜨지 않는다.
             let at = mix(s.hero.was, s.hero.at, alpha);
             let back = cel::collar(s, &self.stance(s, alpha)).0 + vec2(-9. * s.hero.face, 13.);
-            let hand = mix(at + l.grip, back, l.slide(alpha));
+            // 매달려 뻗었던 몸이 바닥에 서면 옛 주먹 자리는 허공이다. 몸 앞까지만 떨어져 있는다.
+            let far = if s.hero.ground { 24. } else { 90. };
+            let grip = back + (at + l.grip - back).clamp_length_max(far);
+            let hand = mix(grip, back, l.slide(alpha));
             let tip = l.tip(hand, alpha);
             let d = tip - hand;
             // 고리가 앞서 끌려오므로 바늘 끝은 늘 손의 반대쪽을 본다.
@@ -2203,7 +2207,7 @@ impl Show {
     /// 지금 몸을 어떤 자세로 어디에 그릴지.
     fn stance(&self, s: &Stage, alpha: f32) -> cel::Pose {
         let mut pose = self.bare(s, alpha);
-        self.ease.apply(&mut pose, !s.hero.ground);
+        self.ease.apply(&mut pose, cel::aloft(s, &self.footing));
         pose.stretch *= Vec2::ONE + vec2(0.08, -0.12) * self.flinch.press(alpha);
         pose
     }
