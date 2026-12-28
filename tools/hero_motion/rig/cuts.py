@@ -9,6 +9,8 @@ from scarf import flutter
 from cling import foot
 
 AGES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 16]
+# The way back to rest, one pose a tick. Baked after the three dozen.
+REST = [9, 11, 12, 14, 15]
 
 
 def turned(degrees):
@@ -123,8 +125,9 @@ def somersault(t):
 
 
 def cut(i):
-    group, t = divmod(i, len(AGES))
-    return [rising, digging, somersault][group](AGES[t])
+    ages = AGES if i < 36 else REST
+    group, t = divmod(i % 36, len(ages))
+    return [rising, digging, somersault][group](ages[t])
 
 
 def tip(B):

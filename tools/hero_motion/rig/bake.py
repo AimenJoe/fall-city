@@ -62,7 +62,7 @@ def render(B, group, i, armed=True):
     s.camera.location = (
         0,
         -7,
-        (h / 2 - (77 if group == "arc" and i >= 24 else 41)) / ppm,
+        (h / 2 - (77 if group == "arc" and (24 <= i < 36 or i >= 46) else 41)) / ppm,
     )
     s.render.resolution_x = w * 2
     s.render.resolution_y = h * 2
@@ -355,5 +355,5 @@ if "moves" in sys.argv:
 
     for i in range(COUNT):
         render(move(i), "moves", i, not (38 <= i < 62 or 78 <= i < 100 or 175 <= i < 183 or 192 <= i < 197))
-    for i in range(36):
+    for i in range(51):
         render(alternate(i), "arc", i)

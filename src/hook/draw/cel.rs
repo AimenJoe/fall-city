@@ -351,14 +351,11 @@ pub(super) fn tow_cell(stride: Option<usize>) -> usize {
 }
 
 fn arc_cell(ground: bool, y: f32, age: u8) -> usize {
-    let start = if !ground {
-        24
-    } else if y > 0. {
-        12
-    } else {
-        0
+    let cut = match ground {
+        false => 2,
+        true => usize::from(y > 0.),
     };
-    start + cel_map::ARCS[usize::from(age).min(16)]
+    cel_map::TICKS[cut][usize::from(age).min(16)]
 }
 
 /// 위, 아래, 공중, 매달린 베기에서 검끝이 몸 가운데를 도는 각도. 오른쪽을 볼 때
@@ -649,6 +646,15 @@ mod tests {
         }
     }
     #[test]
+    fn a_blade_on_its_way_back_moves_every_tick() {
+        for (ground, y) in [(true, -1.), (true, 1.), (false, 0.)] {
+            let cells: Vec<_> = (0..17).map(|age| arc_cell(ground, y, age)).collect();
+            assert!(cells.windows(2).all(|w| w[0] != w[1]), "{cells:?}");
+        }
+        let sheet = include_bytes!("../../../assets/hook/arc.png");
+        assert_eq!(&sheet[20..24], &(224u32 * 9).to_be_bytes());
+    }
+    #[test]
     fn the_last_blow_lays_the_body_on_its_back() {
         let mut rows = vec!["#".repeat(30)];
         rows.extend(vec![format!("#{}#", ".".repeat(28)); 8]);
@@ -880,8 +886,8 @@ mod tests {
     #[test]
     fn the_hanging_cut_turns_on_the_same_tick_as_the_air_cut() {
         let cells: Vec<_> = (0..17).map(|age| hang_cell(2, Some(age), 1)).collect();
-        let air: Vec<_> = (0..17).map(|age| arc_cell(false, 0., age) + 123).collect();
-        assert_eq!(cells, air);
+        let air: Vec<_> = (0..9).map(|age| arc_cell(false, 0., age) + 123).collect();
+        assert_eq!(cells[..9], air);
         for legs in 0..6 {
             assert_eq!(hang_cell(legs, None, 0), 141 + usize::from(legs));
         }

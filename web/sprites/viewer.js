@@ -155,7 +155,7 @@ function render(k, f) {
     }
   }
   if (extra >= 11 && extra <= 13) {
-    const cell = (extra - 11) * 12 + arcs[sample];
+    const cell = ticks[extra - 11][sample];
     const scale = 2.4 * 0.76;
     c.drawImage(
       sheets.arc,
