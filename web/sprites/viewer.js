@@ -176,7 +176,7 @@ function render(k, f) {
       c.drawImage(
         sheets.clamp,
         (Math.floor(f / 2) % 8) * 160,
-        128,
+        256,
         160,
         128,
         -30,

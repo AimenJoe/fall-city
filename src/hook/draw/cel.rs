@@ -441,7 +441,7 @@ impl Cel {
                 center.y - 24. + beat * 2.,
                 tint,
                 DrawTextureParams {
-                    source: Some(Rect::new(((age / 2) % 8) as f32 * 160., 128., 160., 128.)),
+                    source: Some(Rect::new(((age / 2) % 8) as f32 * 160., 256., 160., 128.)),
                     dest_size: Some(vec2(60., 48.)),
                     rotation: beat * 0.19,
                     flip_x: h.face < 0.,
