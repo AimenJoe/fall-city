@@ -164,6 +164,23 @@ with sync_playwright() as p:
     press("Enter");hook(f"fallCityHook.paused===0&&fallCityHook.tick>{held}")
     assert saved()==before,saved()
     print("hook playground",page.evaluate("fallCityHook"))
+    # With no checkpoint, the space below restart is inert.
+    page.evaluate("localStorage.removeItem('fallcity.dev.save')")
+    page.reload();wait("document.querySelector('#cover.done')&&fallCityState.menu===1")
+    page.mouse.click(712,288);hook("fallCityHook.tick>5")
+    page.mouse.click(898,56);hook("fallCityHook.paused===1")
+    page.mouse.click(278,377);navigate("Enter")
+    hook("fallCityHook.paused===0&&fallCityHook.tick>10")
+    assert saved() is None
+    # A checkpoint unlocks a direct return. Up wraps to the last pause item.
+    reopen(run)
+    wait("document.querySelector('#cover.done')")
+    navigate("ArrowRight");navigate("Enter");hook("fallCityHook.tick>5")
+    navigate("Escape");hook("fallCityHook.paused===1")
+    navigate("ArrowUp");navigate("Enter")
+    wait("fallCityState.menu===0&&fallCityState.room===5&&fallCityState.deaths===2")
+    assert saved()==run, saved()
+    print("direct return from hook and no-save fallback OK")
     page.close()
     # A laptop with a touch screen starts in the touch layout. A real mouse must still press
     # the first menu, while a tap and the emulated click after it stay one touch.

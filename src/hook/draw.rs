@@ -852,8 +852,14 @@ impl Show {
         // 오른쪽 끝에서는 주인공이 버튼 밑에 들어가지 않게 바깥 벽까지 비춘다.
         let side = if self.touch { 230. } else { 0. };
         c.x = c.x.clamp(half.x, (world.x + side - half.x).max(half.x));
+        let at = mix(s.hero.was, s.hero.at, alpha);
+        if self.touch {
+            // 확대율과 관계없이 양손 조작부의 폭은 화면 기준이다.
+            let x = (at.x + BODY.x * 0.5 - c.x) * self.zoom + screen.x * 0.5;
+            c.x += crate::interface::hook_shift(x, screen.x) / self.zoom;
+        }
         // 하늘로 솟구치면 주인공이 화면 위로 나가지 않을 만큼만 따라 올라간다.
-        let hero = mix(s.hero.was, s.hero.at, alpha).y - 130.;
+        let hero = at.y - 130.;
         let top = half.y + hero.min(-30.);
         c.y = c.y.clamp(top, (world.y + low - half.y).max(top));
         let k = self.shake * self.shake * 15.;
@@ -1664,6 +1670,35 @@ impl Show {
 #[cfg(test)]
 mod cel_tests {
     use super::*;
+    #[test]
+    fn wall_grip_and_carried_hands_clear_the_stick() {
+        let mut s = Stage::with("#P...#\n#....#\n#....#\n#....#\n#....#\n######");
+        s.hero.ground = false;
+        let core = s.hero.at + BODY * 0.5;
+        let feet = cel::Footing::default();
+        let x = core.x - crate::interface::hook_shift(core.x, 960.);
+        for face in [-1., 1.] {
+            s.hero.face = face;
+            s.rope = Rope::Stuck {
+                at: core + vec2(-20., -130.),
+                len: 132.,
+                foe: None,
+                crack: false,
+                age: 9,
+            };
+            for angle in -12..=12 {
+                let hand = cel::hand(&s, &feet, angle as f32 / 10.);
+                assert!(x + hand.x - 15. > 216.);
+            }
+            for [gx, gy] in crate::hook::cel_map::GRASP {
+                let grip = vec2(face * gx as f32, -(gy as f32));
+                for angle in [-0.13, 0.13] {
+                    let hand = grip.rotate(Vec2::from_angle(angle));
+                    assert!(x + hand.x - 15. > 216.);
+                }
+            }
+        }
+    }
     #[test]
     fn grounded_blade_paths_mirror_and_keep_separate_axes() {
         for i in 0..=24 {
