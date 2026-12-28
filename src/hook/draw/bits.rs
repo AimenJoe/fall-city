@@ -9,6 +9,10 @@ const MOST: usize = 420;
 /// 멈춘 조각이 바닥에 머무는 틱과, 작아지며 사라지는 틱.
 const STAY: f32 = 26.;
 const SHRINK: f32 = 14.;
+/// 한 칸에 누워 있을 수 있는 조각의 수. 넘치면 눕자마자 사라져, 바닥이 발판처럼 메워지지 않는다.
+/// 한꺼번에 `MANY`개 넘게 누웠으면 두 칸에 하나만 남긴다.
+const CROWD: usize = 3;
+const MANY: usize = 20;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Look {
@@ -30,6 +34,8 @@ pub(super) struct Bit {
     turn: f32,
     /// 바닥에 누웠다.
     lies: bool,
+    /// 한 번이라도 누웠다.
+    lain: bool,
 }
 impl Bit {
     pub fn new(at: Vec2, v: Vec2, life: f32, size: f32, color: Color, look: Look) -> Self {
@@ -44,6 +50,7 @@ impl Bit {
             look,
             turn: 0.,
             lies: false,
+            lain: false,
         }
     }
     /// 단단한 조각은 벽과 바닥에서 튀고, 구르다 눕는다.
@@ -133,14 +140,36 @@ impl Bits {
         }
     }
     pub fn tick(&mut self, map: &Map) {
-        for b in &mut self.list {
+        let mut lying: Vec<Cell> = self
+            .list
+            .iter()
+            .filter(|b| b.lies && b.life - b.age > SHRINK)
+            .map(|b| Cell::at(b.at))
+            .collect();
+        for i in 0..self.list.len() {
+            let stay = STAY * self.rnd(0.6, 1.7);
+            let b = &mut self.list[i];
             b.was = b.at;
             b.age += 1.;
             if b.look == Look::Chunk {
                 let lay = b.lies;
                 b.fall(map);
-                if b.lies && !lay && b.life < b.age + STAY && b.age < 70. {
-                    b.life = b.age + STAY;
+                if b.lies && !lay && !b.lain {
+                    b.lain = true;
+                    let cell = Cell::at(b.at);
+                    let full = if lying.len() < MANY {
+                        lying.iter().filter(|c| **c == cell).count() >= CROWD
+                    } else {
+                        lying
+                            .iter()
+                            .any(|c| c.1 == cell.1 && (c.0 - cell.0).abs() < 2)
+                    };
+                    if !full {
+                        lying.push(cell);
+                        b.life = b.age + stay;
+                    } else {
+                        b.life = b.life.min(b.age + SHRINK * 0.5);
+                    }
                 }
                 continue;
             }
@@ -196,7 +225,19 @@ mod tests {
             }
             lain = lain.max(bits.list.iter().filter(|b| b.lies).count());
         }
-        assert!(lain > 30, "{lain}");
+        assert!(lain > 20, "{lain}");
         assert!(bits.list.is_empty());
+    }
+    #[test]
+    fn a_heap_of_chunks_does_not_pave_the_floor() {
+        let s = Stage::with("########\n#......#\n#..P...#\n#......#\n########\n########");
+        let mut bits = Bits::default();
+        bits.spray(vec2(160., 90.), 400, 9., 12., WHITE, Look::Chunk, 46.);
+        for _ in 0..55 {
+            bits.tick(&s.map);
+        }
+        // 바닥 여섯 칸에 넉넉히 떨어져 눕는다.
+        let left = bits.list.iter().filter(|b| b.lies).count();
+        assert!((1..=36).contains(&left), "{left}");
     }
 }

@@ -279,6 +279,22 @@ fn half(i: &Image) -> Image {
 fn fade(c: Color, a: f32) -> Color {
     Color::new(c.r, c.g, c.b, c.a * a)
 }
+/// 지금 빠르기로 떨어지면 내려앉을 바닥의 높이와 그때까지의 틱. 화면이 미리 내려다보는 데만 쓴다.
+fn landing(s: &Stage) -> Option<(f32, f32)> {
+    let (mut foot, mut v) = (s.hero.at + vec2(BODY.x * 0.5, BODY.y), s.hero.v);
+    for t in 1..60 {
+        v.y = (v.y + T.gravity_down).min(T.fall);
+        foot += v;
+        for side in [-0.4, 0.4] {
+            let c = Cell::at(foot + vec2(BODY.x * side, 0.));
+            let tile = s.map.get(c);
+            if v.y > 0. && (tile.blocks() || tile == Tile::Plank) {
+                return Some((c.1 as f32 * TILE, t as f32));
+            }
+        }
+    }
+    None
+}
 /// 두 각도의 차이를 가까운 쪽으로 잰다.
 fn ease_turn(gap: f32) -> f32 {
     (gap + PI).rem_euclid(TAU) - PI
@@ -686,6 +702,7 @@ impl Show {
         self.line.tick(
             &s.rope,
             (hand, tip, self.needle, slack),
+            h.at,
             h.down > 0 || h.holding.is_some(),
             s.freeze > 0,
         );
@@ -772,15 +789,21 @@ impl Show {
             .map
             .wind
             .is_some_and(|(l, r, _)| (l..r).contains(&self.mid.x));
-        let edges = self.edges(s, self.screen.get() / self.lens.zoom, h.at.y);
+        let size = self.screen.get() / self.lens.zoom;
+        let edges = self.edges(s, size, h.at.y);
+        let below = landing(s);
+        let aim = s.aim();
         self.lens.tick(
             &lens::Subject {
                 at: h.at,
                 v: h.v,
                 ground: h.ground,
                 loose: s.hanging() || windy,
+                below,
+                mark: (aim.at.y, aim.mark != Mark::Empty),
             },
             edges,
+            size.y,
             T.rush,
         );
         self.bits.tick(&s.map);
@@ -1453,8 +1476,10 @@ impl Show {
     }
     fn rope(&self, s: &Stage, alpha: f32) {
         if let (Rope::Idle, Some(l)) = (&s.rope, self.line.loose()) {
-            // 등 뒤로 감긴다. 몸이 줄 앞에 그려져 끝이 허공에 뜨지 않는다.
-            let hand = cel::collar(s, &self.stance(s, alpha)).0 + vec2(0., 13.);
+            // 쥐었던 손에서 등 뒤로 미끄러지며 감긴다. 몸이 줄 앞에 그려져 끝이 허공에 뜨지 않는다.
+            let at = mix(s.hero.was, s.hero.at, alpha);
+            let back = cel::collar(s, &self.stance(s, alpha)).0 + vec2(-9. * s.hero.face, 13.);
+            let hand = mix(at + l.grip, back, l.slide(alpha));
             let tip = l.tip(hand, alpha);
             let d = tip - hand;
             // 고리가 앞서 끌려오므로 바늘 끝은 늘 손의 반대쪽을 본다.

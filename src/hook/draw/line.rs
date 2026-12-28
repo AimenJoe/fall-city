@@ -23,6 +23,8 @@ pub(super) struct Loose {
     life: f32,
     /// 빠질 때 늘어져 있던 길이.
     slack: f32,
+    /// 놓는 순간 줄을 쥔 손. 몸에서 잰 자리다.
+    pub grip: Vec2,
 }
 pub(super) struct Line {
     state: State,
@@ -31,6 +33,7 @@ pub(super) struct Line {
     hum: f32,
     /// 앞 틱의 바늘 끝, 각도, 늘어진 길이.
     last: (Vec2, f32, f32),
+    grip: Vec2,
     loose: Option<Loose>,
     /// 앞 틱에 바늘이 손에서 나가 있던 거리.
     out: f32,
@@ -42,14 +45,22 @@ impl Default for Line {
             age: 0.,
             hum: 0.,
             last: (Vec2::ZERO, 0., 0.),
+            grip: Vec2::ZERO,
             loose: None,
             out: 0.,
         }
     }
 }
 impl Line {
-    /// `end`는 이번 틱의 손, 바늘 끝, 각도, 늘어진 길이다.
-    pub fn tick(&mut self, rope: &Rope, end: (Vec2, Vec2, f32, f32), dropped: bool, still: bool) {
+    /// `end`는 이번 틱의 손, 바늘 끝, 각도, 늘어진 길이, `body`는 몸의 자리다.
+    pub fn tick(
+        &mut self,
+        rope: &Rope,
+        end: (Vec2, Vec2, f32, f32),
+        body: Vec2,
+        dropped: bool,
+        still: bool,
+    ) {
         let state = match rope {
             Rope::Idle => State::Idle,
             Rope::Fly { .. } => State::Fly,
@@ -67,8 +78,9 @@ impl Line {
                         from,
                         turn,
                         age: 0.,
-                        life: (far / 34.).clamp(7., 14.),
+                        life: (far / 44.).clamp(7., 10.),
                         slack,
+                        grip: self.grip,
                     }
                 })
                 .filter(|l| (l.from - hand).length() > 40.);
@@ -88,6 +100,7 @@ impl Line {
         }
         if state != State::Idle {
             self.last = (tip, turn, slack);
+            self.grip = hand - body;
         } else if !still {
             self.loose = self.loose.and_then(|l| {
                 let age = l.age + 1.;
@@ -124,6 +137,11 @@ impl Line {
 impl Loose {
     fn share(&self, alpha: f32) -> f32 {
         ((self.age + alpha) / self.life).min(1.)
+    }
+    /// 줄 뿌리가 손에서 등 뒤로 옮겨 간 몫.
+    pub fn slide(&self, alpha: f32) -> f32 {
+        let k = ((self.age + alpha) / 5.).min(1.);
+        k * k * (3. - 2. * k)
     }
     /// 되감기는 바늘 끝. 처음에는 머뭇거리다 손으로 빨려 든다.
     pub fn tip(&self, hand: Vec2, alpha: f32) -> Vec2 {
@@ -167,9 +185,15 @@ mod tests {
             mark: Mark::Wall,
         };
         for _ in 0..4 {
-            l.tick(&Rope::Fly { tip, aim }, (hand, tip, 0., 0.), false, false);
+            l.tick(
+                &Rope::Fly { tip, aim },
+                (hand, tip, 0., 0.),
+                hand,
+                false,
+                false,
+            );
         }
-        l.tick(&stuck(tip), (hand, tip, 0., 0.), false, false);
+        l.tick(&stuck(tip), (hand, tip, 0., 0.), hand, false, false);
         let deep = |l: &Line| {
             (0..4)
                 .map(|a| l.bow(0.5, 360., a as f32))
@@ -177,7 +201,7 @@ mod tests {
         };
         assert!(deep(&l) > 5.);
         for _ in 0..16 {
-            l.tick(&stuck(tip), (hand, tip, 0., 0.), false, false);
+            l.tick(&stuck(tip), (hand, tip, 0., 0.), hand, false, false);
         }
         assert!(deep(&l) < 0.5);
         assert!([0., 1.].iter().all(|k| l.bow(*k, 360., 0.).abs() < 0.01));
@@ -186,19 +210,19 @@ mod tests {
     fn a_dropped_line_is_wound_back_to_the_hand() {
         let mut l = Line::default();
         let (hand, tip) = (Vec2::ZERO, vec2(300., -200.));
-        l.tick(&stuck(tip), (hand, tip, 0., 0.), false, false);
+        l.tick(&stuck(tip), (hand, tip, 0., 0.), hand, false, false);
         let mut far = vec![];
         for _ in 0..20 {
-            l.tick(&Rope::Idle, (hand, hand, 0., 0.), false, false);
+            l.tick(&Rope::Idle, (hand, hand, 0., 0.), hand, false, false);
             far.extend(l.loose().map(|w| (w.tip(hand, 0.) - hand).length()));
         }
         assert!(far.len() >= 6 && l.loose().is_none());
         assert!(far.is_sorted_by(|a, b| a >= b), "{far:?}");
         // 새로 쏘면 옛 줄은 바로 비킨다.
-        l.tick(&stuck(tip), (hand, tip, 0., 0.), false, false);
-        l.tick(&Rope::Idle, (hand, hand, 0., 0.), false, false);
+        l.tick(&stuck(tip), (hand, tip, 0., 0.), hand, false, false);
+        l.tick(&Rope::Idle, (hand, hand, 0., 0.), hand, false, false);
         assert!(l.loose().is_some());
-        l.tick(&stuck(tip), (hand, tip, 0., 0.), false, false);
+        l.tick(&stuck(tip), (hand, tip, 0., 0.), hand, false, false);
         assert!(l.loose().is_none());
     }
 }
