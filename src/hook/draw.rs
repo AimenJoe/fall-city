@@ -236,7 +236,7 @@ use cel::Cel;
 pub struct Show {
     clamp: Texture2D,
     cel: Cel,
-    impact: Option<(Vec2, f32, u8)>,
+    impact: Option<Star>,
     travel: f32,
     legs: SwingLegs,
     footing: cel::Footing,
@@ -296,8 +296,12 @@ pub struct Show {
     bits: Bits,
     /// 던져져 날던 적마다 앞 틱의 가운데와 빠르기.
     flung: Vec<(Vec2, Vec2)>,
+    /// 땅을 디딘 적의 발.
+    stood: Vec<Vec2>,
     /// 지금 베는 쪽.
     cut: Vec2,
+    /// 바닥을 내려치는 셋째 타다.
+    slams: bool,
     lens: lens::Lens,
     /// 마지막으로 그린 화면의 크기.
     screen: std::cell::Cell<Vec2>,
@@ -336,6 +340,14 @@ fn half(i: &Image) -> Image {
         }
     }
     out
+}
+/// 맞은 자리의 별. `slam`이면 바닥을 따라 양쪽으로 길다.
+#[derive(Clone, Copy)]
+struct Star {
+    at: Vec2,
+    turn: f32,
+    n: u8,
+    slam: bool,
 }
 fn fade(c: Color, a: f32) -> Color {
     Color::new(c.r, c.g, c.b, c.a * a)
@@ -421,7 +433,9 @@ impl Show {
             art,
             bits: Bits::default(),
             flung: vec![],
+            stood: vec![],
             cut: Vec2::X,
+            slams: false,
             lens: lens::Lens::new(s.hero.at),
             screen: std::cell::Cell::new(vec2(960., 540.)),
             mid: s.hero.at + BODY * 0.5,
@@ -582,19 +596,52 @@ impl Show {
             }
             Event::Hit(p, hard) => {
                 let cut = self.cut;
-                self.impact = Some((p, cut.to_angle(), if hard { 8 } else { 6 }));
-                let (n, s) = if hard { (15, 15.) } else { (8, 10.) };
-                self.jet(p, cut, 0.55, n, s, 13., HOT, Look::Spark, 16.);
-                self.jet(p, -cut, 0.9, n / 3, s * 0.5, 9., HOT, Look::Spark, 11.);
-                self.ring(p, if hard { 64. } else { 38. }, PALE, 12.);
+                let slam = hard && self.slams;
+                self.impact = Some(Star {
+                    at: p,
+                    turn: if slam {
+                        vec2(cut.x, 0.).to_angle()
+                    } else {
+                        cut.to_angle()
+                    },
+                    n: if slam {
+                        11
+                    } else if hard {
+                        9
+                    } else {
+                        6
+                    },
+                    slam,
+                });
+                if slam {
+                    // 내려친 힘이 바닥에 부딪혀 양옆으로 길게 갈라진다.
+                    // 몸 쪽은 바닥에 붙어 얼굴 밑으로 지나간다.
+                    let ahead = vec2(cut.x.signum(), -0.2);
+                    self.jet(p, ahead, 0.3, 13, 19., 17., HOT, Look::Spark, 17.);
+                    let under = vec2(-ahead.x, 0.12);
+                    self.jet(p, under, 0.1, 7, 16., 15., HOT, Look::Spark, 12.);
+                    self.jet(p, -Vec2::Y, 0.7, 5, 11., 12., HOT, Look::Spark, 14.);
+                } else {
+                    let (n, v) = if hard { (15, 15.) } else { (8, 10.) };
+                    self.jet(p, cut, 0.55, n, v, 13., HOT, Look::Spark, 16.);
+                    self.jet(p, -cut, 0.9, n / 3, v * 0.5, 9., HOT, Look::Spark, 11.);
+                }
+                self.ring(p, if hard { 74. } else { 38. }, PALE, 12.);
                 self.push(p, if hard { 9. } else { 5. });
             }
             Event::Clang(p) => {
-                // 튕겨 나온 불꽃은 나에게로, 그리고 위로 솟는다.
-                let back = (self.mid - p).normalize_or(-Vec2::Y);
+                // 검과 갑옷이 부딪힌 자리에서 위로 솟는다. 얼굴 앞을 지나지 않는다.
+                let side = (p.x - self.mid.x).signum();
+                let at = p + (p - self.mid) * 0.7;
+                self.impact = Some(Star {
+                    at,
+                    turn: -PI * 0.5 + side * 0.5,
+                    n: 5,
+                    slam: false,
+                });
                 self.jet(
-                    p,
-                    back - Vec2::Y * 1.7,
+                    at,
+                    vec2(side * 0.15, -1.),
                     0.6,
                     12,
                     12.,
@@ -639,7 +686,12 @@ impl Show {
             }
             Event::Smash(p) => {
                 let blow = self.blow(p);
-                self.impact = Some((p, blow.to_angle(), 9));
+                self.impact = Some(Star {
+                    at: p,
+                    turn: blow.to_angle(),
+                    n: 9,
+                    slam: false,
+                });
                 self.jet(p, blow, 0.6, 14, 17., 15., HOT, Look::Spark, 18.);
                 self.jet(p, -blow, 0.8, 5, 8., 11., HOT, Look::Spark, 13.);
                 self.ring(p, 90., PALE, 14.);
@@ -665,7 +717,15 @@ impl Show {
                         self.jet(p, along, 0.5, 4 * n, 7., 18., stone, Look::Dust, 28.);
                     }
                 } else {
-                    self.spray(p, 7 * n, 5., 16., stone, Look::Dust, 28.);
+                    let near =
+                        |f: &&Vec2| (f.x - p.x).abs() < 40. && (0. ..90.).contains(&(f.y - p.y));
+                    let foot = self.stood.iter().find(near).copied();
+                    if let Some(foot) = foot {
+                        // 쓰러지는 몸이 보이게 먼지는 발밑에만 깔린다.
+                        self.bits.puff(foot, 0., 8 * n, 5., 11., stone);
+                    } else {
+                        self.spray(p, 5, 5., 13., stone, Look::Dust, 22.);
+                    }
                 }
                 self.ring(p, 80. * n as f32, PALE, 18.);
                 self.push(p, 3.);
@@ -706,7 +766,7 @@ impl Show {
         self.time = self.time.wrapping_add(1);
         self.impact = self
             .impact
-            .and_then(|(at, turn, n)| (n > 1).then_some((at, turn, n - 1)));
+            .and_then(|i| (i.n > 1).then_some(Star { n: i.n - 1, ..i }));
         self.cheer = self.cheer.saturating_sub(1);
         self.squash *= 0.82;
         self.grabbing = self.grabbing.saturating_sub(1);
@@ -839,7 +899,12 @@ impl Show {
         } else if self.roped && h.v.length() > T.rush {
             Some(cel::Soar::new(h.v, h.face))
         } else {
-            self.soar.and_then(|f| f.step(h.v, h.face, s.freeze > 0))
+            // 뻗은 머리와 팔이 벽 속에 들어가기 전에 몸을 접는다.
+            let ahead = h.at + vec2(h.face * 14. + h.v.x * 2., 0.);
+            let open = s.map.free(ahead, BODY);
+            self.soar
+                .filter(|_| open)
+                .and_then(|f| f.step(h.v, h.face, s.freeze > 0))
         };
         self.roped = roped;
         // 벽에 박힌 바늘은 몸을 따라 천천히 기울되, 끝은 늘 벽 속을 향한다.
@@ -983,10 +1048,15 @@ impl Show {
                 self.jet(f.mid(), -f.v, 0.4, 6, 8., 15., PALE, Look::Spark, 11.);
             }
         }
+        self.stood.clear();
+        let stood = s.foes.iter().filter(|f| f.ground && f.alive());
+        self.stood
+            .extend(stood.map(|f| f.at + f.size() * vec2(0.5, 1.)));
         self.flung.clear();
         let flown = s.foes.iter().filter(|f| f.mood == Mood::Flung);
         self.flung.extend(flown.map(|f| (f.mid(), f.v)));
         if h.swing.is_some() {
+            self.slams = h.ground && h.swing_dir.y == 0. && h.chain == 3;
             self.cut = match (h.swing_dir.y, h.ground, h.chain) {
                 (y, ..) if y != 0. => vec2(h.face * 0.25, y),
                 (_, true, 2) => vec2(h.face * 0.6, -0.8),
@@ -1230,10 +1300,15 @@ impl Show {
             }
         }
         self.bits.draw(&s.map, alpha);
-        if let Some((at, turn, n)) = self.impact {
-            // 벤 쪽으로 길고 옆으로 짧은 별.
+        if let Some(Star { at, turn, n, slam }) = self.impact {
+            // 벤 쪽으로 길고 옆으로 짧은 별. 내려친 별은 바닥을 따라 양쪽으로 길다.
             let length = 14. + n as f32 * 7.;
-            for (i, far) in [1.35, 0.5, 0.42, 0.75, 0.42, 0.5].into_iter().enumerate() {
+            let arms = if slam {
+                [1.6, 0.45, 0.4, 0.95, 0.55, 0.55]
+            } else {
+                [1.35, 0.5, 0.42, 0.75, 0.42, 0.5]
+            };
+            for (i, far) in arms.into_iter().enumerate() {
                 let dir = Vec2::from_angle(turn + i as f32 * TAU / 6.);
                 let cross = dir.perp() * n as f32 * 0.9;
                 // 뾰족한 끝이 돌 속으로 들어가지 않는다.
@@ -1994,15 +2069,21 @@ impl Show {
             // 검끝 아래가 비었거나 널빤지면 그 아래까지 맞는다. 빛은 검끝에서 시작해
             // 빈 쪽으로 휘어 내려가고, 막힌 칸 위에는 그리지 않는다.
             let out = if floor(0.) { -h.face } else { h.face };
+            // 벼랑에서는 맞는 네모가 몸 앞에서 끝나므로, 빛도 거의 곧게 내려간다.
+            let size = if floor(0.) {
+                vec2(HOOK.x * 0.35, HOOK.y)
+            } else {
+                HOOK
+            };
             let hook = Crescent {
-                mid: point - vec2(HOOK.x * out, 0.),
+                mid: point - vec2(size.x * out, 0.),
                 face: out,
-                ..of(HOOK, 0., 0., 0.4)
+                ..of(size, 0., 0., 0.4)
             };
             let past = f32::from(age - h.windup() + 1).min(3.) / 3.;
             let far = 1.75 * past * (1. - 0.7 * k * k);
             let clear = |a: f32| {
-                let q = hook.mid + vec2(a.cos() * HOOK.x * out, a.sin() * HOOK.y);
+                let q = hook.mid + vec2(a.cos() * size.x * out, a.sin() * size.y);
                 !s.map.get(Cell::at(q)).blocks()
             };
             let to = (1..=12)
