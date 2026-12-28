@@ -38,7 +38,7 @@ class Handler(SimpleHTTPRequestHandler):
         # A slow line, so the bar can be seen moving.
         if not (self.path.endswith('.wasm') and Handler.slow):
             return super().copyfile(source, target)
-        while part := source.read(65536):
+        while part := source.read(16384 if play == "/play/" else 65536):
             target.write(part)
             time.sleep(.02)
 

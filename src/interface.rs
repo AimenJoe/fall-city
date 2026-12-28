@@ -1182,7 +1182,7 @@ impl Panel {
             );
         }
         if !self.practice {
-            self.label(Self::goal(w), vec2(self.width * 0.5, 505.), 21, ICE, false);
+            self.label(Self::goal(w), vec2(x, 505.), 20, ICE, false);
         }
     }
     fn chart(&self, w: &World) {
@@ -1494,11 +1494,12 @@ impl Panel {
             diamond(c, 219., 9., BRASS);
             diamond(c, 219., 6., INK);
             if cfg!(feature = "dev") {
-                self.label("DEV   /   LAB", vec2(x + 232., 222.), 21, ICE, false);
+                draw_rectangle(x + 157., 202., 150., 36., INK);
+                self.label("DEV   /   LAB", vec2(x + 232., 220.), 19, ICE, false);
             }
             self.label(
                 if cfg!(feature = "dev") {
-                    "0.1.9   /   LAB"
+                    "0.1.9   DEV"
                 } else {
                     "0.1.9"
                 },
@@ -1790,8 +1791,8 @@ impl Panel {
             Title if self.hide_tips => "설정에서 플레이 안내를 켤 수 있습니다",
             Title => self.device(
                 "멈춤 메뉴에서 조작법을 다시 볼 수 있습니다",
-                "A로 선택   /   Start로 조작 안내 열기",
-                "Enter로 선택   /   Esc로 조작 안내 열기",
+                "왼쪽 스틱으로 이동   /   A로 선택",
+                "방향키로 이동   /   Enter로 선택",
             ),
             Armory if self.parent == Title => "연습은 탐험 기록을 바꾸지 않습니다",
             Armory => "무기는 공격이 끝난 뒤 바뀝니다",
