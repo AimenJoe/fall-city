@@ -19,16 +19,25 @@ HANG = AIR + 10
 # Half steps for the two air rows, then turning about in the air and on the rope.
 # A three-quarter view and a front view of each. The game mirrors the first one.
 TURNS = [(27, -42), (27, -84), (CLING + 2, -42), (CLING + 2, -84)]
-COUNT = HANG + len(TURNS)
+# Let go of a fast rope: stretch along the flight, then draw the knees back in.
+SOAR = HANG + len(TURNS)
+COUNT = SOAR + 4
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16
 
 
+def trail(j, x, z, pitch):
+    """A boot in the air, placed by its ankle."""
+    ankle = boot(j, 0, 0, pitch).translation
+    return boot(j, x - ankle.x, z - ankle.z, pitch)
+
+
 def move(i):
-    if i >= HANG:
+    soar = i - SOAR if i >= SOAR else None
+    if soar is None and i >= HANG:
         pose, yaw = TURNS[i - HANG]
         return {name: Z(yaw) @ bone for name, bone in move(pose).items()}
-    if i >= AIR:
+    if soar is None and i >= AIR:
         i = (24.5 if i < AIR + 5 else 94.5) + (i - AIR) % 5
     # 100 braces against the line, 101-116 keep running with it in hand.
     # Both feet follow the ground while the left fist stays on the rope grip.
@@ -39,13 +48,13 @@ def move(i):
     stop = i - STOP if STOP <= i < AIR else None
     if hurl:
         i += 54 - HURL
-    elif skid is not None or stop is not None:
+    elif skid is not None or stop is not None or soar is not None:
         i = 0
     elif i >= TUMBLE:
         return tumble(i - TUMBLE)
     elif i >= CLING:
         return cling(i - CLING)
-    idle = skid is None and stop is None and (i < 8 or i >= 117)
+    idle = skid is None and stop is None and soar is None and (i < 8 or i >= 117)
     idle_step = i if i < 8 else i - 109
     if i >= 117:
         i = 0
@@ -245,6 +254,15 @@ def move(i):
             boot(-1, [-0.40, -0.41, -0.39, -0.38][stop], 0, [30, 21, 8, 0][stop]),
             boot(1, [0.49, 0.45, 0.36, 0.29][stop], [0, 0, 0.03, 0][stop], [-17, 0, 7, 0][stop]),
         ]
+    if soar is not None:
+        z, x = [(0.93, 0.02), (0.92, 0.04), (0.89, 0.03), (0.85, 0.01)][soar]
+        lean = [44, 55, 46, 33][soar]
+        yaw = [-30, -34, -24, -12][soar]
+        turn = [-12, -10, -8, -7][soar]
+        boots = [
+            trail(-1, *[(-0.66, 0.42, 112), (-0.77, 0.58, 122), (-0.68, 0.44, 112), (-0.5, 0.36, 88)][soar]),
+            trail(1, *[(-0.44, 0.24, 92), (-0.64, 0.4, 108), (-0.32, 0.36, 82), (0.1, 0.42, 40)][soar]),
+        ]
     if hurl:
         u = (i - 54) / 7
         s = sin(pi * u)
@@ -328,6 +346,13 @@ def move(i):
                 else [(0.42, 0.24, 0.02), (0.44, 0.2, -0.1), (0.42, 0.15, -0.2), (0.4, 0.13, -0.19)][stop]
             )
             pitch = [140, 122, 50, 40][stop]
+        if soar is not None:
+            target = shoulder + V(
+                [(-0.42, -0.2, -0.3), (-0.5, -0.2, -0.17), (-0.46, -0.2, -0.3), (-0.36, -0.2, -0.4)][soar]
+                if j < 0
+                else [(0.4, 0.16, 0.42), (0.52, 0.16, 0.3), (0.5, 0.18, 0.2), (0.45, 0.2, 0.12)][soar]
+            )
+            pitch = [150, 162, 152, 138][soar]
         pole = V((-0.69, j * 0.84, -1))
         elbow, wrist = bend(shoulder, target, pole, 0.319, 0.398)
         if (hang or tow) and j > 0:
@@ -335,7 +360,9 @@ def move(i):
         B["Arm." + side] = link(shoulder, elbow)
         B["Forearm." + side] = link(elbow, wrist)
         B["Hand." + side] = at(wrist, -14 if j < 0 else 33, pitch if j < 0 else 12, 8)
-    if stop is not None:
+    if soar is not None:
+        flutter(B, 1.2 * soar, 20, 24)
+    elif stop is not None:
         flutter(B, 0.9 + 0.8 * stop, [-14, 19, 27, 17][stop], 26)
     elif skid is not None:
         flutter(B, 1.9 + 0.7 * skid, [-16, -4, 5][skid], 20)

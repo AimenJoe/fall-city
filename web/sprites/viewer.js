@@ -36,6 +36,7 @@ const labels = [
   "검 다시 뽑기",
   "맞고 뜨기",
   "쓰러지기",
+  "줄 놓고 날기",
 ];
 // Snapshot the earliest three-button route with a hit on each first active tick.
 clips.push(["combo", 67, 1, false]);
@@ -49,11 +50,12 @@ const strips = [
   ["hangCut", arcs.map((a) => 147 + a), false, 34],
   ["airThrow", { 175: 9, 176: 1, 177: 1, 178: 1, 179: 1, 180: 1, 181: 1, 182: 2 }, false, 34],
   ["draw", { 59: 1, 60: 1, 61: 2, 62: 5, 63: 2, 64: 2, 68: 3, 69: 3, 0: 8 }],
-  ["flung", { 159: 6, 160: 6, 161: 14 }, false, 34],
+  ["flung", { 160: 12, 161: 14 }, false, 34],
   [
     "fall",
     { 159: 4, 160: 4, 161: 4, 162: 4, 163: 4, 164: 4, 165: 3, 166: 4, 167: 3, 168: 6, 169: 6, 170: 6, 171: 14 },
   ],
+  ["soar", { 201: 3, 202: 14, 203: 4, 204: 4, 188: 8 }, false, 34],
 ].map(([name, held, again = false, lift = 0]) => {
   const list = Array.isArray(held)
     ? held

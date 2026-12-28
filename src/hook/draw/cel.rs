@@ -341,9 +341,54 @@ pub(super) fn flung(tossed: u8, righting: u8, index: usize) -> Option<usize> {
     }
 }
 
-/// 줄을 놓은 힘으로 날아가는 몸. 놓은 쪽으로 길게 뻗었다가 접는다.
-pub(super) fn fly(loose: u8, index: usize) -> Option<usize> {
-    (loose > 0 && (64..96).contains(&index)).then_some(if loose > 4 { 187 } else { 188 })
+/// 줄을 놓은 힘으로 날아가는 몸. 빠를수록 가는 쪽으로 길게 눕고, 꼭대기 가까이에서 접는다.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Soar {
+    age: u8,
+    fold: u8,
+    long: bool,
+    /// 그림에 그려진 각에서 더 기울이는 각. 앞이 양수다.
+    pub tilt: f32,
+}
+impl Soar {
+    pub(super) fn new(v: Vec2, face: f32) -> Self {
+        let mut f = Self {
+            age: 0,
+            fold: 0,
+            long: v.length() > T.rush * 1.3,
+            tilt: 0.,
+        };
+        f.lean(v, face);
+        f
+    }
+    fn lean(&mut self, v: Vec2, face: f32) {
+        // 뻗은 그림의 몸은 앞으로 0.6만큼 위를 향한다.
+        let along = v.y.atan2((v.x * face).max(1.));
+        let aim = if self.fold > 0 {
+            0.
+        } else {
+            (along + 0.6).clamp(-0.45, 0.4)
+        };
+        self.tilt += (aim - self.tilt) * 0.22;
+    }
+    pub(super) fn step(mut self, v: Vec2, face: f32, still: bool) -> Option<Self> {
+        if !still {
+            self.age += 1;
+            if self.fold > 0 || self.age > 5 && v.y > -2.5 || self.age > 26 || v.x * face < 0. {
+                self.fold += 1;
+            }
+            self.lean(v, face);
+        }
+        (self.fold < 9).then_some(self)
+    }
+    pub(super) fn cell(&self) -> usize {
+        201 + match (self.fold, self.age) {
+            (0, 0..=2) => 0,
+            (0, _) => usize::from(self.long),
+            (1..=4, _) => 2,
+            _ => 3,
+        }
+    }
 }
 
 /// 달리다 멈추는 네 장. 앞의 둘은 미끄러지는 동안, 뒤의 둘은 일어서는 동안이다.
@@ -948,6 +993,30 @@ mod tests {
             (flung(0, 0, 70), flung(9, 0, 100), flung(9, 2, 140)),
             (None, None, None)
         );
+    }
+    #[test]
+    fn a_fast_release_stretches_out_and_folds_near_the_top() {
+        let fly = |speed: f32| {
+            let mut v = vec2(0.8, -0.6) * speed;
+            let (mut f, mut cells) = (Soar::new(v, 1.), vec![]);
+            loop {
+                cells.push(f.cell());
+                v.y += 0.55;
+                match f.step(v, 1., false) {
+                    Some(next) => f = next,
+                    None => return cells,
+                }
+            }
+        };
+        let (slow, fast) = (fly(T.rush + 0.5), fly(20.));
+        assert!([&slow, &fast]
+            .iter()
+            .all(|c| c.is_sorted() && c[c.len() - 1] == 204));
+        assert!(fast.contains(&202) && !slow.contains(&202));
+        assert!(fast.len() > slow.len());
+        // 화면이 멈춘 동안에는 그대로다.
+        let f = Soar::new(vec2(16., -9.), 1.);
+        assert_eq!(f.step(vec2(16., -9.), 1., true).map(|f| f.age), Some(0));
     }
     #[test]
     fn a_stop_digs_in_and_then_stands_up() {
