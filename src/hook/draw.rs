@@ -5,7 +5,7 @@ use super::{
     sheet, Event, Mark, Rope, Stage, BODY, HP, T,
 };
 use macroquad::prelude::*;
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::f32::consts::{PI, TAU};
 /// 그림 한 장에서 오린 자리와 기준점. 그림 2.4px이 화면 1이다.
 #[derive(Clone, Copy)]
 pub struct Part {
@@ -1292,32 +1292,36 @@ impl Show {
             ground_cut(mid, h.chain, h.swing_dir.x, k, rush || h.chain == 3);
             return;
         }
-        let (r, from, arc) = if h.ground {
-            let base = h.swing_dir.y.atan2(h.swing_dir.x);
-            (78., base - 1.35 * h.face, 2.7 * h.face)
+        // 빛의 머리는 그 틱의 검끝이고, 꼬리는 칼을 들어 올린 자리에서 뒤따라온다.
+        // 땅에서 위아래로 벨 때 맞는 네모는 몸 앞뒤로 같은 폭이다. 검끝이 멈춘 뒤에도
+        // 빛은 그 폭의 뒤쪽 끝까지 미끄러져 나간다.
+        let hanging = !h.ground && cel::hold(s, &self.footing) == cel::Hold::Hang;
+        let r = if h.ground { 78. } else { 82. };
+        let edge = |age| cel::edge(h.ground, h.swing_dir.y, hanging, age);
+        let (start, head) = if h.ground {
+            cel::sweep(h.swing_dir.y, age)
         } else {
-            (82., -FRAC_PI_2 - 0.4 * h.face, TAU * h.face)
+            (edge(h.windup() - 1), edge(age))
         };
-        // The first live tick can freeze. The edge must already cross the target.
-        let n = 36;
-        let head = (0.56 + 0.44 * (1. - (1. - k * 2.5).max(0.).powi(2))).min(1.);
-        let tail = k * k;
+        let end = if h.ground {
+            cel::sweep(h.swing_dir.y, h.windup() + 5).1
+        } else {
+            edge(h.windup() + 5)
+        };
+        let tail = start + (end - start) * k * k;
         let light = (1. - k * k).max(0.);
+        let turn = |u: f32| {
+            let v = Vec2::from_angle(tail + (head - tail) * u);
+            vec2(v.x * h.face, v.y)
+        };
+        let n = 36;
         for i in 0..n {
-            let u = i as f32 / n as f32;
-            if u > head {
-                break;
-            }
-            let v = (i + 1) as f32 / n as f32;
-            let phase = ((u - tail) / (head - tail)).clamp(0., 1.);
-            let thick = (phase * (1. - phase) * 4.).sqrt() * light;
+            let (u, v) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
+            let thick = (u * (1. - u) * 4.).sqrt() * light;
             if thick <= 0. {
                 continue;
             }
-            let (a, b) = (
-                Vec2::from_angle(from + arc * u),
-                Vec2::from_angle(from + arc * v),
-            );
+            let (a, b) = (turn(u), turn(v));
             let w = if rush { 29. } else { 19. } * thick;
             let c = if rush { HOT } else { PALE };
             let (p0, p1) = (mid + a * r, mid + b * r);
