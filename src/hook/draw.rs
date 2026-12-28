@@ -121,49 +121,102 @@ const RING: Vec2 = vec2(-31., 4.);
 const EMBER: u8 = 6;
 /// 허공을 내려 벨 때 검끝에서 휘어 내려가는 빛의 크기.
 const HOOK: Vec2 = vec2(46., 62.);
-// Quadratic blade paths in hero-local coordinates. The horizontal strike
-// crosses the first contact pose 35 units above the planted soles.
-fn edge(chain: u8, face: f32, t: f32) -> Vec2 {
-    let (start, control, end) = match chain {
-        2 => (vec2(22., 26.), vec2(91., 24.), vec2(66., -64.)),
-        3 => (vec2(0., -76.), vec2(92., -59.), vec2(76., 30.)),
-        _ => (vec2(-32., -4.), vec2(32., -4.), vec2(87., -4.)),
-    };
-    let point = start.lerp(control, t).lerp(control.lerp(end, t), t);
-    vec2(point.x * face, point.y)
+/// 땅에서 앞을 베는 세 타의 빛. 그림을 구울 때 잰 검끝의 길을 그대로 따라간다.
+struct Trail {
+    chain: u8,
+    face: f32,
+    /// 첫 판정 틱부터 잰 머리와 꼬리의 틱.
+    head: f32,
+    tail: f32,
+    light: f32,
+    rush: bool,
 }
-
-fn ground_cut(mid: Vec2, chain: u8, face: f32, k: f32, rush: bool) {
-    let (contact, width) = match chain {
-        2 => (0.48, 10.),
-        3 => (0.84, 14.),
-        _ => (1., 6.),
-    };
-    let head = contact + (1. - contact) * (k * 3.).min(1.);
-    let tail = if chain <= 1 { k } else { k * k };
-    let light = 1. - k * k;
-    let color = if rush { HOT } else { PALE };
-    // Shared cross sections keep the white edge and ember trail joined.
-    let section = |u: f32| {
-        let t = tail + (head - tail) * u;
-        let p = mid + edge(chain, face, t);
-        let tangent = edge(chain, face, t + 0.01) - edge(chain, face, t - 0.01);
-        let normal = tangent.normalize_or_zero().perp() * face;
-        let half = normal * (width * (4. * u * (1. - u)).sqrt() * light);
-        [p - half, p + half, p + half * 1.7]
-    };
-    let mut a = section(0.);
-    for i in 1..=24 {
-        let b = section(i as f32 / 24.);
-        for (j, c) in [fade(color, 0.95 * light), fade(THREAD, 0.72 * light)]
-            .into_iter()
-            .enumerate()
-        {
-            draw_triangle(a[j], b[j], a[j + 1], c);
-            draw_triangle(a[j + 1], b[j], b[j + 1], c);
+impl Trail {
+    fn of(s: &Stage) -> Option<Self> {
+        let h = &s.hero;
+        let live = h.swing?.checked_sub(h.windup())? as f32;
+        if !h.ground || h.swing_dir.y != 0. {
+            return None;
         }
-        draw_line(a[0].x, a[0].y, b[0].x, b[0].y, 2., fade(WHITE, light));
-        a = b;
+        let chain = h.chain.clamp(1, 3);
+        // 첫 타는 검이 등 뒤로 가면 앞쪽의 빛부터 바로 지운다.
+        let last = T.active + if chain == 1 { 1 } else { 4 };
+        let k = (live / last as f32).min(1.);
+        // 머리는 그 틱에 그린 검끝이다. 꼬리는 칼을 당긴 자리에서 뒤따라온다.
+        let (back, end) = [(-1., 5.), (-1.6, 5.), (-1.6, 1.)][usize::from(chain) - 1];
+        Some(Self {
+            chain,
+            face: h.swing_dir.x,
+            head: live.min(end),
+            tail: back
+                + (end - back)
+                    * match chain {
+                        1 => k.powf(1.5),
+                        2 => k * k,
+                        _ => k * (2. - k),
+                    },
+            light: 1. - k * k,
+            rush: chain == 3 || h.v.length() > T.rush,
+        })
+    }
+    /// 발에서 잰 자리와, 화면 안쪽으로 들어간 깊이.
+    fn at(&self, t: f32) -> (Vec2, f32) {
+        let path = &super::cel_map::SWEEP[usize::from(self.chain) - 1];
+        let i = ((t + 2.) * 8.).clamp(0., path.len() as f32 - 1.);
+        let (a, b) = (path[i as usize], path[i.ceil() as usize]);
+        let [x, y, z] = std::array::from_fn(|n| a[n] + (b[n] - a[n]) * i.fract());
+        (vec2(x * self.face, y), z)
+    }
+    /// `near`면 몸보다 앞에 있는 쪽만 그린다. 첫 타만 몸을 한 바퀴 감는다.
+    fn draw(&self, foot: Vec2, near: bool) {
+        const N: usize = 40;
+        if self.light <= 0. {
+            return;
+        }
+        // 빛의 두께는 도는 가운데를 향한다. 납작하게 도는 첫 타는 위아래로 붙는다.
+        let (hub, flat) = match self.chain {
+            1 => (vec2(34. * self.face, -38.), 0.3),
+            _ => (vec2(20. * self.face, -48.), 1.),
+        };
+        let along = |i: usize| self.tail + (self.head - self.tail) * i as f32 / N as f32;
+        // 검이 멈춘 뒤에는 남은 길이 짧아지는 만큼 빛도 가늘어진다.
+        let long: f32 = (1..=N)
+            .map(|i| self.at(along(i)).0.distance(self.at(along(i - 1)).0))
+            .sum();
+        let width: f32 = [8., 14., 18.][usize::from(self.chain) - 1];
+        let width = width.min(long * 0.2);
+        let color = if self.rush { HOT } else { PALE };
+        let light = self.light;
+        // 한 자리의 바깥 선, 빛, 붉은 꼬리. 두께는 휜 안쪽으로 붙는다.
+        let section = |i: usize| {
+            let u = i as f32 / N as f32;
+            let (p, z) = self.at(along(i));
+            let inward = ((hub - p) * vec2(flat, 1.)).normalize_or_zero();
+            let x = if u < 0.7 {
+                u / 0.7 * 0.5
+            } else {
+                0.5 + (u - 0.7) / 0.6
+            };
+            let w = inward * (width * (x * (1. - x) * 4.).max(0.).sqrt() * light);
+            (z, [foot + p, foot + p + w, foot + p + w * 1.6])
+        };
+        let mut last = section(0);
+        for i in 1..=N {
+            let next = section(i);
+            let front = self.chain == 1 && last.0 + next.0 < 0.;
+            if front == near {
+                let (a, b) = (last.1, next.1);
+                for (j, c) in [fade(color, 0.95 * light), fade(THREAD, 0.62 * light)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    draw_triangle(a[j], b[j], a[j + 1], c);
+                    draw_triangle(a[j + 1], b[j], b[j + 1], c);
+                }
+                draw_line(a[0].x, a[0].y, b[0].x, b[0].y, 2., fade(WHITE, light));
+            }
+            last = next;
+        }
     }
 }
 
@@ -207,6 +260,10 @@ pub struct Show {
     facing: f32,
     /// 앞 틱에 던지고 있었는가.
     threw: bool,
+    /// 앞 틱에 벤 나이. 다 거둔 뒤로는 마지막 칸에 머문다.
+    cutting: u8,
+    /// 이번 타를 이은 틱에 보이던 앞 타의 칸.
+    linked: u8,
     /// 달리다 멈출 때 뒤꿈치를 박은 뒤로 지난 틱.
     halt: u8,
     /// 앞 틱의 빠르기.
@@ -339,6 +396,8 @@ impl Show {
             clasp: Vec2::ZERO,
             facing: 1.,
             threw: false,
+            cutting: 16,
+            linked: 0,
             halt: 0,
             pace: 0.,
             skid: 0,
@@ -550,6 +609,10 @@ impl Show {
         };
         self.recoil = self.recoil.saturating_sub(1);
         let h = &s.hero;
+        if h.swing == Some(0) {
+            self.linked = self.cutting;
+        }
+        self.cutting = h.swing.unwrap_or(16);
         let still = h.ground && h.v.x.abs() <= 0.8 && h.swing.is_none();
         let away = !h.ground && h.v.x * h.face < 0. && h.down == 0;
         let hit = self.recoil == 11 && h.hurt > 0;
@@ -774,13 +837,12 @@ impl Show {
             Rope::Yank { foe, .. } if h.holding.is_none() => Some(s.foes[foe].mid()),
             _ => None,
         };
-        let (neck, lean, painted) = cel::collar(s, &pose);
+        let (neck, lean) = cel::collar(s, &pose);
         self.cloth.tick(&cloth::Pull {
             neck,
             face: pose.face,
             lean,
             map: &s.map,
-            painted,
             still: s.freeze > 0,
         });
         let speed = h.v.length();
@@ -1623,12 +1685,12 @@ impl Show {
         if h.down == 0 {
             self.shadow(s, foot, h.ground, 25.);
         }
-        self.slash(s, at + BODY * 0.5);
+        self.slash(s, at + BODY * 0.5, foot);
         let pose = self.stance(s, alpha);
-        if let (neck, _, None) = cel::collar(s, &pose) {
-            self.cloth.draw(pose.foot, neck, alpha, pose.tint);
-        }
+        let neck = cel::collar(s, &pose).0;
+        self.cloth.draw(pose.foot, neck, alpha, pose.tint);
         self.cel.draw(s, &self.clamp, pose);
+        self.near(s, foot);
     }
     /// 지금 몸을 어떤 자세로 어디에 그릴지.
     fn stance(&self, s: &Stage, alpha: f32) -> cel::Pose {
@@ -1716,6 +1778,7 @@ impl Show {
             stride,
             face: fall.map_or(h.face, |f| f.face),
             own,
+            rewind: h.swing.and_then(|t| cel::rewind(h.chain, t, self.linked)),
             foot,
             pivot,
             size,
@@ -1734,7 +1797,7 @@ impl Show {
             tint,
         }
     }
-    fn slash(&self, s: &Stage, mid: Vec2) {
+    fn slash(&self, s: &Stage, mid: Vec2, foot: Vec2) {
         let h = &s.hero;
         if let Some((ring, age)) = self.ember.filter(|(_, age)| *age > 0) {
             ring.draw(1. - age as f32 / EMBER as f32);
@@ -1747,12 +1810,17 @@ impl Show {
         if k >= 1. {
             return;
         }
-        let rush = h.v.length() > T.rush;
-        if h.ground && h.swing_dir.y == 0. {
-            ground_cut(mid, h.chain, h.swing_dir.x, k, rush || h.chain == 3);
+        if let Some(light) = Trail::of(s) {
+            light.draw(foot, false);
             return;
         }
         self.crescent(s, mid, age, k).draw(1.);
+    }
+    /// 가로 베기의 빛에서 몸 앞을 지나는 쪽. 몸을 그린 다음에 얹는다.
+    fn near(&self, s: &Stage, foot: Vec2) {
+        if let Some(light) = Trail::of(s).filter(|t| t.chain == 1) {
+            light.draw(foot, true);
+        }
     }
     /// 위, 아래, 공중, 매달린 베기의 휜 빛.
     fn crescent(&self, s: &Stage, mid: Vec2, age: u8, k: f32) -> Crescent {
@@ -1875,26 +1943,55 @@ impl Show {
 #[cfg(test)]
 mod cel_tests {
     use super::*;
+    /// 지상 세 타의 첫 판정 틱부터 빛이 꺼질 때까지.
+    fn cuts() -> impl Iterator<Item = (Stage, Trail, Trail)> {
+        (1..=3).flat_map(|chain| {
+            (0..T.active + 4).map(move |live| {
+                let trail = |face: f32| {
+                    let mut s = Stage::with("######\n#....#\n#..P.#\n######");
+                    s.hero.ground = true;
+                    (s.hero.chain, s.hero.face) = (chain, face);
+                    s.hero.swing_dir = vec2(face, 0.);
+                    s.hero.swing = Some(s.hero.windup() + live);
+                    let t = Trail::of(&s).unwrap();
+                    (s, t)
+                };
+                let (s, right) = trail(1.);
+                (s, right, trail(-1.).1)
+            })
+        })
+    }
     #[test]
-    fn grounded_blade_paths_mirror_and_keep_separate_axes() {
-        for i in 0..=24 {
-            let t = i as f32 / 24.;
-            for chain in 1..=3 {
-                let p = edge(chain, 1., t);
-                assert_eq!(edge(chain, -1., t), vec2(-p.x, p.y));
-                assert!(p.y <= BODY.y / 2.);
-                if chain == 1 {
-                    assert_eq!(p.y, -4.);
-                }
-                if i > 0 {
-                    let d = p - edge(chain, 1., (i - 1) as f32 / 24.);
-                    assert!(match chain {
-                        1 => d.x > 0.,
-                        2 => d.y < 0.,
-                        _ => d.y > 0.,
-                    });
-                }
+    fn grounded_light_mirrors_and_crosses_the_struck_box_on_the_first_live_tick() {
+        for (s, a, b) in cuts() {
+            // 꺼진 뒤에도 땅의 길을 지킨다. 다른 베기의 휜 빛으로 바뀌지 않는다.
+            assert_eq!(a.tail < a.head, a.light > 0.);
+            for i in 0..=20 {
+                let t = a.tail + (a.head - a.tail) * i as f32 / 20.;
+                let ((p, z), (q, y)) = (a.at(t), b.at(t));
+                assert_eq!((q, y), (vec2(-p.x, p.y), z));
+                assert!(p.y < 0., "{p}");
+            }
+            if s.hero.swing == Some(s.hero.windup()) {
+                // 네모의 가운데를 넘어 앞쪽 끝까지 닿고, 위아래로도 네모 안이다.
+                let (corner, size) = s.strike().unwrap();
+                let foot = s.hero.at + vec2(BODY.x * 0.5, BODY.y);
+                let tip = foot + a.at(a.head).0;
+                assert!(tip.x > corner.x + size.x * 0.5, "{} {tip}", a.chain);
+                assert!(
+                    tip.y > corner.y && tip.y < corner.y + size.y,
+                    "{} {tip}",
+                    a.chain
+                );
             }
         }
+    }
+    #[test]
+    fn the_flat_cut_runs_in_front_of_the_body_and_back_behind_it() {
+        let depth = |t: f32| {
+            let (_, a, _) = cuts().next().unwrap();
+            a.at(t).1
+        };
+        assert!(depth(-1.) < -30. && depth(1.5) > 30.);
     }
 }

@@ -279,6 +279,7 @@ function render(k, f) {
     const cell = hit === 3 ? 17 + age : age;
     const height = hit === 1 ? 192 : 224;
     const scale = 2.4 * 0.76;
+    scarf(comboneck[hit === 1 ? cell : 17 + cell], sample);
     c.drawImage(
       hit === 1 ? sheets.palm : sheets.followups,
       (cell % 6) * 288,
