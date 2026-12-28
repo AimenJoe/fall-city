@@ -210,6 +210,19 @@ fn arc_cell(ground: bool, y: f32, age: u8) -> usize {
     start + cel_map::ARCS[usize::from(age).min(16)]
 }
 
+/// 위, 아래, 공중, 매달린 베기에서 검끝이 몸 가운데를 도는 각도. 오른쪽을 볼 때
+/// 앞이 0이고 화면에서 시계 방향으로 는다. 그림을 구울 때 잰 값이다.
+pub(super) fn edge(ground: bool, y: f32, hanging: bool, age: u8) -> f32 {
+    let cut = match (ground, hanging) {
+        (true, _) => usize::from(y > 0.),
+        (false, false) => 2,
+        (false, true) => 3,
+    };
+    // 휘두른 뒤 검을 거두는 동안 빛은 끝까지 간 자리에 머문다.
+    let cell = cel_map::ARCS[usize::from(age).min(16)].min(8);
+    (cel_map::TIPS[cut][cell] as f32).to_radians()
+}
+
 pub(super) struct Cel {
     moves: Texture2D,
     arc: Texture2D,
@@ -369,6 +382,25 @@ mod tests {
         let strip = include_bytes!("../../../assets/hook/palm.png");
         assert_eq!(&strip[16..20], &1728u32.to_be_bytes());
         assert_eq!(&strip[20..24], &576u32.to_be_bytes());
+    }
+    #[test]
+    fn the_light_turns_with_the_sword_tip() {
+        // 위로 벨 때만 시계 반대 방향이다. 첫 판정 틱에 이미 맞는 자리에 가 있다.
+        for (ground, y, hanging, way, reach) in [
+            (true, -1., false, -1., 60.),
+            (true, 1., false, 1., 40.),
+            (false, 0., false, 1., 40.),
+            (false, 0., true, 1., 40.),
+        ] {
+            let at = |age| edge(ground, y, hanging, age).to_degrees();
+            for age in T.windup..16 {
+                let step = (at(age + 1) - at(age)) * way;
+                assert!((0. ..100.).contains(&step), "{y} {age} {step}");
+            }
+            let live = at(T.windup) * way;
+            assert!(live.rem_euclid(360.) >= reach, "{y} {live}");
+            assert!((at(T.windup) - at(T.windup - 1)) * way > 30.);
+        }
     }
     #[test]
     fn the_last_blow_lays_the_body_on_its_back() {

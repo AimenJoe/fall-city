@@ -328,7 +328,10 @@ if "attacks" in sys.argv:
         )
         render(B, "palm" if hit == 1 else "followups", i + (17 if hit == 3 else 0))
 if "moves" in sys.argv:
-    from moves import move, alternate, COUNT
+    import json
+    from moves import move, alternate, tips, COUNT
+
+    (dest / "tips.json").write_text(json.dumps(tips()))
 
     for i in range(COUNT):
         render(move(i), "moves", i, not (38 <= i < 62 or 78 <= i < 100))

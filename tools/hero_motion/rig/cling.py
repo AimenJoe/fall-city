@@ -27,7 +27,7 @@ def cling(i):
         # Clockwise from straight up. One windmill, matching the ring of light.
         arm = herm(
             cut,
-            [(0, 232), (2, 330), (3, 432), (4, 508), (5, 560), (7, 638), (9, 652), (16, 579)],
+            [(0, 232), (2, 318), (3, 512), (4, 582), (5, 618), (7, 648), (9, 653), (16, 579)],
         )
         twist = herm(cut, [(0, 0), (2, -26), (4, 34), (7, 21), (16, 0)])
         kick = herm(cut, [(0, 0), (2, -13), (4, 24), (8, 11), (16, 0)])
@@ -62,7 +62,7 @@ def cling(i):
             target = shoulder + way * (0.69 if cut is not None else 0.56)
             target.y -= 0.07
             pole = V((-0.5, -0.8, -0.6))
-            turn = (0, arm - 90 - (0 if cut is not None else 26), 90)
+            turn = (0, arm - 90 - (0 if cut is not None else 26), 90 if cut is None else 24)
         elbow, wrist = bend(shoulder, target, pole, 0.319, 0.398)
         if j > 0:
             assert (target - wrist).length < 0.001, (i, (target - shoulder).length)

@@ -24,6 +24,25 @@ cells = (
 assert len(cells) == 304
 arcs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 9, 9, 10, 10, 10, 11, 11]
 # Project a grasp onto the same interpolated lift as the two gloved hands.
+# The bake measures the sword tip of the four turning cuts, twelve cells each.
+measured = Path(__file__).with_name("tips.json")
+if "--check" not in sys.argv:
+    measured.write_text((src / "tips.json").read_text() + "\n")
+
+
+def unroll(turns, way):
+    """Continuous degrees. The blow itself is over half a turn, so say which way."""
+    out = turns[:1]
+    for i, now in enumerate(turns[1:], 1):
+        step = (now - out[-1] + 180) % 360 - 180
+        if i == 3 and step * way < 0:
+            step += 360 * way
+        out.append(out[-1] + step)
+    assert all((b - a) * way >= 0 for a, b in zip(out[2:9], out[3:9])), out
+    return out
+
+
+tips = [unroll(t, -1 if k == 0 else 1) for k, t in enumerate(json.loads(measured.read_text()))]
 grasp = [[round(19 * (1 - i / 7)), round(61 + 20 * i / 7)] for i in range(8)]
 
 
@@ -40,6 +59,7 @@ for name, array, ty in [
     ("cells", cells, "usize"),
     ("arcs", arcs, "usize"),
     ("grasp", grasp, "[i32; 2]"),
+    ("tips", tips, "[i32; 12]"),
 ]:
     value = json.dumps(array)
     js += f"const {name} = {value};\n"

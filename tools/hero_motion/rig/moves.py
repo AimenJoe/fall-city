@@ -7,6 +7,7 @@ from followups import *
 from scarf import flutter
 from cling import cling, SWINGS, CUTS
 from tumble import tumble, AIR, FLOOR
+from cuts import cut as alternate, tip
 
 CLING = 141
 TUMBLE = CLING + SWINGS + CUTS
@@ -183,43 +184,9 @@ def move(i):
     return B
 
 
-def alternate(i):
-    group, t = divmod(i, 12)
-    age = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 16][t]
-    if group == 0:
-        B = follow(rise, age)
-        # Commit to the vertical cut at the first active tick.
-        if 2 <= t <= 6:
-            B = follow(rise, [2.5, 5, 6, 7, 7.5][t - 2])
-    elif group == 1:
-        B = follow(slam, [0, 3, 5, 7, 8, 9, 10, 11, 12, 15, 19, 23][t])
-        if t < 3:
-            legs(B, -1, boot(-1, -0.38, 0, 12 * t))
-            legs(B, 1, boot(1, 0.35))
-    else:
-        B = pose(age)
-        a = t * pi / 11
-        legs(B, -1, boot(-1, -0.24 + 0.22 * sin(a), 0.22 + 0.15 * sin(a), 43))
-        legs(B, 1, boot(1, 0.27 - 0.19 * sin(a), 0.25, 27))
-        centre = V((0, 0, 0.796))
-        spin = (
-            T(centre)
-            @ Y(
-                herm(
-                    t,
-                    [
-                        (0, -18),
-                        (2, -75),
-                        (3, -34),
-                        (5, 77),
-                        (7, 202),
-                        (9, 318),
-                        (11, 342),
-                    ],
-                )
-            )
-            @ T(-centre)
-        )
-        for name in B:
-            B[name] = spin @ B[name]
-    return B
+def tips():
+    """Where the sword points in each cut cell. The ring of light reads these."""
+    cuts = [alternate(i) for i in range(36)]
+    cuts += [move(i) for i in range(CLING + SWINGS, TUMBLE)]
+    turns = [tip(B) for B in cuts]
+    return [turns[i : i + CUTS] for i in range(0, len(turns), CUTS)]
