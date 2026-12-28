@@ -11,17 +11,26 @@ from cuts import cut as alternate, tip
 
 CLING = 141
 TUMBLE = CLING + SWINGS + CUTS
-COUNT = TUMBLE + AIR + FLOOR
+SKID = TUMBLE + AIR + FLOOR
+HURL = SKID + 3
+COUNT = HURL + 8
 
 
 def move(i):
     # 100 braces against the line, 101-116 keep running with it in hand.
     # Both feet follow the ground while the left fist stays on the rope grip.
-    if i >= TUMBLE:
+    # 3 brake against the old heading, then 8 throw a foe without a floor below.
+    skid = i - SKID if SKID <= i < HURL else None
+    hurl = i >= HURL
+    if hurl:
+        i += 54 - HURL
+    elif skid is not None:
+        i = 0
+    elif i >= TUMBLE:
         return tumble(i - TUMBLE)
-    if i >= CLING:
+    elif i >= CLING:
         return cling(i - CLING)
-    idle = i < 8 or i >= 117
+    idle = skid is None and (i < 8 or i >= 117)
     idle_step = i if i < 8 else i - 109
     if i >= 117:
         i = 0
@@ -127,6 +136,24 @@ def move(i):
         # Sit back over the rear leg so the pull reads without lifting a sole.
         z, lean, x, yaw = 0.69, -4, -0.06, 0
         boots = [boot(-1, -0.42), boot(1, 0.34)]
+    if skid is not None:
+        # The face already points the new way. Both soles still bite the old one.
+        z, lean, x = [(0.58, 37, 0.03), (0.61, 34, 0.09), (0.68, 29, 0.15)][skid]
+        yaw = [24, 13, -2][skid]
+        turn = [12, 5, -4][skid]
+        boots = [
+            boot(-1, -0.5, 0, [6, 17, 34][skid]),
+            boot(1, [0.13, 0.17, 0.24][skid], 0, [-9, -4, 0][skid]),
+        ]
+    if hurl:
+        u = (i - 54) / 7
+        s = sin(pi * u)
+        z, x = 0.80, 0.06 * s
+        lean = herm(u, [(0, -21), (0.32, 43), (0.61, 34), (1, 16)])
+        boots = [
+            boot(-1, -0.27 - 0.27 * s, 0.24 + 0.1 * s, 40 + 25 * s),
+            boot(1, 0.31 - 0.2 * s, 0.33 - 0.12 * u, 16 + 12 * s),
+        ]
     root = V((x, 0, z))
     C = T(root + V((0, 0, 0.08))) @ Y(lean) @ Z(yaw)
     B = {
@@ -166,6 +193,13 @@ def move(i):
         if 70 <= i < 78:
             target = shoulder + V((j * 0.55, j * 0.16, -0.19))
             pitch = 168
+        if skid is not None:
+            target = shoulder + V(
+                [(-0.45, -0.2, -0.17), (-0.4, -0.18, -0.27), (-0.27, -0.15, -0.4)][skid]
+                if j < 0
+                else [(0.5, 0.17, 0.03), (0.47, 0.14, -0.07), (0.4, 0.12, -0.2)][skid]
+            )
+            pitch = [158, 146, 120][skid]
         pole = V((-0.69, j * 0.84, -1))
         elbow, wrist = bend(shoulder, target, pole, 0.319, 0.398)
         if (hang or tow) and j > 0:
@@ -173,7 +207,9 @@ def move(i):
         B["Arm." + side] = link(shoulder, elbow)
         B["Forearm." + side] = link(elbow, wrist)
         B["Hand." + side] = at(wrist, -14 if j < 0 else 33, pitch if j < 0 else 12, 8)
-    if idle:
+    if skid is not None:
+        flutter(B, 1.9 + 0.7 * skid, [-16, -4, 5][skid], 20)
+    elif idle:
         flutter(B, 2 * phase, 11 + 5 * sin(2 * phase), 32)
     elif run:
         flutter(B, phase, -7, 29)

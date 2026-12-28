@@ -138,6 +138,8 @@ pub struct Show {
     /// 매달린 몸이 줄 쪽으로 기운 각도.
     sway: f32,
     fall: Option<cel::Fall>,
+    /// 미끄러지며 돈 뒤 달려 나가기까지 웅크림을 지키는 틱.
+    skid: u8,
     idle: u32,
     landing: u8,
     grabbing: u8,
@@ -214,6 +216,7 @@ impl Show {
             footing: cel::Footing::default(),
             sway: 0.,
             fall: None,
+            skid: 0,
             idle: 0,
             landing: 0,
             grabbing: 0,
@@ -238,6 +241,7 @@ impl Show {
         self.footing = cel::Footing::default();
         self.sway = 0.;
         self.fall = None;
+        self.skid = 0;
         self.idle = 0;
         self.time = 0;
         self.lean = 0.;
@@ -461,6 +465,22 @@ impl Show {
                     turn: 0.,
                 });
             }
+        }
+        self.skid = match cel::skid(s) {
+            Some(_) => 3,
+            None => self.skid.saturating_sub(1),
+        };
+        if s.freeze == 0 && cel::skid(s) == Some(172) {
+            let at = h.at + vec2(BODY.x * 0.5 - h.face * 20., BODY.y);
+            self.spray(
+                at,
+                2,
+                2.4,
+                8.,
+                color_u8!(150, 176, 190, 150),
+                Look::Dust,
+                18.,
+            );
         }
         if cel::Fall::step(&mut self.fall, s) {
             if let Some(at) = self
@@ -1172,10 +1192,11 @@ impl Show {
         } else if h.thrown > 0 {
             // The simulation owns the projectile from the first tick of release.
             200 + (14 - h.thrown as usize) * 8 / 14
-        } else if matches!(
-            s.rope,
-            Rope::Stuck { .. } | Rope::Fly { .. } | Rope::Yank { .. }
-        ) {
+        } else if !matches!(s.rope, Rope::Idle)
+            // 매달리지 않았으면 줄이 있어도 베는 몸짓이 먼저다.
+            && (cel::hangs(s, &self.footing)
+                || h.swing.is_none() && !cel::trails(s, &self.footing))
+        {
             96 + t * 32 / 40 % 32
         } else if let Some(age) = h.swing {
             128 + age as usize * 32 / h.duration() as usize
@@ -1246,6 +1267,14 @@ impl Show {
             (foot, pivot, swing)
         };
         let fall = self.fall.as_ref();
+        let skid = match index {
+            32..=63 => cel::skid(s),
+            // 멈춰 서는 한두 틱에 벌떡 섰다가 다시 달리지 않는다.
+            0..=31 if self.skid > 0 => Some(174),
+            _ => None,
+        };
+        let own = fall.map(cel::Fall::cell).or(skid).or(cel::hurl(s, index));
+        let swing = if skid.is_some() { 0. } else { swing };
         // 누운 몸은 잠깐 남았다가 실이 풀리듯 옅어진다.
         let (foot, tint) = fall.map_or((foot, tint), |f| {
             let foot = mix(f.was, f.at, alpha) + vec2(BODY.x * 0.5, BODY.y);
@@ -1260,7 +1289,7 @@ impl Show {
                 hold: cel::hold(s, &self.footing),
                 stride,
                 face: fall.map_or(h.face, |f| f.face),
-                fall: fall.map(cel::Fall::cell),
+                own,
                 foot,
                 pivot,
                 size,
@@ -1286,7 +1315,7 @@ impl Show {
         }
         // 빛의 머리는 그 틱의 검끝이다. 꼬리는 칼을 들어 올린 자리에서 뒤따라온다.
         // 아래로 벨 때는 땅속까지 조금 더 뻗는다.
-        let hanging = !h.ground && cel::hold(s, &self.footing) == cel::Hold::Hang;
+        let hanging = !h.ground && cel::hangs(s, &self.footing);
         let down = h.ground && h.swing_dir.y > 0.;
         let r = if h.ground { 78. } else { 82. };
         let deep = if down { 0.6 } else { 0. };
