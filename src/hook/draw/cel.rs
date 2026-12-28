@@ -186,13 +186,15 @@ pub(super) struct Footing {
     cut: Option<(bool, u8)>,
 }
 /// 공중에서 한 번 잡은 자세를 지키는 틱.
-const KEEP: u8 = 4;
+const KEEP: u8 = 7;
 impl Footing {
     pub(super) fn step(&mut self, s: &Stage) {
         if s.hero.ground {
             self.on = self.on.saturating_add(1);
             self.off = 0;
-            self.set |= self.on > 2;
+            // 매달린 채 바닥을 스치면 더 오래 디뎌야 당기는 자세로 바꾼다. 곧 다시 떠오른다.
+            let hung = matches!(self.kept, Some((Hold::Hang, _)));
+            self.set |= self.on > if hung { 6 } else { 2 };
         } else {
             self.on = 0;
             self.off = self.off.saturating_add(1);
@@ -1087,13 +1089,13 @@ mod tests {
         assert_eq!(step(&mut s, true, 0.), Hold::Reach);
     }
     #[test]
-    fn an_air_pose_lasts_at_least_four_ticks() {
+    fn an_air_pose_lasts_at_least_seven_ticks() {
         let mut s = Stage::new();
         s.hero.ground = false;
         let core = s.hero.at + vec2(BODY.x * 0.5, BODY.y) + CORE;
         let mut feet = Footing::default();
         let mut seen = vec![];
-        // 고리가 옆과 위를 두 틱마다 오가도 몸은 네 틱보다 자주 바뀌지 않는다.
+        // 고리가 옆과 위를 두 틱마다 오가도 몸은 일곱 틱보다 자주 바뀌지 않는다.
         for t in 0..40 {
             let dir = if t / 2 % 2 == 0 { -1. } else { 1. };
             s.rope = Rope::Back {
@@ -1104,7 +1106,7 @@ mod tests {
         }
         let runs: Vec<_> = seen.chunk_by(|a, b| a == b).map(<[_]>::len).collect();
         assert!(runs.len() > 2);
-        assert!(runs[..runs.len() - 1].iter().all(|n| *n >= 4), "{runs:?}");
+        assert!(runs[..runs.len() - 1].iter().all(|n| *n >= 7), "{runs:?}");
     }
     #[test]
     fn a_body_close_to_the_floor_does_not_lie_down() {

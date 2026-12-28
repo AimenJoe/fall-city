@@ -86,6 +86,8 @@ impl Crescent {
             vec2(v.x * self.face, v.y)
         };
         let n = 36;
+        // 다 벤 뒤 짧아진 빛은 함께 가늘어진다. 허공에 둥근 점이 남지 않는다.
+        let long = (self.to - self.from).abs() * self.r.max_element();
         for i in 0..n {
             let (u, v) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
             let x = if u < self.peak {
@@ -93,15 +95,16 @@ impl Crescent {
             } else {
                 0.5 + (u - self.peak) / (1. - self.peak).max(0.01) * 0.5
             };
-            let thick = (x * (1. - x) * 4.).max(0.).sqrt() * light;
+            // 꼬리는 길게 가늘어지고 머리는 도톰하다.
+            let taper = if u < self.peak { 0.95 } else { 0.5 };
+            let thick = (x * (1. - x) * 4.).max(0.).powf(taper) * light;
             if thick <= 0. {
                 continue;
             }
             let (a, b) = (turn(u), turn(v));
             // 납작한 빛은 두께도 함께 얇다.
-            let w = if self.rush { 29. } else { 19. }
-                * thick
-                * (0.4 + 0.6 * self.r.y / self.r.x).min(1.);
+            let w = if self.rush { 29. } else { 19. } * (0.4 + 0.6 * self.r.y / self.r.x).min(1.);
+            let w = w.min(long * 0.2) * thick;
             let c = if self.rush { HOT } else { PALE };
             let at = |a: Vec2, w: f32| self.mid + a * (self.r - Vec2::splat(w));
             let (p0, p1) = (at(a, 0.), at(b, 0.));
@@ -111,7 +114,14 @@ impl Crescent {
             draw_triangle(inner, q1, next, fade(THREAD, light * 0.62));
             draw_triangle(p0, p1, q0, fade(c, light * 0.95));
             draw_triangle(q0, p1, q1, fade(c, light * 0.95));
-            draw_line(p0.x, p0.y, p1.x, p1.y, 3., fade(WHITE, light));
+            draw_line(
+                p0.x,
+                p0.y,
+                p1.x,
+                p1.y,
+                (long * 0.08).min(3.),
+                fade(WHITE, light),
+            );
         }
     }
 }
@@ -243,6 +253,7 @@ mod ease;
 mod guard;
 mod lens;
 mod line;
+mod prop;
 use bits::{Bit, Bits, Kind as Spray, Look};
 use cel::Cel;
 
@@ -260,6 +271,12 @@ pub struct Show {
     /// 바늘이 가리키던 각도. 손에 바짝 붙으면 이것을 지킨다.
     needle: f32,
     line: line::Line,
+    props: prop::Props,
+    focus: prop::Focus,
+    /// 이 틱에 내려앉은 발과 빠르기.
+    trod: Option<(Vec2, f32)>,
+    /// 이 틱에 울린 종.
+    struck: Option<Vec2>,
     /// 앞 틱에도 줄이 나가 있었다.
     reeling: bool,
     /// 바늘이 박힌 벽의 안쪽.
@@ -354,6 +371,40 @@ fn half(i: &Image) -> Image {
     }
     out
 }
+/// 금 간 돌에 그려진 두 가지 금의 길. 한 칸 안의 자리다.
+const CRACKS: [&[(f32, f32)]; 2] = [
+    &[
+        (16., 0.),
+        (9.4, 5.4),
+        (15.2, 9.),
+        (9.4, 12.5),
+        (8.3, 18.3),
+        (13.3, 24.4),
+        (19.2, 29.4),
+        (23.5, 34.),
+        (18.3, 38.),
+        (18., 40.),
+    ],
+    &[
+        (21.3, 0.),
+        (25., 6.),
+        (19.6, 12.3),
+        (23.7, 19.4),
+        (15., 26.7),
+        (24.8, 36.3),
+        (19.6, 40.),
+    ],
+];
+/// 그려진 금을 따라 틈이 벌어진다.
+fn split(at: Vec2, c: Cell, open: f32) {
+    let w = 1.6 + open * 4.4;
+    let path = CRACKS[(c.0 + c.1).rem_euclid(2) as usize];
+    for l in path.windows(2) {
+        let [a, b] = [l[0], l[1]].map(|p| at + vec2(p.0, p.1));
+        draw_line(a.x, a.y, b.x, b.y, w, INK);
+        draw_circle(a.x, a.y, w * 0.5, INK);
+    }
+}
 /// 맞은 자리의 별. `slam`이면 바닥을 따라 양쪽으로 길다.
 #[derive(Clone, Copy)]
 struct Star {
@@ -417,6 +468,10 @@ impl Show {
             sway: 0.,
             needle: 0.,
             line: line::Line::default(),
+            props: prop::Props::default(),
+            focus: prop::Focus::default(),
+            trod: None,
+            struck: None,
             reeling: false,
             bite: None,
             fall: None,
@@ -463,6 +518,9 @@ impl Show {
         }
     }
     pub fn reset(&mut self, s: &Stage) {
+        self.props.clear();
+        self.focus = prop::Focus::default();
+        self.trod = None;
         self.travel = 0.;
         self.legs = SwingLegs::default();
         self.footing = cel::Footing::default();
@@ -581,6 +639,7 @@ impl Show {
             }
             Event::Land(p, v) => {
                 self.landing = 9;
+                self.trod = Some((p, v));
                 self.squash = (v / 40.).min(0.34);
                 let n = (v * 0.7) as usize;
                 self.bits.puff(p, 0., n, 2.2 + v * 0.2, 7. + v * 0.3, stone);
@@ -750,8 +809,11 @@ impl Show {
                 self.jolt(0.07);
             }
             Event::Crack(p) => {
-                self.spray(p, 9, 7., 13., PALE, Look::Chunk, 50.);
-                self.spray(p, 3, 3., 24., stone, Look::Dust, 34.);
+                // 당기던 쪽으로 무너진다. 큰 덩이와 잔 부스러기가 섞인다.
+                let pull = (self.mid - p).normalize_or(Vec2::Y) * 0.6 + Vec2::Y * 0.4;
+                self.jet(p, pull, 1.3, 4, 6., 16., PALE, Look::Chunk, 54.);
+                self.jet(p, pull, 1.7, 7, 8., 9., PALE, Look::Chunk, 46.);
+                self.spray(p, 2, 2.4, 20., stone, Look::Dust, 26.);
                 self.jolt(0.16);
             }
             Event::Crash(p, k) => {
@@ -763,6 +825,7 @@ impl Show {
                 self.jolt(k);
             }
             Event::Bell(p) => {
+                self.struck = Some(p);
                 for i in 0..3 {
                     self.ring(p, 110. + 90. * i as f32, HOT, 26. + 12. * i as f32);
                 }
@@ -1078,6 +1141,28 @@ impl Show {
                 _ => vec2(h.face, 0.35),
             };
         }
+        if let Some(at) = self.struck.take() {
+            // 몸에서 먼 쪽으로 밀린다.
+            let side = if at.x < self.mid.x { -1. } else { 1. };
+            for (i, _) in s.bells.iter().enumerate().filter(|(_, b)| b.at == at) {
+                self.props.ring(i, side);
+            }
+        }
+        if let Some((at, v)) = self.trod.take() {
+            if s.map.get(Cell::at(at + vec2(0., 4.))) == Tile::Plank {
+                self.props.press(at, v);
+            }
+        }
+        self.props.tick();
+        let (kind, spot) = match aim.mark {
+            Mark::Wall => (0, aim.at),
+            Mark::Crack => (1, aim.at),
+            Mark::Empty => (2, aim.at),
+            Mark::Bell(i) => (3 + i as u32, aim.at),
+            Mark::Crab(i) | Mark::Guard(i) => (100 + i as u32, s.foes[i].mid()),
+        };
+        self.focus.tick(kind, spot);
+        self.grit(s);
         self.bits.tick(&s.map);
         self.crabs.resize_with(s.foes.len(), Default::default);
         let grasp = cel::grasp(s, &pose) + self.clasp;
@@ -1168,6 +1253,45 @@ impl Show {
                     Look::Spark,
                 ));
             }
+        }
+    }
+    /// 걸려서 뜯기는 금 간 기둥의 한 칸.
+    fn crumble(&self, s: &Stage, c: Cell) -> Option<prop::Crumble> {
+        let Rope::Stuck {
+            at,
+            crack: true,
+            age,
+            ..
+        } = s.rope
+        else {
+            return None;
+        };
+        let far = (at - c.mid()).length();
+        let k = f32::from(age) / f32::from(T.strain);
+        let seed = (c.0 * 7 + c.1 * 3) as f32;
+        (far < 260.).then(|| prop::Crumble::at(far, k, self.time as f32, seed))
+    }
+    /// 뜯기는 기둥에서 가루와 돌 부스러기가 떨어진다.
+    fn grit(&mut self, s: &Stage) {
+        let Rope::Stuck {
+            at, crack: true, ..
+        } = s.rope
+        else {
+            return;
+        };
+        for c in super::map::Map::cover(at - Vec2::splat(200.), Vec2::splat(400.)) {
+            if s.map.get(c) != Tile::Crack {
+                continue;
+            }
+            let open = self.crumble(s, c).map_or(0., |k| k.open);
+            if self.bits.rnd(0., 1.) > open * 0.3 {
+                continue;
+            }
+            let side = if self.bits.rnd(0., 1.) < 0.5 { -1. } else { 1. };
+            let p = c.mid() + vec2(side * TILE * 0.52, self.bits.rnd(-16., 16.));
+            let v = vec2(side * self.bits.rnd(0.4, 1.6), self.bits.rnd(-1., 0.5));
+            let size = self.bits.rnd(4., 5. + 5. * open);
+            self.bits.add(Bit::new(p, v, 40., size, PALE, Look::Chunk));
         }
     }
     /// 지금 화면에 맞는 그림과 그 배율.
@@ -1270,10 +1394,10 @@ impl Show {
         let a = Cell::at(left - vec2(0., 20.));
         let b = Cell::at(left + size);
         self.behind(s, a, b);
-        self.tiles(s, a, b);
+        self.tiles(s, a, b, alpha);
         let visible = |p: Vec2| (p - c).abs().cmple(size * 0.5 + Vec2::splat(220.)).all();
-        for b in s.bells.iter().filter(|b| visible(b.at)) {
-            self.bell(s, b);
+        for (i, b) in s.bells.iter().enumerate().filter(|(_, b)| visible(b.at)) {
+            self.bell(s, i, b, alpha);
         }
         for q in s.slabs.iter().filter(|q| q.falling) {
             let at = mix(q.was, q.at, alpha);
@@ -1367,7 +1491,7 @@ impl Show {
             }
         }
     }
-    fn tiles(&self, s: &Stage, a: Cell, b: Cell) {
+    fn tiles(&self, s: &Stage, a: Cell, b: Cell, alpha: f32) {
         let m = &s.map;
         for y in a.1..=b.1 {
             for x in a.0..=b.0 {
@@ -1381,26 +1505,30 @@ impl Show {
                         let mut p = sheet::PLANK;
                         p.x += x.rem_euclid(2) as f32 * 96.;
                         p.w = 96.;
-                        self.part(p, at, 0., false, vec2(1., 1.), WHITE);
+                        if !self.props.bent() {
+                            self.part(p, at, 0., false, vec2(1., 1.), WHITE);
+                            continue;
+                        }
+                        // 밟힌 자리가 휜다. 네 쪽으로 나눠 조금씩 내려 그린다.
+                        p.w = 24.;
+                        for i in 0..4 {
+                            let q = at + vec2(i as f32 * 10., 0.);
+                            let sag = self.props.sag(q + vec2(5., 0.), alpha);
+                            self.part(p, q + vec2(0., sag), 0., false, Vec2::ONE, WHITE);
+                            p.x += 24.;
+                        }
                     }
                     Tile::Crack => {
                         let mut p = sheet::PILLAR;
                         p.x += (x + y).rem_euclid(2) as f32 * 96.;
                         p.w = 96.;
-                        // 걸려서 뜯기는 동안 떤다.
-                        let mut off = Vec2::ZERO;
-                        if let Rope::Stuck {
-                            at: q,
-                            crack: true,
-                            age,
-                            ..
-                        } = s.rope
-                        {
-                            if (q - c.mid()).length() < 260. {
-                                off.x = (self.time as f32 * 2.7).sin() * (1. + age as f32 * 0.16);
-                            }
-                        }
+                        // 걸려서 뜯기는 동안 바늘이 박힌 곳부터 떨고 금이 벌어진다.
+                        let k = self.crumble(s, c);
+                        let off = k.as_ref().map_or(Vec2::ZERO, |k| k.off);
                         self.part(p, at + off, 0., false, Vec2::ONE, WHITE);
+                        if let Some(k) = k.filter(|k| k.open > 0.) {
+                            split(at + off, c, k.open);
+                        }
                     }
                     Tile::Slab => {
                         self.cell(sheet::STONE, c, at, color_u8!(255, 244, 214, 255));
@@ -1454,9 +1582,8 @@ impl Show {
             draw_line(x, at.y - 12., x, at.y - 70., 3., fade(PALE, 0.4));
         }
     }
-    fn bell(&self, s: &Stage, b: &super::Bell) {
-        let sway = b.sway as f32 / 120.;
-        let turn = (b.sway as f32 * 0.32).sin() * 0.5 * sway;
+    fn bell(&self, s: &Stage, i: usize, b: &super::Bell, alpha: f32) {
+        let turn = self.props.turn(i, alpha);
         let top = b.at - vec2(0., 24.);
         let wood = color_u8!(186, 142, 74, 255);
         let hung = s.map.ray(top, vec2(0., -1.), 360.);
@@ -1478,8 +1605,13 @@ impl Show {
             }
         }
         let up = hung.map_or(top.y - 34., |r| r.0.y);
-        draw_line(top.x, up, top.x, top.y, 7., INK);
-        draw_line(top.x, up, top.x, top.y, 3., wood);
+        // 줄도 함께 기운다. 긴 줄에서도 종이 제자리에서 멀리 벗어나지는 않는다.
+        let long = top.y - up;
+        let lean = (turn * 0.45).clamp(-12. / long.max(12.), 12. / long.max(12.));
+        let hook = vec2(top.x, up);
+        let top = hook + Vec2::from_angle(lean).rotate(vec2(0., long));
+        draw_line(hook.x, hook.y, top.x, top.y, 7., INK);
+        draw_line(hook.x, hook.y, top.x, top.y, 3., wood);
         if !b.rung {
             // 아직 울리지 않은 종은 숨 쉬듯 빛난다.
             let k = 0.5 + 0.5 * (self.time as f32 * 0.07).sin();
@@ -1659,10 +1791,12 @@ impl Show {
             draw_line(a.x, a.y, b.x, b.y, w + 4., INK);
             draw_line(a.x, a.y, b.x, b.y, w, c);
         };
+        // 새로 겨눈 자리에서 표시가 짧게 조여든다.
+        let wide = self.focus.wide(alpha);
         match aim.mark {
             Mark::Wall => {
-                draw_circle_lines(to.x, to.y, 11., 7., INK);
-                draw_circle_lines(to.x, to.y, 10., 3., PALE);
+                draw_circle_lines(to.x, to.y, 11. + wide, 7., INK);
+                draw_circle_lines(to.x, to.y, 10. + wide, 3., PALE);
                 draw_circle(to.x, to.y, 3., PALE);
             }
             Mark::Crack => {
@@ -1670,13 +1804,13 @@ impl Show {
                 for i in 0..8 {
                     let a = i as f32 * TAU / 8.;
                     let (u, v) = (Vec2::from_angle(a), Vec2::from_angle(a + TAU / 16.));
-                    let (r, k) = (17. + 4. * beat, 27. + 5. * beat);
+                    let (r, k) = (17. + 4. * beat + wide, 27. + 5. * beat + wide);
                     both(to + u * r, to + v * k, 4., HOT);
                     both(to + v * k, to + Vec2::from_angle(a + TAU / 8.) * r, 4., HOT);
                 }
             }
             Mark::Crab(i) | Mark::Guard(i) => {
-                let half = s.foes[i].size() * 0.5 + Vec2::splat(11. + 4. * beat);
+                let half = s.foes[i].size() * 0.5 + Vec2::splat(11. + 4. * beat + wide);
                 for (x, y) in [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.)] {
                     let c = to + half * vec2(x, y);
                     both(c, c - vec2(x * 15., 0.), 4., HOT);
@@ -1695,10 +1829,10 @@ impl Show {
                     both(c + n * 8. * k, c - n * 5. * k - side, 4., HOT);
                 }
             }
-            Mark::Bell(_) => draw_circle_lines(to.x, to.y, 40. + 5. * beat, 4., HOT),
+            Mark::Bell(_) => draw_circle_lines(to.x, to.y, 40. + 5. * beat + wide, 4., HOT),
             Mark::Empty => {
                 for k in [-1., 1.] {
-                    let v = vec2(7., 7. * k);
+                    let v = vec2(7., 7. * k) * (1. + wide * 0.06);
                     draw_line(
                         to.x - v.x,
                         to.y - v.y,
@@ -1761,7 +1895,7 @@ impl Show {
             let d = tip - hand;
             // 고리가 앞서 끌려오므로 바늘 끝은 늘 손의 반대쪽을 본다.
             let turn = l.turn + ease_turn(d.to_angle() - l.turn);
-            self.strand(s, hand, tip, turn, |k, far| l.bow(k, far, alpha));
+            self.strand(s, hand, tip, (turn, 0.), |k, far| l.bow(k, far, alpha));
             return;
         }
         if matches!(s.rope, Rope::Idle) {
@@ -1770,7 +1904,12 @@ impl Show {
         let (from, tip, turn, slack) = self.point(s, alpha);
         let turn = if self.reeling { self.needle } else { turn };
         let sag = (slack * 0.4).min(60.);
-        self.strand(s, from, tip, turn, |k, far| {
+        // 손이 바늘에 바짝 붙으면 바늘은 돌 속으로 더 깊이 박힌다. 고리가 얼굴 앞에 늘어지지 않는다.
+        let deep = match s.rope {
+            Rope::Stuck { foe: None, .. } => (30. - (tip - from).length()).clamp(0., 19.),
+            _ => 0.,
+        };
+        self.strand(s, from, tip, (turn, deep), |k, far| {
             (self.line.bow(k, far, alpha), sag * (k * PI).sin())
         });
     }
@@ -1780,11 +1919,11 @@ impl Show {
         s: &Stage,
         from: Vec2,
         tip: Vec2,
-        turn: f32,
+        (turn, deep): (f32, f32),
         bow: impl Fn(f32, f32) -> (f32, f32),
     ) {
         // 줄은 바늘 끝이 아니라 그 뒤의 고리에 묶여 있다.
-        let ring = tip + Vec2::from_angle(turn).rotate(RING);
+        let ring = tip + Vec2::from_angle(turn).rotate(RING + vec2(deep, 0.));
         let near = (tip - from).length() / RING.length();
         let d = mix(tip, ring, near.min(1.)) - from;
         let (far, across) = (d.length(), d.normalize_or_zero().perp());
@@ -1832,7 +1971,12 @@ impl Show {
             );
             draw_line(a.x, a.y, b.x, b.y, 1.8, PALE);
         }
-        self.part(sheet::NEEDLE, tip, turn, false, Vec2::splat(1.1), WHITE);
+        let mut needle = sheet::NEEDLE;
+        let hidden = deep * DENSE / 1.1;
+        needle.w -= hidden;
+        needle.px -= hidden;
+        needle.py += hidden * 0.12;
+        self.part(needle, tip, turn, false, Vec2::splat(1.1), WHITE);
     }
     /// 16 columns of 128 px cells. Pose interpolation is baked in tools/hero_motion.
     /// 공중에서 다 벤 뒤에 내려앉는 중이다. 맞는 네모가 이미 없으니 벌떡 서지 않고
@@ -1918,7 +2062,11 @@ impl Show {
     fn bare(&self, s: &Stage, alpha: f32) -> cel::Pose {
         let h = &s.hero;
         let at = mix(h.was, h.at, alpha);
-        let foot = at + vec2(BODY.x * 0.5 + self.flinch.buzz(), BODY.y);
+        let mut foot = at + vec2(BODY.x * 0.5 + self.flinch.buzz(), BODY.y);
+        if h.ground && matches!(s.rope, Rope::Idle) {
+            // 휜 널빤지를 딛고 함께 내려간다.
+            foot.y += self.props.sag(foot, alpha).max(0.);
+        }
         let index = self.pose(s, alpha);
         let tint = if self.flinch.press(0.) >= 1. {
             // 맞은 순간의 몸짓은 옅어지지 않고 또렷이 보인다.
