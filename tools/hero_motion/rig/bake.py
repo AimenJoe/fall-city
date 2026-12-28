@@ -72,6 +72,34 @@ def boot(j, x, z=0, pitch=0, yaw=0):
     )
 
 
+def lead_rise(B, tick):
+    """Stage the combo lift in screen space before the two-hand catch.
+    Directions are relative to the moving shoulder, not screen coordinates.
+    Leave entry, wrist roll, and the support hand on the authored path.
+    """
+    # Upper arm, forearm, extra blade lag in degrees. Extend as the
+    # forearm overtakes the elbow, then rejoin the original catch.
+    keys = {
+        1: ((0.22, -0.21, -0.084), (0.21, 0.303, -0.094), -5),
+        2: ((0.27, -0.15, 0.070), (0.229, 0.156, -0.284), 0),
+        3: ((0.27, -0.087, 0.147), (0.37, 0.02, -0.189), 5),
+        4: ((0.252, -0.065, 0.191), (0.343, -0.018, -0.034), 3),
+        5: ((0.235, -0.052, 0.210), (0.293, -0.023, 0.119), 1),
+    }
+    if tick not in keys:
+        return
+    upper, lower, lag = keys[tick]
+    shoulder = B["Arm.R"].translation
+    elbow = shoulder + 0.319 * V(upper).normalized()
+    grip = B["Hand.R"]
+    span = (grip.translation - B["Forearm.R"].translation).length
+    wrist = elbow + span * V(lower).normalized()
+    grip = T(wrist) @ Y(lag) @ grip.to_3x3().to_4x4()
+    B["Hand.R"] = grip
+    B["Arm.R"] = link(shoulder, elbow)
+    B["Forearm.R"] = link(elbow, wrist)
+
+
 def attack(hit, i):
     B = (
         pose(
@@ -98,6 +126,9 @@ def attack(hit, i):
         if hit == 1
         else follow(rise if hit == 2 else slam, i)
     )
+
+    if hit == 2:
+        lead_rise(B, i)
 
     def curve(*knots):
         return herm(i, knots)
@@ -184,6 +215,15 @@ if "attacks" in sys.argv:
         for hit, n in enumerate((17, 17, 24), 1)
         for i in range(n)
     ]
+    # Check the final world pose, including vertical travel of the pelvis.
+    lift = [B for hit, _, B in poses if hit == 2]
+    elbow = [B["Forearm.R"].translation.z for B in lift]
+    hand = [B["Hand.R"].translation.z for B in lift]
+    tip = [(B["Hand.R"] @ V((0.793, 0, 0))).z for B in lift]
+    assert elbow[0] < elbow[1] < elbow[2] < elbow[3]
+    assert hand[1] < hand[0] and tip[2] < tip[1] < tip[0]
+    assert elbow[2] - hand[2] > 0.25 and hand[3] < elbow[3] < hand[4]
+    assert tip[3] > tip[2] + 0.6
     for hit, i, B in poses:
         print(
             "WEIGHT",

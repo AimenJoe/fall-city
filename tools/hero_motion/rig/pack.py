@@ -47,7 +47,21 @@ emit(root / "src/hook/cel_map.rs", rs)
 emit(root / "web/sprites/cel-map.js", js)
 if "--check" in sys.argv:
     sys.exit()
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
+
+
+def silhouette(cell):
+    """Ink behind coverage only. One solid texel, a soft outer fraction."""
+    alpha = cell.getchannel("A")
+    mask = alpha.point(lambda a: 0 if a < 48 else min(255, a * 2))
+    core = mask.filter(ImageFilter.MaxFilter(3))
+    fringe = mask.filter(ImageFilter.MaxFilter(5))
+    ink = Image.new("RGBA", cell.size, (10, 18, 36, 0))
+    ink.putalpha(Image.blend(core, fringe, 0.29).point(lambda a: round(a * 0.86)))
+    ink.alpha_composite(cell)
+    x, y, right, bottom = ink.getchannel("A").point(lambda a: 255 * (a > 8)).getbbox()
+    assert min(x, y, cell.width - right, cell.height - bottom) >= 1
+    return ink
 
 
 def loose(cell):
@@ -82,5 +96,5 @@ for name, n, w, h, cols in [
             assert abs(b - 2 * (h - 41)) <= (8 if i in (108, 116) else 4), (i, b)
         cell = frame.resize((w, h), Image.Resampling.LANCZOS)
         assert loose(cell) < 9, (name, i, loose(cell))
-        sheet.paste(cell, (i % cols * w, i // cols * h))
+        sheet.paste(silhouette(cell), (i % cols * w, i // cols * h))
     sheet.save(out / (("cels" if name == "moves" else name) + ".png"))
