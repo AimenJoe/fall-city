@@ -108,6 +108,19 @@ impl GlCache {
         self.bind_texture(slot_index, self.stored_target, self.stored_texture);
     }
 
+    /// GL unbinds a texture when it is deleted. Forget it here too, or the next
+    /// store/restore pair binds a name that no longer exists.
+    pub fn forget_texture(&mut self, texture: GLuint) {
+        for t in &mut self.textures {
+            if t.texture == texture {
+                *t = CachedTexture {
+                    target: 0,
+                    texture: 0,
+                };
+            }
+        }
+    }
+
     pub fn clear_buffer_bindings(&mut self) {
         self.bind_buffer(GL_ARRAY_BUFFER, 0, None);
         self.vertex_buffer = 0;
