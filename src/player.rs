@@ -289,7 +289,10 @@ impl Player {
         self.hurt = self.hurt.saturating_sub(1);
         self.cooldown = self.cooldown.saturating_sub(1);
         self.dash_invul = self.dash_invul.saturating_sub(1);
-        self.slip = self.slip.saturating_sub(1);
+        // 다 물러난 뒤에는 문지기의 공격이 끝날 때까지 기다려 준다. 일찍 물러난 손도 헛친 빈틈에 파고든다.
+        if !(self.wary && self.dash == 0) {
+            self.slip = self.slip.saturating_sub(1);
+        }
         self.brace = self.brace.saturating_sub(1);
         self.calm = self.calm.saturating_add(1);
         // 마구 누르는 손은 쳐내지 못한다. 때를 보고 한 번 눌러야 한다.

@@ -443,3 +443,46 @@ fn a_riposte_waits_out_the_gatekeeper() {
         assert!(cut > 40, "{pattern:?} {cut}");
     }
 }
+/// 문지기의 예고를 보고 아무리 일찍 물러났어도, 헛친 바로 뒤에 베면 파고들어 맞힌다.
+#[test]
+fn an_early_retreat_still_earns_the_riposte() {
+    for pattern in [Pattern::Slam, Pattern::Double] {
+        for gap in [60., 90., 105.] {
+            for react in 12..=if pattern == Pattern::Slam { 38 } else { 26 } {
+                for late in [0, 10] {
+                    let mut w = duel(Kind::Boss, pattern, gap, 480.);
+                    let hp = w.enemies[0].hp;
+                    let (mut n, mut open) = (0, 0);
+                    while open < 30 {
+                        let over = w.enemies[0].phase == Phase::Recover;
+                        step(
+                            &mut w,
+                            Actions {
+                                dodge: n == react,
+                                attack: over && open == late,
+                                ..Default::default()
+                            },
+                        );
+                        n += 1;
+                        open += i32::from(over);
+                    }
+                    let hit = w.enemies[0].hp < hp && w.player.hp == 6;
+                    assert!(hit, "{pattern:?} {gap} {react} {late}");
+                }
+            }
+        }
+    }
+}
+/// 헛친 뒤의 빈틈까지 보내면 파고들 수 없다. 기다려 주는 것은 치는 동안뿐이다.
+#[test]
+fn the_riposte_does_not_wait_forever() {
+    let mut w = duel(Kind::Boss, Pattern::Slam, 90., 480.);
+    for n in 0..200 {
+        step(&mut w, if n == 20 { dodge(0.) } else { push(0.) });
+        if w.enemies[0].phase == Phase::Recover && w.enemies[0].age > 41 {
+            assert!(!w.player.slips());
+            return;
+        }
+    }
+    panic!();
+}
