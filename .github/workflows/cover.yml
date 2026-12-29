@@ -23,7 +23,7 @@ jobs:
           target: google_apis
           profile: Galaxy Nexus
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: node tools/check/cover2.mjs
+          script: node tools/check/cover.mjs
       - if: always()
         run: |
           pip install -q --break-system-packages pillow
