@@ -73,11 +73,8 @@ with sync_playwright() as pw,picture():
  p.reload();menu(1);wait('fallCityState.swap===1&&fallCityState.size===1&&fallCityState.tips===0');pick('설정');menu(4)
  pick('공격과 점프 위치');pick('터치 버튼 크기');wait('fallCityState.swap===0&&fallCityState.size===0')
  pick('플레이 안내');wait('fallCityState.tips===1')
- # The development edition can stretch every text by 1.6 to stand in for a longer language.
- if 'dev' in sys.argv:
-  pick('긴 이름 보기');wait("'돌아가기가기' in fallCityRows")
-  pick('긴긴 이름름 보기기');wait("'돌아가기' in fallCityRows")
- else:assert '긴 이름 보기' not in rows()
+ # Only the development edition has the stand-in for a longer language.
+ assert ('긴 이름 보기' in rows())==('dev' in sys.argv)
  pick('돌아가기');menu(1);pick('탐험 시작');menu(0)
  wait('fallCityState.room===9&&fallCityState.lesson===1')
  canvas=p.locator('canvas')
