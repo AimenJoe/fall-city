@@ -144,6 +144,19 @@ pub(super) fn aloft(s: &Stage, footing: &Footing) -> bool {
     !s.hero.ground || hangs(s, footing)
 }
 
+/// 땅에서 줄에 끌려 앞으로 미끄러지는가. 발이 따라갈 수 없는 빠르기라 뛰지 않는다.
+pub(super) fn towed(s: &Stage) -> bool {
+    let h = &s.hero;
+    h.ground && matches!(s.rope, Rope::Stuck { .. }) && h.v.x * h.face > 5.5
+}
+
+/// 던진 자세에서 두 틱씩 뒤로 누우며 앞에 든 검을 등 뒤로 넘긴다. 칸과 그 칸이 시작하는 틱.
+pub(super) const DRAG: [(u8, usize); 5] = [(1, 100), (3, 220), (5, 221), (7, 222), (12, 223)];
+/// 다 누운 뒤에는 마지막 두 장을 오가며 버틴다.
+pub(super) fn drag_cell(n: u8) -> Option<usize> {
+    DRAG.iter().rev().find(|d| d.0 <= n).map(|d| d.1)
+}
+
 /// 땅에서 갈고리를 지나쳐 줄이 등 뒤로 넘어갔는가. 앞으로 뻗은 손에서 줄이 나오면
 /// 몸을 꿰뚫어 보이므로 등에서 끌고 간다.
 pub(super) fn trails(s: &Stage, footing: &Footing) -> bool {
@@ -1212,7 +1225,7 @@ pub(super) fn wielded(s: &Stage, pose: &Pose) -> (f32, Option<usize>) {
 fn front(cell: usize) -> bool {
     matches!(
         cell,
-        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191 | 218
+        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191 | 218 | 220
     )
 }
 
@@ -1230,7 +1243,7 @@ fn kind(cell: usize) -> u8 {
         70..=77 => 8,
         78..=93 => 9,
         94..=99 | 192..=196 => 10,
-        100..=116 => 11,
+        100..=116 | 220..=223 => 11,
         141..=146 | 199..=200 => 12,
         147..=158 => 13,
         159..=171 => 14,
@@ -1253,7 +1266,7 @@ pub(super) fn lead(s: &Stage, pose: &Pose) -> (Option<Vec2>, Vec2) {
     };
     let fist = match f.cell {
         _ if f.sheet != Sheet::Moves => None,
-        32..=37 | 100..=116 => Some(REACH),
+        32..=37 | 100..=116 | 220..=223 => Some(REACH),
         187 => Some(LOWER[0].1),
         188 => Some(LOWER[1].1),
         // 공중에서 돌아서는 동안에도 고리를 놓지 않는다.
@@ -1413,7 +1426,7 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 220),
+            (Sheet::Moves, 224),
             (Sheet::Arc, 51),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),
@@ -1450,6 +1463,24 @@ mod tests {
                     assert!(b.distance(pose.pivot - vec2(delta.y, delta.x)) < 0.001);
                 }
             }
+        }
+    }
+    /// 칸을 새로 더하면 챙의 자리도 함께 잰다. 끌려가는 네 장에서도 챙은 머리에 붙어 앞을 본다.
+    #[test]
+    fn every_painted_cell_knows_where_the_brim_sits() {
+        assert_eq!(cel_map::BROW.len(), cel_map::GRIP.len());
+        assert_eq!(cel_map::BROW.len(), cel_map::NECK.len());
+        let seat = |cell: usize| {
+            // 챙은 1m의 백분의 일로, 목은 화면의 크기로 재어 있다.
+            let [x, y, a, b, ..] = cel_map::BROW[cell].map(|n| f32::from(n) * 0.42 * 1.2);
+            let [u, v, _] = cel_map::NECK[cell];
+            (vec2(x - u, y - v), vec2(a - x, b - y))
+        };
+        let (still, front) = seat(DRAG[0].1);
+        for (_, cell) in DRAG {
+            let (at, brim) = seat(cell);
+            assert!(at.distance(still) < 3., "{cell}: {at}");
+            assert!(brim.distance(front) < 2., "{cell}: {brim}");
         }
     }
     /// 땅을 딛고 창을 끌거나 돌릴 때 창끝이 돌 속으로 들어가지 않는다. 손과 칼을 덮는 자리는 그대로다.
@@ -1749,7 +1780,7 @@ mod tests {
             assert_eq!(painted_cell(i, 0), if i < 8 { i } else { 109 + i });
         }
         let sheet = include_bytes!("../../../assets/hook/cels.png");
-        assert_eq!(&sheet[20..24], &(192u32 * 20).to_be_bytes());
+        assert_eq!(&sheet[20..24], &(192u32 * 21).to_be_bytes());
         for i in 32..304 {
             // 줄을 쥔 칸(100~186)은 줄이 있을 때만 쓴다.
             let roped = (100..187).contains(&painted_cell(i, 5));
