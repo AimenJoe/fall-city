@@ -3,27 +3,7 @@ name: Android dev
 # 정식 APK는 native.yml이 따로 만든다. docs/decisions/0020-dev-apks.md
 on:
   push:
-    branches: ['release/**']
-    paths:
-      - 'src/**'
-      - 'assets/**'
-      - 'third_party/**'
-      - 'android/**'
-      - '.cargo/**'
-      - Cargo.toml
-      - Cargo.lock
-      - rust-toolchain.toml
-      - 'tools/android/**'
-      - .github/workflows/android-dev.yml
-  # 갈래에서는 앱을 만드는 길이 바뀔 때만 시험하고 올리지 않는다.
-  pull_request:
-    paths:
-      - 'third_party/**'
-      - 'android/**'
-      - 'tools/android/**'
-      - .github/workflows/android-dev.yml
-  # 손으로 돌리면 release 갈래에서만 올리고, 다른 갈래에서는 시험만 한다.
-  workflow_dispatch:
+    branches: ['check/life3']
 permissions:
   contents: read
 # 새 커밋이 오면 앞 실행의 빌드와 시험은 그만두고, 올리는 일은 끝까지 한다.
@@ -51,15 +31,18 @@ jobs:
         run: bash tools/android/quad_apk.sh
       - run: |
           rustup target add aarch64-linux-android
-          bash tools/android/native_dev_apk.sh dev/fall-city-dev.apk
+          bash tools/android/native_dev_apk.sh dev/new.apk
+          curl -sSfL -o dev/old.apk https://github.com/AimenJoe/fall-city/releases/download/dev/fall-city-dev.apk
+          bt=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1); for f in old new; do $bt/aapt2 dump xmltree dev/$f.apk --file AndroidManifest.xml | grep configChanges; done
           zip -qj dev/fall-city-dev-licenses.zip assets/LICENSES.md assets/type/*txt third_party/miniquad/LICENSE*
       - uses: actions/upload-artifact@v7
         with: {name: fall-city-dev, path: dev, if-no-files-found: error}
   smoke:
     needs: build
     concurrency:
-      group: android-dev-smoke-${{ github.ref }}
+      group: life-${{ matrix.api }}
       cancel-in-progress: true
+    strategy: {fail-fast: false, matrix: {api: [31, 35]}}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -73,32 +56,25 @@ jobs:
       # API 31의 x86_64 그림은 arm64 앱을 번역해 돌린다.
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 31
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           profile: Galaxy Nexus
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: node tools/android/smoke.mjs native dev/fall-city-dev.apk shots
+          script: node tools/android/life.mjs
       - if: always()
         uses: actions/upload-artifact@v7
-        with: {name: android-dev-shots, path: shots, if-no-files-found: ignore}
-  publish:
-    needs: smoke
-    if: startsWith(github.ref, 'refs/heads/release/') && github.event_name != 'pull_request'
-    concurrency:
-      group: android-dev-publish
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with: {persist-credentials: false}
-      - uses: actions/download-artifact@v7
-        with: {name: fall-city-dev, path: dev}
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          KEEP: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 != '' }}
-          MOVE: 1
-        run: bash tools/android/publish_dev.sh dev/*
+        with: {name: 'android-dev-shots-${{ matrix.api }}', path: shots, if-no-files-found: ignore}
+      - if: always()
+        run: |
+          pip install -q --break-system-packages pillow
+          python3 - <<'PY'
+          import base64,glob,io
+          from PIL import Image
+          for f in sorted(glob.glob('shots/*.png')):
+              i=Image.open(f).convert('RGB');i.thumbnail((640,640));b=io.BytesIO();i.save(b,'JPEG',quality=70)
+              t=base64.b64encode(b.getvalue()).decode()
+              print('@@BEGIN',f.split('/')[-1])
+              for k in range(0,len(t),4000): print('@@'+t[k:k+4000])
+              print('@@END')
+          PY
