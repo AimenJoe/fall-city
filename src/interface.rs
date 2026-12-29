@@ -149,7 +149,8 @@ pub fn below_corner(at: Vec2, r: f32, width: f32) -> Vec2 {
         }
     })
 }
-/// 갈고리 버튼의 차례.
+/// 회피와 갈고리 버튼의 차례.
+const DODGE: usize = 2;
 const HOOK: usize = 4;
 /// 터치 버튼의 자리와 반지름. 차례는 공격, 점프, 회피, 잔상, 갈고리다.
 fn button(width: f32, large: bool, i: usize) -> (Vec2, f32) {
@@ -823,8 +824,23 @@ impl Panel {
         }
         None
     }
+    /// 처음 몇 번 겨누는 동안인가. 이때는 쏘지 않고 거두는 회피 버튼도 함께 빛난다.
+    fn first_aims(w: &World) -> bool {
+        w.route.room == Room::A && w.line.hooks < 3 && w.line.focus.steady()
+    }
     fn hint(&self, w: &World) -> (&'static str, Option<usize>) {
         use crate::guide::Step::*;
+        if Self::first_aims(w) {
+            // 처음 몇 번 겨누는 동안에는 쏘지 않고 거두는 법도 함께 보인다.
+            return (
+                self.device(
+                    "떼면 걸립니다 / 회피로 취소",
+                    "떼면 걸립니다 / B로 취소",
+                    "떼면 걸립니다 / K로 취소",
+                ),
+                Some(4),
+            );
+        }
         const BACK: (&str, Option<usize>) = ("마지막 거점에서 다시 시작합니다", None);
         if w.line.hero.down > 0 {
             return BACK;
@@ -849,27 +865,6 @@ impl Panel {
         if self.guide.step(w) == Return {
             return BACK;
         }
-        if w.route.room == Room::A && w.line.hooks < 3 && w.line.focus.steady() {
-            // 처음 몇 번 겨누는 동안에는 쏘지 않고 거두는 법도 함께 보인다.
-            return (
-                self.device(
-                    "떼면 걸립니다 / 회피로 취소",
-                    "떼면 걸립니다 / B로 취소",
-                    "떼면 걸립니다 / K로 취소",
-                ),
-                Some(4),
-            );
-        }
-        if self.guide.high(w) {
-            return (
-                self.device(
-                    "높은 곳은 왼쪽 원을 위로 밀고 갈고리",
-                    "높은 곳은 스틱을 위로 밀고 Y",
-                    "높은 곳은 위쪽을 누르고 I",
-                ),
-                Some(4),
-            );
-        }
         // 세 번 맞힌 바로 그때 한 번 알려 준다. 써 보면 더 띄우지 않는다.
         if w.echo.shade.marks() == crate::shade::MARKS
             && w.fight.seen & (1 << crate::combat::Move::Shade as u32) == 0
@@ -886,6 +881,17 @@ impl Panel {
         }
         if let Some((tip, key)) = Self::tip(w) {
             return (tip, Some(key));
+        }
+        // 처음 한 번만 나오는 안내를 가리지 않게, 헛쏠 때마다 나오는 이것은 그 아래에 둔다.
+        if self.guide.high(w) {
+            return (
+                self.device(
+                    "높은 곳은 왼쪽 원을 위로 밀고 갈고리",
+                    "높은 곳은 스틱을 위로 밀고 Y",
+                    "높은 곳은 위쪽을 누르고 I",
+                ),
+                Some(4),
+            );
         }
         if w.route.room == Room::F
             && !w.route.gate
@@ -1213,7 +1219,7 @@ impl Panel {
             if act == 3 {
                 Self::marks(w, p + vec2(0., r + 13.), 22.);
             }
-            if show && key == Some(act) {
+            if show && (key == Some(act) || act == DODGE && Self::first_aims(w)) {
                 ring(p, r - 2., 2. + pulse * 3., WHITE);
             }
             if act == 2 && w.player.cooldown > 0 {
@@ -1482,6 +1488,35 @@ mod tests {
                     assert!(near > all[4].1, "{large} {x} {me}");
                 }
             }
+        }
+    }
+    /// 처음 겨누는 동안에는 땅에서도 줄에서도 거두는 법을 알릴 때다.
+    #[test]
+    fn the_first_aims_say_how_to_cancel() {
+        use crate::{input::Actions, tuning::Tuning, world::World};
+        let mut w = World::new(crate::scene::Scene::Explore);
+        w.player.body.x = 440.;
+        let go = |w: &mut World, hook: bool, held: bool| {
+            let a = Actions {
+                hook,
+                hook_held: held,
+                lean: vec2(0.34, -0.94),
+                ..Default::default()
+            };
+            w.heed(&a, 1. / 60., false);
+            w.step(a, Tuning::default());
+        };
+        for hang in [false, true] {
+            assert_eq!(w.line.hanging(), hang);
+            go(&mut w, true, true);
+            for _ in 0..20 {
+                go(&mut w, false, true);
+            }
+            assert!(Panel::first_aims(&w), "{hang}");
+            for _ in 0..60 {
+                go(&mut w, false, false);
+            }
+            assert!(!Panel::first_aims(&w), "{hang}");
         }
     }
     /// 겨눈 자리가 화면 안에 있는가. 엄지를 비켜 카메라가 옆으로 가도 걸릴 곳은 보여야 한다.

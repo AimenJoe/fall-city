@@ -440,13 +440,22 @@ impl Stage {
         }
         // 조금 빗나가게 겨눈 적은 길을 굽혀 맞힌다. 그 길에 다른 것이 먼저 닿으면 잡지 않는다.
         let mut best: Option<(f32, Aim)> = None;
-        for f in self
+        for (i, f) in self
             .foes
             .iter()
-            .filter(|f| f.alive() && f.mood != Mood::Flung)
+            .enumerate()
+            .filter(|(_, f)| f.alive() && f.mood != Mood::Flung)
         {
             let d = f.mid() - from;
-            let (far, angle) = (d.length(), dir.angle_between(d).abs());
+            let (far, mut angle) = (d.length(), dir.angle_between(d).abs());
+            // 앞 화면에서 잡고 있던 적은 조금 더 벗어나야 놓는다. 끝에서 벽과 번갈아 잡히지 않게 한다.
+            let mark = match f.kind {
+                Kind::Crab => Mark::Crab(i),
+                Kind::Guard => Mark::Guard(i),
+            };
+            if self.holds(mark) {
+                angle = (angle - T.clutch).max(0.);
+            }
             if !(1. ..=T.range).contains(&far) || angle >= NEAR {
                 continue;
             }

@@ -1067,6 +1067,64 @@ fn a_tap_drags_level_and_lets_go_before_the_line_gets_steep() {
         println!("끌려가는 줄의 가장 가파른 각도 {steep:.0}도");
     }
 }
+/// 적이 있는 다섯 장면에서 적의 끝 가까이를 겨눈다. 표시가 적과 벽, 적과 적 사이를 옮겨 간 장과,
+/// 그 가운데 열 장 안에 되돌아온 깜박임을 센다.
+fn fickle(turn: f32) -> (u32, u32) {
+    let foe = |m: Mark| match m {
+        Mark::Crab(i) | Mark::Guard(i) => Some(i),
+        _ => None,
+    };
+    let (mut moves, mut blinks, mut all) = (0, 0, 0);
+    let mut dice = Dice(41);
+    for scenario in [1, 2, 4, 5, 10] {
+        for run in 0..120 {
+            let mut l = Live::new(scenario);
+            let at = l.w.enemies[dice.pick(0., l.w.enemies.len() as f32) as usize].body;
+            l.w.player.body.x = (at.x + dice.pick(-330., 330.)).clamp(20., 900.);
+            if run % 2 > 0 {
+                l.go(up(dice.pick(45., 135.), 1.), Some(1), Default::default());
+                l.idle(dice.pick(25., 60.) as u32);
+            }
+            l.idle(2);
+            let me = l.w.line.hero.chest();
+            let to = vec2(at.x + at.w * 0.5, at.y + at.h * 0.5) - me;
+            let mid = (-to.y).atan2(to.x).to_degrees() + dice.pick(-22., 22.);
+            let way = if dice.unit() < 0.5 { -turn } else { turn };
+            let mut seen = vec![];
+            for i in 0..58 {
+                let deg = mid + way * (i as f32 / 60. - 0.5) + dice.pick(-1.5, 1.5);
+                l.go(up(deg, 1.), (i == 0).then_some(58), Default::default());
+                if !l.w.line.focus.steady() || l.w.line.focus.depth() < 0.5 {
+                    continue;
+                }
+                seen.push(foe(l.w.line.aim().mark));
+            }
+            all += seen.len();
+            for i in 1..seen.len() {
+                if seen[i] != seen[i - 1] {
+                    moves += 1;
+                    let back = seen[i + 1..seen.len().min(i + 10)].contains(&seen[i - 1]);
+                    blinks += u32::from(back);
+                }
+            }
+        }
+    }
+    println!("적 {turn}도/초: {all}장, 옮김 {moves}, 깜박임 {blinks}");
+    (moves, blinks)
+}
+/// 붙들기 전에는 옮김이 329·462·918·1268장, 깜박임이 147·126·100·273번이었다. 붙들면 235·363·874·1259장, 57·37·67·218번이다.
+#[test]
+fn a_foe_at_the_edge_does_not_flicker() {
+    for (turn, most, blink) in [
+        (0., 260, 70),
+        (25., 390, 50),
+        (90., 900, 80),
+        (240., 1290, 240),
+    ] {
+        let (moves, blinks) = fickle(turn);
+        assert!(moves <= most && blinks <= blink, "{turn}: {moves} {blinks}");
+    }
+}
 /// 공중에서 헛쏜 뒤 언제 다시 쳐도 그 틱에 새 갈고리가 나간다. 줄이 돌아오기를 기다리지 않는다.
 #[test]
 fn a_miss_never_makes_the_next_shot_wait() {

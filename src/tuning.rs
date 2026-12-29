@@ -137,6 +137,10 @@ pub struct Hook {
     pub cling: f32,
     /// 땅에서 옆으로 겨누던 것을 더 벗어나야 푸는 각도(도).
     pub level: f32,
+    /// 겨누는 동안 잡고 있던 적을 더 벗어나야 놓는 각도.
+    pub clutch: f32,
+    /// 땅에 내려서지 않고 둘째 갈고리부터 `regain`에 더 차는 집중.
+    pub bonus: f32,
     /// 점프로 끊을 때 적어도 이만큼은 위로 난다.
     pub hop: f32,
     /// 금 간 기둥이 버티는 시간.
@@ -191,6 +195,8 @@ pub const HOOK: Hook = Hook {
     early: 15,
     cling: 0.2,
     level: 3.,
+    clutch: 0.08,
+    bonus: 0.25,
     hop: 9.5,
     strain: 24,
     throw: 20.,
