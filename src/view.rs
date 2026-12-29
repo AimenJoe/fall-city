@@ -114,6 +114,7 @@ fn aim_line(r: Aabb, near: f32) {
     draw_rectangle(r.x, y - 1.5, r.w, 3., LIT);
 }
 /// 곧 맞을 자리. 바닥에 밝은 받침을 깔고 그 위를 옅게 채운다. 색을 빼고 봐도 갈리게 어두운 테를 두른다.
+/// 뛰어넘을 높이가 읽히게 위의 두 모서리만 꺾쇠로 짚는다. 위를 다 이으면 디딜 바닥처럼 보인다.
 fn omen(r: Aabb, near: f32) {
     let c = Color::new(1., 0.8, 0.4, 0.1 + 0.16 * near);
     draw_rectangle(r.x, r.y, r.w, r.h, c);
@@ -121,8 +122,13 @@ fn omen(r: Aabb, near: f32) {
     for (out, c) in [(2., INK), (0., LIT)] {
         let wide = 3. + out * 2.;
         draw_rectangle(r.x - out, foot - 3. - out, r.w + out * 2., wide, c);
-        for x in [r.x, r.right() - 3.] {
+        for (x, side) in [(r.x, 0.), (r.right() - 3., -9.)] {
             draw_rectangle(x - out, foot - tick - out, wide, tick + out * 2., c);
+            // 납작한 자리는 받침만으로 높이가 다 보인다.
+            if r.h > 40. {
+                draw_rectangle(x - out, r.y - out, wide, 12. + out * 2., c);
+                draw_rectangle(x + side - out, r.y - out, 12. + out * 2., wide, c);
+            }
         }
     }
 }
