@@ -8,6 +8,8 @@ pub struct Guide {
     attacked: bool,
     dodged: bool,
     echoed: bool,
+    /// 위에 걸어 매달려 봤다.
+    raised: bool,
     room: Option<Room>,
     deaths: u32,
     returning: bool,
@@ -41,8 +43,17 @@ impl Guide {
         self.attacked |= p.attack_age.is_some();
         self.dodged |= p.dash > 0;
         self.echoed |= w.echo.uses > 0;
+        self.raised |= w.line.hanging() && !p.grounded;
     }
 
+    /// 첫 방에서 위로 걸어 보기 전까지, 높은 곳으로 가는 법을 다른 안내와 번갈아 보인다.
+    pub fn high(&self, w: &World) -> bool {
+        let turn = w.ticks.checked_sub(100).is_some_and(|t| t % 480 < 240);
+        w.route.room == Room::A
+            && !self.raised
+            && !self.returning
+            && (turn || w.ticks >= 100 && self.step(w) == Step::Route)
+    }
     pub fn step(&self, w: &World) -> Step {
         use Step::*;
         let r = &w.route;
@@ -173,5 +184,37 @@ mod tests {
         );
         g.observe(&w);
         assert_eq!(g.step(&w), Step::Route);
+    }
+    /// 높은 곳으로 가는 법은 위에 걸어 보기 전까지 남고, 다른 안내와 번갈아 보인다.
+    #[test]
+    fn the_way_up_stays_until_a_hook_holds_me_up() {
+        let mut g = Guide::default();
+        let mut w = World::new(Scene::Explore);
+        let wait = |g: &mut Guide, w: &mut World, n: u32, a: Actions| {
+            let mut seen = 0;
+            for _ in 0..n {
+                w.step(a, Tuning::default());
+                g.observe(w);
+                seen += u32::from(g.high(w));
+            }
+            seen
+        };
+        let none = Actions::default;
+        assert_eq!(wait(&mut g, &mut w, 99, none()), 0);
+        // 1분을 서 있어도 절반은 보이고, 나머지 절반은 걷기 안내다.
+        assert!((1700..=2100).contains(&wait(&mut g, &mut w, 3600, none())));
+        // 앞으로 한 번 쳐서 땅을 끌려간 것으로는 사라지지 않는다.
+        let tap = |up: f32| Actions {
+            hook: true,
+            lean: macroquad::math::vec2(0., up),
+            ..none()
+        };
+        wait(&mut g, &mut w, 1, tap(0.));
+        assert!(wait(&mut g, &mut w, 480, none()) > 200);
+        assert!(w.line.hooks > 0);
+        wait(&mut g, &mut w, 1, tap(-1.));
+        wait(&mut g, &mut w, 60, none());
+        assert!(w.line.hanging());
+        assert_eq!(wait(&mut g, &mut w, 600, none()), 0);
     }
 }

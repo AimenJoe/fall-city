@@ -38,6 +38,7 @@ pub fn frame(f: Frame) {
     screen.zoom.y *= -1.;
     set_camera(&screen);
     panel.background(world, alpha, vh);
+    let mut mark = None;
     if panel.page != Page::Title {
         let body = world.seen_body(alpha);
         let mut camera = Camera2D::from_display_rect(view);
@@ -105,7 +106,15 @@ pub fn frame(f: Frame) {
             draw_rectangle(left, -540., width, 1620., Color::new(0.2, 0.1, 0.42, wash));
             show.rewind(&world.line, back);
         } else {
-            show.actor(&world.line, alpha, (camera.target - size * 0.5, size));
+            let seen = (camera.target - size * 0.5, size);
+            show.actor(&world.line, alpha, seen);
+            // 겨눈 자리가 터치 버튼 밑에 들면, 버튼을 그린 뒤 그 위에 다시 그린다.
+            let at = world.line.aim().at;
+            if panel
+                .covers(camera.world_to_screen(at) * width / screen_width().max(1.) + view.point())
+            {
+                mark = Some((camera.target, seen));
+            }
         }
         if world.echo.guard > 0 {
             let left = f32::from(world.echo.guard) / f32::from(crate::tuning::RETURN_GUARD);
@@ -123,6 +132,11 @@ pub fn frame(f: Frame) {
     }
     set_camera(&screen);
     panel.draw(world);
+    if let Some((target, seen)) = mark {
+        screen.target = target;
+        set_camera(&screen);
+        show.sight(&world.line, alpha, seen);
+    }
 }
 fn foes(world: &World, show: &Show, alpha: f32) {
     for (i, e) in world.seen_enemies(alpha).iter().enumerate() {
