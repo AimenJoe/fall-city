@@ -32,7 +32,9 @@ jobs:
         run: cargo install --locked --git https://github.com/not-fl3/cargo-quad-apk --rev "$CARGO_QUAD_APK_REV"
       - run: |
           rustup target add aarch64-linux-android
-          bash tools/android/native_dev_apk.sh dev/fall-city-dev.apk
+          bash tools/android/native_dev_apk.sh dev/with.apk
+          sed -i '/fullscreen: cfg!/d' src/main.rs
+          bash tools/android/native_dev_apk.sh dev/without.apk
           zip -qj dev/fall-city-dev-licenses.zip assets/LICENSES.md assets/type/*txt third_party/miniquad/LICENSE*
       - uses: actions/upload-artifact@v7
         with: {name: fall-city-dev, path: dev, if-no-files-found: error}
@@ -42,8 +44,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {profile: Galaxy Nexus, dense: 0}
-          - {profile: pixel_7_pro, dense: 1}
+          - {profile: Galaxy Nexus, dense: 0, api: 31}
+          - {profile: Galaxy Nexus, dense: 1, api: 35}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -59,12 +61,12 @@ jobs:
           DENSE: ${{ matrix.dense }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 31
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           profile: ${{ matrix.profile }}
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: node tools/android/tour.mjs native dev/fall-city-dev.apk shots
+          script: node tools/android/blink.mjs
       - if: always()
         name: Shots
         run: |
