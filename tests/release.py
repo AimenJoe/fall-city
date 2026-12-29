@@ -41,7 +41,7 @@ with sync_playwright() as pw:
  tap(422,262);wait('fallCityState.tips===1')
  tap(422,310);menu(1);tap(318,219);menu(0)
  wait('fallCityState.lesson===1')
- tap(609,264);wait('fallCityHook.hanging===1&&!fallCityHook.ground')
+ tap(609,173);wait('fallCityHook.hanging===1&&!fallCityHook.ground')
  assert state()['uses']==0 and state()['dash']==0
  tap(683,335);wait('!fallCityHook.hanging')
  wait('fallCityHook.ground')

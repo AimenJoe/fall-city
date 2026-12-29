@@ -57,9 +57,18 @@ def cloth():
         lean = round(math.atan2(up.x, up.z), 2)
         return spot(B["Chest"] @ V((-0.122, 0.0225, 0.426))) + [lean]
 
+    def grip(B, stowed=False):
+        # Orthographic endpoints relative to the soles, in hundredths of a rig unit.
+        hand = B["Chest"] @ STOW if stowed else B["Hand.R"]
+        return [round(v * 100) for x in (0, 0.793)
+                for p in [hand @ V((x, 0, 0))] for v in (p.x, -p.z)]
+
     combo = [attack(1, i) for i in range(17)]
     combo += [attack(2, i) for i in range(17)] + [attack(3, i) for i in range(24)]
     return {
+        "grip": [grip(move(i), not armed(i)) for i in range(COUNT)],
+        "cutgrip": [grip(alternate(i)) for i in range(51)],
+        "combogrip": [grip(B) for B in combo],
         "neck": [neck(move(i)) for i in range(COUNT)],
         "cutneck": [neck(alternate(i)) for i in range(51)],
         "comboneck": [neck(B) for B in combo],
@@ -304,6 +313,14 @@ if "attacks" in sys.argv:
             flush=True,
         )
         render(B, "palm" if hit == 1 else "followups", i + (17 if hit == 3 else 0))
+def armed(i):
+    return not (38 <= i < 62 or 78 <= i < 100 or 175 <= i < 183 or 192 <= i < 197)
+
+
+if "anchors" in sys.argv:
+    import json
+    (dest / "cloth.json").write_text(json.dumps(cloth()))
+
 if "moves" in sys.argv:
     import json
     from moves import move, alternate, tips, COUNT
@@ -312,6 +329,6 @@ if "moves" in sys.argv:
     (dest / "cloth.json").write_text(json.dumps(cloth()))
 
     for i in range(COUNT):
-        render(move(i), "moves", i, not (38 <= i < 62 or 78 <= i < 100 or 175 <= i < 183 or 192 <= i < 197))
+        render(move(i), "moves", i, armed(i))
     for i in range(51):
         render(alternate(i), "arc", i)

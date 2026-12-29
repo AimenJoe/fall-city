@@ -283,6 +283,7 @@ async fn main() {
                 &world.player,
                 &world.enemies,
                 &world.route,
+                world.weapon,
                 world.weapon.tune(Default::default()),
             );
             hook.show.reset(&world.line);

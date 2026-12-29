@@ -243,6 +243,7 @@ pub struct Stage {
     pub clock: u32,
     #[cfg(test)]
     pub done: Option<u32>,
+    weapon: crate::combat::Weapon,
     pub freeze: u8,
     pub stick: Vec2,
     /// 해 본 것. 안내를 거두는 데 쓴다.
@@ -314,6 +315,7 @@ impl Stage {
             clock: 0,
             #[cfg(test)]
             done: None,
+            weapon: Default::default(),
             freeze: 0,
             stick: Vec2::ZERO,
             hooks: 0,

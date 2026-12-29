@@ -158,6 +158,7 @@ impl World {
             &self.player,
             &self.enemies,
             &self.route,
+            self.weapon,
             self.weapon.tune(Tuning::default()),
         );
         self.line.hero.was = self.line.hero.at;

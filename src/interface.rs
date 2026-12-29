@@ -117,7 +117,7 @@ fn button(width: f32, large: bool, i: usize) -> (Vec2, f32) {
         (223., 76., 57.),
         (207., 204., 53.),
         (80., 233., 50.),
-        (326., 174., 54.),
+        (326., 300., 54.),
     ][i];
     (vec2(width - 32. - (x - 32.) * s, 540. - y * s), r * s)
 }
@@ -1851,6 +1851,19 @@ mod tests {
         assert_eq!(shot_tip(&w).1, 0);
     }
     /// 오른쪽 문으로 들어오는 자리(x 850)를 포함해 어디에 서도 회피 버튼과 떨어져 있다.
+    #[test]
+    fn market_hook_button_clears_the_patrol_and_other_controls() {
+        let width = 844. * 540. / 390.;
+        for large in [false, true] {
+            let (hook, r) = button(width, large, 4);
+            // Market floor after the touch camera lift, with room for the lock marker.
+            assert!(hook.y + r + 72. < 480. - 84.);
+            for i in 0..4 {
+                let (other, radius) = button(width, large, i);
+                assert!(hook.distance(other) > r + radius);
+            }
+        }
+    }
     #[test]
     fn runner_stays_clear_of_the_dodge_button() {
         for width in (960..=1500).step_by(10) {

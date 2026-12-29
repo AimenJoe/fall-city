@@ -81,7 +81,15 @@ impl Stage {
             };
         }
     }
-    pub fn sync(&mut self, p: &Player, enemies: &[Enemy], route: &Route, t: Tuning) {
+    pub fn sync(
+        &mut self,
+        p: &Player,
+        enemies: &[Enemy],
+        route: &Route,
+        weapon: crate::combat::Weapon,
+        t: Tuning,
+    ) {
+        self.weapon = weapon;
         self.project(p, enemies, route);
         let h = &mut self.hero;
         h.chain = p.chain;
@@ -108,6 +116,8 @@ impl World {
     pub fn tether(&mut self, a: &mut Actions) {
         let s = &mut self.line;
         s.events.clear();
+        // Play copied the previous hit stop for display. Only new rope impacts can stop time.
+        s.freeze = 0;
         let p = &mut self.player;
         s.project(p, &self.enemies, &self.route);
         s.hero.was = s.hero.at;
@@ -170,8 +180,8 @@ impl World {
                 if e.motion != Motion::Pulled {
                     e.send(Motion::Pulled, 0., 0.);
                 }
-                e.body.x = f.mid().x - e.body.w / 2.;
-                e.body.y = f.mid().y - e.body.h / 2.;
+                e.body.x = (f.mid().x - e.body.w / 2.).clamp(0., 960. - e.body.w);
+                e.body.y = (f.at.y + f.size().y).min(480.) - e.body.h;
             } else if e.motion == Motion::Pulled {
                 if s.hero.holding == Some(i) {
                     e.send(Motion::Held, 0., 0.);
@@ -289,6 +299,86 @@ mod tests {
         assert_eq!(w.line.rope, Rope::Idle);
         assert!(w.player.dash > 0);
     }
+    #[test]
+    fn hit_stop_expires_with_the_presentation_clock_running() {
+        let mut w = World::new(0);
+        w.player.body.x = 275.;
+        let advance = |w: &mut World, attack| {
+            let before = w.ticks;
+            tick(
+                w,
+                Actions {
+                    attack,
+                    ..Default::default()
+                },
+            );
+            // main calls Play::tick on live steps only.
+            if w.ticks != before {
+                w.line.freeze = w.freeze;
+            }
+        };
+        for n in 0..15 {
+            advance(&mut w, n == 0);
+            if w.enemies[0].hp < 99 {
+                break;
+            }
+        }
+        assert_eq!(w.enemies[0].hp, 98);
+        assert!(w.freeze > 0);
+        let hit = w.ticks;
+        for _ in 0..60 {
+            advance(&mut w, false);
+        }
+        assert!(w.ticks - hit > 50, "advanced {}", w.ticks - hit);
+    }
+
+    #[test]
+    fn interrupted_yank_lands_inside_the_room() {
+        for delay in 0..=3 {
+            for dodge in [true, false] {
+                let mut w = World::new(1);
+                w.enemies[0].body.x = 370.;
+                tick(&mut w, fire());
+                for _ in 0..30 {
+                    if w.enemies[0].motion == Motion::Pulled {
+                        break;
+                    }
+                    tick(&mut w, Default::default());
+                }
+                let start = w.ticks;
+                for _ in 0..15 {
+                    if w.ticks == start + delay && w.freeze == 0 {
+                        break;
+                    }
+                    tick(&mut w, Default::default());
+                }
+                assert_eq!(w.ticks, start + delay);
+                assert_eq!(w.enemies[0].motion, Motion::Pulled);
+                if !dodge {
+                    assert!(w.player.hurt_by(370.));
+                }
+                tick(
+                    &mut w,
+                    Actions {
+                        dodge,
+                        ..Default::default()
+                    },
+                );
+                assert_ne!(w.enemies[0].motion, Motion::Pulled);
+                for _ in 0..30 {
+                    let b = w.enemies[0].body;
+                    assert!(
+                        b.x >= 0. && b.right() <= 960. && b.bottom() <= 480.,
+                        "delay {delay} dodge {dodge} foot {}",
+                        b.bottom()
+                    );
+                    tick(&mut w, Default::default());
+                }
+                assert_eq!(w.enemies[0].body.bottom(), 480.);
+            }
+        }
+    }
+
     #[test]
     fn market_yank_throw_or_escape() {
         for throw in [true, false] {
