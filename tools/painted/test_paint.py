@@ -6,7 +6,8 @@ from PIL import Image, ImageDraw
 
 import paint
 
-SPEC = paint.PIECES["flyer"]
+# 받은 그림에 맞춘 nudge는 시험용 그림과 맞지 않는다.
+SPEC = {**paint.PIECES["flyer"], "nudge": {}}
 NAVY, CREAM, INK = "#1B3047", "#FFF1CC", "#10182C"
 
 
