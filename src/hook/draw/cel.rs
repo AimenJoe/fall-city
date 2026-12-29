@@ -722,7 +722,7 @@ impl Imprint {
             tip + axis * long,
         ]
     }
-    /// 손 뒤로 나온 창자루. 몸보다 먼저 그려 뒤에 둔다.
+    /// 손 뒤로 나온 창자루. 몸 앞에 얹어, 손이 창의 가운데를 쥔 것으로 읽힌다.
     fn butt(self, tint: Color) {
         let (hand, tip) = self.anchors();
         let [back, ..] = self.spear(hand, tip);
