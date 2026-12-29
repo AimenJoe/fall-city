@@ -27,7 +27,8 @@ NDK_HOME=$ANDROID_NDK_HOME cargo quad-apk build --release
 mkdir -p "$(dirname "$out")"
 cp target/android-artifacts/release/apk/fall_city.apk "$out"
 bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-"$bt/apksigner" verify "$out"
+# 판마다 같은 키로 서명했는지 지문으로 본다. 다르면 앞의 앱 위에 깔리지 않는다.
+"$bt/apksigner" verify --print-certs "$out" | sed -nE 's/.*certificate SHA-256 digest: /인증서 /p' | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 badging=$("$bt/aapt2" dump badging "$out")
 grep -E '^(package|application-label:|application: )' <<<"$badging"
 grep -q "^package: name='io.github.aimenjoe.dev.fall_city'" <<<"$badging"
