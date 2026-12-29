@@ -1113,13 +1113,14 @@ fn fickle(turn: f32) -> (u32, u32) {
     (moves, blinks)
 }
 /// 붙들기 전에는 옮김이 329·462·918·1268장, 깜박임이 147·126·100·273번이었다. 붙들면 235·363·874·1259장, 57·37·67·218번이다.
+/// 나는 적도 걸리게 되자 겨눌 적이 늘어 옮김이 238·373·929·1428장이 되었고, 깜박임은 41·34·73·218번이다.
 #[test]
 fn a_foe_at_the_edge_does_not_flicker() {
     for (turn, most, blink) in [
         (0., 260, 70),
         (25., 390, 50),
         (90., 960, 80),
-        (240., 1290, 240),
+        (240., 1470, 240),
     ] {
         let (moves, blinks) = fickle(turn);
         assert!(moves <= most && blinks <= blink, "{turn}: {moves} {blinks}");
