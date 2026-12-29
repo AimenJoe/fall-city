@@ -228,7 +228,9 @@ fn runs_to_gate(mut p: Player, weapon: Weapon, ticks: usize) -> bool {
 impl World {
     fn enter(&mut self, room: Room, x: f32) {
         self.line = crate::hook::Stage::street();
+        let style = self.echo.shade.style;
         self.echo = Default::default();
+        self.echo.shade.style = style;
         self.fight.timer = 0;
         self.visited |= 1 << room as u16;
         let r = &mut self.route;

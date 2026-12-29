@@ -16,6 +16,7 @@ mod route;
 mod save;
 mod scene;
 mod sfx;
+mod shade;
 #[cfg(target_arch = "wasm32")]
 mod telemetry;
 mod tuning;
@@ -234,3 +235,5 @@ mod motion_tests;
 
 #[cfg(test)]
 mod golden;
+#[cfg(test)]
+mod shade_bench;

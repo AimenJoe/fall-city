@@ -122,10 +122,12 @@ impl World {
                 ..Default::default()
             });
             self.enemies_step();
+            self.shade_step(t, true);
             self.toll(t);
             self.resolve_combat(t);
             self.line.ticks = self.ticks;
-            self.line.sync(&self.player, &self.enemies, &self.route, self.weapon, t);
+            self.line
+                .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
             return;
         }
         let mut a = self.pending;
@@ -158,6 +160,7 @@ impl World {
         // Enemy state and motion are updated before hit resolution so telegraphs and danger share the same phase.
         self.enemies_step();
         self.record(t);
+        self.shade_step(t, false);
         self.toll(t);
         self.resolve_combat(t);
         self.line.ticks = self.ticks;

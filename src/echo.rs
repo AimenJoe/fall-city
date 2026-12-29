@@ -13,7 +13,7 @@ pub struct Pose {
     pub frame: Option<crate::hook::Imprint>,
     pub body: Aabb,
     pub hit: Option<Aabb>,
-    id: u64,
+    pub(crate) id: u64,
     pub(crate) face: f32,
     grounded: bool,
 }
@@ -42,6 +42,9 @@ pub struct Echo {
     replay: VecDeque<Pose>,
     pub ghost: Option<Pose>,
     pub uses: u32,
+    pub shade: crate::shade::Shade,
+    /// 이번에는 그림자가 적을 쫓으므로 제 박자의 재현은 하지 않는다.
+    hunting: bool,
     /// 앞 틱에 그린 돌아갈 자리와 재현하는 잔상. 느려진 동안 틱 사이를 잇는 데만 쓴다.
     was: [Option<Aabb>; 2],
 }
@@ -50,6 +53,7 @@ impl Echo {
         if let Some(p) = self.history.back_mut() {
             p.frame = Some(frame);
         }
+        self.shade.paint(frame);
     }
     pub fn ready(&self) -> bool {
         self.history.len() == DELAY && self.replay.is_empty()
@@ -101,11 +105,24 @@ impl Echo {
         Some(self.ghost?.between(self.was[1], alpha))
     }
 }
+impl Echo {
+    pub fn newest(&self) -> Option<Pose> {
+        self.history.back().copied()
+    }
+}
+impl Pose {
+    pub(crate) fn moved(mut self, d: macroquad::math::Vec2) -> Self {
+        let shift = |b: Aabb| Aabb::new(b.x + d.x, b.y + d.y, b.w, b.h);
+        self.body = shift(self.body);
+        self.hit = self.hit.map(shift);
+        self.frame = self.frame.map(|f| f.moved(d));
+        self
+    }
+}
 impl Player {
     /// 기록한 자세로 돌아간다. 속도와 하던 동작은 잇지 않는다.
     pub fn resume_pose(&mut self, old: &Pose) {
         self.body = old.body;
-        self.face = old.face;
         self.vx = 0.;
         self.vy = 0.;
         self.grounded = old.grounded;
@@ -117,6 +134,16 @@ impl Player {
 }
 impl World {
     pub fn recall(&mut self) {
+        use crate::shade::Style::*;
+        let style = self.echo.shade.style;
+        if style == Still {
+            if self.player.dash == 0 && self.send_shade(self.player.body, 0) {
+                self.player.cancel();
+                self.echo.uses += 1;
+                self.events.push(Event::Rewind);
+            }
+            return;
+        }
         let Some(old) = self.echo.anchor() else {
             return;
         };
@@ -125,6 +152,11 @@ impl World {
             return;
         }
         p.cancel();
+        self.echo.hunting = match style {
+            Tandem => self.send_shade(old.body, 0),
+            After => self.send_shade(old.body, usize::from(REWIND)),
+            _ => false,
+        };
         self.echo.rewind = Some(Rewind {
             poses: std::mem::take(&mut self.echo.history),
             age: 0,
@@ -148,6 +180,9 @@ impl World {
         p.dash_invul = RETURN_GUARD + 1;
         self.echo.guard = RETURN_GUARD + 1;
         self.echo.replay = std::mem::take(&mut back.poses);
+        if self.echo.hunting {
+            self.echo.replay.clear();
+        }
         self.echo.rewind = None;
         false
     }

@@ -116,6 +116,7 @@ pub fn frame(f: Frame) {
         } else {
             show.actor(&world.line, alpha, (camera.target - size * 0.5, size));
         }
+        show.shade(&world.echo.shade);
         if world.echo.guard > 0 {
             let left = f32::from(world.echo.guard) / f32::from(crate::tuning::RETURN_GUARD);
             show.guard(world.player.body, left);

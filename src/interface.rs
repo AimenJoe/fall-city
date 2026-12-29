@@ -1331,6 +1331,15 @@ impl Panel {
                     Color::new(0.02, 0.07, 0.12, 0.46)
                 },
             );
+            if act == 3 && w.echo.shade.style != crate::shade::Style::Base {
+                // 기억한 베기의 수. 색이 아니라 채운 것과 빈 것으로 읽힌다.
+                for k in 0..crate::shade::MARKS {
+                    let q = p + vec2((k as f32 - 1.) * 22., r + 13.);
+                    let on = k < w.echo.shade.marks();
+                    diamond(q.x, q.y, 9., INK);
+                    diamond(q.x, q.y, 7., if on { WHITE } else { DARKGRAY });
+                }
+            }
             if show && key == Some(act) {
                 ring(p, r - 2., 2. + pulse * 3., WHITE);
             }

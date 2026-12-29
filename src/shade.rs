@@ -1,0 +1,307 @@
+//! 시안: 되감는 동안 그림자가 남아, 내가 맞힌 베기를 적에게 다시 한다. docs/study/echo-combo.md
+//! 규칙만 있다. 그림은 내가 벨 때 찍힌 장면(Imprint)을 자리만 옮겨 다시 쓴다.
+use crate::{
+    collision::Aabb,
+    combat::Motion,
+    echo::Pose,
+    enemy::Enemy,
+    tuning::Tuning,
+    world::{Event, World},
+};
+use macroquad::math::{vec2, Vec2};
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(not(test), allow(dead_code))]
+pub enum Style {
+    /// 되감기만 한다. 돌아온 뒤 그림자가 1.5초를 제 박자로 다시 한다.
+    #[default]
+    Base,
+    /// 되감는 동안 그림자가 남아 적을 쫓아가 벤다.
+    Tandem,
+    /// 다 되감은 뒤에 그림자가 쫓아가 벤다.
+    After,
+    /// 되감지 않고 그림자만 쫓아가 벤다. 견주는 데만 쓴다.
+    Still,
+}
+/// 그림자가 기억하는 베기의 수.
+pub const MARKS: usize = 3;
+/// 마지막으로 맞힌 뒤 이만큼 지나면 잊는다.
+const FORGET: u16 = 240;
+/// 이어 베는 간격. 그림자가 겹쳐 보일 만큼 짧다.
+const BEAT: usize = 7;
+/// 쫓아가는 거리. 갈고리가 닿는 거리와 비슷하다.
+const CHASE: f32 = 470.;
+/// 마지막에 띄운 적이 내 앞에 닿기까지의 틱과, 멀 때 날아오는 빠르기.
+const RETURN: f32 = 20.;
+const FLY: f32 = 20.;
+/// 맞힌 베기 하나. `gap`은 맞는 순간 내 몸에서 적까지.
+#[derive(Clone)]
+struct Mark {
+    poses: Vec<Pose>,
+    gap: Vec2,
+    foe: usize,
+}
+#[derive(Clone)]
+struct Cut {
+    mark: Mark,
+    wait: usize,
+    at: usize,
+    shift: Vec2,
+    first: bool,
+    last: bool,
+}
+#[derive(Default)]
+pub struct Shade {
+    pub style: Style,
+    /// 이번 틱에 보이는 그림자들.
+    pub ghosts: Vec<Pose>,
+    /// 이번 틱에 내 몸에서 튀어나간 길.
+    pub leap: Option<(Vec2, Vec2)>,
+    marks: Vec<Mark>,
+    take: Vec<Pose>,
+    hit: Option<(Vec2, usize)>,
+    pack: Vec<Cut>,
+    age: u16,
+    /// 누른 자리와, 적을 돌려보낼 자리.
+    from: Vec2,
+    home: Vec2,
+    pub tries: u32,
+    pub lands: u32,
+}
+impl Shade {
+    pub fn paint(&mut self, frame: crate::hook::Imprint) {
+        if let Some(p) = self.take.last_mut() {
+            p.frame = Some(frame);
+        }
+    }
+    pub fn marks(&self) -> usize {
+        (self.marks.len() + self.hit.is_some() as usize).min(MARKS)
+    }
+    /// 내 검이 닿은 것을 적어 둔다. 한 번 휘두르는 동안 처음 것만 남긴다.
+    pub fn struck(&mut self, from: Aabb, to: Aabb, foe: usize) {
+        if self.style != Style::Base && self.hit.is_none() {
+            self.hit = Some((mid(to) - mid(from), foe));
+            self.age = 0;
+        }
+    }
+    /// 휘두르기가 끝났거나 끊겼다. 맞혔으면 기억한다.
+    fn keep(&mut self) {
+        let poses = std::mem::take(&mut self.take);
+        let Some((gap, foe)) = self.hit.take() else {
+            return;
+        };
+        // 드는 동작 앞은 줄이고 거두는 동작은 버린다.
+        let first = poses.iter().position(|p| p.hit.is_some());
+        let end = poses.iter().rposition(|p| p.hit.is_some());
+        if let (Some(a), Some(b)) = (first, end) {
+            let poses = poses[a.saturating_sub(4)..(b + 4).min(poses.len())].to_vec();
+            self.marks.push(Mark { poses, gap, foe });
+            if self.marks.len() > MARKS {
+                self.marks.remove(0);
+            }
+        }
+    }
+}
+fn mid(b: Aabb) -> Vec2 {
+    vec2(b.mid(), b.y + b.h * 0.5)
+}
+/// 그림자의 한 대. 가벼운 적은 띄운 채로 두고, 체력이 다해도 내가 마무리할 때까지 남긴다.
+fn nick(e: &mut Enemy) {
+    e.damage();
+    if e.light() && e.hp == 0 {
+        e.hp = 1;
+        e.doomed = true;
+    }
+    e.juggled = 0;
+}
+impl World {
+    /// 기억한 베기를 그림자에게 맡긴다. 되감아 닿을 자리가 `home`이다. 맡긴 것이 있으면 참.
+    pub fn send_shade(&mut self, home: Aabb, late: usize) -> bool {
+        let me = self.player.body;
+        let s = &mut self.echo.shade;
+        s.keep();
+        let n = s.marks.len();
+        (s.from, s.home) = (mid(me), mid(home));
+        s.pack = std::mem::take(&mut s.marks)
+            .into_iter()
+            .enumerate()
+            .map(|(i, mark)| Cut {
+                mark,
+                wait: late + i * BEAT,
+                at: 0,
+                shift: Vec2::ZERO,
+                first: i == 0,
+                last: i + 1 == n,
+            })
+            .collect();
+        n > 0
+    }
+    pub fn shade_step(&mut self, t: Tuning, back: bool) {
+        if self.echo.shade.style == Style::Base {
+            return;
+        }
+        let now = self.echo.newest().filter(|_| !back);
+        let swinging = self.player.attack_age.is_some();
+        let face = self.player.face;
+        let s = &mut self.echo.shade;
+        s.ghosts.clear();
+        s.leap = None;
+        s.age = s.age.saturating_add(1);
+        // 하던 베기를 찍는다. 새 베기로 넘어갔으면 앞의 것을 마무리한다.
+        if let Some(now) = now {
+            if s.take.last().is_some_and(|p| p.id != now.id) || !swinging {
+                s.keep();
+            }
+            if swinging {
+                s.take.push(now);
+            }
+        }
+        if s.age > FORGET {
+            s.marks.clear();
+        }
+        let (from, home) = (s.from, s.home);
+        let mut pack = std::mem::take(&mut s.pack);
+        for c in &mut pack {
+            if c.wait > 0 {
+                c.wait -= 1;
+                continue;
+            }
+            let strike = c.mark.poses.iter().position(|p| p.hit.is_some());
+            let strike = strike.unwrap_or(0);
+            // 닿기 전까지는 쫓아가고, 벤 뒤에는 그 자리에 남는다.
+            if c.at <= strike {
+                let near = |i: usize| mid(self.enemies[i].body).distance(from);
+                let ok = |i: usize| {
+                    let e = &self.enemies[i];
+                    e.hp > 0
+                        && !matches!(e.motion, Motion::Held | Motion::Pulled)
+                        && near(i) < CHASE
+                };
+                let foe = Some(c.mark.foe)
+                    .filter(|&i| i < self.enemies.len() && ok(i))
+                    .or_else(|| {
+                        (0..self.enemies.len())
+                            .filter(|&i| ok(i))
+                            .min_by(|&a, &b| near(a).total_cmp(&near(b)))
+                    });
+                if let Some(i) = foe {
+                    let goal = mid(self.enemies[i].body) - c.mark.gap;
+                    c.shift = goal - mid(c.mark.poses[strike].body);
+                    if c.first && c.at < strike {
+                        // 첫 그림자는 누른 자리의 내 몸에서 튀어나간다.
+                        let start = from - mid(c.mark.poses[c.at].body);
+                        let k = (c.at + 1) as f32 / (strike + 1) as f32;
+                        c.shift = start + (c.shift - start) * k;
+                        let to = mid(c.mark.poses[c.at].body) + c.shift;
+                        self.echo.shade.leap = Some((from, to));
+                    }
+                }
+                if c.at == strike {
+                    self.echo.shade.tries += 1;
+                    if let Some(i) = foe {
+                        self.echo.shade.lands += 1;
+                        let e = &mut self.enemies[i];
+                        nick(e);
+                        self.events.push(Event::Hit);
+                        let at = mid(e.body);
+                        self.line.events.push(crate::hook::Event::Hit(at, c.last));
+                        // 되감는 몸이 덜컥거리지 않게, 그동안은 마지막 한 대에서만 멈춘다.
+                        if !back || c.last {
+                            self.freeze = self.freeze.max(t.hitstop);
+                        }
+                        if e.light() {
+                            let v = if c.last {
+                                // 돌아온 내 앞 한 걸음, 검이 닿는 높이로 온다.
+                                let to = home + vec2(face * 48., 0.);
+                                let n = RETURN.max((to.x - at.x).abs() / FLY);
+                                (to - at) / n - vec2(0., 0.25 * (n + 1.))
+                            } else {
+                                vec2(0., -2.5)
+                            };
+                            e.send(Motion::Air, v.x, v.y);
+                        }
+                    }
+                }
+            }
+            if let Some(p) = c.mark.poses.get(c.at) {
+                self.echo.shade.ghosts.push(p.moved(c.shift));
+            }
+            c.at += 1;
+        }
+        pack.retain(|c| c.at < c.mark.poses.len());
+        self.echo.shade.pack = pack;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{input::Actions, scene::Scene};
+    fn go(w: &mut World, n: usize, a: Actions) {
+        for i in 0..n {
+            w.step(
+                Actions {
+                    attack: a.attack && i == 0,
+                    echo: a.echo && i == 0,
+                    ..a
+                },
+                Tuning::default(),
+            );
+        }
+    }
+    fn fight(hp: u8) -> World {
+        let mut w = World::new(Scene::Patrol);
+        w.echo.shade.style = Style::Tandem;
+        w.player.body.x = 300.;
+        for _ in 0..90 {
+            w.enemies[0].body.x = 700.;
+            go(&mut w, 1, Actions::default());
+        }
+        w.enemies[0].hp = hp;
+        w.enemies[0].body.x = 350.;
+        let cut = Actions {
+            attack: true,
+            ..Default::default()
+        };
+        for _ in 0..3 {
+            go(&mut w, 17, cut);
+        }
+        w
+    }
+    const CALL: Actions = Actions {
+        axis: 0.,
+        vertical: 0,
+        aim: 0,
+        drop: false,
+        jump: false,
+        jump_held: false,
+        attack: false,
+        dodge: false,
+        echo: true,
+        hook: false,
+        hook_held: false,
+        lean: Vec2::ZERO,
+    };
+    /// 맞힌 셋이 셋으로 돌아온다. 그림자가 벤 것은 다시 기억하지 않고, 제 박자의 재현도 겹치지 않는다.
+    #[test]
+    fn three_hits_come_back_as_three_and_bring_the_foe_home() {
+        let mut w = fight(20);
+        assert_eq!((w.enemies[0].hp, w.echo.shade.marks()), (17, 3));
+        go(&mut w, 44, CALL);
+        assert_eq!((w.enemies[0].hp, w.echo.shade.marks()), (14, 0));
+        assert_eq!((w.echo.shade.tries, w.echo.shade.lands), (3, 3));
+        let gap = w.enemies[0].body.mid() - w.player.body.mid();
+        assert!((20. ..90.).contains(&gap), "{gap}");
+        assert_eq!(w.player.face, 1.);
+        go(&mut w, 120, Actions::default());
+        assert_eq!(w.enemies[0].hp, 14);
+    }
+    /// 체력이 다한 적도 내 앞까지 와서 마무리를 기다리고, 그냥 두면 떨어지며 쓰러진다.
+    #[test]
+    fn a_dying_foe_still_comes_back_for_the_finish() {
+        let mut w = fight(4);
+        go(&mut w, 40, CALL);
+        assert!(w.enemies[0].doomed && w.enemies[0].motion == Motion::Air);
+        go(&mut w, 60, Actions::default());
+        assert_eq!(w.enemies[0].hp, 0);
+    }
+}
