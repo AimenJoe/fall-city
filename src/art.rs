@@ -4,7 +4,9 @@ use crate::{
     world::World,
 };
 use macroquad::prelude::*;
+/// 바닥 밑의 아치. 세로가 긴 태블릿에서도 기둥이 화면 끝까지 내려간다.
 pub fn viaduct(left: f32, width: f32) {
+    const FOOT: f32 = 740.;
     let ink = color_u8!(6, 16, 29, 255);
     let brass = color_u8!(165, 129, 80, 255);
     let stone = color_u8!(34, 57, 69, 255);
@@ -13,7 +15,7 @@ pub fn viaduct(left: f32, width: f32) {
         draw_rectangle(x, 481., 96., 105., stone);
         for (r, c) in [(46., brass), (44., ink), (40., stone), (37., ink)] {
             draw_circle(x + 48., 550., r, c);
-            draw_rectangle(x + 48. - r, 549., 2. * r, 72., c);
+            draw_rectangle(x + 48. - r, 549., 2. * r, FOOT - 549., c);
         }
         for j in 0..9 {
             let a = std::f32::consts::PI * j as f32 / 8.;
@@ -21,8 +23,8 @@ pub fn viaduct(left: f32, width: f32) {
             let p = vec2(x + 48., 550.) + v * 38.;
             draw_line(p.x, p.y, p.x + v.x * 8., p.y + v.y * 8., 2., ink);
         }
-        draw_rectangle(x - 7., 504., 14., 110., ink);
-        draw_rectangle(x - 4., 508., 8., 95., stone);
+        draw_rectangle(x - 7., 504., 14., FOOT - 504., ink);
+        draw_rectangle(x - 4., 508., 8., FOOT - 508., stone);
         draw_line(x, 514., x, 582., 1.5, brass);
         draw_rectangle(x, 492., 96., 6., ink);
         for j in 0..3 {

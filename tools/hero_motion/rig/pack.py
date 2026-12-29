@@ -81,6 +81,9 @@ for name in ("neck", "cutneck", "comboneck"):
 for name in ("brow", "cutbrow", "combobrow"):
     value = json.dumps(cloth[name])
     rs += f"#[rustfmt::skip]\npub(super) const {name.upper()}: [[i16; 6]; {len(cloth[name])}] = {value};\n"
+for name in ("veil", "cutveil", "comboveil"):
+    value = json.dumps(cloth[name])
+    rs += f"#[rustfmt::skip]\npub(super) const {name.upper()}: [u16; {len(cloth[name])}] = {value};\n"
 for name in ("grip", "cutgrip", "combogrip"):
     value = json.dumps(cloth[name])
     rs += f"#[rustfmt::skip]\npub(super) const {name.upper()}: [[i16; 4]; {len(cloth[name])}] = {value};\n"
@@ -120,7 +123,7 @@ def loose(cell):
 
 
 for name, n, w, h, cols in [
-    ("moves", 224, 192, 192, 11),
+    ("moves", 229, 192, 192, 11),
     ("arc", 51, 288, 224, 6),
     ("palm", 17, 288, 192, 6),
     ("followups", 41, 288, 224, 6),
@@ -137,10 +140,10 @@ for name, n, w, h, cols in [
                 if not (name == "followups" and 18 <= i <= 22)
                 else b < 2 * (h - 41) - 5
             ), (name, i, b)
-        if name == "moves" and (100 <= i < 117 or i >= 220):
+        if name == "moves" and (100 <= i < 117 or 220 <= i < 227):
             # Pulling from the ground keeps a sole down. Two running poses hop.
             assert abs(b - 2 * (h - 41)) <= (8 if i in (108, 116) else 4), (i, b)
-        if name == "moves" and 165 <= i < 172:
+        if name == "moves" and (165 <= i < 172 or i >= 227):
             # Lying down. The floor hides the coat tail under the back.
             frame.paste((0, 0, 0, 0), (0, 2 * (h - 41) + 1, 2 * w, 2 * h))
         cell = frame.resize((w, h), Image.Resampling.LANCZOS)

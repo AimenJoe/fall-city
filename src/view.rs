@@ -38,6 +38,7 @@ pub fn frame(f: Frame) {
     let mut screen = Camera2D::from_display_rect(view);
     screen.zoom.y *= -1.;
     set_camera(&screen);
+    let mut mark = None;
     panel.background(world, show, alpha, vh);
     if !panel.at_title() {
         let body = world.seen_body(alpha);
@@ -106,7 +107,15 @@ pub fn frame(f: Frame) {
             draw_rectangle(left, -540., width, 1620., Color::new(0.2, 0.1, 0.42, wash));
             show.rewind(&world.line, back);
         } else {
-            show.actor(&world.line, alpha, (camera.target - size * 0.5, size));
+            let seen = (camera.target - size * 0.5, size);
+            show.actor(&world.line, alpha, seen);
+            // 겨눈 자리가 터치 버튼 밑에 들면, 버튼을 그린 뒤 그 위에 다시 그린다.
+            let at = world.line.aim().at;
+            if panel
+                .covers(camera.world_to_screen(at) * width / screen_width().max(1.) + view.point())
+            {
+                mark = Some((camera.target, seen));
+            }
         }
         show.shade(&world.echo.shade, alpha);
         if world.echo.guard > 0 {
@@ -125,6 +134,34 @@ pub fn frame(f: Frame) {
     }
     set_camera(&screen);
     panel.draw(world);
+    if let Some((target, seen)) = mark {
+        screen.target = target;
+        set_camera(&screen);
+        show.sight(&world.line, alpha, seen);
+    }
+}
+const INK: Color = Color::new(0.03, 0.04, 0.09, 0.85);
+const LIT: Color = Color::new(1., 0.93, 0.72, 1.);
+/// 곧 맞을 자리. 바닥에 밝은 받침을 깔고 그 위를 옅게 채운다. 색을 빼고 봐도 갈리게 어두운 테를 두른다.
+fn omen(r: Aabb, near: f32) {
+    let c = Color::new(1., 0.8, 0.4, 0.1 + 0.16 * near);
+    draw_rectangle(r.x, r.y, r.w, r.h, c);
+    let (tick, foot) = (r.h.min(12.), r.y + r.h);
+    for (out, c) in [(2., INK), (0., LIT)] {
+        let wide = 3. + out * 2.;
+        draw_rectangle(r.x - out, foot - 3. - out, r.w + out * 2., wide, c);
+        for x in [r.x, r.right() - 3.] {
+            draw_rectangle(x - out, foot - tick - out, wide, tick + out * 2., c);
+        }
+    }
+}
+/// 지금 맞는 자리.
+fn strike(r: Aabb) {
+    draw_rectangle(r.x, r.y, r.w, r.h, Color::new(1., 0.62, 0.52, 0.34));
+    for (out, wide, c) in [(2., 9., INK), (0., 5., LIT)] {
+        let (w, h) = (r.w + out * 2., r.h + out * 2.);
+        draw_rectangle_lines(r.x - out, r.y - out, w, h, wide * 2., c);
+    }
 }
 fn foes(world: &World, show: &Show, alpha: f32) {
     for (i, e) in world.seen_enemies(alpha).iter().enumerate() {
@@ -135,13 +172,14 @@ fn foes(world: &World, show: &Show, alpha: f32) {
             }
             continue;
         }
-        if let Some(r) = e.telegraph() {
-            rect(r, Color::new(1., 0.72, 0.25, 0.10));
-            border(r, ORANGE);
+        // 이미 쓰러진 몸에는 맞는 자리를 알리지 않는다.
+        let live = world.line.hero.down == 0;
+        if let Some(r) = e.telegraph().filter(|_| live) {
+            // 때가 가까울수록 안이 밝아진다.
+            omen(r, (f32::from(e.age) / 24.).min(1.));
         }
-        if let Some(r) = e.danger() {
-            rect(r, Color::new(1., 0.3, 0.3, 0.22));
-            border(r, RED);
+        if let Some(r) = e.danger().filter(|_| live) {
+            strike(r);
         }
         let c = match e.kind {
             Kind::Dummy => GRAY,

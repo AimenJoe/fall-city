@@ -241,6 +241,15 @@ fn shot_tip(w: &World) -> (&'static str, usize) {
 fn pressed(was: [bool; 2], now: [bool; 2]) -> [bool; 2] {
     [now[0] && !was[0], now[1] && !was[1]]
 }
+/// 화면을 빈틈없이 덮는 그림의 자리. 남는 만큼은 좌우로 고르게, 위에서 34%를 자른다.
+/// 로딩 화면(web/index.html의 #cover)과 같은 셈이라 넘어갈 때 그림이 튀지 않는다.
+/// 화면의 세로 가운데는 태블릿에서도 270이다.
+fn cover(view: Vec2, art: Vec2) -> Rect {
+    let size = art * (view.x / art.x).max(view.y / art.y);
+    let spare = view - size;
+    let top = (540. - view.y) * 0.5;
+    Rect::new(spare.x * 0.5, top + spare.y * 0.34, size.x, size.y)
+}
 impl Panel {
     pub fn new() -> Self {
         #[cfg(target_arch = "wasm32")]
@@ -364,6 +373,15 @@ impl Panel {
     }
     pub fn thumb_shift(&self, x: f32) -> f32 {
         thumb_shift(x, self.width, self.large)
+    }
+    /// 화면의 `p`에 그린 표시가 터치 버튼 밑에 드는가.
+    pub fn covers(&self, p: Vec2) -> bool {
+        self.touch
+            && self.page == Play
+            && (0..5).any(|i| {
+                let (at, r) = button(self.width, self.large, i);
+                (p - at).length() < r + 14.
+            })
     }
     /// 진짜 마우스를 누르면 터치 화면을 거둔다. 다시 손가락을 대면 돌아온다.
     fn use_mouse(&mut self) -> bool {
@@ -668,14 +686,14 @@ impl Panel {
             return;
         }
         let width = self.width;
-        let h = width * 9. / 16.;
+        let sky = cover(vec2(width, height), vec2(16., 9.));
         draw_texture_ex(
             &self.sky,
-            0.,
-            (540. - h) * 0.34,
+            sky.x,
+            sky.y,
             WHITE,
             DrawTextureParams {
-                dest_size: Some(vec2(width, h)),
+                dest_size: Some(sky.size()),
                 ..Default::default()
             },
         );
@@ -689,9 +707,9 @@ impl Panel {
         let dusk = Color::from_rgba(shade.0, shade.1, shade.2, 88);
         if crate::hook::air::LIVELY {
             // Use the room tint as the veil base. The room viewport is fixed.
-            crate::hook::air::veil(vec2(width, 540.), width * 0.5, 0.5, w.ticks as f32, dusk);
+            crate::hook::air::veil(vec2(width, height), width * 0.5, 0.5, w.ticks as f32, dusk);
         } else {
-            draw_rectangle(0., 0., width, 540., dusk);
+            draw_rectangle(0., (540. - height) * 0.5, width, height, dusk);
         }
         for i in 0..62 {
             let t = w.ticks as f32 * 0.01 + i as f32;
@@ -842,10 +860,10 @@ impl Panel {
                 Some(4),
             );
         }
-        if w.route.room == Room::A && w.line.hooks == 0 && (100..340).contains(&w.ticks) {
+        if self.guide.high(w) {
             return (
                 self.device(
-                    "높은 곳은 스틱을 위로 밀고 갈고리",
+                    "높은 곳은 왼쪽 원을 위로 밀고 갈고리",
                     "높은 곳은 스틱을 위로 밀고 Y",
                     "높은 곳은 위쪽을 누르고 I",
                 ),
@@ -892,7 +910,7 @@ impl Panel {
         match self.guide.step(w) {
             Move => (
                 self.device(
-                    "왼쪽 스틱을 오른쪽으로 미세요",
+                    "왼쪽 원을 오른쪽으로 미세요",
                     "왼쪽 스틱을 오른쪽으로",
                     "D 또는 오른쪽 방향키로 이동",
                 ),
@@ -1244,6 +1262,26 @@ impl Panel {
 mod tests {
     use super::*;
     #[cfg(feature = "dev")]
+    #[test]
+    fn the_backdrop_covers_phones_and_tablets_alike() {
+        // 21:9, 19.5:9, 16:9, 1180x820, 4:3. 위아래와 양옆 어디에도 빈 띠가 없다.
+        for view in [
+            vec2(1260., 540.),
+            vec2(1170., 540.),
+            vec2(960., 540.),
+            vec2(960., 667.),
+            vec2(960., 720.),
+        ] {
+            let r = cover(view, vec2(1672., 941.));
+            let top = (540. - view.y) * 0.5;
+            assert!(r.x <= 0.01 && r.right() >= view.x - 0.01, "{view}");
+            assert!(
+                r.y <= top + 0.01 && r.bottom() >= top + view.y - 0.01,
+                "{view}"
+            );
+            assert!((r.w / r.h - 1672. / 941.).abs() < 1e-3);
+        }
+    }
     #[test]
     fn a_held_direction_does_not_swallow_the_other() {
         assert_eq!(pressed([false, true], [true, true]), [true, false]);

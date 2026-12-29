@@ -244,6 +244,7 @@ mod tests {
         s.rope = Rope::Fly {
             tip: s.hero.chest(),
             aim,
+            age: 0,
         };
         r.step(&s, true, None);
         assert!(r.held(None, Vec2::ZERO, 0.).is_none());
@@ -276,6 +277,7 @@ mod tests {
             s.rope = Rope::Fly {
                 tip: s.hero.chest(),
                 aim,
+                age: 0,
             };
             r.step(&s, true, Some(0.));
             assert_eq!((r.loosed(), r.hung()), (hand, Some(DRAW[0])));

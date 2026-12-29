@@ -1161,15 +1161,8 @@ impl Show {
             let at = h.at + vec2(BODY.x * 0.5 + h.face * 40., BODY.y);
             if s.map.get(Cell::at(at + vec2(0., 4.))) != Tile::Air {
                 self.spray(at, 7, 5., 8., BRASS, Look::Spark, 14.);
-                self.spray(
-                    at,
-                    4,
-                    3.,
-                    9.,
-                    color_u8!(150, 170, 180, 200),
-                    Look::Dust,
-                    20.,
-                );
+                let stone = color_u8!(150, 170, 180, 200);
+                self.bits.puff(at, 0., 4, 3., 9., stone);
             }
         }
         self.legs.step(s.hanging(), h.v.x * h.face + kick * 11.);
@@ -1250,21 +1243,14 @@ impl Show {
             None => self.skid.saturating_sub(1),
         };
         let heel = match self.halt {
-            _ if self.drag > 4 => Some(24.),
+            _ if self.drag > 4 => Some(32.),
             1..=6 => Some(20.),
             _ => (cel::skid(s) == Some(172)).then_some(-20.),
         };
         if let Some(x) = heel.filter(|x| s.freeze == 0 && !blocked(*x)) {
             let at = h.at + vec2(BODY.x * 0.5 + h.face * x, BODY.y);
-            self.spray(
-                at,
-                2,
-                2.4,
-                8.,
-                color_u8!(150, 176, 190, 150),
-                Look::Dust,
-                18.,
-            );
+            let dust = color_u8!(150, 176, 190, 150);
+            self.bits.puff(at, 0., 2, 2.4, 8., dust);
         }
         self.dusk = (self.dusk + if h.down > 0 { 0.07 } else { -0.05 }).clamp(0., 1.);
         let lay = self.fall.is_some();
@@ -1274,15 +1260,8 @@ impl Show {
                 .as_ref()
                 .map(|f| f.at + vec2(BODY.x * 0.5, BODY.y))
             {
-                self.spray(
-                    at,
-                    9,
-                    5.,
-                    12.,
-                    color_u8!(150, 170, 180, 255),
-                    Look::Dust,
-                    26.,
-                );
+                let stone = color_u8!(150, 170, 180, 255);
+                self.bits.puff(at, 0., 9, 5., 12., stone);
                 self.jolt(0.25);
             }
         }
@@ -1427,15 +1406,8 @@ impl Show {
             self.crabs[i].flinch.tick(f.flash, away, s.freeze > 0);
             if self.crabs[i].thud {
                 let foot = f.at + f.size() * vec2(0.5, 1.);
-                self.spray(
-                    foot,
-                    7,
-                    4.,
-                    9.,
-                    color_u8!(150, 176, 190, 170),
-                    Look::Dust,
-                    22.,
-                );
+                let dust = color_u8!(150, 176, 190, 170);
+                self.bits.puff(foot, 0., 7, 4., 9., dust);
             }
         }
         self.guards.resize_with(s.foes.len(), Default::default);
@@ -1463,15 +1435,8 @@ impl Show {
             let away = (f.mid().x - h.chest().x).signum();
             self.guards[i].flinch.tick(f.flash, away, s.freeze > 0);
             if let Some(at) = self.guards[i].thud {
-                self.spray(
-                    at,
-                    3,
-                    2.2,
-                    7.,
-                    color_u8!(150, 176, 190, 120),
-                    Look::Dust,
-                    20.,
-                );
+                let dust = color_u8!(150, 176, 190, 120);
+                self.bits.puff(at, 0., 3, 2.2, 7., dust);
             }
         }
         if speed > T.rush && self.time.is_multiple_of(2) {
@@ -2175,13 +2140,20 @@ impl Show {
     fn shadow(&self, s: &Stage, foot: Vec2, ground: bool, r: f32) {
         let c = Cell::at(foot + vec2(0., 1.));
         let floor = |y: &i32| {
-            let t = s.map.get(Cell(c.0, *y));
-            // 지나가는 널빤지는 발이 그 위에 있을 때만 그림자를 받는다.
-            t.blocks() || t == Tile::Plank && *y as f32 * TILE >= foot.y - 3.
+            let at = Cell(c.0, *y);
+            let t = s.map.get(at);
+            // 지나가는 널빤지는 발이 그 위에 있을 때만 그림자를 받는다. 가로줄은 받지 못한다.
+            let board = t == Tile::Plank && cable::strung(s, at).is_none();
+            t.blocks() || board && *y as f32 * TILE >= foot.y - 3.
         };
-        let y = match (c.1..c.1 + 6).find(floor) {
+        let tile = (c.1..c.1 + 6).find(floor).map(|y| y as f32 * TILE);
+        // 탐험의 발판은 칸에 맞지 않아 지도에 없다.
+        let over =
+            |b: &crate::collision::Aabb| b.y >= foot.y - 3. && (b.x..b.right()).contains(&foot.x);
+        let ledge = s.ledge.filter(over).map(|b| b.y);
+        let y = match tile.into_iter().chain(ledge).reduce(f32::min) {
             _ if ground => foot.y,
-            Some(y) => (y as f32 * TILE).max(foot.y),
+            Some(y) => y.max(foot.y),
             None => return,
         };
         let k = 1. - (y - foot.y) / 240.;
@@ -2242,7 +2214,7 @@ impl Show {
         }
     }
     /// 누르기 전에 무엇이 걸리는지 보인다. 모양이 저마다 다르다.
-    fn sight(&self, s: &Stage, alpha: f32, (left, size): (Vec2, Vec2)) {
+    pub fn sight(&self, s: &Stage, alpha: f32, (left, size): (Vec2, Vec2)) {
         // 앞의 줄이 날아가는 동안에도 다음 자리를 겨눌 수 있다.
         let hidden = match s.rope {
             Rope::Fly { .. } => !s.focus.aiming(),
@@ -2254,19 +2226,23 @@ impl Show {
         }
         let aim = s.aim();
         let from = mix(s.hero.was, s.hero.at, alpha) + vec2(BODY.x * 0.5, 26.);
+        // 길과 자리는 몸이 그려지는 곳에서 다시 잰다. 그러지 않으면 느려진 동안 틱마다 끊겨 뛴다.
+        let near = s.aim_at(from);
+        let same = std::mem::discriminant(&near.mark) == std::mem::discriminant(&aim.mark);
+        let way = if same { near } else { aim };
         let to = match aim.mark {
             Mark::Crab(i) | Mark::Guard(i) => {
                 let f = &s.foes[i];
                 mix(f.was, f.at, alpha) + f.size() * 0.5
             }
-            // 벽의 자리는 몸이 그려지는 곳에서 다시 잰다. 그러지 않으면 느려진 동안 틱마다 끊겨 뛴다.
+            // 벽의 고리는 화면 끝에서 잘리지 않게 조금 안에 둔다.
             _ => {
-                let near = s.aim_at(from);
-                let same = std::mem::discriminant(&near.mark) == std::mem::discriminant(&aim.mark);
-                if same {
-                    near.at
+                let edge = Vec2::splat(18.).min(size * 0.5);
+                let shown = way.at.clamp(left + edge, left + size - edge);
+                if (shown - way.at).length() < edge.x {
+                    shown
                 } else {
-                    aim.at
+                    way.at
                 }
             }
         };
@@ -2275,7 +2251,7 @@ impl Show {
         let n = d / far;
         // A short gold notch shows manual aim when assistance bends the dotted line.
         let (intent, _) = s.heading();
-        if intent.dot(n) < 0.99 {
+        if intent.dot(way.shot.v.normalize_or(n)) < 0.99 {
             let u = vec2(-intent.y, intent.x);
             let tip = from + intent * 49.;
             for side in [-1., 1.] {
@@ -2284,13 +2260,31 @@ impl Show {
                 draw_line(tip.x, tip.y, end.x, end.y, 2., BRASS);
             }
         }
-        let mut q = 44. + (self.time % 24) as f32 / 24. * 24.;
-        while q < far - 16. {
-            let p = from + n * q;
-            // 흰 구름과 어두운 밤 어디서나 보이게 어두운 테를 두른다.
-            draw_circle(p.x, p.y, 3.8, fade(INK, 0.88));
-            draw_circle(p.x, p.y, 2., PALE);
-            q += 24.;
+        // 갈고리가 실제로 날아갈 휜 길을 점으로 긋는다.
+        let mut next = 44. + (self.time % 24) as f32;
+        // 줄처럼 점도 내밀 손의 높이에서 시작한다.
+        let rise = if s.hanging() {
+            Vec2::ZERO
+        } else {
+            let hand = vec2(0., BODY.y - 26.) + cel::REACH * vec2(s.hero.face, 1.);
+            lift(s, &way, hand)
+        };
+        let (mut gone, mut last) = (0., way.shot.at(0.) + rise);
+        let steps = (way.time * 8.).ceil();
+        for i in 1..=steps as u32 {
+            let k = i as f32 / steps;
+            // 적이 틱 사이를 움직인 만큼도 길에 나눠 얹는다.
+            let p = way.shot.at(way.time * k)
+                + (to - way.shot.at(way.time)) * k * k
+                + rise * ebb(&way, way.time * k);
+            gone += (p - last).length();
+            last = p;
+            if gone >= next && (to - p).length() > 16. {
+                // 흰 구름과 어두운 밤 어디서나 보이게 어두운 테를 두른다.
+                draw_circle(p.x, p.y, 3.8, fade(INK, 0.88));
+                draw_circle(p.x, p.y, 2., PALE);
+                next += 24.;
+            }
         }
         let beat = 0.5 + 0.5 * (self.time as f32 * 0.16).sin();
         let both = |a: Vec2, b: Vec2, w: f32, c: Color| {
@@ -2337,16 +2331,12 @@ impl Show {
             }
             Mark::Bell(_) => draw_circle_lines(to.x, to.y, 40. + 5. * beat + wide, 4., HOT),
             Mark::Empty => {
-                for k in [-1., 1.] {
-                    let v = vec2(7., 7. * k) * (1. + wide * 0.06);
-                    draw_line(
-                        to.x - v.x,
-                        to.y - v.y,
-                        to.x + v.x,
-                        to.y + v.y,
-                        3.,
-                        fade(PALE, 0.5),
-                    );
+                // 빈손이 될 길의 끝. 밝은 하늘에서도 보이게 어두운 테를 두른다.
+                for (w, c) in [(8., INK), (3.6, PALE)] {
+                    for k in [-1., 1.] {
+                        let v = vec2(9.5, 9.5 * k) * (1. + wide * 0.06);
+                        draw_line(to.x - v.x, to.y - v.y, to.x + v.x, to.y + v.y, w, c);
+                    }
                 }
             }
         }
@@ -2446,13 +2436,15 @@ impl Show {
         let from = mix(s.hero.was, s.hero.at, alpha) + vec2(BODY.x * 0.5, 0.) + grip;
         let (tip, slack) = match s.rope {
             Rope::Idle => return (from, from, self.needle, 0.),
-            Rope::Fly { tip, aim } => {
-                // 규칙의 바늘은 가슴에서 나간다. 첫 틱에 아직 손보다 뒤에 있으면 손끝에 겨눈 쪽으로 놓는다.
-                let d = (aim.at - from).normalize_or_zero();
+            Rope::Fly { tip, aim, age } => {
+                let tip =
+                    tip + lift(s, &aim, from - at_chest(s, alpha)) * ebb(&aim, f32::from(age));
+                // 규칙의 바늘은 가슴에서 나간다. 첫 틱에 아직 손보다 뒤에 있으면 손끝에 던진 쪽으로 놓는다.
+                let d = aim.shot.v.normalize_or_zero();
                 let at = mix(s.hero.was, s.hero.at, alpha);
                 let tip = match self.aims.loosed() {
                     // 매달린 채 던지면 바늘은 줄을 쥔 손이 아니라 내밀던 손에서 떠난다.
-                    Some(hand) => at + hand + (aim.at - at - hand).normalize_or_zero() * 34.,
+                    Some(hand) => at + hand + d * 34.,
                     None if (tip - from).dot(d) < 34. => from + d * 34.,
                     None => tip,
                 };
@@ -2483,7 +2475,11 @@ impl Show {
                 (at, (len - (at - chest).length()).max(0.))
             }
         };
-        let d = tip - from;
+        // 날아가는 바늘은 제가 가는 쪽을 본다.
+        let d = match &s.rope {
+            Rope::Fly { aim, age, .. } if *age > 0 => aim.shot.speed(f32::from(*age)),
+            _ => tip - from,
+        };
         let turn = if d.length() < 8. {
             self.needle
         } else {
@@ -2529,6 +2525,19 @@ impl Show {
         let from = from + (tip - from).clamp_length_max(grip);
         let turn = if self.reeling { self.needle } else { turn };
         let sag = (slack * 0.4).min(60.);
+        // 풀려 나간 줄은 갈고리가 지나온 휜 길에 놓인다.
+        let arch = match &s.rope {
+            Rope::Fly { aim, age, .. } => {
+                let (t, up) = (f32::from(*age), lift(s, aim, from - at_chest(s, alpha)).y);
+                0.5 * aim.shot.drop * t * t - up * (1. - ebb(aim, t))
+            }
+            _ => 0.,
+        };
+        // 앞으로 쏜 줄은 거의 물결치지 않고 곧게 뻗는다.
+        let wave = match &s.rope {
+            Rope::Fly { aim, .. } if aim.shot.grab > 0. => 0.15,
+            _ => 1.,
+        };
         // 손이 바늘에 바짝 붙으면 바늘은 돌 속으로 더 깊이 박힌다. 고리가 얼굴 앞에 늘어지지 않는다.
         let deep = match s.rope {
             Rope::Stuck { foe: None, .. } => (30. - (tip - from).length()).clamp(0., 19.),
@@ -2545,7 +2554,10 @@ impl Show {
             // 짧은 줄은 물결치거나 처질 길이가 없다. 손에 뭉쳐 보이지 않게 곧게 편다.
             let calm = ((far - 14.) / 46.).clamp(0., 1.);
             let bow = self.line.bow(k, far, alpha);
-            (bow * calm, sag * calm * (k * PI).sin())
+            (
+                bow * calm * wave,
+                sag * calm * (k * PI).sin() - arch * k * (1. - k),
+            )
         });
     }
     /// 손에서 바늘까지 한 가닥. `bow`는 그 자리가 옆과 아래로 벗어난 만큼이다.
@@ -2696,6 +2708,15 @@ impl Show {
         }
         self.slash(s, at + BODY * 0.5, foot, alpha);
         let pose = self.stance(s, alpha);
+        if h.down > 0 {
+            // 큰 적 앞에 누워도 몸이 갈려 보이게 등 뒤가 은은히 밝다.
+            let at = pose.foot - vec2(0., 20.);
+            for i in 1..=18 {
+                let r = vec2(4.6, 1.7) * i as f32;
+                let light = 0.032 * self.dusk * pose.tint.a;
+                draw_ellipse(at.x, at.y, r.x, r.y, 0., fade(PALE, light));
+            }
+        }
         let neck = cel::collar(s, &pose).0;
         self.cloth.draw(pose.foot, neck, alpha, pose.tint);
         self.cel.draw(s, &self.clamp, pose);
@@ -2929,7 +2950,8 @@ impl Show {
                     101..=116 => false,
                     214..=217 => hold == cel::Hold::Reach,
                     _ => cel::hangs(s, &self.footing),
-                })),
+                }))
+                .or(cel::on_toes(&self.footing)),
             stride,
             face: fall.map_or(h.face, |f| f.face),
             own,
@@ -3166,4 +3188,20 @@ mod cel_tests {
         };
         assert!(depth(-1.) < -30. && depth(1.5) > 30.);
     }
+}
+/// 그려지는 가슴의 자리. 규칙의 갈고리는 여기서 나간다.
+fn at_chest(s: &Stage, alpha: f32) -> Vec2 {
+    mix(s.hero.was, s.hero.at, alpha) + s.hero.chest() - s.hero.at
+}
+/// 손은 가슴보다 조금 높다. 줄과 점선을 손에서 시작하도록 길의 옆으로 옮길 만큼이다. `hand`는 가슴에서 잰다.
+fn lift(s: &Stage, aim: &super::Aim, hand: Vec2) -> Vec2 {
+    let n = aim.shot.v.normalize_or_zero();
+    if s.hero.holding.is_some() || n == Vec2::ZERO {
+        return Vec2::ZERO;
+    }
+    hand - n * hand.dot(n)
+}
+/// 던진 지 `t`틱에 그 가운데 남은 몫. 걸리는 자리에서는 규칙의 길과 하나가 된다.
+fn ebb(aim: &super::Aim, t: f32) -> f32 {
+    1. - (t / aim.time.max(1.)).min(1.).powi(2)
 }
