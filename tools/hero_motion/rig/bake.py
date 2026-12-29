@@ -69,12 +69,37 @@ def cloth():
         return [round(v * 100) for point in ((0,0,0), (0.30,0,0.01), (0,0,0.21))
                 for p in [h @ V(point)] for v in (p.x, -p.z)]
 
+    def veil(B, drawn=True):
+        # Which parts of the brass an arm or the blade passes in front of, seen from the
+        # side camera. Bits 0-7 run out along the brim, 8-11 up the stripe, 12 is the ear.
+        h = B["Helm"]
+        spots = [V((0.30 * (k + 0.5) / 8, 0, 0.01)) for k in range(8)]
+        spots += [V((0, 0, 0.21 * (k + 0.5) / 4)) for k in range(4)] + [V((-0.093, 0, 0))]
+        limbs = []
+        for side in "RL":
+            a, b, c = (B[n + side].translation for n in ("Arm.", "Forearm.", "Hand."))
+            limbs += [(a, b, 0.075), (b, c, 0.075), (c, c + (c - b).normalized() * 0.08, 0.085)]
+        if drawn:
+            hand = B["Hand.R"]
+            limbs.append((hand.translation, hand @ V((0.793, 0, 0)), 0.03))
+
+        def hides(p, a, b, r):
+            d, e = V((b.x - a.x, 0, b.z - a.z)), V((p.x - a.x, 0, p.z - a.z))
+            t = max(0, min(1, e.dot(d) / max(d.dot(d), 1e-6)))
+            q = a.lerp(b, t)
+            return math.hypot(q.x - p.x, q.z - p.z) < r and q.y < p.y - 0.1
+
+        return sum(any(hides(h @ p, *l) for l in limbs) << k for k, p in enumerate(spots))
+
     combo = [attack(1, i) for i in range(17)]
     combo += [attack(2, i) for i in range(17)] + [attack(3, i) for i in range(24)]
     return {
         "brow": [visor(move(i)) for i in range(COUNT)],
         "cutbrow": [visor(alternate(i)) for i in range(51)],
         "combobrow": [visor(B) for B in combo],
+        "veil": [veil(move(i), armed(i)) for i in range(COUNT)],
+        "cutveil": [veil(alternate(i)) for i in range(51)],
+        "comboveil": [veil(B) for B in combo],
         "grip": [grip(move(i), not armed(i)) for i in range(COUNT)],
         "cutgrip": [grip(alternate(i)) for i in range(51)],
         "combogrip": [grip(B) for B in combo],
