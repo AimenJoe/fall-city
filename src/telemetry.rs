@@ -51,6 +51,8 @@ pub fn publish(scene: Scene, world: &World, t: Tuning, panel: &Panel) {
             moves: u32,
             enemy_age: u32,
         );
+        /// 메뉴의 칸 하나. 이름과, 화면에 대한 비율로 적은 네모. 시험이 좌표를 외우지 않고 누른다.
+        fn fall_city_row(name: *const u8, len: usize, x: f32, y: f32, w: f32, h: f32);
     }
     unsafe {
         fall_city_state(
@@ -94,5 +96,8 @@ pub fn publish(scene: Scene, world: &World, t: Tuning, panel: &Panel) {
             world.fight.seen,
             world.enemies.first().map_or(0, |e| e.age as u32),
         );
+        for (name, r) in panel.shown() {
+            fall_city_row(name.as_ptr(), name.len(), r.x, r.y, r.w, r.h);
+        }
     }
 }

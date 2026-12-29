@@ -55,7 +55,10 @@
   env.has_touch=()=>navigator.maxTouchPoints>0?1:0;
   env.fall_city_state=(scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips,weapon,holding,moves,enemyAge)=>{
    window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips,weapon,holding,moves,enemyAge,version:"0.1.9"};
+   window.fallCityRows={};
   };
+  // Menu rows by their label, as shares of the canvas. Tests press these instead of fixed coordinates.
+  env.fall_city_row=(name,len,x,y,w,h)=>{window.fallCityRows[UTF8ToString(name,len)]={x,y,w,h}};
   // CEL pose and tether state share the exploration clock.
   env.fall_city_hook=(tick,x,y,vx,vy,ground,hanging,hooks,flings,throws,bells,hp,holding,paused,pose,chain)=>{
    window.fallCityHook={tick,x,y,vx,vy,ground,hanging,hooks,flings,throws,bells,hp,holding,paused,pose,chain};
