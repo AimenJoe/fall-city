@@ -28,6 +28,9 @@ const LEVEL: f32 = 0.22;
 const APART: f32 = 0.5;
 /// 얼굴 앞에 남은 끝이 처지는 각.
 const DIP: f32 = 1.;
+/// 되짚어 온 뒤 돌아설 때 천이 처지는 각과, 등 뒤로 미리 넘어가 있는 각.
+const HUSH: f32 = 0.3;
+const ROUND: f32 = 1.3;
 /// 목에서 뒤로 뻗은 천의 길이.
 const REACH: f32 = 50.;
 /// 그림 한 장의 한 변. 가장 긴 자락이 어느 쪽으로 뻗어도 들어온다.
@@ -127,6 +130,14 @@ impl Cloth {
             was: old.now,
             ..old
         };
+    }
+    /// 되짚어 온 몸이 돌아서기 앞에 들린 천을 가라앉힌다. 얼굴 앞으로 곧게 뻗은 채 돌면 선
+    /// 하나로 보인다.
+    pub(super) fn settle(&mut self) {
+        self.tails.swing = 0.;
+        for t in &mut self.tails.trail {
+            *t = (t.0.min(PI - ROUND), t.1.max(HUSH));
+        }
     }
     pub(super) fn neck(&self) -> Vec2 {
         self.tails.neck

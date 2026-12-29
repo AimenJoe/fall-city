@@ -1774,6 +1774,7 @@ impl Show {
         let near = back.is_some_and(upright);
         if near && self.film.is_some_and(|f| f.stood().1 != s.hero.face) {
             self.ease.spin();
+            self.cloth.settle();
         }
         self.film = old.filter(|_| !near);
     }
