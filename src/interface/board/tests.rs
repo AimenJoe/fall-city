@@ -127,7 +127,7 @@ pub fn facts(page: Page, items: Vec<Item>, (width, left, right): (f32, f32, f32)
                 (p, r, i)
             })
             .collect(),
-        build: "0.1.9   DEV",
+        build: "0.2.0   DEV",
         news: News {
             place: "벽돌집",
             goal: "잠긴 지름길입니다. 오른쪽 시장으로",

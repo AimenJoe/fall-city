@@ -168,7 +168,9 @@ fn look_at((at, size): (Vec2, Vec2)) {
 }
 /// 겨눈 자리가 터치 버튼 밑에 드는가. 그러면 버튼을 그린 뒤 그 위에 다시 그린다.
 fn under_thumb(f: &Frame, seen: (Vec2, Vec2)) -> bool {
-    f.world.echo.rewind().is_none() && f.panel.covers(on_panel(f, seen, f.world.line.aim().at))
+    let s = &f.world.line;
+    let shown = f.world.echo.rewind().is_none() && s.sighted();
+    shown && f.panel.covers(on_panel(f, seen, s.aim().at))
 }
 /// 세계의 `p`가 메뉴와 버튼을 그리는 화면(너비 `width`, 높이 540)의 어디인가. 태블릿은 위아래가 더 보인다.
 fn on_panel(f: &Frame, (left, size): (Vec2, Vec2), p: Vec2) -> Vec2 {

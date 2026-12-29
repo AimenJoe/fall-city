@@ -107,6 +107,28 @@ fn a_tap_shoots_on_release_at_full_speed() {
         assert_eq!(n, u64::from(hold) + 1);
     }
 }
+/// 조준 표시는 누른 첫 화면에 나와 떼거나 거두는 화면에 사라진다. 걷거나 매달린 동안에는 없다.
+#[test]
+fn the_sight_shows_only_while_the_button_is_held() {
+    for mut l in [Live::new(7), Live::hung()] {
+        for cut in [false, true] {
+            for lean in [Vec2::ZERO, up(60., 1.)] {
+                l.idle(90);
+                assert!(!l.w.line.sighted());
+                let hold = 40;
+                l.go(lean, Some(hold), Default::default());
+                assert!(l.w.line.sighted(), "누른 첫 화면");
+                for _ in 1..hold {
+                    l.go(lean, None, Default::default());
+                    assert!(l.w.line.sighted());
+                }
+                l.left = 0;
+                l.raw(Actions::default(), cut);
+                assert!(!l.w.line.sighted(), "뗀 첫 화면");
+            }
+        }
+    }
+}
 /// 적과 탄과 예고와 잔상 기록이 모두 같은 틱을 센다. 느려진 세상을 같은 틱까지 돌리면 그대로 같다.
 #[test]
 fn the_whole_street_slows_by_the_same_share() {

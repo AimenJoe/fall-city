@@ -166,6 +166,10 @@ impl Guide {
     pub fn gleams(&self) -> bool {
         self.gleam > REST
     }
+    /// 도시에서는 회피를 배운 뒤에야 쳐내기를 알린다. 버튼이 같아 회피 안내 앞에서 번쩍이면 헷갈린다.
+    pub fn parries(&self, w: &World) -> bool {
+        self.gleams() && (!w.route.room.open() || self.knows(EVADE))
+    }
 
     /// 위로 걸어 보기 전까지 높은 곳으로 가는 법을 보인다. 첫 방에서는 다른 안내와 번갈아,
     /// 어디서나 헛쏜 바로 뒤에. 첫 거리의 안내가 떠 있으면 그것이 먼저다.
