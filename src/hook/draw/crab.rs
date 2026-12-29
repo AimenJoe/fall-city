@@ -246,6 +246,11 @@ impl Crab {
     pub fn held(&self) -> (f32, bool, Vec2) {
         (self.now.turn, self.now.side > 0., self.now.grow)
     }
+    /// 맞은 쪽의 반대로 밀려 그려지는 만큼.
+    pub fn shoved(&self, alpha: f32) -> Vec2 {
+        let (press, shove) = (self.flinch.press(alpha), self.flinch.shove(alpha));
+        vec2(11. * shove + self.flinch.buzz(), 5. * press)
+    }
     pub fn draw(&self, art: &Texture2D, alpha: f32, tint: Color) {
         let (a, b) = (&self.was, &self.now);
         let f = |a: f32, b: f32| a + (b - a) * alpha;
@@ -262,7 +267,7 @@ impl Crab {
         };
         let dims = vec2(80., 64.) * grow;
         // 맞은 쪽의 반대로 밀리며 기운다.
-        let at = mix(a.at, b.at, alpha) + vec2(11. * shove + self.flinch.buzz(), 5. * press);
+        let at = mix(a.at, b.at, alpha) + self.shoved(alpha);
         let turn = f(a.turn, b.turn) + 0.12 * shove;
         let l = Look {
             pace: f(a.pace, b.pace),

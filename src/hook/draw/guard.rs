@@ -14,6 +14,8 @@ const SLACK: f32 = 5.;
 const LYING: f32 = 124.;
 /// 이보다 많이 모자라면 엎어지지 않는다.
 const NUDGE: f32 = 20.;
+/// 맞은 윗몸이 밀리는 거리.
+const SHOVE: f32 = 9.;
 /// 떨어뜨린 추가 놓이는 자리.
 const DROP: f32 = 62.;
 /// 발 가운데에서 발끝까지.
@@ -647,6 +649,10 @@ impl Guard {
     pub fn crown(&self, alpha: f32) -> Vec2 {
         self.was.mix(&self.now, alpha).lift(vec2(-55., -128.), 0.)
     }
+    /// 맞은 윗몸이 밀려 그려지는 만큼.
+    pub fn shoved(&self, alpha: f32) -> Vec2 {
+        vec2(SHOVE * self.flinch.shove(alpha), 0.)
+    }
     pub fn draw(&self, art: &Texture2D, own: &Art, fine: bool, alpha: f32, tint: Color) {
         let mut l = self.was.mix(&self.now, alpha);
         // 맞으면 발은 두고 윗몸이 눌리며 밀린다.
@@ -654,7 +660,7 @@ impl Guard {
         let ahead = if l.side < 0. { -1. } else { 1. };
         l.dip += 11. * press;
         l.lean += 0.15 * shove * ahead;
-        l.push += 9. * shove * ahead;
+        l.push += SHOVE * shove * ahead;
         let slid = self.slid[0] + (self.slid[1] - self.slid[0]) * alpha;
         let [a, b] = &mut l.boots;
         for p in [&mut l.foot, a, b, &mut l.block] {

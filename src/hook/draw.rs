@@ -410,6 +410,7 @@ pub struct Show {
     ready: u8,
     /// 마지막으로 보인 조준 표시와, 뗀 뒤 옅어지는 데 남은 틱.
     trace: (Mark, Vec2, u8),
+    refill: dial::Refill,
     /// 매달린 몸이 줄 쪽으로 기운 각도.
     sway: f32,
     sway_was: f32,
@@ -655,6 +656,7 @@ impl Show {
             worn: None,
             ready: READY,
             trace: (Mark::Empty, Vec2::ZERO, 0),
+            refill: dial::Refill::default(),
             sway: 0.,
             sway_was: 0.,
             heft: 0.,
@@ -756,6 +758,7 @@ impl Show {
         (self.sway, self.sway_was) = (0., 0.);
         self.ready = READY;
         self.trace.2 = 0;
+        self.refill = dial::Refill::default();
         (self.heft, self.heft_was) = (0., 0.);
         self.fall = None;
         self.held = false;
@@ -1084,6 +1087,7 @@ impl Show {
         self.cheer = self.cheer.saturating_sub(1);
         self.squash *= 0.82;
         self.ready = (self.ready + 1).min(READY);
+        self.refill.tick(s.focus.run, s.focus.left);
         self.trace = if s.sighted() {
             let aim = s.aim();
             (aim.mark, aim.at, LINGER)
@@ -2354,6 +2358,7 @@ impl Show {
     }
     /// 갈고리를 누르는 동안 무엇이 걸리는지 보인다. 모양이 저마다 다르다.
     pub fn sight(&self, s: &Stage, alpha: f32, (left, size): (Vec2, Vec2)) {
+        self.refilled(s, alpha);
         if !s.sighted() {
             self.linger(s, alpha);
             return;
@@ -2365,10 +2370,7 @@ impl Show {
         let same = std::mem::discriminant(&near.mark) == std::mem::discriminant(&aim.mark);
         let way = if same { near } else { aim };
         let to = match aim.mark {
-            Mark::Crab(i) | Mark::Guard(i) => {
-                let f = &s.foes[i];
-                mix(f.was, f.at, alpha) + f.size() * 0.5
-            }
+            Mark::Crab(i) | Mark::Guard(i) => self.drawn(s, i, alpha),
             // 벽의 고리는 화면 끝에서 잘리지 않게 조금 안에 둔다.
             _ => {
                 let edge = Vec2::splat(18.).min(size * 0.5);
@@ -2458,6 +2460,22 @@ impl Show {
             dial::draw(at, r, s.focus.share(alpha), open);
         }
     }
+    /// 적이 그려지는 자리의 한가운데. 막 맞은 적은 규칙의 자리를 둔 채 그림만 밀린다.
+    fn drawn(&self, s: &Stage, i: usize, alpha: f32) -> Vec2 {
+        let f = &s.foes[i];
+        let shoved = match f.kind {
+            Kind::Crab if f.wings => None,
+            Kind::Crab => self.crabs.get(i).map(|c| c.shoved(alpha)),
+            Kind::Guard => self.guards.get(i).map(|g| g.shoved(alpha)),
+        };
+        mix(f.was, f.at, alpha) + f.size() * 0.5 + shoved.unwrap_or_default()
+    }
+    /// 땅에 내려서지 않고 이어 걸어 집중이 더 차면, 줄을 쥔 손끝에서 고리가 한 번 차오른다.
+    fn refilled(&self, s: &Stage, alpha: f32) {
+        if let Some((share, open)) = self.refill.now(alpha).filter(|_| !s.focus.aiming()) {
+            dial::draw(self.point(s, alpha).0, 19., share, open);
+        }
+    }
     /// 걸릴 자리의 표시. `a`는 짙기.
     fn sign(&self, s: &Stage, mark: Mark, to: Vec2, wide: f32, a: f32) {
         let beat = self.beat();
@@ -2511,11 +2529,9 @@ impl Show {
     fn linger(&self, s: &Stage, alpha: f32) {
         let (mark, at, left) = self.trace;
         // 걸린 적은 곧바로 끌려오거나 쓰러진다. 그 뒤를 표시가 따라다니지 않는다.
-        let foe = |i: usize| s.foes.get(i).filter(|f| f.alive());
+        let foe = |i: usize| s.foes.get(i).is_some_and(Foe::alive);
         let to = match mark {
-            Mark::Crab(i) | Mark::Guard(i) => {
-                foe(i).map(|f| mix(f.was, f.at, alpha) + f.size() * 0.5)
-            }
+            Mark::Crab(i) | Mark::Guard(i) => foe(i).then(|| self.drawn(s, i, alpha)),
             _ => Some(at),
         };
         let pulled = matches!(s.rope, Rope::Yank { .. });
