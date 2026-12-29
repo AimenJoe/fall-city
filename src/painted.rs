@@ -31,6 +31,8 @@ struct Stance {
     face: f32,
     turn: f32,
     scale: Vec2,
+    /// 비치는 정도. 1이면 다 보인다.
+    solid: f32,
 }
 impl Sheet {
     fn load(&self) -> &'static Texture2D {
@@ -62,7 +64,7 @@ impl Sheet {
             art,
             corner.x,
             corner.y,
-            WHITE,
+            Color::new(1., 1., 1., s.solid),
             DrawTextureParams {
                 dest_size: Some(size),
                 source: Some(self.source(s.pose, density)),
