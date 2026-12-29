@@ -4,7 +4,7 @@
 
 Rust + macroquad로 만든 2D 액션 탐험 게임. v0.1.9 · 시계탑 아래
 
-[홈페이지](https://fallcity.beardworks.io/) · [운영판 실행](https://fallcity.beardworks.io/play/) · [개발판 실행](https://dev--fall-city.netlify.app/) · [릴리스 노트](docs/releases/v0.1.9.md) · [빌드와 배포](docs/release.md)
+[홈페이지](https://fallcity.beardworks.io/) · [운영판 실행](https://fallcity.beardworks.io/play/) · [개발판 실행](https://dev--fall-city.netlify.app/) · [개발판 APK](docs/release.md#개발판-apk) · [릴리스 노트](docs/releases/v0.1.9.md) · [빌드와 배포](docs/release.md)
 
 만드는 사람은 [개발 계획](docs/plan.md), [일하는 절차](docs/process.md), [구조](docs/architecture.md)를 먼저 읽는다.
 

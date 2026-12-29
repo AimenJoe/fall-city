@@ -1,0 +1,89 @@
+name: Android web
+# 웹뷰 개발판 APK. 게임은 켤 때마다 개발판 웹에서 받으므로 껍데기가 바뀔 때만 다시 만든다. docs/decisions/0020-dev-apks.md
+on:
+  push:
+    branches: ['release/**']
+    paths:
+      - 'android-web/**'
+      - 'android/**'
+      - tools/android/webview_apk.sh
+      - .github/workflows/android-web.yml
+  pull_request:
+    paths:
+      - 'android-web/**'
+      - 'android/**'
+      - 'tools/android/**'
+      - web/shell.js
+      - web/sw.js
+      - .github/workflows/android-web.yml
+permissions:
+  contents: read
+concurrency:
+  group: android-web-${{ github.event_name == 'push' && 'publish' || github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      # 버전 번호가 커밋 수라 기록을 다 받는다.
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Install signing key
+        if: github.event_name == 'push'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: bash tools/android/signing_key.sh
+      - run: bash tools/android/webview_apk.sh dev/fall-city-dev-web.apk
+      - run: WEB_URL=http://localhost:8382/ bash tools/android/webview_apk.sh test/local.apk
+      - run: |
+          cargo build --locked --release --target wasm32-unknown-unknown
+          python3 tools/assemble_web.py
+          python3 tools/package.py dev
+          unzip -q out/*dev*.zip -d test/site
+      - uses: actions/upload-artifact@v7
+        with: {name: fall-city-dev-web, path: dev, if-no-files-found: error}
+      - uses: actions/upload-artifact@v7
+        with: {name: android-web-test, path: test, if-no-files-found: error}
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v6
+        with: {node-version: 24}
+      - uses: actions/download-artifact@v7
+        with: {name: fall-city-dev-web, path: dev}
+      - uses: actions/download-artifact@v7
+        with: {name: android-web-test, path: test}
+      - run: bash tools/android/kvm.sh
+      - run: python3 -m http.server 8382 --bind 127.0.0.1 --directory test/site >/dev/null 2>&1 &
+      # API 31의 WebView는 2021년 판이라 게임의 wasm을 읽지 못한다. 실제 기기의 WebView는 Play 스토어가 새로 바꾼다.
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: Galaxy Nexus
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: node tools/android/smoke.mjs web test/local.apk shots dev/fall-city-dev-web.apk
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: android-web-shots, path: shots, if-no-files-found: ignore}
+  publish:
+    needs: smoke
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v7
+        with: {name: fall-city-dev-web, path: dev}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/android/publish_dev.sh dev/fall-city-dev-web.apk

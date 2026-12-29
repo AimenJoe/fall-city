@@ -12,7 +12,7 @@ prefix=f'fall-city-{flavor}-v{version}'
 d=Path('dist')
 with ZipFile(out/(prefix+'.zip'),'w',ZIP_DEFLATED,strict_timestamps=False) as z:
  play='play/' if flavor=='production' else ''
- for f in ['boot.js','cover.js','game.wasm','gamepads.js','mq_js_bundle.js','save.js','sw.js','touch.js']:
+ for f in ['boot.js','cover.js','game.wasm','gamepads.js','mq_js_bundle.js','save.js','shell.js','sw.js','touch.js']:
   z.write(d/f,play+f)
  for f in sorted((d/'icons').iterdir()):
   z.write(f,play+'icons/'+f.name)
