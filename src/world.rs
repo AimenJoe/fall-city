@@ -125,7 +125,7 @@ impl World {
             self.toll(t);
             self.resolve_combat(t);
             self.line.ticks = self.ticks;
-            self.line.sync(&self.player, &self.enemies, &self.route, t);
+            self.line.sync(&self.player, &self.enemies, &self.route, self.weapon, t);
             return;
         }
         let mut a = self.pending;
