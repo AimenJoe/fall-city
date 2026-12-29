@@ -1320,11 +1320,12 @@ impl Show {
         let hurt = h.hurt > 40 || self.recoil > 0 || self.tossed > 0;
         let hung = cel::dangles(s, &self.footing).then_some(self.sway);
         self.aims.step(s, free && !hurt && self.dash.1 == 0, hung);
-        let cell = cel::wielded(s, &self.bare(s, 1.)).1;
+        let (goal, cell) = cel::wielded(s, &self.bare(s, 1.));
         if let wield::Way::Stride(c) = self.wield.step(
             &s.rope,
             self.aims.fresh(),
             cell.filter(|_| free && !hurt),
+            cell.map_or(0., |c| goal - cel::blade(c)),
             h.face,
         ) {
             self.travel = HAUL * ((c - 101) as f32 * 2. + 0.5) / 32.;
