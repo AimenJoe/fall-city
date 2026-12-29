@@ -73,6 +73,16 @@ pub enum Event {
     Wake(Vec2),
     Win,
 }
+/// 스틱을 어떻게 읽었는가.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Lean {
+    /// 겨눈 그대로.
+    Exact,
+    /// 정확히 겨눈 것이 아니라서 앞 위 대각선으로 돌린다. 적은 앞에서 너그럽게 찾는다.
+    Rise,
+    /// 땅에서 눌러 앞을 겨눈다. 적은 앞에서 똑같이 너그럽게 찾는다.
+    Ahead,
+}
 /// 누르면 무엇이 걸리는가. 그리기는 이것으로 표시의 모양을 고른다.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mark {
@@ -343,31 +353,51 @@ impl Stage {
     pub fn hanging(&self) -> bool {
         matches!(self.rope, Rope::Stuck { .. })
     }
-    /// 스틱이 가리키는 쪽. 스틱을 놓았거나, 땅에서 옆으로 밀면 앞 위 대각선이다.
-    /// 둘째 값은 정확히 겨눈 것이 아니라는 뜻이라, 앞의 적을 더 너그럽게 잡는다.
-    fn heading(&self) -> (Vec2, bool) {
-        let s = self.stick;
-        let n = s.length();
-        let front = |x: f32| (vec2(x * 0.72, -0.69), true);
-        if n < 0.35 {
-            return front(self.hero.face);
-        }
-        // 땅에서는 옆으로 달리며 누르는 일이 많고 발밑을 겨눌 일은 없어서, 엄지가 조금 처지거나 들려도 봐준다.
-        // 공중에서는 옆도 아래도 겨눈 그대로 나간다.
-        let tilt = (s.y / s.x.abs().max(1e-4)).atan().to_degrees();
-        if self.hero.ground && (-T.flat_up..=T.flat_down).contains(&tilt) {
-            front(s.x.signum())
+    /// 스틱이 가리키는 쪽. 스틱을 놓았거나, 땅에서 옆으로 밀며 톡 치면 앞 위 대각선이다.
+    /// 눌러 겨누면 땅에서도 민 쪽 그대로다.
+    fn heading(&self) -> (Vec2, Lean) {
+        if self.focus.poised(self.hero.hook_buffer > 0) {
+            self.pressed()
         } else {
-            (s / n, false)
+            self.tapped()
         }
     }
-    /// 지금 누르면 어디에 걸리는가. 화면의 표시와 실제 갈고리가 같은 답을 쓴다.
+    fn tapped(&self) -> (Vec2, Lean) {
+        let s = self.stick;
+        let front = |x: f32| (vec2(x * 0.72, -0.69), Lean::Rise);
+        if s.length() < 0.35 {
+            front(self.hero.face)
+        } else if self.sideways() {
+            front(s.x.signum())
+        } else {
+            (s.normalize(), Lean::Exact)
+        }
+    }
+    fn pressed(&self) -> (Vec2, Lean) {
+        let s = self.stick;
+        // 던질 때는 옆으로 민 것을 늘 옆으로 던진다.
+        if !self.sideways() || self.hero.holding.is_some() {
+            return self.tapped();
+        }
+        // 엄지가 조금 처져도 발밑이 아니라 앞이다.
+        (vec2(s.x, s.y.min(0.)).normalize(), Lean::Ahead)
+    }
+    /// 땅에서 스틱을 옆으로 밀고 있는가. 달리며 누르는 일이 많고 발밑을 겨눌 일은 없어서, 엄지가 조금 처지거나 들려도 봐준다.
+    /// 공중에서는 옆도 아래도 겨눈 그대로 나간다.
+    pub(super) fn sideways(&self) -> bool {
+        let s = self.stick;
+        let tilt = (s.y / s.x.abs().max(1e-4)).atan().to_degrees();
+        self.hero.ground && s.length() >= 0.35 && (-T.flat_up..=T.flat_down).contains(&tilt)
+    }
     pub fn aim(&self) -> Aim {
         self.aim_at(self.hero.chest())
     }
     /// 가슴이 `from`에 있다면 어디에 걸리는가. 그릴 때 틱 사이의 자리에서 다시 물을 수 있다.
     fn aim_at(&self, from: Vec2) -> Aim {
-        let (dir, loose) = self.heading();
+        self.aim_to(from, self.heading())
+    }
+    fn aim_to(&self, from: Vec2, (dir, lean): (Vec2, Lean)) -> Aim {
+        let loose = lean == Lean::Rise;
         let hold = self.hero.holding;
         let mut best: Option<(f32, Aim)> = None;
         let mut offer = |at: Vec2, mark: Mark, flat: Vec2, cone: f32, reach: f32| {
@@ -383,7 +413,11 @@ impl Stage {
             }
         };
         // 느슨하게 겨눌 때 적은 옆으로 찾는다.
-        let flat = if loose { vec2(dir.x.signum(), 0.) } else { dir };
+        let flat = if lean == Lean::Exact {
+            dir
+        } else {
+            vec2(dir.x.signum(), 0.)
+        };
         let cone = match (loose, hold.is_some()) {
             (_, true) => 0.6,
             (true, _) => 0.5,
@@ -400,15 +434,17 @@ impl Stage {
             };
             // 문지기는 던질 곳으로는 늘 잡지만, 줄은 정확히 겨눌 때만 건다.
             let guard = f.kind == Kind::Guard && hold.is_none();
-            if guard && loose {
-                continue;
+            if !(guard && loose) {
+                let reach = if loose && hold.is_none() {
+                    330.
+                } else {
+                    T.range
+                };
+                offer(f.mid(), mark, flat, cone, reach);
             }
-            let reach = if loose && hold.is_none() {
-                330.
-            } else {
-                T.range
-            };
-            offer(f.mid(), mark, flat, cone, reach);
+            if !guard && lean == Lean::Ahead {
+                offer(f.mid(), mark, flat, 0.5, 330.);
+            }
         }
         if hold.is_some() {
             for (i, b) in self.bells.iter().enumerate() {
@@ -552,6 +588,10 @@ impl Stage {
                     self.collapse(Cell::at(at));
                     return;
                 }
+                if foe.is_none() && !crack && self.arrived(at) {
+                    self.release(false);
+                    return;
+                }
                 let len = len + T.reel * self.tug(stick, at, len);
                 self.rope = Rope::Stuck {
                     at,
@@ -594,6 +634,12 @@ impl Stage {
                 };
             }
         }
+    }
+    /// 땅에 선 채 앞으로 끌려가 걸린 자리에 닿았는가. 매달릴 높이가 아니니 줄을 놓고 달리던 대로 간다.
+    /// 쥐고 있으면 땅에서 줄에 묶여 되끌려온다.
+    fn arrived(&self, at: Vec2) -> bool {
+        let d = at - self.hero.chest();
+        self.hero.ground && at.y > self.hero.at.y && d.x.abs() < BODY.x * 0.5 + 12.
     }
     /// 걸린 자리에 아직 무엇이 있는가. 벽돌이 부서지면 줄도 풀린다.
     fn near_solid(&self, at: Vec2) -> bool {

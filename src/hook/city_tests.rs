@@ -650,3 +650,112 @@ fn the_kept_mark_is_the_one_that_is_shot() {
         assert!(l.w.line.kept(l.w.line.hero.chest()).is_none());
     }
 }
+/// 땅에 서서 `x`에서 `deg`도로 `n`장 누르고 있는다.
+fn pressed(x: f32, deg: f32, face: f32, n: u32) -> Live {
+    let mut l = Live::new(7);
+    l.w.enemies.clear();
+    l.w.player.body.x = x;
+    l.idle(2);
+    for i in 0..n {
+        l.go(up(deg, face), (i == 0).then_some(n), Default::default());
+    }
+    l
+}
+/// 땅에서도 누르고 있으면 앞을 바로 겨눈다. 톡 치면 전처럼 앞 위다.
+#[test]
+fn a_press_on_the_ground_aims_straight_ahead() {
+    for face in [1., -1.] {
+        for x in (100..=840).step_by(20) {
+            for deg in [-20., -10., 0., 10.] {
+                let mut l = pressed(x as f32, deg, face, 30);
+                let from = l.w.line.hero.chest();
+                let aim = l.w.line.aim();
+                let d = aim.at - from;
+                assert_eq!(aim.mark, Mark::Wall);
+                if d.length() > 60. {
+                    let tilt = (-d.y).atan2(d.x * face).to_degrees();
+                    // 앞이 트였으면 멀리 앞의 바닥이다. 위로 벌어져 걸리지 않는다.
+                    assert!((-9. ..=10.1).contains(&tilt), "{x} {deg} {face}: {tilt}");
+                    assert!(d.length() > 70., "{x} {deg} {face}: {d}");
+                }
+                l.go(up(deg, face), None, Default::default());
+                let Rope::Fly { aim: shot, .. } = l.w.line.rope else {
+                    panic!("{x} {deg} {face}")
+                };
+                assert!((shot.at - aim.at).length() < 12., "{shot:?} {aim:?}");
+                let mut l = pressed(x as f32, deg, face, 4);
+                l.go(up(deg, face), None, Default::default());
+                let Rope::Fly { aim, .. } = l.w.line.rope else {
+                    panic!("{x} {deg} {face}")
+                };
+                assert!(l.w.line.hero.chest().y - aim.at.y > 60., "{aim:?}");
+            }
+        }
+    }
+}
+/// 톡에서 누르기로 넘어갈 때 표시는 앞 위에서 앞으로 돌아 내려오고, 옛 자리는 남지 않는다.
+#[test]
+fn the_mark_turns_down_to_the_front() {
+    let mut l = pressed(200., 0., 1., 4);
+    l.left = 40;
+    let high = l.w.line.aim();
+    let (mut last, mut steps) = (-1., 0);
+    for _ in 0..24 {
+        l.go(Vec2::X, None, Default::default());
+        let s = &l.w.line;
+        let Some((old, k)) = s.veer(s.hero.chest()) else {
+            continue;
+        };
+        assert!((old - high.at).length() < 60. && k >= last && k < 1.);
+        assert!(s.hero.chest().y - s.aim().at.y < 0.);
+        (last, steps) = (k, steps + 1);
+    }
+    assert!((2..=8).contains(&steps), "{steps}");
+}
+/// 앞으로 걸면 그쪽으로 빠르게 끌려가고, 닿으면 줄을 놓는다. 땅에서 되끌려오거나 줄에 묶이지 않는다.
+#[test]
+fn a_hook_ahead_pulls_along_the_ground_and_lets_go() {
+    for face in [1., -1.] {
+        for (from, keep) in [(120., 0.), (120., 1.), (300., 0.), (300., -1.)] {
+            let x = if face > 0. { from } else { 930. - from };
+            let mut l = pressed(x, 0., face, 30);
+            let (start, mut top, mut far) = (l.w.player.body.x, 0f32, 0f32);
+            let mut held = 0;
+            l.go(vec2(face, 0.), None, Default::default());
+            for _ in 0..60 {
+                l.go(vec2(face * keep, 0.), None, Default::default());
+                let gone = (l.w.player.body.x - start) * face;
+                top = top.max(l.w.line.hero.v.x * face);
+                far = far.max(gone);
+                held += u32::from(l.w.line.hanging());
+                assert!(keep < 0. || gone > far - 1., "{from} {keep} {gone} {far}");
+            }
+            assert!(top > 12. && far > 180., "{from} {keep} {top} {far}");
+            assert!(!l.w.line.hanging() && held < 40, "{from} {keep} {held}");
+        }
+    }
+}
+/// 톡 쳐서 잡히던 앞의 적은 누르고 겨눠도 잡힌다.
+#[test]
+fn a_press_catches_every_foe_a_tap_does() {
+    let mut all = 0;
+    for face in [1., -1.] {
+        for far in (50..=340).step_by(10) {
+            for high in (0..=150).step_by(15) {
+                let mut l = Live::new(2);
+                l.w.player.body.x = 465.;
+                l.idle(1);
+                let mut s = l.w.line.clone();
+                s.hero.ground = true;
+                s.stick = vec2(face, 0.);
+                s.foes[0].at = s.hero.chest() + vec2(face * far as f32, -(high as f32));
+                let from = s.hero.chest();
+                if s.aim_to(from, s.tapped()).mark == Mark::Crab(0) {
+                    all += 1;
+                    assert_eq!(s.aim_to(from, s.pressed()).mark, Mark::Crab(0));
+                }
+            }
+        }
+    }
+    assert!(all > 200, "{all}");
+}
