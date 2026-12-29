@@ -1,6 +1,9 @@
 //! The room owns health, collision and saves. The tether owns aim, flight,
 //! tension and the articulated CEL pose. Both advance on the same clock.
 use super::*;
+fn shifted(b: crate::collision::Aabb, d: Vec2) -> crate::collision::Aabb {
+    crate::collision::Aabb::new(b.x + d.x, b.y + d.y, b.w, b.h)
+}
 use crate::{
     combat::Motion,
     enemy::{Enemy, Phase},
@@ -113,6 +116,35 @@ impl Stage {
     }
 }
 impl World {
+    /// 화면 한 장만큼 갈고리의 손을 읽고, 그동안 세상이 갈 시간을 돌려준다.
+    pub fn heed(&mut self, a: &Actions, dt: f32, cut: bool) -> f32 {
+        if cut {
+            self.pending.hook = false;
+        }
+        let still = self.freeze > 0;
+        self.line.heed(a.lean, a.hook_held, dt, cut, still)
+    }
+    /// 앞 틱과 이번 틱 사이의 어디를 그릴까. 제 속도에서는 늘 이번 틱(1)이고, 느려진 만큼만 사이를 잇는다.
+    /// 멈춘 동안과 멈춤이 막 풀린 때에는 지난 자리로 되돌아가지 않는다.
+    pub fn alpha(&self, part: f32) -> f32 {
+        if self.freeze > 0 || self.halted {
+            1.
+        } else {
+            1. - self.line.focus.depth() * (1. - part.clamp(0., 1.))
+        }
+    }
+    /// 틱 사이를 이은 몸과 적과 탄. 그리기만 쓴다.
+    pub fn seen_body(&self, alpha: f32) -> crate::collision::Aabb {
+        let d = (self.line.hero.at - self.line.hero.was) * (alpha - 1.);
+        shifted(self.player.body, d)
+    }
+    pub fn seen_enemies(&self, alpha: f32) -> Vec<Enemy> {
+        let mut all = self.enemies.clone();
+        for (e, f) in all.iter_mut().zip(&self.line.foes) {
+            e.body = shifted(e.body, (f.at - f.was) * (alpha - 1.));
+        }
+        all
+    }
     pub fn tether(&mut self, a: &mut Actions) {
         let s = &mut self.line;
         s.events.clear();
@@ -120,41 +152,60 @@ impl World {
         s.freeze = 0;
         let p = &mut self.player;
         s.project(p, &self.enemies, &self.route);
+        let fire = s.trigger(&Input {
+            stick: a.lean,
+            hook: a.hook,
+            hook_held: a.hook_held,
+            #[cfg(test)]
+            jump: false,
+            #[cfg(test)]
+            jump_held: false,
+            #[cfg(test)]
+            attack: false,
+        });
         s.hero.was = s.hero.at;
         s.hero.thrown = s.hero.thrown.saturating_sub(1);
         for f in &mut s.foes {
             f.was = f.at;
         }
-        let raw = a.lean;
-        s.stick = if !a.hook
-            && raw.length() >= 0.35
-            && s.stick.length() >= 0.35
-            && s.stick.angle_between(raw).abs() < 0.2
-        {
-            s.stick.lerp(raw, 0.42).normalize_or_zero() * raw.length()
-        } else {
-            raw
-        };
-        if a.dodge || a.echo || p.dash > 0 || p.hurt > 40 {
+        let yanking = matches!(s.rope, Rope::Yank { .. });
+        // 회피하거나 맞은 동안에는 줄을 못 건다. 그 사이의 누름은 버리지 않고 풀릴 때까지 받아 둔다.
+        let busy = a.dodge || a.echo || p.dash > 0 || p.hurt > 40;
+        if (a.dodge || a.echo) && !a.hook {
+            // 몸을 빼는 것이 먼저다. 겨누던 것은 쏘지 않고 거두고, 시간도 바로 돌아온다.
+            s.focus.cancel();
+            s.hero.hook_buffer = 0;
+        } else if fire {
+            s.hero.hook_aim = s.stick;
+            s.hero.hook_buffer = T.buffer;
+        } else if !yanking && !busy {
+            s.hero.hook_buffer = s.hero.hook_buffer.saturating_sub(1);
+        }
+        // 겨누는 동안 스틱은 겨누기만 한다. 몸과 줄과 시선은 하던 대로 둔다.
+        let rest = s.resting();
+        if rest {
+            a.axis = 0.;
+            a.vertical = 0;
+            if s.stick.x.abs() > 0.2 && p.attack_age.is_none() && p.dash == 0 {
+                p.face = s.stick.x.signum();
+                s.hero.face = p.face;
+            }
+        }
+        if busy {
             s.rope = Rope::Idle;
         } else {
-            if a.hook {
+            let live = s.stick;
+            let shot = s.hero.hook_buffer > 0 && !yanking;
+            if shot {
                 p.cancel();
-                s.hero.hook_buffer = 1;
                 a.attack = false;
+                s.stick = s.hero.hook_aim;
             }
-            s.hooks_tick(Input {
-                stick: s.stick,
-                hook: a.hook,
-                hook_held: a.hook_held,
-                #[cfg(test)]
-                jump: false,
-                #[cfg(test)]
-                jump_held: false,
-                #[cfg(test)]
-                attack: false,
-            });
-            if s.hanging() && a.jump {
+            let hung = s.hanging();
+            s.hooks_tick(if rest { Vec2::ZERO } else { live });
+            s.stick = live;
+            // 날아가는 동안이나 걸리는 틱에 누른 점프가 새 줄을 놓게 하지 않는다.
+            if hung && s.hanging() && a.jump {
                 s.release(true);
                 p.cancel();
                 a.jump = false;
@@ -163,12 +214,12 @@ impl World {
                 p.rising = true;
             }
             if s.hanging() {
-                s.tension(a.axis);
+                s.tension();
                 p.rising = true;
             }
             p.vx = s.hero.v.x;
             p.vy = s.hero.v.y;
-            if a.hook {
+            if shot {
                 p.face = s.hero.face;
             }
             self.freeze = self.freeze.max(std::mem::take(&mut s.freeze));

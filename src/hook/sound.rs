@@ -60,7 +60,8 @@ const HURT: usize = 9;
 const BOOM: usize = 10;
 const BREAK: usize = 11;
 const BELL: usize = 12;
-const TELL: usize = 13;
+const READY: usize = 13;
+const TELL: usize = 14;
 fn make(i: usize) -> Vec<u8> {
     let mut n = Noise(i as u32 * 977 + 5, 0.);
     match i {
@@ -124,6 +125,11 @@ fn make(i: usize) -> Vec<u8> {
             .sum::<f32>()
                 * 0.6
         }),
+        // 걸쇠를 젖히는 짧은 딸깍. 쏘는 소리보다 작고 짧아 둘이 겹쳐도 하나로 들린다.
+        READY => wav(0.045, |t, _| {
+            (t * TAU * 2350.).sin() * (-t * 120.).exp() * 0.5
+                + n.soft(0.8) * (-t * 190.).exp() * 0.5
+        }),
         _ => wav(0.11, |t, k| {
             (t * TAU * 1320.).sin().signum() * (1. - k) * 0.1
         }),
@@ -139,6 +145,7 @@ impl Sounds {
     }
     pub fn play(&self, e: Event) {
         let (i, volume) = match e {
+            Event::Ready => (READY, 0.4),
             Event::Shoot => (SHOOT, 0.5),
             Event::Stick(_) | Event::Grab(_) => (STICK, 0.75),
             Event::Release(_) => (FREE, 0.5),

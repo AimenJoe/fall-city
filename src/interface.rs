@@ -63,7 +63,8 @@ pub struct Panel {
     pub resume: Option<Room>,
     /// 저장하지 않는 연습 중인가.
     pub practice: bool,
-
+    /// 갈고리를 누르던 손가락이 떼지 않고 끊겼는가. main이 읽고 지운다.
+    pub cut: bool,
     /// 저장 실패 알림이 남은 시간(초).
     pub warning: f32,
     pub gaze: f32,
@@ -109,6 +110,24 @@ fn gaze(dy: f32) -> f32 {
         0.
     }
 }
+/// 오른쪽 위의 멈춤(0)과 지도(1) 버튼의 자리와 반지름.
+fn corner(width: f32, i: usize) -> (Vec2, f32) {
+    (vec2(width - 72. - i as f32 * 78., 60.), 31.)
+}
+/// 반지름 `r`인 고리가 오른쪽 위 버튼에 걸리면 닿지 않을 만큼만 내린다.
+pub fn below_corner(at: Vec2, r: f32, width: f32) -> Vec2 {
+    (0..2).fold(at, |at, i| {
+        let (p, own) = corner(width, i);
+        let (reach, dx) = (r + own + 3., at.x - p.x);
+        if dx.abs() < reach {
+            vec2(at.x, at.y.max(p.y + (reach * reach - dx * dx).sqrt()))
+        } else {
+            at
+        }
+    })
+}
+/// 갈고리 버튼의 차례.
+const HOOK: usize = 4;
 /// 터치 버튼의 자리와 반지름. 차례는 공격, 점프, 회피, 잔상, 갈고리다.
 fn button(width: f32, large: bool, i: usize) -> (Vec2, f32) {
     let s = if large { 1.12 } else { 1. };
@@ -116,8 +135,8 @@ fn button(width: f32, large: bool, i: usize) -> (Vec2, f32) {
         (90., 96., 65.),
         (223., 76., 57.),
         (207., 204., 53.),
-        (80., 233., 50.),
-        (326., 350., 54.),
+        (190., 338., 50.),
+        (84., 238., 54.),
     ][i];
     (vec2(width - 32. - (x - 32.) * s, 540. - y * s), r * s)
 }
@@ -185,8 +204,8 @@ pub(crate) fn hook_shift(x: f32, width: f32) -> f32 {
     thumb_shift(x + 480. - width * 0.5, width, true)
 }
 fn thumb_shift(x: f32, width: f32, large: bool) -> f32 {
-    let (hook, r) = button(width, large, 4);
-    touch_shift(x - 480. + width * 0.5, hook.x - r, 72.)
+    let (jump, r) = button(width, large, 1);
+    touch_shift(x - 480. + width * 0.5, jump.x - r, 72.)
 }
 /// 감시자의 탄은 선 사람의 머리 위로 지나간다. 뛰어올라 정면으로 베어야 닿는다.
 fn shot_tip(w: &World) -> (&'static str, usize) {
@@ -253,7 +272,7 @@ impl Panel {
             guide: Default::default(),
             resume: None,
             practice: false,
-
+            cut: false,
             warning: 0.,
             gaze: 0.,
             stick: None,
@@ -288,6 +307,7 @@ impl Panel {
         self.simple = s.simple;
     }
     pub fn clear(&mut self) {
+        self.cut |= self.held.iter().any(|(_, i)| self.action(*i) == HOOK);
         self.held.clear();
         self.stick = None;
         self.gaze = 0.;
@@ -497,9 +517,13 @@ impl Panel {
     fn pointer(&mut self, kind: u32, id: u64, p: Vec2, a: &mut Actions, ui: &mut Ui) {
         if kind == 5 {
             self.clear();
+            // 창을 벗어나면 누르고 있던 글쇠의 뗌도 오지 않는다.
+            self.cut = true;
             return;
         }
         if kind > 2 {
+            let hook = |(k, i): &(u64, usize)| *k == id && self.action(*i) == HOOK;
+            self.cut |= kind == 4 && self.held.iter().any(hook);
             self.held.retain(|(k, _)| *k != id);
             if self.stick.is_some_and(|s| s.0 == id) {
                 // A fast chord may end within one render frame. Keep its
@@ -637,7 +661,11 @@ impl Panel {
             let k = match t.phase {
                 TouchPhase::Ended | TouchPhase::Cancelled => {
                     self.fingers.remove(&t.id);
-                    4
+                    if t.phase == TouchPhase::Ended {
+                        3
+                    } else {
+                        4
+                    }
                 }
                 _ if self.fingers.insert(t.id) => 1,
                 _ => 2,
@@ -724,7 +752,7 @@ impl Panel {
             }
             a.drop |= a.vertical > 0;
             a.jump_held |= self.held.iter().any(|(_, i)| self.action(*i) == 1);
-            a.hook_held |= self.held.iter().any(|(_, i)| self.action(*i) == 4);
+            a.hook_held |= self.held.iter().any(|(_, i)| self.action(*i) == HOOK);
             a.lean = self.tilt(a);
         }
     }
@@ -910,13 +938,32 @@ impl Panel {
         }
         if w.holding() {
             return (
-                self.device("갈고리로 던지기", "Y   던지기", "I   던지기"),
+                self.device(
+                    "갈고리를 누르고 떼면 던집니다",
+                    "Y를 누르고 떼면 던집니다",
+                    "I를 누르고 떼면 던집니다",
+                ),
+                Some(4),
+            );
+        }
+        if w.route.room == Room::A && w.line.hooks < 3 && w.line.focus.steady() {
+            // 처음 몇 번 겨누는 동안에는 쏘지 않고 거두는 법도 함께 보인다.
+            return (
+                self.device(
+                    "떼면 걸립니다 / 회피로 취소",
+                    "떼면 걸립니다 / B로 취소",
+                    "떼면 걸립니다 / K로 취소",
+                ),
                 Some(4),
             );
         }
         if w.route.room == Room::A && w.line.hooks == 0 && (100..340).contains(&w.ticks) {
             return (
-                self.device("갈고리를 눌러 보세요", "Y   갈고리", "I   갈고리"),
+                self.device(
+                    "갈고리를 누르고 방향을 정한 뒤 떼 보세요",
+                    "Y를 누르고 방향을 정한 뒤 떼 보세요",
+                    "I를 누르고 방향을 정한 뒤 떼 보세요",
+                ),
                 Some(4),
             );
         }
@@ -1011,7 +1058,10 @@ impl Panel {
             ),
             ("공격", self.device("검", "X", "J")),
             ("회피", self.device("겹친 꺾쇠", "B", "K")),
-            ("갈고리", self.device("왼쪽 버튼", "Y", "I / 오른쪽 마우스")),
+            (
+                "갈고리",
+                self.device("고리와 화살표", "Y", "I / 오른쪽 마우스"),
+            ),
             ("잔상", self.device("겹친 고리", "RT", "L")),
         ];
         self.label("조작 안내", vec2(x, 133.), 25, BRASS, true);
@@ -1023,6 +1073,7 @@ impl Panel {
         line(vec2(x - 174., 342.), vec2(x + 174., 342.), 1., BRASS);
         for (i, s) in [
             "위 + 공격   /   공중에서 아래 + 공격",
+            "갈고리 누른 채 방향 정하고 떼기 / 회피로 취소",
             "갈고리로 적 끌기 / 점프로 줄 놓기",
             self.device(
                 "회피에서 검이나 점프로 밀어 연계",
@@ -1036,9 +1087,9 @@ impl Panel {
         {
             self.label(
                 s,
-                vec2(x, 367. + i as f32 * 30.),
+                vec2(x, 364. + i as f32 * 27.),
                 18,
-                if i == 3 { LILAC } else { WHITE },
+                if i == 4 { LILAC } else { WHITE },
                 false,
             );
         }
@@ -1183,8 +1234,8 @@ impl Panel {
             diamond(x, 51., 10., if j < w.player.hp { ICE } else { DARKGRAY });
         }
         for i in 0..2 {
-            let p = vec2(width - 72. - i as f32 * 78., 60.);
-            circle(p, 31., INK);
+            let (p, r) = corner(width, i);
+            circle(p, r, INK);
             ring(p, 30., 1.6, BRASS);
             if i == 0 {
                 for a in [-5., 5.] {
@@ -1216,7 +1267,8 @@ impl Panel {
         };
         let (hint, key) = self.hint(w);
         let show = !self.hide_tips && !hint.is_empty();
-        let arrived = show && !self.practice && Self::arrived(w);
+        // 거점 알림은 처마에 거는 조준점과 같은 자리다. 겨누는 동안에는 비켜 준다.
+        let arrived = show && !self.practice && Self::arrived(w) && !w.line.focus.steady();
         if w.fight.timer > 0 && !skill.is_empty() {
             draw_rectangle(BADGE.x, BADGE.y, BADGE.w, BADGE.h, INK);
             self.label(
@@ -1852,17 +1904,91 @@ mod tests {
     }
     /// 오른쪽 문으로 들어오는 자리(x 850)를 포함해 어디에 서도 회피 버튼과 떨어져 있다.
     #[test]
-    fn market_hook_button_clears_the_patrol_and_other_controls() {
+    fn the_hook_sits_by_the_thumb_and_hides_no_foe() {
         let width = 844. * 540. / 390.;
         for large in [false, true] {
-            let (hook, r) = button(width, large, 4);
-            // Also clear the higher flyer in training after the touch camera lift.
-            assert!(hook.y + r + 12. < 350. - 84.);
-            for i in 0..4 {
-                let (other, radius) = button(width, large, i);
-                assert!(hook.distance(other) > r + radius);
+            let s = if large { 1.12 } else { 1. };
+            let all: Vec<_> = (0..5).map(|i| button(width, large, i)).collect();
+            for (i, (a, ra)) in all.iter().enumerate() {
+                for (b, rb) in &all[..i] {
+                    assert!(a.distance(*b) > ra + rb, "{i} {large}");
+                }
+            }
+            // 누른 채 겨누는 버튼이라, 검에서 엄지를 굽혀 닿는 거리다.
+            assert!(all[4].0.distance(all[0].0) < 150. * s);
+            // 잔상은 연습장의 나는 적보다 위에 있다. 터치에서는 카메라가 84 내려간다.
+            assert!(all[3].0.y + all[3].1 + 12. < 350. - 84.);
+            // 시장의 적 둘과 연습장의 나는 적은 처음 선 자리와 다가오는 길에서 갈고리에 가리지 않는다.
+            for (x, y, half) in (80..=780).step_by(10).flat_map(|x| {
+                let x = x as f32;
+                [
+                    (x + 19., 456., vec2(19., 24.)),
+                    (x + 21., 367., vec2(21., 17.)),
+                ]
+            }) {
+                let foe = vec2(x, y - 84.);
+                for me in [94., 200., 480.] {
+                    let at = vec2(
+                        foe.x - 480. - thumb_shift(me, width, large) + width * 0.5,
+                        foe.y,
+                    );
+                    let gap = (at - all[4].0).abs() - half;
+                    let near = gap.max(Vec2::ZERO).length();
+                    assert!(near > all[4].1, "{large} {x} {me}");
+                }
             }
         }
+    }
+    /// 겨눈 자리가 화면 안에 있는가. 엄지를 비켜 카메라가 옆으로 가도 걸릴 곳은 보여야 한다.
+    #[test]
+    fn the_focus_ring_stays_clear_of_the_corner_buttons() {
+        for width in [960., 1168.6, 1300.] {
+            for x in 0..=(width as i32 - 39) {
+                let from = vec2(x as f32, 111.);
+                let at = below_corner(from, 37., width);
+                assert!(at.x == from.x && at.y >= from.y && at.y < 135.);
+                for i in 0..2 {
+                    let (p, r) = corner(width, i);
+                    assert!(at.distance(p) > r + 37., "{width} {x} {i}");
+                }
+            }
+        }
+    }
+    #[test]
+    fn what_the_hook_aims_at_stays_on_screen() {
+        use crate::{tuning::Tuning, world::World};
+        let (mut out, mut all) = (0, 0);
+        for large in [false, true] {
+            for width in (960..=1300).step_by(20) {
+                let width = width as f32;
+                for x in (20..940).step_by(23) {
+                    for y in [432., 330., 250.] {
+                        let mut w = World::new(7);
+                        w.player.body.x = x as f32;
+                        w.player.body.y = y;
+                        w.player.grounded = y == 432.;
+                        let t = Tuning::default();
+                        w.line.sync(&w.player, &w.enemies, &w.route, w.weapon, t);
+                        for deg in (0..180).step_by(15) {
+                            let v = Vec2::from_angle(-(deg as f32).to_radians());
+                            w.line.stick = v;
+                            let aim = w.line.aim();
+                            if aim.mark == crate::hook::Mark::Empty {
+                                continue;
+                            }
+                            let shift = thumb_shift(w.player.body.mid(), width, large);
+                            let sx = aim.at.x - 480. - shift + width * 0.5;
+                            let sy = aim.at.y - 84.;
+                            all += 1;
+                            out += u32::from(
+                                !(0. ..=width).contains(&sx) || !(0. ..=540.).contains(&sy),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert!(all > 5000 && out * 100 < all, "{out}/{all}");
     }
     #[test]
     fn runner_stays_clear_of_the_dodge_button() {
@@ -1890,7 +2016,7 @@ mod tests {
     fn cel_touch_clearance_survives_zoom_and_shake() {
         for (w, h) in [(568., 320.), (1024., 768.), (844., 390.)] {
             let width = (540_f32 * w / h).max(960.);
-            let (jump, r) = button(width, true, 4);
+            let (jump, r) = button(width, true, 1);
             for zoom in [0.87, 1.] {
                 let mut last = 0.;
                 for x in -200..width as i32 + 200 {

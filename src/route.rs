@@ -282,7 +282,7 @@ impl World {
             r.apex = r.apex.max(480. - p.body.bottom());
         }
     }
-    pub fn travel(&mut self, a: Actions) {
+    pub fn travel(&mut self, a: Actions, steer: f32) {
         let p = &self.player;
         let x = p.body.mid();
         let r = &mut self.route;
@@ -305,7 +305,7 @@ impl World {
         }
         let upper =
             self.player.grounded && self.player.body.bottom() == 290. && x < 290. && a.axis < 0.;
-        if a.axis * r.held <= 0. {
+        if steer * r.held <= 0. {
             r.held = 0.;
         }
         let left = x <= 22. && a.axis < 0. && r.held == 0.;
@@ -342,7 +342,7 @@ impl World {
                 r.reward = true;
                 self.events.push(Event::Unlock);
                 // 바로 옆이 나가는 문이다. 등을 켜러 온 걸음 그대로 나가지 않게 한다.
-                self.land(a.axis);
+                self.land(steer);
             }
             E if right => {
                 self.cleared = true;
@@ -351,7 +351,7 @@ impl World {
             _ => {}
         }
         if self.route.room != from {
-            self.land(a.axis);
+            self.land(steer);
         }
     }
 }

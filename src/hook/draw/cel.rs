@@ -876,6 +876,8 @@ pub(crate) struct Imprint {
     foot: Vec2,
     pivot: Vec2,
     face: f32,
+    /// 디디고 선 바닥의 높이. 떠 있으면 없다.
+    floor: Option<f32>,
 }
 impl Imprint {
     pub(super) fn new(s: &Stage, p: &Pose) -> Self {
@@ -885,9 +887,18 @@ impl Imprint {
             foot: p.foot,
             pivot: p.pivot,
             face: p.face,
+            floor: s.hero.ground.then_some(s.hero.at.y + BODY.y),
         }
     }
 
+    pub(crate) fn moved(self, d: Vec2) -> Self {
+        Self {
+            foot: self.foot + d,
+            pivot: self.pivot + d,
+            floor: self.floor.map(|y| y + d.y),
+            ..self
+        }
+    }
     // Project the rig's right hand and blade through the same mirror, squash
     // and rope pivot as the baked CEL, including during an echo or rewind.
     fn anchors(self) -> (Vec2, Vec2) {
@@ -906,6 +917,35 @@ impl Imprint {
         (project(x, y), project(u, v))
     }
 
+    /// 창자루의 뒤끝과 창날의 밑과 끝. 칼보다 길게 뻗되, 땅을 딛고 있으면 끝이 바닥에서 멎는다.
+    /// 모자라는 만큼은 손을 지나 뒤로 미끄러져, 창의 길이는 늘 같다.
+    fn spear(self, hand: Vec2, tip: Vec2) -> [Vec2; 3] {
+        let axis = tip - hand;
+        let mut long = 1.04;
+        if let Some(floor) = self.floor.filter(|_| axis.y > 0.) {
+            long = ((floor - tip.y) / axis.y).clamp(0.12, long);
+        }
+        let slid = 1.04 - long;
+        [
+            hand - axis * slid,
+            tip + axis * (long - 0.52),
+            tip + axis * long,
+        ]
+    }
+    /// 손 뒤로 나온 창자루. 몸보다 먼저 그려, 얼굴을 가리지 않고 어깨 뒤로 나온다.
+    fn butt(self, tint: Color) {
+        let (hand, tip) = self.anchors();
+        let [back, ..] = self.spear(hand, tip);
+        let d = (tip - hand).normalize_or_zero();
+        if (hand - back).length() < 2. {
+            return;
+        }
+        let paint = |r, g, b| Color::new(r * tint.r, g * tint.g, b * tint.b, tint.a);
+        let line = |a: Vec2, b: Vec2, w, c| draw_line(a.x, a.y, b.x, b.y, w, c);
+        line(hand, back - d * 2., 8., paint(0.04, 0.07, 0.14));
+        line(hand, back, 4., paint(0.25, 0.44, 0.59));
+        line(back, back + d * 4., 4., paint(1., 0.67, 0.22));
+    }
     fn equipment(self, tint: Color) {
         let (hand, tip) = self.anchors();
         let axis = tip - hand;
@@ -920,16 +960,16 @@ impl Imprint {
         // Reuse the painted glove and guard. Cover the blade with a ferruled shaft.
         let start = hand + axis * 0.15;
         let spear = self.weapon == Weapon::Spear;
-        let end = if spear {
-            tip + axis * 0.52
+        let (end, point) = if spear {
+            let [_, end, point] = self.spear(hand, tip);
+            (end, point)
         } else {
-            tip - axis * 0.14
+            (tip - axis * 0.14, tip)
         };
         line(start, end, 8., ink);
         line(start, end, 4., if spear { steel } else { gold });
         line(start + side, end + side, 1.4, edge);
         if spear {
-            let point = end + axis * 0.52;
             let base = end - d * 5.;
             for sign in [-1., 1.] {
                 draw_triangle(base, end + side * 7. * sign, point, ink);
@@ -1111,6 +1151,7 @@ impl Cel {
             foot,
             pivot,
             face,
+            ..
         } = imprint;
         let Frame {
             sheet,
@@ -1127,6 +1168,9 @@ impl Cel {
             Sheet::Palm => &self.palm,
             Sheet::Followups => &self.followups,
         };
+        if weapon == Weapon::Spear {
+            imprint.butt(tint);
+        }
         draw_texture_ex(
             sheet,
             foot.x - size.x * 0.5 * scale.x,
@@ -1236,6 +1280,7 @@ mod tests {
                     weapon: Weapon::Spear,
                     foot: vec2(20., 10.),
                     pivot: vec2(20., -15.),
+                    floor: None,
                     face: 1.,
                     frame: Frame {
                         sheet,
@@ -1258,6 +1303,45 @@ mod tests {
                 }
             }
         }
+    }
+    /// 땅을 딛고 창을 끌거나 돌릴 때 창끝이 돌 속으로 들어가지 않는다. 손과 칼을 덮는 자리는 그대로다.
+    #[test]
+    fn a_long_spear_stops_at_the_floor() {
+        let mut short = 0;
+        for face in [-1., 1.] {
+            for cell in 0..cel_map::GRIP.len() {
+                let mut i = Imprint {
+                    frame: Frame {
+                        sheet: Sheet::Moves,
+                        cell,
+                        size: vec2(160., 128.),
+                        cols: 16,
+                        base: 10.,
+                        scale: Vec2::splat(1. / 1.2),
+                        swing: 0.,
+                    },
+                    weapon: Weapon::Spear,
+                    foot: vec2(300., 480.),
+                    pivot: vec2(300., 480.),
+                    face,
+                    floor: Some(480.),
+                };
+                let (hand, tip) = i.anchors();
+                let [back, end, point] = i.spear(hand, tip);
+                if tip.y < 474. {
+                    assert!(point.y <= 480.01, "{cell}: {point}");
+                }
+                assert!((point - hand).length() + 0.01 >= (tip - hand).length());
+                assert!((end - hand).dot(tip - hand) > 0.);
+                // 손을 지나 미끄러질 뿐, 길이는 한 틱에도 줄지 않는다.
+                let whole = (tip - hand).length() * 2.04;
+                assert!(((point - back).length() - whole).abs() < 0.01, "{cell}");
+                i.floor = None;
+                let long = i.spear(hand, tip)[2];
+                short += u32::from((long - point).length() > 1.);
+            }
+        }
+        assert!(short > 20, "{short}");
     }
     #[test]
     fn a_rope_coming_back_stays_in_the_raised_fist() {
