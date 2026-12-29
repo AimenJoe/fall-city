@@ -314,7 +314,7 @@ fn hanging_and_aiming_moves_nothing_but_the_mark() {
             let mut b = Live::hung();
             for i in 0..40 {
                 let press = (i == 0).then_some(60);
-                a.go(up(deg, face), press, Default::default());
+                a.go(up(deg, 1.), press, Default::default());
                 b.go(Vec2::ZERO, press, Default::default());
             }
             let (p, q) = (a.w.player.body, b.w.player.body);
@@ -550,4 +550,100 @@ fn the_same_hand_gets_the_same_slow_time_at_any_frame_rate() {
     }
     let (a, b) = (all.iter().min().unwrap(), all.iter().max().unwrap());
     assert!(b - a <= 4, "{all:?}");
+}
+/// 여섯 방의 땅과 줄에서 스틱을 1초에 `turn`도로 돌리며 겨눈다.
+/// 표시가 30px 넘게 뛴 장, 그 가운데 곧 제자리로 돌아온 깜박임, 스틱과 벌어진 각도(평균, 늦은 5%)를 잰다.
+fn jumpy(turn: f32) -> (u32, u32, f32, f32) {
+    let (mut all, mut jumps, mut blinks, mut off) = (0, 0, 0, vec![]);
+    let mut dice = Dice(77);
+    for room in [Room::A, Room::B, Room::C, Room::D, Room::E, Room::F] {
+        for run in 0..60 {
+            let mut l = Live::new(7);
+            l.w.route.room = room;
+            l.w.enemies.clear();
+            l.w.player.body.x = dice.pick(60., 880.);
+            if run % 3 > 0 {
+                // 줄에 매달려 흔들리는 중에.
+                l.go(up(dice.pick(45., 135.), 1.), Some(1), Default::default());
+                l.idle(dice.pick(25., 90.) as u32);
+            }
+            let start = dice.pick(-10., 190.);
+            let way = if dice.unit() < 0.5 { -turn } else { turn };
+            let mut seen: Vec<Vec2> = vec![];
+            for i in 0..58 {
+                let deg = start + way * i as f32 / 60. + dice.pick(-1.5, 1.5);
+                l.go(up(deg, 1.), (i == 0).then_some(58), Default::default());
+                if !l.w.line.focus.steady() || l.w.line.focus.depth() < 0.5 {
+                    continue;
+                }
+                let b = l.w.seen_body(l.w.alpha(l.acc / TICK));
+                let body = &l.w.player.body;
+                let from = l.w.line.hero.chest() + vec2(b.x - body.x, b.y - body.y);
+                let aim = l.w.line.aim_at(from);
+                let dir = l.w.line.heading().0;
+                if aim.mark != Mark::Empty {
+                    off.push(dir.angle_between(aim.at - from).abs().to_degrees());
+                }
+                // 스틱이 바로 가리킨 곳에 걸리면 붙들지 않고 그 장에 옮겨 간다.
+                let mut fresh = l.w.line.clone();
+                fresh.focus.cancel();
+                let free = fresh.aim_at(from);
+                if free.mark == Mark::Wall && dir.angle_between(free.at - from).abs() < 0.001 {
+                    assert_eq!(aim.at, free.at);
+                }
+                seen.push(aim.at);
+            }
+            let far = |a: usize, b: usize| (seen[a] - seen[b]).length() > 30.;
+            for i in 1..seen.len() {
+                all += 1;
+                if far(i - 1, i) {
+                    jumps += 1;
+                    blinks += u32::from((i + 1..seen.len().min(i + 10)).any(|k| !far(i - 1, k)));
+                }
+            }
+        }
+    }
+    off.sort_by(f32::total_cmp);
+    let mean = off.iter().sum::<f32>() / off.len() as f32;
+    let late = off[off.len() * 95 / 100];
+    println!("{turn}도/초: {all}장, 뜀 {jumps}, 깜박임 {blinks}, 벌어짐 {mean:.1}도, 늦은 5% {late:.1}도");
+    (jumps, blinks, mean, late)
+}
+/// 걸 데의 끝이나 빈 곳 가까이를 겨눠도 표시가 오가지 않는다. 대신 스틱보다 늦어지지도 않는다.
+/// 붙들기 전에는 뜀이 766·919·1789·2911장, 깜박임이 396·491·1142·339번이었다.
+#[test]
+fn a_still_thumb_keeps_its_mark() {
+    for (turn, most, blink) in [
+        (0., 310, 50),
+        (25., 430, 90),
+        (90., 750, 140),
+        (240., 2800, 200),
+    ] {
+        let (jumps, blinks, mean, late) = jumpy(turn);
+        assert!(jumps <= most && blinks <= blink, "{turn}: {jumps} {blinks}");
+        assert!(mean < 9. && late < 46., "{turn}: {mean} {late}");
+    }
+}
+/// 붙든 자리로도 보이던 대로 나간다. 다음 누름과 누르기 전 표시에는 남지 않는다.
+#[test]
+fn the_kept_mark_is_the_one_that_is_shot() {
+    let mut dice = Dice(5);
+    for _ in 0..200 {
+        let mut l = Live::new(7);
+        l.w.player.body.x = dice.pick(60., 880.);
+        let deg = dice.pick(5., 175.);
+        l.go(up(deg, 1.), Some(40), Default::default());
+        for _ in 0..39 {
+            l.go(up(deg + dice.pick(-1.5, 1.5), 1.), None, Default::default());
+        }
+        let shown = l.w.line.aim();
+        l.go(up(deg, 1.), None, Default::default());
+        if let Rope::Fly { aim, .. } = l.w.line.rope {
+            assert!(
+                (aim.at - shown.at).length() < 40.,
+                "{deg} {aim:?} {shown:?}"
+            );
+        }
+        assert!(l.w.line.kept(l.w.line.hero.chest()).is_none());
+    }
 }

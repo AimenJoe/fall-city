@@ -2120,8 +2120,10 @@ impl Show {
                 Mark::Bell(_) => 60.,
             };
             // 화면 밖을 겨눠도 고리는 보이는 데에 남는다.
+            // 위쪽에는 안내 글과 버튼이 있어 그 밑에 둔다.
             let edge = Vec2::splat(r + 8.).min(size * 0.5);
-            let at = to.clamp(left + edge, left + size - edge);
+            let top = vec2(0., 72.).min(size * 0.5 - edge);
+            let at = to.clamp(left + edge + top, left + size - edge);
             dial::draw(at, r, s.focus.share(alpha), open);
         }
     }

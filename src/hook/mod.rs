@@ -479,14 +479,24 @@ impl Stage {
                     } else {
                         (at, Mark::Wall)
                     };
-                    return Aim { at, mark };
+                    // 바로 가리킨 곳이 아니라 옆에서 찾은 자리면, 앞 화면에서 고른 자리를 먼저 지킨다.
+                    // 새 자리가 스틱에 뚜렷이 더 가까울 때만 옮긴다.
+                    let off = |p: Vec2| dir.angle_between(p - from).abs();
+                    return self
+                        .kept(from)
+                        .filter(|a| k > 0 && good(a.at, 50.) && off(a.at) < off(at) + T.cling)
+                        .unwrap_or(Aim { at, mark });
                 }
             }
         }
-        Aim {
+        let empty = Aim {
             at: from + dir * T.range * 0.8,
             mark: Mark::Empty,
-        }
+        };
+        let wide = 14. * 0.07;
+        self.kept(from)
+            .filter(|a| good(a.at, 50.) && dir.angle_between(a.at - from).abs() < wide)
+            .unwrap_or(empty)
     }
     fn hooks_tick(&mut self, stick: Vec2) {
         let from = self.hero.chest();

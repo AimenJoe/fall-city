@@ -930,6 +930,17 @@ impl Panel {
                 Some(4),
             );
         }
+        if w.route.room == Room::A && w.line.hooks < 3 && w.line.focus.steady() {
+            // 처음 몇 번 겨누는 동안에는 쏘지 않고 거두는 법도 함께 보인다.
+            return (
+                self.device(
+                    "떼면 걸립니다 / 회피로 취소",
+                    "떼면 걸립니다 / B로 취소",
+                    "떼면 걸립니다 / K로 취소",
+                ),
+                Some(4),
+            );
+        }
         if w.route.room == Room::A && w.line.hooks == 0 && (100..340).contains(&w.ticks) {
             return (
                 self.device(
@@ -1046,7 +1057,7 @@ impl Panel {
         line(vec2(x - 174., 342.), vec2(x + 174., 342.), 1., BRASS);
         for (i, s) in [
             "위 + 공격   /   공중에서 아래 + 공격",
-            "갈고리는 누르는 동안 방향을 정하고 떼면 걸립니다",
+            "갈고리 누른 채 방향 정하고 떼기 / 회피로 취소",
             "갈고리로 적 끌기 / 점프로 줄 놓기",
             self.device(
                 "회피에서 검이나 점프로 밀어 연계",
