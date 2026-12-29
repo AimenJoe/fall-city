@@ -34,7 +34,9 @@ SWEEP = [
     (AIR + 1, (0.13, -0.17, -0.5), 66),
     (AIR, (0.02, -0.17, -0.52), 90),
 ]
-COUNT = ROUND + len(SWEEP)
+# Pulled along the floor faster than legs can run: lean back, heel first, the sword behind.
+DRAG = ROUND + len(SWEEP)
+COUNT = DRAG + 4
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16
 
@@ -48,6 +50,9 @@ def trail(j, x, z, pitch):
 def move(i):
     if AIMS <= i < ROUND:
         return cling(SWINGS + CUTS + i - AIMS)
+    drag = i - DRAG if i >= DRAG else None
+    if drag is not None:
+        i = 100
     if i >= ROUND:
         pose, spot, blade = SWEEP[i - ROUND]
         B = move(pose)
@@ -261,6 +266,14 @@ def move(i):
         # Sit back over the rear leg so the pull reads without lifting a sole.
         z, lean, x, yaw = 0.69, -4, -0.06, 0
         boots = [boot(-1, -0.42), boot(1, 0.34)]
+    if drag is not None:
+        z, lean, x = [(0.67, -3, -0.03), (0.63, -8, 0.02), (0.6, -13, 0.06), (0.615, -11, 0.05)][drag]
+        yaw = [6, 14, 20, 18][drag]
+        turn = [-4, -8, -10, -10][drag]
+        boots = [
+            boot(-1, [-0.42, -0.4, -0.37, -0.38][drag], 0, [8, 18, 26, 23][drag]),
+            boot(1, [0.42, 0.52, 0.6, 0.58][drag], 0, [-5, -11, -17, -15][drag]),
+        ]
     if skid is not None:
         # The face already points the new way. Both soles still bite the old one.
         z, lean, x = [(0.58, 37, 0.03), (0.61, 34, 0.09), (0.68, 29, 0.15)][skid]
@@ -363,6 +376,9 @@ def move(i):
                 else [(0.5, 0.17, 0.03), (0.47, 0.14, -0.07), (0.4, 0.12, -0.2)][skid]
             )
             pitch = [158, 146, 120][skid]
+        if drag is not None and j < 0:
+            target = shoulder + V([(0.1, -0.21, -0.22), (-0.12, -0.24, -0.26), (-0.27, -0.22, -0.4), (-0.24, -0.22, -0.41)][drag])
+            pitch = [71, 112, 146, 141][drag]
         if stop is not None:
             target = shoulder + V(
                 [(-0.3, -0.22, -0.4), (-0.17, -0.2, -0.36), (0.14, -0.16, -0.37), (0.26, -0.13, -0.37)][stop]
@@ -386,6 +402,8 @@ def move(i):
         B["Hand." + side] = at(wrist, -14 if j < 0 else 33, pitch if j < 0 else 12, 8)
     if soar is not None:
         flutter(B, 1.2 * soar, 20, 24)
+    elif drag is not None:
+        flutter(B, 0.8 * drag, -14, 26)
     elif stop is not None:
         flutter(B, 0.9 + 0.8 * stop, [-14, 19, 27, 17][stop], 26)
     elif skid is not None:
