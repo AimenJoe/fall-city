@@ -374,3 +374,39 @@ fn a_launch_or_a_jump_ends_the_riposte() {
         assert_eq!(w.player.evade, Evade::Back);
     }
 }
+/// 버튼만 눌러 물러나는 동안에도 공격과 점프로 바로 이어진다.
+#[test]
+fn a_bare_evade_flows_into_a_cut_or_a_jump() {
+    for wait in 0..9 {
+        for jump in [false, true] {
+            let mut w = World::new(Scene::Explore);
+            for _ in 0..30 {
+                step(&mut w, push(0.));
+            }
+            step(&mut w, dodge(0.));
+            for _ in 0..wait {
+                step(&mut w, push(0.));
+            }
+            step(
+                &mut w,
+                Actions {
+                    attack: !jump,
+                    jump,
+                    ..Default::default()
+                },
+            );
+            let done = (0..12).any(|_| {
+                let p = &w.player;
+                let cut = p.dash_cut && p.attack_age.is_some();
+                let hop = !p.grounded && p.vy < 0.;
+                step(&mut w, push(0.));
+                if jump {
+                    hop
+                } else {
+                    cut
+                }
+            });
+            assert!(done, "{wait} {jump}");
+        }
+    }
+}

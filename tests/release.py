@@ -106,7 +106,7 @@ with sync_playwright() as pw:
  wait('fallCityState.attack!==255')
  assert p.evaluate('visualViewport.scale')==1
  wait('fallCityState.attack===255')
- tap(709,260);wait('fallCityState.x>180')
+ tap(709,260);wait('fallCityState.x<80')
  start_over()
  wait('fallCityState.x===140')
  print('title, settings, map, echo, jump, attack, dodge, confirm OK',flush=True)
