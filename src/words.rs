@@ -252,13 +252,17 @@ pub fn fill(s: &str, values: &[&dyn Display]) -> String {
     out
 }
 /// 낱말마다 `k`배로 늘린 글. 번역이 오기 전에 긴 말을 흉내 낸다. `{0}`은 그대로 둔다.
+/// 뒤를 되풀이해 늘 원래의 끝으로 끝난다. "됩니다니다"가 "됩니다니"로 보이면 잘린 것이다.
 #[cfg(any(test, feature = "dev"))]
 pub fn stretch(s: &str, k: f32) -> String {
     let grow = |w: &str| {
         let all: Vec<char> = w.chars().filter(|c| c.is_alphabetic()).collect();
         let more = (all.len() as f32 * (k - 1.)).round() as usize;
-        let more: String = all.iter().cycle().take(more).collect();
-        format!("{w}{more}")
+        let more: Vec<char> = all.iter().rev().cycle().take(more).copied().collect();
+        let end = w.rfind(char::is_alphabetic);
+        let end = end.map_or(0, |i| i + w[i..].chars().next().map_or(0, char::len_utf8));
+        let more: String = more.into_iter().rev().collect();
+        format!("{}{more}{}", &w[..end], &w[end..])
     };
     s.split(' ').map(grow).collect::<Vec<_>>().join(" ")
 }
@@ -313,5 +317,9 @@ mod tests {
         assert_eq!(fill("울린 종  {0} / {1}", &[&3, &16]), "울린 종  3 / 16");
         assert_eq!(fill("{1} of {0}", &[&"a", &"b"]), "b of a");
         assert_eq!(stretch("가 본 곳  {0}%", 2.), "가가 본본 곳곳  {0}%");
+        assert_eq!(
+            stretch("울리면, 거점이 됩니다", 1.6),
+            "울리면리면, 거점이점이 됩니다니다"
+        );
     }
 }

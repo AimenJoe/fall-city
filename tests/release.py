@@ -75,8 +75,8 @@ with sync_playwright() as pw,picture():
  pick('플레이 안내');wait('fallCityState.tips===1')
  # The development edition can stretch every text by 1.6 to stand in for a longer language.
  if 'dev' in sys.argv:
-  pick('긴 이름 보기');wait("'돌아가기돌아' in fallCityRows")
-  pick('긴긴 이름이 보기보');wait("'돌아가기' in fallCityRows")
+  pick('긴 이름 보기');wait("'돌아가기가기' in fallCityRows")
+  pick('긴긴 이름름 보기기');wait("'돌아가기' in fallCityRows")
  else:assert '긴 이름 보기' not in rows()
  pick('돌아가기');menu(1);pick('탐험 시작');menu(0)
  wait('fallCityState.room===9&&fallCityState.lesson===1')
