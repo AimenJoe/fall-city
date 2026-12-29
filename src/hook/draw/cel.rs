@@ -310,7 +310,7 @@ pub(super) fn rewind(chain: u8, age: u8, from: u8) -> Option<usize> {
     (chain > 1 && age < 2).then(|| usize::from(12 + left))
 }
 
-fn painted_cell(index: usize, legs: u8) -> usize {
+pub(super) fn painted_cell(index: usize, legs: u8) -> usize {
     cel_map::CELLS[index]
         + if (96..128).contains(&index) {
             legs as usize

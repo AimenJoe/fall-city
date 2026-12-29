@@ -100,6 +100,10 @@ impl Ready {
     pub(super) fn on(&self) -> bool {
         self.age > 0
     }
+    /// 막 겨누기 시작한 틱인가.
+    pub(super) fn fresh(&self) -> bool {
+        self.age == 1
+    }
     /// 손을 머리 앞까지 들었는가.
     pub(super) fn high(&self) -> bool {
         -self.turn.sin() > 0.8

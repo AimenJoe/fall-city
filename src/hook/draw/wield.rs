@@ -1,4 +1,4 @@
-//! 던지는 첫 틱에 검이 있던 자리. 벤 뒤 곧바로 던지면 등 뒤의 무기가 한 번에 앞으로 가므로,
+//! 겨누거나 던지는 첫 틱에 검이 있던 자리. 벤 뒤 곧바로 던지면 등 뒤의 무기가 한 번에 앞으로 가므로,
 //! 그 사이의 칸을 골라 두세 틱에 걸쳐 지나간다. 줄과 몸의 자리는 첫 틱부터 제자리다.
 use super::cel;
 use crate::hook::Rope;
@@ -36,7 +36,8 @@ pub(super) enum Way {
 }
 impl Wield {
     /// `cell`은 이번 틱에 그릴 칸이다. 베는 중이거나 딴 그림이면 없다.
-    pub(super) fn step(&mut self, rope: &Rope, cell: Option<usize>, face: f32) -> Way {
+    /// `aims`는 막 겨누기 시작한 틱인가다.
+    pub(super) fn step(&mut self, rope: &Rope, aims: bool, cell: Option<usize>, face: f32) -> Way {
         let out = matches!(rope, Rope::Fly { .. });
         let was = std::mem::replace(&mut self.out, out);
         let threw = out && !was;
@@ -53,7 +54,7 @@ impl Wield {
         };
         let from = last.turn;
         let to = cel::blade(cell);
-        if !threw || gap(from, to) < NEAR {
+        if !(threw || aims) || gap(from, to) < NEAR {
             return Way::Stay;
         }
         let through = match cell {
@@ -61,6 +62,7 @@ impl Wield {
             141..=146 => 147..=158,
             // 돌아서는 몸에는 도는 칸이 따로 있다.
             32..=37 if face == last.face => 214..=217,
+            187 | 188 if aims && face == last.face => 218..=219,
             // 달리던 다리는 제 걸음을 지킨다.
             101..=116 if !last.ran => {
                 let near = |c: &usize| gap(from, cel::blade(*c));
@@ -134,36 +136,56 @@ mod tests {
         for (from, to) in [(2.9, 100), (-2.4, 141), (-2.9, 143), (0.6, 33)] {
             let mut w = Wield::default();
             w.keep(from, false, 1.);
-            assert_eq!(w.step(&thrown(), Some(to), 1.), Way::Stay);
+            assert_eq!(w.step(&thrown(), false, Some(to), 1.), Way::Stay);
             let mut last = from;
             let mut widest = 0_f32;
             for _ in 0..3 {
                 let Some(c) = w.cell() else { break };
                 widest = widest.max(gap(last, cel::blade(c)));
                 last = cel::blade(c);
-                w.step(&thrown(), Some(to), 1.);
+                w.step(&thrown(), false, Some(to), 1.);
             }
             widest = widest.max(gap(last, cel::blade(to)));
             assert!(w.cell().is_none(), "늦어도 넷째 틱에는 제 칸이다");
             assert!(widest < gap(from, cel::blade(to)) * 0.6, "{to}: {widest}");
         }
     }
+    /// 겨누기 시작할 때도 앞에 든 검이 한 틱에 등 뒤로 가지 않는다.
+    #[test]
+    fn a_weapon_in_front_goes_back_in_steps_when_the_aim_starts() {
+        for to in [32, 187, 188] {
+            let mut w = Wield::default();
+            w.keep(0.6, false, 1.);
+            assert_eq!(w.step(&Rope::Idle, true, Some(to), 1.), Way::Stay);
+            let c = w.cell().expect("사이의 칸을 지난다");
+            assert!((214..=219).contains(&c));
+            assert!(gap(0.6, cel::blade(c)) < 1.2);
+            while w.cell().is_some() {
+                w.step(&Rope::Idle, false, Some(to), 1.);
+            }
+        }
+        // 겨누지 않으면 그대로다.
+        let mut w = Wield::default();
+        w.keep(0.6, false, 1.);
+        w.step(&Rope::Idle, false, Some(32), 1.);
+        assert!(w.cell().is_none());
+    }
     #[test]
     fn running_legs_keep_their_step_and_others_start_where_the_blade_is() {
         let mut w = Wield::default();
         w.keep(0.6, true, 1.);
-        assert_eq!(w.step(&thrown(), Some(101), 1.), Way::Stay);
+        assert_eq!(w.step(&thrown(), false, Some(101), 1.), Way::Stay);
         let mut w = Wield::default();
         w.keep(0.6, false, 1.);
-        let Way::Stride(c) = w.step(&thrown(), Some(101), 1.) else {
+        let Way::Stride(c) = w.step(&thrown(), false, Some(101), 1.) else {
             panic!("선 몸은 검 가까운 걸음에서 떠난다");
         };
         assert!(gap(0.6, cel::blade(c)) < 0.3);
         // 던진 뒤에는 다시 고르지 않는다.
         w.keep(3., false, 1.);
-        assert_eq!(w.step(&thrown(), Some(101), 1.), Way::Stay);
+        assert_eq!(w.step(&thrown(), false, Some(101), 1.), Way::Stay);
         // 줄을 거두고 다시 던지면 새로 고른다.
-        w.step(&Rope::Idle, Some(0), 1.);
-        assert_ne!(w.step(&thrown(), Some(111), 1.), Way::Stay);
+        w.step(&Rope::Idle, false, Some(0), 1.);
+        assert_ne!(w.step(&thrown(), false, Some(111), 1.), Way::Stay);
     }
 }

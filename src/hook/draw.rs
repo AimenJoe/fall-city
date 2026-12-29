@@ -1092,7 +1092,7 @@ impl Show {
             0
         } else if stops {
             31
-        } else if self.halt > 0 || self.pace > 3.5 && self.pace - pace > 0.4 {
+        } else if self.halt > 0 || self.pace > 3. && self.pace - pace > 0.4 {
             // 바로 앞이 벽이면 발을 뻗지 않고 웅크렸다 일어선다.
             (self.halt + 1).max(if blocked(20.) { 9 } else { 0 })
         } else if threw {
@@ -1277,10 +1277,12 @@ impl Show {
         let hung = cel::hangs(s, &self.footing).then_some(self.sway);
         self.aims.step(s, free && !hurt && self.dash.1 == 0, hung);
         let cell = cel::wielded(s, &self.bare(s, 1.)).1;
-        if let wield::Way::Stride(c) =
-            self.wield
-                .step(&s.rope, cell.filter(|_| free && !hurt), h.face)
-        {
+        if let wield::Way::Stride(c) = self.wield.step(
+            &s.rope,
+            self.aims.fresh(),
+            cell.filter(|_| free && !hurt),
+            h.face,
+        ) {
             self.travel = HAUL * ((c - 101) as f32 * 2. + 0.5) / 32.;
         }
         let body = cel::Body::of(s, &self.bare(s, 1.));
@@ -2834,7 +2836,8 @@ impl Show {
             .filter(|_| index < 96 && h.hurt <= 40 && matches!(s.rope, Rope::Idle));
         let ready = (index < 96)
             .then(|| self.aims.cell(s, self.legs.frame, stride))
-            .flatten();
+            .flatten()
+            .map(|c| passing.filter(|p| matches!(p, 214..=219)).unwrap_or(c));
         let own = fall
             .map(cel::Fall::cell)
             .or(dodge)
@@ -2842,8 +2845,12 @@ impl Show {
             .or(skid)
             .or(cel::hurl(s, index))
             .or(cel::flung(self.tossed, self.righting, index))
-            .or(soar.map(|f| f.cell()))
-            .or(cel::letting_go(&self.footing).filter(|_| (64..96).contains(&index)));
+            .or(soar.map(|f| self.wield.arm(f.cell())))
+            .or(cel::letting_go(&self.footing).filter(|_| (64..96).contains(&index)))
+            // 앞에 든 검은 뛰어오르는 팔과 함께 넘기지 않고 아래로 내린다.
+            .or((64..96)
+                .contains(&index)
+                .then(|| self.wield.arm(cel::painted_cell(index, 0))));
         let swing = if skid.or(dodge).is_some() { 0. } else { swing };
         let swing = soar.map_or(swing, |f| swing + f.tilt * h.face);
         // 누운 몸은 잠깐 남았다가 실이 풀리듯 옅어진다.
