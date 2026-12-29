@@ -311,24 +311,13 @@ impl Panel {
             self.parent_focus = i;
         }
         match self.page {
-            Title => match (i, self.resume) {
-                (0, None) => self.embark(Begin::Fresh, ui),
-                (0, _) => self.embark(Begin::Resume, ui),
-                (1, _) => self.open(Settings),
-                (2, _) => self.open(Armory),
-                (3, Some(_)) => self.open(Confirm),
-                _ => self.open(Lab),
+            Title | Pause => match self.items().get(i).map(|item| item.0) {
+                Some(menu::Go::To(page)) => self.open(page),
+                Some(menu::Go::On) if self.page == Pause => self.open(Play),
+                Some(menu::Go::On) if self.resume.is_some() => self.embark(Begin::Resume, ui),
+                Some(menu::Go::On) => self.embark(Begin::Fresh, ui),
+                None => {}
             },
-            Pause => self.open(match i {
-                0 => Play,
-                1 => Map,
-                2 => Armory,
-                3 => Guide,
-                4 => Settings,
-                5 => Title,
-                6 => Confirm,
-                _ => Lab,
-            }),
             Armory => match i {
                 0..=2 => self.weapon = crate::combat::Weapon::ALL[i],
                 3 if self.parent == Title => {

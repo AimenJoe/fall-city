@@ -12,6 +12,8 @@ use crate::{
 use macroquad::prelude::*;
 use Page::*;
 
+/// 버튼의 이름. 설정의 그림과 조작 안내가 같은 말을 쓴다. 순서는 `Panel::action`과 같다.
+const BUTTONS: [&str; 5] = ["공격", "점프", "회피", "잔상", "갈고리"];
 const CREAM: Color = color_u8!(255, 244, 220, 255);
 const PALE: Color = color_u8!(200, 216, 222, 255);
 const EMBER: Color = color_u8!(255, 179, 152, 255);
@@ -183,21 +185,47 @@ fn layout(page: Page, n: usize, foot: usize, left: f32, width: f32) -> Vec<Rect>
         Play => vec![],
     }
 }
+/// 첫 화면과 일시정지의 칸이 하는 일.
+#[derive(Copy, Clone, PartialEq, Debug)]
+pub(super) enum Go {
+    On,
+    To(Page),
+}
 impl Panel {
-    pub(super) fn choices(&self) -> Vec<&'static str> {
-        let dev = cfg!(feature = "dev");
-        let mut all: Vec<&'static str> = match self.page {
-            Pause => vec![
-                "계속하기",
-                "지도",
-                "무기와 기술",
-                "조작 안내",
-                "설정",
-                "첫 화면",
-                "처음부터",
+    /// 첫 화면과 일시정지의 칸. 하는 일, 이름, 맨 아래에 떼어 놓는지. 빼거나 옮길 때 여기만 고친다.
+    pub(super) fn items(&self) -> Vec<(Go, &'static str, bool)> {
+        use Go::*;
+        let mut all = match self.page {
+            Title if self.resume.is_some() => vec![
+                (On, "이어하기", false),
+                (To(Settings), "설정", false),
+                (To(Armory), "무기와 연습", false),
+                (To(Confirm), "처음부터", true),
             ],
-            Title if self.resume.is_some() => vec!["이어하기", "설정", "무기와 연습", "처음부터"],
-            Title => vec!["탐험 시작", "설정", "무기와 연습"],
+            Title => vec![
+                (On, "탐험 시작", false),
+                (To(Settings), "설정", false),
+                (To(Armory), "무기와 연습", false),
+            ],
+            Pause => vec![
+                (On, "계속하기", false),
+                (To(Map), "지도", false),
+                (To(Armory), "무기와 기술", false),
+                (To(Guide), "조작 안내", false),
+                (To(Settings), "설정", false),
+                (To(Title), "첫 화면", true),
+                (To(Confirm), "처음부터", true),
+            ],
+            _ => return vec![],
+        };
+        if cfg!(feature = "dev") {
+            all.push((To(Lab), "연습실", true));
+        }
+        all
+    }
+    pub(super) fn choices(&self) -> Vec<&'static str> {
+        let mut all: Vec<&'static str> = match self.page {
+            Title | Pause => self.items().into_iter().map(|i| i.1).collect(),
             Armory => vec!["검", "창", "망치"],
             Settings => vec![
                 "공격과 점프 위치",
@@ -230,9 +258,6 @@ impl Panel {
             }
             all.push("돌아가기");
         }
-        if dev && matches!(self.page, Title | Pause) {
-            all.push("연습실");
-        }
         all
     }
     /// 메뉴가 시작하는 왼쪽 끝. 노치를 비킨다.
@@ -248,10 +273,8 @@ impl Panel {
     }
     /// 누를 수 있는 자리. 그림과 판정이 같은 네모를 쓴다.
     pub(super) fn rows(&self) -> Vec<Rect> {
-        let dev = usize::from(cfg!(feature = "dev"));
         let foot = match self.page {
-            Title => dev + usize::from(self.resume.is_some()),
-            Pause => 2 + dev,
+            Title | Pause => self.items().iter().filter(|i| i.2).count(),
             _ => 0,
         };
         layout(
@@ -669,12 +692,15 @@ impl Panel {
     }
     /// 고른 칸을 설명하는 한 줄.
     fn whisper(&self) -> &'static str {
-        match (self.focus, self.resume.is_some()) {
-            (0, true) => "마지막 거점에서 시작합니다",
-            (0, false) if self.hide_tips => "설정에서 플레이 안내를 켤 수 있습니다",
-            (0, false) => "시장에 도착하면 자동 저장됩니다",
-            (1, _) => "설정은 이 기기에 자동으로 저장됩니다",
-            (3, true) => "이 기기의 탐험 기록이 지워집니다",
+        let Some(&(go, ..)) = self.items().get(self.focus) else {
+            return "";
+        };
+        match go {
+            Go::On if self.resume.is_some() => "마지막 거점에서 시작합니다",
+            Go::On if self.hide_tips => "설정에서 플레이 안내를 켤 수 있습니다",
+            Go::On => "시장에 도착하면 자동 저장됩니다",
+            Go::To(Settings) => "설정은 이 기기에 자동으로 저장됩니다",
+            Go::To(Confirm) => "이 기기의 탐험 기록이 지워집니다",
             _ => "연습은 탐험 기록을 바꾸지 않습니다",
         }
     }
@@ -963,7 +989,7 @@ impl Panel {
             let c = if lit { BRASS } else { PALE };
             let p = at(p);
             draw_circle_lines(p.x, p.y, radius * s, if lit { 3. } else { 1.6 }, thin(c, k));
-            let name = ["공격", "점프", "회피", "잔상", "줄"][act];
+            let name = BUTTONS[act];
             self.label(name, p, 18, thin(c, k), false);
         }
         self.label(
@@ -996,23 +1022,39 @@ impl Panel {
             thin(BRASS, 0.8 * k),
             thin(BRASS, 0.),
         );
-        for (j, s) in [
-            "위 + 공격으로 띄운 뒤 점프하고 다시 공격",
-            "지상에서 아래 + 공격으로 가까운 적 들기",
-            "공격으로 던지기   /   위로 띄우거나 아래로 찍기",
-            "공격이 닿기 직전 정면 공격으로 쳐내기",
-            "회피 중 공격으로 적끼리 충돌시키기",
-            "벽 피해   /   찍기 충격파   /   탄 반사",
-            "공중 아래 베기 적중 시 다시 도약",
+        // 먼저 익힐 둘만 크게 둔다. 이름은 싸울 때 화면에 뜨는 기술 이름과 같다.
+        self.say("먼저 해 보기", vec2(x, 206.), 18, thin(BRASS, k), false);
+        for (j, (name, how)) in [
+            ("띄우기, 공중 추격", "위 + 공격, 이어서 점프하고 공격"),
+            ("쳐내기", "적의 공격이 닿기 직전에 정면으로 공격"),
         ]
-        .iter()
+        .into_iter()
         .enumerate()
         {
-            let y = 214. + j as f32 * 37.;
-            let extra = j >= 5;
-            let c = if extra { ICE } else { WHITE };
-            diamond(x + 5., y, 4., thin(if extra { c } else { BRASS }, k));
-            self.say(s, vec2(x + 22., y), 19, thin(c, k), false);
+            let y = 235. + j as f32 * 62.;
+            diamond(x + 6., y, 6., thin(BRASS, k));
+            self.say(name, vec2(x + 26., y), 27, thin(CREAM, k), true);
+            self.say(how, vec2(x + 26., y + 27.), 21, thin(WHITE, k), false);
+        }
+        across(
+            Rect::new(x, 347., 420., 1.2),
+            thin(PALE, 0.4 * k),
+            thin(PALE, 0.),
+        );
+        for (j, (name, how)) in [
+            ("들기", "지상에서 아래 + 공격"),
+            ("던지기", "들고 공격, 위는 띄우고 아래는 찍기"),
+            ("연쇄 충돌", "회피 중 공격으로 적끼리"),
+            ("벽 충돌", "적을 벽으로 날려 피해"),
+            ("아래 베기 도약", "공중에서 아래 + 공격 적중"),
+            ("되받아치기", "날아오는 탄을 정면으로 공격"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = 369. + j as f32 * 25.;
+            self.say(name, vec2(x + 26., y), 18, thin(PALE, k), false);
+            self.say(how, vec2(x + 156., y), 18, thin(PALE, 0.86 * k), false);
         }
     }
     /// 조작 안내. 터치에서는 화면의 버튼과 같은 그림으로 알려 준다.
@@ -1025,19 +1067,15 @@ impl Panel {
                 "이동",
                 self.device("왼쪽 원을 밀기", "왼쪽 스틱", "A / D 또는 방향키"),
             ),
-            (
-                1,
-                "높은 점프",
-                self.device("위쪽 화살표 길게", "A 길게", "Space 길게"),
-            ),
-            (0, "공격", self.device("검", "X", "J")),
-            (2, "회피", self.device("겹친 꺾쇠", "B", "K")),
+            (1, BUTTONS[1], self.device("위쪽 화살표", "A", "Space")),
+            (0, BUTTONS[0], self.device("검", "X", "J")),
+            (2, BUTTONS[2], self.device("겹친 꺾쇠", "B", "K")),
             (
                 4,
-                "갈고리",
+                BUTTONS[4],
                 self.device("고리와 화살표", "Y", "I / 오른쪽 마우스"),
             ),
-            (3, "잔상", self.device("겹친 고리", "RT", "L")),
+            (3, BUTTONS[3], self.device("겹친 고리", "RT", "L")),
         ];
         for (i, (act, name, how)) in entries.into_iter().enumerate() {
             let at = vec2(x + (i % 2) as f32 * wide, 124. + (i / 2) as f32 * 58.);
@@ -1072,11 +1110,11 @@ impl Panel {
             thin(BRASS, 0.),
         );
         for (i, s) in [
-            "위 + 공격   /   공중에서 아래 + 공격",
+            "점프는 길게 누르면 더 높이   /   위 + 공격   /   공중에서 아래 + 공격",
             "갈고리 누른 채 방향 정하고 떼기 / 회피로 취소",
             "갈고리로 적 끌기 / 점프로 줄 놓기",
             self.device(
-                "회피에서 검이나 점프로 밀어 연계",
+                "회피에서 공격이나 점프로 밀어 연계",
                 "회피 중 공격 또는 점프로 연계",
                 "회피 중 공격 또는 점프로 연계",
             ),
@@ -1190,7 +1228,14 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const PAGES: [(Page, usize, usize); 14] = [
+    // 칸을 덜어 내도 무너지지 않도록 지금 쓰는 수보다 적은 것도 본다.
+    const PAGES: [(Page, usize, usize); 20] = [
+        (Title, 2, 0),
+        (Title, 3, 1),
+        (Pause, 4, 0),
+        (Pause, 5, 1),
+        (Pause, 6, 1),
+        (Armory, 3, 0),
         (Title, 3, 0),
         (Title, 4, 1),
         (Title, 5, 2),
