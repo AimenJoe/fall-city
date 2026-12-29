@@ -68,19 +68,21 @@ def caps(base,moss,seed,W=4*P,H=34):
     return i.resize((W,H),Image.LANCZOS)
 cap_stone=caps((150,176,186),[(74,128,96),(96,150,104),(56,104,90)],3)
 cap_brick=caps((226,168,122),None,5)
-def pillar(seed):
+# 자료실의 수리한 기둥에서 떼어 낸 몸통. 하나는 맨 돌이고 하나는 쇠로 죈 자리다.
+SHAFT=Image.open(Path(__file__).resolve().parents[2]/'docs/design/skyworks/original/stone.webp').convert('RGBA')
+def pillar(seed, rows):
     r=random.Random(seed); S=2; i=Image.new('RGBA',(P*S,P*S),(0,0,0,0)); d=ImageDraw.Draw(i)
-    d.rectangle((8*S,0,88*S,P*S),fill=(38,34,40,255)); d.rectangle((12*S,0,84*S,P*S),fill=(226,208,172,255))
-    d.rectangle((12*S,0,26*S,P*S),fill=(250,238,206,255)); d.rectangle((66*S,0,84*S,P*S),fill=(178,152,120,255))
-    for x in (40,54): d.line((x*S,0,x*S,P*S),fill=(204,184,148,255),width=6)
-    for yy in (0,P): d.line((8*S,yy*S,88*S,yy*S),fill=(38,34,40,255),width=5)
+    stone=SHAFT.crop((418+177,rows[0],418+243,rows[1])).resize((78*S,P*S),Image.LANCZOS)
+    # 홈의 그늘을 옅게 눌러 금이 먼저 보이게 한다.
+    stone=stone.convert('RGB').point([int(min(255,150+(v-150)*.62)*1.13) if v>60 else v for v in range(256)]*3)
+    d.rectangle((6*S,0,90*S,P*S),fill=(24,24,34,255)); i.paste(stone,(9*S,0))
     x,y=r.randint(36,60),0; pts=[(x*S,0)]
     while y<P:
         y+=r.randint(9,17); x=min(76,max(20,x+r.choice([-1,1])*r.randint(9,22))); pts.append((x*S,min(P,y)*S))
         if r.random()<.75: e=x+r.choice([-1,1])*r.randint(14,30); d.line((x*S,y*S,max(14,min(82,e))*S,(y+r.randint(3,11))*S),fill=(46,30,34,255),width=6)
     d.line(pts,fill=(46,30,34,255),width=13,joint='curve'); d.line([(a+5,b) for a,b in pts],fill=(255,250,224,255),width=2)
     return i.resize((P,P),Image.LANCZOS)
-pil=Image.new('RGBA',(P*2,P)); pil.paste(pillar(4),(0,0)); pil.paste(pillar(9),(P,0))
+pil=Image.new('RGBA',(P*2,P)); pil.paste(pillar(4,(258,333)),(0,0)); pil.paste(pillar(9,(257,302)),(P,0))
 def plank():
     S=2; W=2*P; H=40; i=Image.new('RGBA',(W*S,H*S),(0,0,0,0)); d=ImageDraw.Draw(i); r=random.Random(2)
     for k in range(2):
