@@ -117,7 +117,9 @@ fn runs_to_gate(mut p: Player, weapon: Weapon, ticks: usize) -> bool {
 impl World {
     fn enter(&mut self, room: Room, x: f32) {
         self.line = crate::hook::Stage::street();
+        let style = self.echo.shade.style;
         self.echo = Default::default();
+        self.echo.shade.style = style;
         self.fight.timer = 0;
         self.visited |= 1 << room as u16;
         let r = &mut self.route;
@@ -186,6 +188,13 @@ impl World {
     /// 종탑. 지금의 나와 잔상 누구의 검이든 종을 울린다.
     pub fn toll(&mut self, t: Tuning) {
         let ghost = self.echo.ghost.and_then(|g| g.hit);
+        let shade: Vec<_> = self
+            .echo
+            .shade
+            .ghosts
+            .iter()
+            .filter_map(|g| g.hit)
+            .collect();
         let r = &mut self.route;
         if r.room != F || r.gate {
             return;
@@ -206,8 +215,12 @@ impl World {
         }
         r.chime = r.chime.saturating_sub(1);
         let hit = |h: Aabb| h.overlaps(BELL);
-        let by_echo = ghost.is_some_and(hit);
-        if self.player.strike(t).is_some_and(hit) || by_echo {
+        let by_echo = ghost.is_some_and(hit) || shade.into_iter().any(hit);
+        let mine = self.player.strike(t).is_some_and(hit);
+        if mine {
+            self.echo.shade.struck_bell(self.player.body, BELL);
+        }
+        if mine || by_echo {
             // 한 번 휘두르는 동안에는 한 번만 울린다.
             if r.chime.saturating_add(t.active) < t.gate {
                 self.events.push(Event::Lift);

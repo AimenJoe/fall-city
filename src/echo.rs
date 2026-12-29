@@ -13,9 +13,9 @@ pub struct Pose {
     pub frame: Option<crate::hook::Imprint>,
     pub body: Aabb,
     pub hit: Option<Aabb>,
-    id: u64,
+    pub(crate) id: u64,
     pub(crate) face: f32,
-    grounded: bool,
+    pub(crate) grounded: bool,
 }
 #[derive(Default)]
 pub struct Echo {
@@ -25,12 +25,14 @@ pub struct Echo {
     pub uses: u32,
     /// 앞 틱에 그린 돌아갈 자리와 재현하는 잔상. 느려진 동안 틱 사이를 잇는 데만 쓴다.
     was: [Option<Aabb>; 2],
+    pub shade: crate::shade::Shade,
 }
 impl Echo {
     pub fn paint(&mut self, frame: crate::hook::Imprint) {
         if let Some(p) = self.history.back_mut() {
             p.frame = Some(frame);
         }
+        self.shade.paint(frame);
     }
     pub fn ready(&self) -> bool {
         self.history.len() == DELAY && self.replay.is_empty()
@@ -46,7 +48,19 @@ impl Echo {
     pub fn next_strike(&self, area: Aabb) -> Option<(Pose, usize)> {
         Some((self.anchor()?, last_hit(&self.history, area)?))
     }
+    /// 버튼을 밝힐까.
+    pub fn lit(&self) -> bool {
+        use crate::shade::Style::*;
+        match self.shade.style {
+            Rewind | Trail => self.ready(),
+            _ => self.shade.ready(),
+        }
+    }
     pub fn charge(&self) -> f32 {
+        use crate::shade::Style::*;
+        if !matches!(self.shade.style, Rewind | Trail) {
+            return self.shade.charge();
+        }
         self.history.len() as f32 / DELAY as f32
     }
 }
@@ -54,7 +68,22 @@ fn last_hit(poses: &VecDeque<Pose>, area: Aabb) -> Option<usize> {
     let hit = |p: &Pose| p.hit.is_some_and(|h| h.overlaps(area));
     poses.iter().rposition(hit).map(|i| i + 1)
 }
+impl Echo {
+    pub fn newest(&self) -> Option<Pose> {
+        self.history.back().copied()
+    }
+    pub fn lagged(&self, n: usize) -> Option<Pose> {
+        self.history.iter().rev().nth(n).copied()
+    }
+}
 impl Pose {
+    pub(crate) fn moved(mut self, d: macroquad::math::Vec2) -> Self {
+        let shift = |b: Aabb| Aabb::new(b.x + d.x, b.y + d.y, b.w, b.h);
+        self.body = shift(self.body);
+        self.hit = self.hit.map(shift);
+        self.frame = self.frame.map(|f| f.moved(d));
+        self
+    }
     /// 앞 틱의 자리에서 이 자세로 오는 길의 `alpha`만큼. 규칙에는 쓰지 않는다.
     fn between(mut self, was: Option<Aabb>, alpha: f32) -> Self {
         if let Some(was) = was {
@@ -89,6 +118,9 @@ impl Player {
 }
 impl World {
     pub fn recall(&mut self) {
+        if self.call_shade() {
+            return;
+        }
         let Some(old) = self.echo.anchor() else {
             return;
         };
@@ -96,7 +128,9 @@ impl World {
         if p.dash > 0 || TERRAIN.iter().any(|r| r.overlaps(old.body)) {
             return;
         }
-        p.resume_pose(&old);
+        if self.echo.shade.style == crate::shade::Style::Rewind {
+            p.resume_pose(&old);
+        }
         self.echo.replay = std::mem::take(&mut self.echo.history);
         self.echo.uses += 1;
         self.drop_grip();
@@ -120,10 +154,18 @@ impl World {
         e.ghost = e.replay.pop_front();
         if let Some(frame) = e.ghost {
             if let Some(hit) = frame.hit {
+                if e.shade.replayed != frame.id {
+                    e.shade.replayed = frame.id;
+                    e.shade.tries += 1;
+                    e.shade.landed = false;
+                }
                 for enemy in &mut self.enemies {
                     if hit.overlaps(enemy.body) && enemy.last_echo != frame.id && enemy.hp > 0 {
                         enemy.last_echo = frame.id;
                         enemy.damage();
+                        if !std::mem::replace(&mut e.shade.landed, true) {
+                            e.shade.lands += 1;
+                        }
                         self.events.push(Event::Hit);
                         self.freeze = self.freeze.max(t.hitstop);
                     }

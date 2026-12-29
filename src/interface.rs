@@ -1291,7 +1291,7 @@ impl Panel {
             );
         }
         let pulse = 0.5 + 0.5 * (w.ticks as f32 * 0.1).sin();
-        if w.echo.ready() {
+        if w.echo.lit() {
             ring(v, 37., 2., LILAC);
         }
         if !self.touch {
@@ -1328,7 +1328,7 @@ impl Panel {
                 0 => BRASS,
                 1 => ICE,
                 2 if w.player.cooldown > 0 => GRAY,
-                3 if w.echo.ready() => LILAC,
+                3 if w.echo.lit() => LILAC,
                 3 => GRAY,
                 4 => Color::from_rgba(255, 150, 122, 255),
                 _ => WHITE,
@@ -1342,6 +1342,23 @@ impl Panel {
                     Color::new(0.02, 0.07, 0.12, 0.46)
                 },
             );
+            if act == 3 && w.echo.shade.style == crate::shade::Style::Chase {
+                // 기억한 베기의 수. 색이 아니라 채운 것과 빈 것으로 읽힌다.
+                for k in 0..crate::shade::MARKS {
+                    let q = p + vec2((k as f32 - 1.) * 22., r + 13.);
+                    diamond(q.x, q.y, 9., INK);
+                    diamond(
+                        q.x,
+                        q.y,
+                        7.,
+                        if k < w.echo.shade.marks() {
+                            WHITE
+                        } else {
+                            DARKGRAY
+                        },
+                    );
+                }
+            }
             if show && key == Some(act) {
                 ring(p, r - 2., 2. + pulse * 3., WHITE);
             }

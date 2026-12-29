@@ -168,6 +168,7 @@ impl World {
         // Enemy state and motion are updated before hit resolution so telegraphs and danger share the same phase.
         self.enemies_step();
         self.record(t);
+        self.shade_step(t);
         self.toll(t);
         self.resolve_combat(t);
         self.line.ticks = self.ticks;

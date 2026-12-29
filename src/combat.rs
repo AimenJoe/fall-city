@@ -309,7 +309,7 @@ impl World {
                 t.reach + 14.,
                 p.body.h,
             );
-            for e in &mut self.enemies {
+            for (i, e) in self.enemies.iter_mut().enumerate() {
                 let follow = e.motion == Motion::Air && !p.grounded;
                 if !(hit.overlaps(e.body) || up && scoop.overlaps(e.body))
                     || matches!(e.motion, Motion::Held | Motion::Pulled)
@@ -317,6 +317,7 @@ impl World {
                 {
                     continue;
                 }
+                self.echo.shade.struck_foe(p.body, e.body, i);
                 self.events.push(Event::Hit);
                 self.line.events.push(crate::hook::Event::Hit(
                     macroquad::math::vec2(e.body.mid(), e.body.y + e.body.h / 2.),

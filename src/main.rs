@@ -14,6 +14,7 @@ mod lab;
 mod player;
 mod route;
 mod save;
+mod shade;
 mod tuning;
 mod world;
 use collision::Aabb;
@@ -499,6 +500,9 @@ async fn main() {
                     hook.show.ghost(old, false);
                 }
             }
+            for &g in &world.echo.shade.ghosts {
+                hook.show.ghost(g, true);
+            }
             if let Some(ghost) = world.echo.seen_ghost(alpha) {
                 hook.show.ghost(ghost, true);
             }
@@ -745,3 +749,5 @@ fn scene(w: &World, t: tuning::Tuning, alpha: f32) {
 
 #[cfg(test)]
 mod motion_tests;
+#[cfg(test)]
+mod shade_bench;
