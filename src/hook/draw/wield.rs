@@ -123,7 +123,7 @@ impl Wield {
                 // 반대쪽까지 가는 무기도 세 틱이면 닿는다.
                 let step = match cells {
                     // 두 틱에 당기는 검은 더 크게 돈다.
-                    [235, ..] => 1.1,
+                    [235, ..] | [103, ..] => 1.2,
                     _ => STEP.max(whole / 3.),
                 };
                 let left = |c: &usize| gap(cel::blade(*c), goal);
@@ -371,6 +371,21 @@ mod tests {
             }
             assert!(n <= 2, "{from} {to}: {n}");
             assert!(widest < 1.1, "{from} {to}: {widest}");
+        }
+    }
+    /// 줄을 쥐고 달리다 베어도 앞에 든 검이 한 장에 등 뒤로 가지 않는다.
+    #[test]
+    fn a_cut_on_the_rope_takes_the_blade_back_in_steps() {
+        for from in [100, 107, 109, 111] {
+            let mut w = Wield::default();
+            let mut last = cel::blade(from);
+            for goal in [165_f32, -144.].map(f32::to_radians) {
+                w.keep(last, true, 1.);
+                w.cross(goal, cel::PULLS, 1.);
+                let turn = w.pass().map_or(goal, cel::blade);
+                assert!(gap(last, turn) < 1.25, "{from}: {}", gap(last, turn));
+                last = turn;
+            }
         }
     }
     /// 공중의 타로 들어가는 무기도 닿기 전의 두 틱 안에 돌아 있다.

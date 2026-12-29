@@ -799,7 +799,7 @@ impl Panel {
         }
     }
     /// 싸움과 종탑에서 먼저 띄우는 한 줄과, 함께 밝힐 버튼.
-    fn tip(w: &World) -> Option<(&'static str, usize)> {
+    fn tip(w: &World, gleams: bool) -> Option<(&'static str, usize)> {
         use crate::combat::Move;
         let learned = |skill: Move| w.fight.seen & (1 << skill as u32) != 0;
         if w.holding() {
@@ -828,11 +828,13 @@ impl Panel {
                 ("공중에서 이어 공격하세요", 0)
             });
         }
+        if w.enemies.iter().any(|e| crate::cue::dread(e).is_some()) {
+            return Some(("가시 고리가 보이면 뒤로 회피하세요", 2));
+        }
+        if gleams {
+            return Some(("적이 빛나는 순간 적 쪽으로 회피해 쳐내기", 2));
+        }
         if w.training || w.route.room == Room::B && w.enemies.iter().any(|e| e.hp > 0) {
-            // 처음 쳐낼 때까지는 예고 내내 보인다. 읽을 틈이 있어야 한다.
-            if !learned(Move::Parry) && w.enemies.iter().any(|e| e.hp > 0 && e.parries()) {
-                return Some(("적이 빛나는 순간 적 쪽으로 회피해 쳐내기", 2));
-            }
             if w.enemies.iter().any(|e| {
                 e.hp > 0
                     && matches!(
@@ -864,9 +866,6 @@ impl Panel {
                 .any(|p| !p.reflected && (p.body.mid() - w.player.body.mid()).abs() < 180.)
         {
             return Some(shot_tip(w));
-        }
-        if w.enemies.iter().any(|e| crate::cue::dread(e).is_some()) {
-            return Some(("가시 고리가 보이면 뒤로 회피하세요", 2));
         }
         if w.route.room == Room::D
             && !w.route.boss
@@ -935,7 +934,7 @@ impl Panel {
                 Some(3),
             );
         }
-        if let Some((tip, key)) = Self::tip(w) {
+        if let Some((tip, key)) = Self::tip(w, self.guide.gleams()) {
             return (tip, Some(key));
         }
         // 처음 한 번만 나오는 안내를 가리지 않게, 헛쏠 때마다 나오는 이것은 그 아래에 둔다.
@@ -1476,7 +1475,7 @@ mod tests {
                         if w.echo.uses > 0 && w.echo_opens() {
                             told = true;
                             // 걸쇠 안내가 달리라는 말을 덮지 않는다.
-                            assert_eq!((Panel::goal(&w), Panel::tip(&w)), (RUN, None));
+                            assert_eq!((Panel::goal(&w), Panel::tip(&w, false)), (RUN, None));
                         }
                     }
                     let at = format!("{weapon:?} {from_gate} {wait}");
@@ -1527,7 +1526,7 @@ mod tests {
     fn shot_tip_asks_for_a_jump_first() {
         let mut w = World::new(Scene::Flyer);
         w.training = true;
-        assert_eq!(Panel::tip(&w), Some(shot_tip(&w)));
+        assert_eq!(Panel::tip(&w, false), Some(shot_tip(&w)));
         let (tip, key) = shot_tip(&w);
         assert!(tip.contains("점프") && key == 1);
         w.player.grounded = false;

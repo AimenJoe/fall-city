@@ -1458,6 +1458,8 @@ pub(super) fn between(cell: usize) -> &'static [usize] {
         _ => &[],
     }
 }
+/// 줄을 쥐고 달리는 칸. 검이 앞에서 뒤까지 고루 있다.
+pub(super) const PULLS: &[usize] = &[103, 104, 105, 106, 112, 113, 114, 115];
 /// 베기 시작한 첫 틱에 지나는 칸.
 pub(super) fn draws(ground: bool) -> &'static [usize] {
     between(if ground { 0 } else { 24 })
@@ -2003,6 +2005,45 @@ mod tests {
         assert!((f.at.y - floor).abs() < 0.1 && f.at.x > rest.x + 40.);
         Fall::step(&mut fall, &s);
         assert!(fall.is_none());
+    }
+    /// 줄곧 새로 눌러도 바닥에 닿아 등을 댄 것이 보인 뒤에 일어난다. 땅에서는 25틱 그대로다.
+    #[test]
+    fn a_body_that_dies_in_the_air_lies_down_before_it_stands() {
+        use crate::{input::Actions, route::Room, scene::Scene, tuning::*, world::World};
+        let mash = Actions {
+            attack: true,
+            ..Default::default()
+        };
+        // 한 화면 방에서도 이어진 큰 도시에서도 같다.
+        for scene in [Scene::Explore, Scene::City] {
+            let mut waits = vec![];
+            for up in [0., 40., 80., 107., 140., 180., 260.] {
+                let mut w = World::new(scene);
+                if scene == Scene::Explore {
+                    w.route.room = Room::B;
+                    w.player.body.x = 480.;
+                }
+                w.enemies.clear();
+                w.player.body.y -= up;
+                w.player.grounded = up == 0.;
+                w.player.hp = 1;
+                assert!(w.player.hurt_by(0.));
+                let (mut fall, mut n, mut floor) = (None, 0, 0);
+                loop {
+                    w.step(mash, Tuning::default());
+                    if w.player.hp > 0 {
+                        break;
+                    }
+                    Fall::step(&mut fall, &w.line);
+                    n += 1;
+                    floor = fall.as_ref().map_or(0, |f: &Fall| f.floor);
+                }
+                assert!(floor > 3, "{scene:?} {up}: {n} {floor}");
+                waits.push(n);
+            }
+            let ends = waits[0] == LAID && waits[6] <= FALL;
+            assert!(waits.is_sorted() && ends, "{scene:?} {waits:?}");
+        }
     }
     /// 탐험의 발판은 칸에 맞지 않아도 그 위에 눕고, 가로줄은 지나 떨어진다.
     #[test]
