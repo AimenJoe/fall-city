@@ -71,18 +71,28 @@ impl World {
             training: scene == Scene::Training,
         }
     }
+    /// 몸에서 그 아래 첫 바닥이나 발판까지의 높이. 가로줄은 지나 떨어진다. 바닥이 없으면 끝없이 깊다.
+    fn drop(&self) -> f32 {
+        let b = self.player.body;
+        let under = |s: &Aabb| s.x < b.right() && b.x < s.right() && s.y >= b.bottom() - 1.;
+        let tops = self.route.solids().iter().copied().chain(self.line.ledge);
+        tops.filter(under)
+            .map(|s| (s.y - b.bottom()).max(0.))
+            .fold(f32::INFINITY, f32::min)
+    }
     /// 쓰러지는 한 틱. 다 쓰러졌으면 거짓. 규칙의 몸은 맞은 자리에 멈추고, 날아가 눕는 몸은 그림이 움직인다.
     /// 줄과 쥔 적은 놓고, 적과 탄은 멈추지 않는다. 문과 종은 살아 있는 몸을 기다린다.
     /// `rise`는 이 틱에 공격이나 점프를 새로 눌렀는가다. 다 누운 몸은 그 누름에 바로 일어난다.
     fn fall(&mut self, t: Tuning, rise: bool) -> bool {
-        use crate::tuning::{FALL, LAID};
+        use crate::tuning::{FALL, LAID, SINK};
+        let laid = LAID + (self.drop() / SINK).ceil().min(f32::from(FALL - LAID)) as u8;
         let left = match self.line.hero.down {
             0 => {
                 // 돌아갈 자취와 재현하던 잔상은 쓰러지는 순간 사라진다.
                 self.echo = Default::default();
                 FALL
             }
-            n if rise && FALL - n + 1 >= LAID => 0,
+            n if rise && FALL - n + 1 >= laid => 0,
             n => n - 1,
         };
         if left == 0 {

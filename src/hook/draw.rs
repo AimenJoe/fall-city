@@ -176,6 +176,8 @@ const UPRIGHT: u8 = 3;
 fn upright(back: &crate::echo::Rewind) -> bool {
     back.age + UPRIGHT >= crate::tuning::REWIND
 }
+/// 조준 표시가 이보다 가까우면 벤 빛에 겹친다.
+const GLARE: f32 = 150.;
 /// 맞은 표시가 남는 틱.
 const SCAR: u8 = 12;
 /// 허공을 내려 벨 때 검끝에서 휘어 내려가는 빛의 크기.
@@ -2326,6 +2328,10 @@ impl Show {
         };
         let d = to - from;
         let far = d.length().max(1.);
+        // 벤 빛이 떠 있는 몇 틱은 그 안의 표시가 비쳐 계단처럼 보이지 않게 감춘다.
+        if far < GLARE && self.shines(s) {
+            return;
+        }
         let n = d / far;
         // A short gold notch shows manual aim when assistance bends the dotted line.
         let (intent, _) = s.heading();
@@ -3092,6 +3098,12 @@ impl Show {
             swing,
             tint,
         }
+    }
+    /// 벤 빛이 떠 있는가.
+    fn shines(&self, s: &Stage) -> bool {
+        let h = &s.hero;
+        let live = |age: u8| (h.windup()..h.windup() + T.active + 4).contains(&age);
+        self.ember.is_some_and(|(_, age)| age > 0) || h.swing.is_some_and(live)
     }
     fn slash(&self, s: &Stage, mid: Vec2, foot: Vec2, alpha: f32) {
         let h = &s.hero;
