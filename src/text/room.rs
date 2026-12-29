@@ -1,5 +1,5 @@
 //! 화면의 자리는 끝이 있다. 다 못 놓을 때 글을 버리지 않는 길: 굴리기, 다음 장, 옮기기.
-use super::{extent, wrap_even, Laid, Line, Ruler, Type, DUST};
+use super::{alarm, extent, wrap_even, Line, Ruler, Type, DUST};
 use macroquad::prelude::{vec2, Rect, Vec2};
 
 /// `band`를 가로지르며 `blocks`를 비키는 가장 넓은 자리.
@@ -24,11 +24,14 @@ pub fn lane(band: Rect, blocks: &[Rect]) -> Rect {
 /// 놀이를 멈추지 않는 안내. 한 장이면 늘 보이고, 여러 장이면 시간을 두고 넘긴다.
 #[derive(Clone, Debug)]
 pub struct Caption {
-    /// 바탕. 장이 바뀌어도 크기가 같아 흔들리지 않는다.
+    /// 글의 바탕. 장이 바뀌어도 크기가 같아 흔들리지 않는다.
     pub plate: Rect,
-    /// 글 오른쪽에 붙는 버튼 그림의 자리.
+    /// 바탕의 오른쪽에 붙는 버튼 그림의 자리.
     pub tail: Rect,
     pub pages: Vec<Vec<Line>>,
+    /// 자리가 글자 하나나 버튼 그림보다 좁아 넘쳤는가.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub spilled: bool,
 }
 /// 안내를 놓을 때 화면이 정하는 것.
 #[derive(Clone, Copy, Debug)]
@@ -39,8 +42,10 @@ pub struct Told {
     /// 오른쪽에 붙는 버튼 그림의 크기. 없으면 0.
     pub tail: Vec2,
     pub rows: usize,
-    /// 되도록 이 자리에 가운데를 맞춘다.
+    /// 되도록 이 자리에 글의 가운데를 맞춘다.
     pub mid: f32,
+    /// 바탕이 이보다 좁아지지 않는다.
+    pub least: f32,
 }
 /// 앞의 자리부터 보고 `rows`줄 안에 다 드는 첫 자리에 놓는다.
 /// 어디에도 다 못 들면 가장 많이 드는 자리에 여러 장으로 나눈다.
@@ -67,29 +72,42 @@ pub fn caption(r: &dyn Ruler, s: &str, t: Told, lanes: &[Rect]) -> Caption {
         });
     let text = pages.iter().fold(Vec2::ZERO, |a, p| a.max(extent(p)));
     let size = vec2(
-        text.x + 2. * t.pad.x + t.tail.x,
-        text.y.max(t.tail.y) + 2. * t.pad.y,
+        (text.x + 2. * t.pad.x).max(t.least.min(at.w - t.tail.x)),
+        text.y + 2. * t.pad.y,
     );
-    let x = (t.mid - size.x * 0.5).min(at.right() - size.x).max(at.x);
-    let plate = Rect::new(x, at.y, size.x, size.y);
+    let x = (t.mid - size.x * 0.5)
+        .min(at.right() - size.x - t.tail.x)
+        .max(at.x);
+    // 한 줄이든 두 줄이든 자리의 가운데 높이에 선다.
+    let y = at.y + ((at.h - size.y) * 0.5).max(0.);
+    let plate = Rect::new(x, y, size.x, size.y);
     let pages = pages
         .into_iter()
         .map(|p| {
             let top = plate.y + (plate.h - extent(&p).y) * 0.5;
             let put = |l: Line| {
-                let by = vec2(x + t.pad.x + (text.x - l.rect().w) * 0.5, top);
+                let by = vec2(x + (plate.w - l.rect().w) * 0.5, top);
                 l.moved(by)
             };
             p.into_iter().map(put).collect()
         })
         .collect();
     let tail = Rect::new(
-        plate.right() - t.pad.x - t.tail.x,
-        plate.y + (plate.h - t.tail.y) * 0.5,
+        plate.right(),
+        plate.center().y - t.tail.y * 0.5,
         t.tail.x,
         t.tail.y,
     );
-    Caption { plate, tail, pages }
+    let wide = plate.w + tail.w <= at.w + DUST && text.x + 2. * t.pad.x <= plate.w + DUST;
+    let spilled = !wide || plate.h > at.h + DUST || t.tail.y > at.h + DUST;
+    let out = Caption {
+        plate,
+        tail,
+        pages,
+        spilled,
+    };
+    alarm(spilled, &out.plate);
+    out
 }
 /// 줄들을 `rows`줄씩 나눈다. 장마다 첫 줄이 맨 위에서 다시 시작한다.
 pub fn pages(lines: Vec<Line>, rows: usize) -> Vec<Vec<Line>> {
@@ -133,17 +151,11 @@ impl Scroll {
     pub fn more(self, view: f32, full: f32) -> [bool; 2] {
         [self.at > DUST, self.at < Self::end(view, full) - DUST]
     }
-    /// 창에 온전히 든 줄만. 가장자리에 걸린 줄은 반만 보이느니 다음에 보인다.
-    pub fn seen<'a, T>(
-        self,
-        laid: &'a Laid<T>,
-        view: f32,
-    ) -> impl Iterator<Item = (Line, &'a T)> + 'a {
-        let whole = move |r: Rect| r.y >= self.at - DUST && r.bottom() <= self.at + view + DUST;
-        laid.lines
-            .iter()
-            .filter(move |(l, _)| whole(l.rect()))
-            .map(move |(l, t)| (l.clone().moved(vec2(0., -self.at)), t))
+    /// 창에 온전히 들었는가. 가장자리에 걸린 줄은 반만 보이느니 다음에 보인다.
+    /// 창이 줄보다도 낮으면 첫머리라도 보인다.
+    pub fn whole(self, r: Rect, view: f32) -> bool {
+        let top = r.y >= self.at - DUST;
+        top && (r.bottom() <= self.at + view + DUST || r.h > view && r.y < self.at + view)
     }
 }
 /// 자리를 찾아 준 이름.

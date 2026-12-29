@@ -7,7 +7,7 @@ const BODY: Type = Type::body(22);
 const SERIF: Type = Type::serif(32);
 
 /// 씨앗이 같으면 같은 값이 나오는 난수.
-struct Dice(u64);
+pub struct Dice(pub u64);
 impl Dice {
     fn roll(&mut self) -> u64 {
         self.0 ^= self.0 << 13;
@@ -15,7 +15,7 @@ impl Dice {
         self.0 ^= self.0 << 17;
         self.0
     }
-    fn below(&mut self, n: usize) -> usize {
+    pub fn below(&mut self, n: usize) -> usize {
         (self.roll() >> 16) as usize % n
     }
     fn range(&mut self, a: f32, b: f32) -> f32 {
@@ -26,7 +26,7 @@ impl Dice {
         all[self.below(all.len())]
     }
     /// 열한 언어의 글자를 섞고, 있을 법하지 않은 것까지 넣은 글.
-    fn text(&mut self, most: usize) -> String {
+    pub fn text(&mut self, most: usize) -> String {
         const LETTERS: [&str; 7] = [
             "가나다람쥐갈고리로걸어당기세요",
             "abcdefghijklmnopqrstuvwxyzÅÉÑßœłżĄ",
@@ -81,14 +81,14 @@ fn real() -> impl Fn(char, Type) -> f32 {
     }
 }
 /// 눈에 보이는 글자만. 끊긴 자리의 빈칸과 보이지 않는 글자는 뺀다.
-fn letters(s: &str) -> String {
+pub fn letters(s: &str) -> String {
     let hidden = |c: &char| !matches!(c, '\u{ad}' | '\u{200b}' | '\u{2060}');
     s.chars()
         .filter(hidden)
         .filter(|c| !c.is_whitespace())
         .collect()
 }
-fn told<'a>(lines: impl IntoIterator<Item = &'a Line>) -> String {
+pub fn told<'a>(lines: impl IntoIterator<Item = &'a Line>) -> String {
     lines
         .into_iter()
         .map(|l| {
@@ -104,10 +104,10 @@ fn told<'a>(lines: impl IntoIterator<Item = &'a Line>) -> String {
 fn measure(r: &dyn Ruler, l: &Line) -> f32 {
     l.text().chars().map(|c| r.advance(c, l.ty())).sum()
 }
-fn clash(a: Rect, b: Rect) -> bool {
+pub fn clash(a: Rect, b: Rect) -> bool {
     a.intersect(b).is_some_and(|c| c.w > 0.05 && c.h > 0.05)
 }
-fn inside(a: Rect, b: Rect) -> bool {
+pub fn inside(a: Rect, b: Rect) -> bool {
     a.x >= b.x - 0.05
         && a.y >= b.y - 0.05
         && a.right() <= b.right() + 0.05
@@ -139,9 +139,15 @@ fn no_text_leaves_its_width_or_loses_a_letter() {
 fn the_pen_starts_on_one_line_for_every_text() {
     let each = |_: char, t: Type| t.size() as f32;
     let at = |s: &str| {
-        let laid = lay(&Node::text(s, BODY, ()), 900., &each).moved(vec2(54., 100.));
-        assert_eq!(laid.lines[0].0.rect().point(), vec2(54., 100.));
-        laid.lines[0].0.pen()
+        let pane = Pane::whole(&Node::text(s, BODY, ()), Vec2::ZERO, 900., &each);
+        let line = pane
+            .moved(vec2(54., 100.))
+            .lines(Scroll::default())
+            .next()
+            .unwrap()
+            .0;
+        assert_eq!(line.rect().point(), vec2(54., 100.));
+        line.pen()
     };
     assert_eq!(at("검"), at("Ågypq,"));
     let hangul = 0.4 * BODY.size() as f32;
@@ -189,6 +195,14 @@ fn each_language_breaks_where_its_readers_expect() {
     assert_eq!(said("Greif\u{ad}haken", 7.), ["Greif-", "haken"]);
     assert_eq!(said("Greif\u{ad}haken", 11.), ["Greifhaken"]);
     assert_eq!(said("Greifhaken", 7.), ["Greifh-", "aken"]);
+    // 억지로 끊어도 한두 글자만 남기지 않는다.
+    assert_eq!(said("прицелиться", 11.), ["прицелиться"]);
+    assert_eq!(said("прицелиться", 10.), ["прицелит-", "ься"]);
+    // 띄어 쓴 %와 줄표는 줄 앞에 서지 않는다.
+    assert_eq!(said("щит 50 %", 6.), ["щит", "50 %"]);
+    assert_eq!(said("город — дом", 8.), ["город —", "дом"]);
+    // 보이지 않는 글자는 네모로 나오지 않고, 다른 줄바꿈 글자도 줄을 바꾼다.
+    assert_eq!(said("\u{feff}하\u{200d}나\u{2028}둘", 9.), ["하나", "둘"]);
     assert_eq!(said("крюк-кошка", 7.), ["крюк-", "кошка"]);
     // 얹힌 부호는 제 글자를 떠나지 않는다.
     assert_eq!(
@@ -197,6 +211,19 @@ fn each_language_breaks_where_its_readers_expect() {
     );
     assert_eq!(said("하나\n\n둘", 9.), ["하나", "", "둘"]);
     assert_eq!(said("", 9.), [""; 0]);
+}
+/// 자리가 글자 하나보다 좁아도 멈추지 않고, 넘쳤다고 알린다.
+#[test]
+fn a_room_too_small_is_told_not_hidden() {
+    let each = |_: char, t: Type| t.size() as f32;
+    for room in [-5., 0., 10.] {
+        for s in ["가\n", "가 나", "", "\n\n"] {
+            assert_eq!(told(&wrap(&each, s, BODY, room)), letters(s));
+        }
+    }
+    let node = Node::text("가나", BODY, ());
+    let tight = || Pane::whole(&node, Vec2::ZERO, 10., &each).spilled;
+    assert!(std::panic::catch_unwind(tight).is_err());
 }
 #[test]
 fn a_middle_text_never_leaves_one_word_alone() {
@@ -247,6 +274,7 @@ fn weave(d: &mut Dice, deep: usize, all: &mut Vec<String>) -> Node<Tag> {
         },
         5 => Node::Hang {
             gap,
+            level: [Level::First, Level::Middle][d.below(2)],
             head: Box::new(Node::Spot {
                 size: vec2(d.range(6., 50.), d.range(6., 50.)),
                 tag: (usize::MAX, false),
@@ -265,7 +293,11 @@ fn weave(d: &mut Dice, deep: usize, all: &mut Vec<String>) -> Node<Tag> {
         },
         _ => Node::Cell {
             least: vec2(d.range(0., 150.), d.range(0., 70.)),
-            pad: vec2(d.range(0., 20.), d.range(0., 20.)),
+            pad: Pad {
+                left: d.range(0., 20.),
+                right: d.range(0., 20.),
+                y: d.range(0., 20.),
+            },
             side,
             tag: (usize::MAX, true),
             body: Box::new(kids(d, 1).remove(0)),
@@ -317,7 +349,7 @@ fn a_row_grows_only_when_it_must() {
     let each = |_: char, t: Type| t.size() as f32;
     let row = |name: &str, value: &str| Node::Cell {
         least: vec2(150., 60.),
-        pad: vec2(20., 8.),
+        pad: Pad::even(20., 8.),
         side: Side::Left,
         tag: 0,
         body: Box::new(Node::Split {
@@ -334,12 +366,33 @@ fn a_row_grows_only_when_it_must() {
     let (name, value) = (laid.lines[0].0.rect(), laid.lines[1].0.rect());
     assert!(value.y >= name.bottom() && (value.right() - 310.).abs() < 0.1);
 }
+/// 크기가 다른 글이 나란히 서면 밑금이 맞고, 글머리표는 첫 줄의 가운데에 선다.
+#[test]
+fn texts_of_two_sizes_share_a_baseline() {
+    let each = |_: char, t: Type| t.size() as f32;
+    let row = Node::Shelf {
+        gap: vec2(10., 0.),
+        side: Side::Left,
+        kids: vec![
+            Node::text("이어하기", SERIF, 0),
+            Node::Spot {
+                size: vec2(8., 8.),
+                tag: 1,
+            },
+            Node::text("도시", BODY, 2),
+        ],
+    };
+    let laid = lay(&row, 900., &each);
+    let (big, small) = (&laid.lines[0].0, &laid.lines[1].0);
+    assert!((big.pen().y - small.pen().y).abs() < 0.01);
+    assert!((laid.spots[0].0.center().y - big.rect().center().y).abs() < 0.01);
+}
 #[test]
 fn neighbours_in_a_grid_stay_as_tall_as_each_other() {
     let each = |_: char, t: Type| t.size() as f32;
     let cell = |s: &str| Node::Cell {
         least: vec2(150., 60.),
-        pad: vec2(10., 10.),
+        pad: Pad::even(10., 10.),
         side: Side::Middle,
         tag: 0,
         body: Box::new(Node::text(s, BODY, 1)),
@@ -375,17 +428,25 @@ fn a_caption_dodges_the_buttons_and_pages_the_rest() {
             ty: BODY,
             pad: vec2(24., 6.),
             tail: vec2([0., 56.][d.below(2)], 46.),
+            least: [0., 154.][d.below(2)],
             rows: 2,
             mid: d.range(200., width - 60.),
         };
         let c: Caption = caption(&r, &s, t, &lanes);
         assert!(lanes.iter().any(|l| inside(c.plate, *l)), "{c:?}");
         assert!(blocks.iter().all(|b| !clash(c.plate, *b)), "{c:?}");
-        assert!(inside(c.tail, c.plate));
+        assert!(lanes.iter().any(|l| inside(
+            Rect {
+                y: c.plate.y,
+                h: 1.,
+                ..c.tail
+            },
+            *l
+        )));
+        assert!(!clash(c.tail, c.plate));
         assert_eq!(told(c.pages.iter().flatten()), letters(&s));
         for l in c.pages.iter().flatten() {
             assert!(inside(l.rect(), c.plate), "{l:?} {:?}", c.plate);
-            assert!(!clash(l.rect(), c.tail), "{l:?} {:?}", c.tail);
         }
         assert!(c.pages.iter().all(|p| p.len() <= 2));
     }
@@ -413,30 +474,42 @@ fn scrolling_reaches_every_line_whole() {
     for _ in 0..800 {
         let r = uneven(d.below(1000) as u32);
         let mut all = vec![];
-        let laid = lay(&weave(&mut d, 3, &mut all), 400., &r);
-        let (view, full) = (d.range(60., 420.), laid.size.y);
-        let mut window = Scroll::default();
-        let mut met = vec![false; laid.lines.len()];
+        let node = weave(&mut d, 3, &mut all);
+        let window = Rect::new(54., 90., 400., d.range(60., 420.));
+        let pane = Pane::new(&node, window, &r);
+        let mut roll = Scroll::default();
+        let mut met = String::new();
+        let mut last = f32::NEG_INFINITY;
         loop {
-            for (l, _) in window.seen(&laid, view) {
-                let r = l.rect();
-                assert!(r.y >= -0.05 && r.bottom() <= view + 0.05);
+            // 창에 든 줄은 온전하고, 앞에서 본 줄 다음부터 이어진다.
+            let mut new = vec![];
+            for (l, (i, _)) in pane.lines(roll) {
+                assert!(inside(l.rect(), window) || !pane.rolls());
+                let y = l.rect().bottom() + roll.at;
+                if y > last + 0.01 {
+                    new.push((y, *i, l));
+                }
             }
-            for (i, (l, _)) in laid.lines.iter().enumerate() {
-                let r = l.rect();
-                met[i] |= r.y >= window.at - 0.01 && r.bottom() <= window.at + view + 0.01;
-            }
-            if !window.more(view, full)[1] {
+            last = new.iter().map(|n| n.0).fold(last, f32::max);
+            new.sort_by_key(|n| n.1);
+            met.extend(new.iter().map(|n| told([&n.2])));
+            if !pane.more(roll)[1] {
                 break;
             }
-            window.by(view - SERIF.tall(), view, full);
+            pane.roll(&mut roll, window.h - SERIF.tall());
         }
-        assert!(met.iter().all(|m| *m));
+        let sorted = |s: &str| {
+            let mut c: Vec<char> = s.chars().collect();
+            c.sort();
+            c
+        };
+        assert_eq!(sorted(&met), sorted(&letters(&all.concat())));
         // 고른 칸을 따라가면 그 첫머리는 늘 보인다.
-        for (spot, _) in &laid.spots {
-            window.show(*spot, view, full);
-            assert!(spot.y >= window.at - 0.05 && spot.y <= window.at + view);
-            assert!(spot.h > view || spot.bottom() <= window.at + view + 0.05);
+        for (spot, _) in pane.within() {
+            pane.show(&mut roll, *spot);
+            let y = spot.y - if pane.rolls() { roll.at } else { 0. };
+            assert!(y >= -0.05 && (!pane.rolls() || y <= window.h));
+            assert!(spot.h > window.h || !pane.rolls() || y + spot.h <= window.h + 0.05);
         }
     }
 }
@@ -539,6 +612,7 @@ fn todays_longest_hint_doubled_still_fits_the_smallest_phone() {
         ty: BODY,
         pad: vec2(24., 6.),
         tail: vec2(56., 46.),
+        least: 0.,
         rows: 2,
         mid: 480.,
     };

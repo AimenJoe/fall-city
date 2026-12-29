@@ -7,9 +7,13 @@ use macroquad::prelude::Rect;
 const SHY: char = '\u{ad}';
 const ZWSP: char = '\u{200b}';
 const JOINER: char = '\u{2060}';
+/// 문단을 나누는 글자.
+const ENDS: [char; 4] = ['\n', '\u{85}', '\u{2028}', '\u{2029}'];
 
+/// 글꼴에 없어 네모로 나올 글자. 방향 표시와 바이트 순서 표시도 여기에 든다.
 fn unseen(c: char) -> bool {
-    matches!(c, SHY | ZWSP | JOINER) || (c.is_control() && !matches!(c, '\n' | '\t'))
+    matches!(c as u32, 0xad | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f | 0xfe00..=0xfe0f | 0xfeff)
+        || (c.is_control() && c != '\t')
 }
 /// 여기서 끊어도 되는 빈칸.
 fn space(c: char) -> bool {
@@ -21,7 +25,7 @@ fn glue(c: char) -> bool {
 }
 /// 앞 글자에 얹히는 글자. 떼어 놓으면 다른 글자가 된다.
 fn mark(c: char) -> bool {
-    matches!(c as u32, 0x300..=0x36f | 0x483..=0x489 | 0x3099 | 0x309a | 0x200d | 0xfe00..=0xfe0f)
+    matches!(c as u32, 0x300..=0x36f | 0x483..=0x489 | 0x3099 | 0x309a)
 }
 /// 띄어쓰기 없이도 앞뒤에서 끊는 글자: 한자, 가나, 전각 부호.
 fn square(c: char) -> bool {
@@ -32,14 +36,16 @@ fn square(c: char) -> bool {
 fn closes(c: char) -> bool {
     "、。，．！？：；）」』】〕〉》…—ー〜・々ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ!?,.:;)]}»”’%".contains(c)
 }
-/// 띄어 쓴 뒤에도 앞말에 붙어야 하는 글자.
+/// 띄어 쓴 뒤에도 앞말에 붙어야 하는 글자. 러시아어와 폴란드어의 줄표는 줄 앞에 서지 않는다.
 fn clings(c: char) -> bool {
-    "!?:;»".contains(c)
+    "!?:;»%—–".contains(c)
 }
 /// 줄의 맨 끝에 남을 수 없는 글자.
 fn opens(c: char) -> bool {
     "（「『【〔〈《([{«„“‘¿¡".contains(c)
 }
+/// 억지로 끊은 낱말의 앞뒤에 남기는 글자 수.
+const STUB: usize = 3;
 #[derive(Clone, Copy, PartialEq)]
 enum Cut {
     No,
@@ -165,14 +171,23 @@ impl<'a> Para<'a> {
         let most = (a + 1..n).take_while(|&b| fits(b, 0.)).last();
         let most = most.unwrap_or(a + 1);
         // 줄표가 들 자리를 남긴다. 닫는 부호만 다음 줄로 넘기지 않게 한 글자 물러난다.
-        for b in (a + 1..=most).rev() {
-            if b < n && word(b) {
-                if fits(b, self.dash) {
-                    return (b, true);
-                }
-            } else if b < n && !closes(self.bits[b].head) && !opens(self.bits[b - 1].head) {
-                return (b, false);
+        let good = |b: usize| {
+            if word(b) {
+                fits(b, self.dash).then_some((b, true))
+            } else {
+                (!closes(self.bits[b].head) && !opens(self.bits[b - 1].head)).then_some((b, false))
             }
+        };
+        // 끊긴 낱말의 앞뒤에 되도록 세 글자는 남긴다. 한 글자만 넘어가면 읽던 말을 놓친다.
+        let end = (a + 1..n).find(|&b| space(self.bits[b].head) || self.bits[b - 1].cut != Cut::No);
+        let end = end.unwrap_or(n);
+        let kept = (a + STUB..=most.min(end.saturating_sub(STUB))).rev();
+        if let Some(cut) = kept
+            .chain((a + 1..=most).rev())
+            .filter(|&b| b < n)
+            .find_map(good)
+        {
+            return cut;
         }
         (most, false)
     }
@@ -219,11 +234,12 @@ fn between(bits: &[Bit], c: char) -> Cut {
     yes(matches!(a, '-' | '–' | '/') && before && c.is_alphabetic())
 }
 fn paras(s: &str) -> impl Iterator<Item = &str> {
-    s.split('\n').filter(move |_| !s.is_empty())
+    s.split(ENDS).filter(move |_| !s.is_empty())
 }
 /// `s`를 `room` 안의 줄들로. 왼쪽 위가 (0, 0)이다.
-/// `room`은 가장 넓은 글자 하나보다 넓어야 한다. 그 밖에는 어떤 글이든 넘치지 않는다.
+/// `room`이 가장 넓은 글자 하나보다 좁을 때만 넘친다. 그때는 `Pane`과 `Caption`이 알린다.
 pub fn wrap(ruler: &dyn Ruler, s: &str, ty: Type, room: f32) -> Vec<Line> {
+    let room = room.max(0.);
     let mut lines = vec![];
     for text in paras(s) {
         let p = Para::new(text, ty, ruler);
