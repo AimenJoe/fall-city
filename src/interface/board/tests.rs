@@ -539,6 +539,7 @@ fn every_quarter_is_named_on_the_map_or_beside_it() {
                 .rfind(|f| f.news.open)
                 .unwrap();
             f.news.towns = [true; 6];
+            f.news.me = Some(vec2(28., 50.));
             let board = bench.with(|m| compose(&f, m));
             let whole = f.town;
             let mut views = vec![None];
@@ -564,6 +565,16 @@ fn every_quarter_is_named_on_the_map_or_beside_it() {
                         }
                     })
                     .collect();
+                let (zoom, mid) = near.unwrap_or((1., whole * 0.5));
+                let on = |p: Vec2| board.map.center() + (p - mid) * (board.map.w / whole.x * zoom);
+                for (p, k) in town::marks(&f.news, near.is_some()) {
+                    let m = Rect::new(on(p).x - k, on(p).y - k, 2. * k, 2. * k);
+                    let clear = here.iter().all(|r| !clash(*r, m));
+                    assert!(
+                        clear || !board.map.contains(on(p)),
+                        "{tongue:?} {near:?} {p}"
+                    );
+                }
                 for (i, r) in here.iter().enumerate() {
                     assert!(inside(*r, board.map), "{tongue:?} {near:?} {r:?}");
                     assert!(here[i + 1..].iter().all(|q| !clash(*r, *q)));
@@ -593,6 +604,33 @@ fn no_screen_drops_a_letter() {
                     || f.words.towns.contains(&s.as_str())
                     || s == f.words.pads;
                 assert!(drawn || shown.contains(&letters(s)), "{:?} {s}", f.page);
+            }
+        }
+    }
+}
+/// 저장하지 못했다는 알림은 메뉴의 글과 칸을 덮지 않는다.
+#[test]
+fn the_save_warning_covers_nothing_in_a_menu() {
+    use super::super::signs::{self, tests::cues, Cues};
+    for tongue in TONGUES {
+        let bench = Bench::new(tongue);
+        for screen in SCREENS {
+            for f in every(screen, bench.words) {
+                let board = bench.with(|m| compose(&f, m));
+                let mut taken = board.taken(Default::default());
+                if f.page == Title {
+                    taken.push(super::super::title::place(f.left));
+                }
+                let c = Cues {
+                    play: false,
+                    warning: true,
+                    taken: taken.clone(),
+                    ..cues(screen.0)
+                };
+                let s = bench.with(|m| signs::compose(&c, m)).warning.unwrap();
+                let clear = taken.iter().all(|r| !clash(*r, s.plate));
+                assert!(clear, "{tongue:?} {:?} {screen:?} {:?}", f.page, s.plate);
+                assert!(!s.spilled && s.plate.bottom() < 540.);
             }
         }
     }

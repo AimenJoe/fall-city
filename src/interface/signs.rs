@@ -36,6 +36,8 @@ pub(super) struct Cues {
     /// 방금 닿은 거점의 이름.
     pub arrived: Option<Say>,
     pub warning: bool,
+    /// 메뉴의 글과 칸이 차지한 곳. 놀이 중에는 비어 있다.
+    pub taken: Vec<Rect>,
 }
 #[derive(Default)]
 pub(super) struct Signs {
@@ -57,7 +59,7 @@ impl Signs {
 pub(super) fn dots(c: &Caption) -> f32 {
     c.plate.bottom() + 6.
 }
-fn foot(c: &Caption) -> f32 {
+pub(super) fn foot(c: &Caption) -> f32 {
     match c.pages.len() {
         1 => c.plate.bottom(),
         _ => dots(c) + 4.,
@@ -146,14 +148,31 @@ pub(super) fn compose(c: &Cues, m: &Loom) -> Signs {
     if c.warning {
         let s = m.say(m.words.save_failed);
         let lanes = if c.play {
-            below((low + 8.).max(110.), [40., 67.])
+            below((low + 8.).max(110.), [40., 67.]).to_vec()
         } else {
-            [40., 67.].map(|h| Rect::new(60., 10., c.width - 120., h))
+            around(c.width, &c.taken)
         };
         let told = told(20, vec2(16., 6.4), 2, 370.);
         out.warning = Some(caption(m.ruler, &s, told, &lanes));
     }
     out
+}
+/// 메뉴 위에 얹는 알림이 설 수 있는 띠들. 위에서부터 보고, 메뉴의 글과 칸을 비킨다.
+fn around(width: f32, taken: &[Rect]) -> Vec<Rect> {
+    let pad = |r: &Rect| Rect::new(r.x - 8., r.y - 8., r.w + 16., r.h + 16.);
+    let taken: Vec<Rect> = taken.iter().map(pad).collect();
+    let bands = [40., 67.].into_iter().flat_map(|h| {
+        let rows = ((520. - h) / 10.) as usize;
+        (1..=rows).map(move |i| Rect::new(60., i as f32 * 10., width - 120., h))
+    });
+    let lanes = bands.map(|b| lane(b, &taken));
+    // 좁은 틈에 욱여넣지 않는다. 370은 한국어 알림의 너비다.
+    let wide: Vec<Rect> = lanes.clone().filter(|l| l.w >= 370.).collect();
+    if wide.is_empty() {
+        lanes.collect()
+    } else {
+        wide
+    }
 }
 /// 가로로 돌려 달라는 화면. 첫 네모가 화면 그림이다.
 pub(super) fn turned(width: f32, m: &Loom) -> Pane<bool> {

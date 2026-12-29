@@ -3,7 +3,9 @@
 use super::{
     board::{self, Board, Facts, Loom, Part, Sketch, Tone, Well},
     chime::Note,
-    diamond, emblem, line, place_name, ring, Page, Panel, BRASS, ICE, INK, LILAC,
+    hud::emblem,
+    paint::{diamond, flag, line, ring, stroke},
+    place_name, Page, Panel, BRASS, ICE, INK, LILAC,
 };
 use crate::{
     hook::{Play as Hook, Show},
@@ -788,6 +790,18 @@ impl Panel {
 
     // ---- 그리기 ----
 
+    /// 화면 양쪽에서 노치가 가리는 만큼.
+    pub(super) fn inset(&self) -> [f32; 2] {
+        self.menu.inset
+    }
+    /// 지금 메뉴의 글과 칸이 차지한 곳. 그 위에 얹는 알림이 비켜 간다.
+    pub(super) fn taken(&self) -> Vec<Rect> {
+        let mut all = self.board().taken(self.menu.rolls);
+        if self.page == Title {
+            all.push(super::title::place(self.left()));
+        }
+        all
+    }
     /// 게임 위에 얹힌 것들. 탐험 중에는 막 닫힌 메뉴의 뒷모습만 그린다.
     pub(super) fn after(&self) {
         if self.menu.clear > 0. {
@@ -949,7 +963,7 @@ impl Panel {
                 self.claw(vec2(m.rail.x + 8. + slide, m.rail.y), k);
             }
             #[cfg(feature = "dev")]
-            Self::flag(pane.spilled, pane.window());
+            flag(pane.spilled, pane.window());
             if rolls {
                 self.clip(None);
                 self.further(pane, pane.more(roll), well == Some(Well::Side), k);
@@ -1316,12 +1330,9 @@ impl Panel {
     }
     /// 버튼 그림을 작은 원에 맞춘다.
     pub(super) fn small(&self, act: usize, at: Vec2, s: f32, c: Color) {
-        let gl = unsafe { get_internal_gl() }.quad_gl;
-        gl.push_model_matrix(
-            Mat4::from_translation(at.extend(0.)) * Mat4::from_scale(vec3(s, s, 1.)),
-        );
-        emblem(act, Vec2::ZERO, c);
-        gl.pop_model_matrix();
+        for b in emblem(act, c) {
+            stroke(&b.moved(at, s), &self.letters);
+        }
     }
 }
 /// 칸 하나의 지금 모습.

@@ -2,7 +2,7 @@ use crate::{
     input::{Actions, Begin, Ui},
     route::Room,
     save::Settings as Choices,
-    text::{page_at, scatter, Caption, Node, Pad, Pane, Place, Scroll, Side, Type},
+    text::{scatter, Node, Pad, Pane, Place, Scroll, Side, Type},
     words::{self, Say, Words},
     world::World,
 };
@@ -12,14 +12,19 @@ use macroquad::prelude::*;
 use std::{cell::RefCell, rc::Rc};
 mod board;
 mod chime;
+mod hud;
 mod letters;
 mod menu;
+mod paint;
 mod pen;
+mod seats;
 mod signs;
 mod tells;
 mod title;
 pub mod town;
 pub use chime::Chime;
+pub use hud::Lead;
+pub use seats::Sheet;
 const INK: Color = color_u8!(7, 20, 34, 224);
 const BRASS: Color = color_u8!(250, 211, 146, 255);
 const ICE: Color = color_u8!(127, 250, 223, 255);
@@ -120,18 +125,6 @@ extern "C" {
     fn pointer_sample(k: u32) -> f32;
     fn has_touch() -> u32;
 }
-fn diamond(x: f32, y: f32, r: f32, c: Color) {
-    draw_poly(x, y, 4, r, 0., c)
-}
-fn line(a: Vec2, b: Vec2, w: f32, c: Color) {
-    draw_line(a.x, a.y, b.x, b.y, w, c)
-}
-fn circle(p: Vec2, r: f32, c: Color) {
-    draw_circle(p.x, p.y, r, c)
-}
-fn ring(p: Vec2, r: f32, w: f32, c: Color) {
-    draw_circle_lines(p.x, p.y, r, w, c)
-}
 fn axis(dx: f32) -> f32 {
     dx.signum() * ((dx.abs() - 8.) / 26.).clamp(0., 1.)
 }
@@ -176,54 +169,6 @@ fn button(width: f32, large: bool, i: usize) -> (Vec2, f32) {
         (84., 238., 54.),
     ][i];
     (vec2(width - 32. - (x - 32.) * s, 540. - y * s), r * s)
-}
-/// 터치 버튼 안의 그림. 차례는 공격, 점프, 회피, 잔상, 갈고리다.
-fn emblem(act: usize, p: Vec2, c: Color) {
-    match act {
-        0 => {
-            let d = vec2(1., -1.);
-            let a = p - d * 9.;
-            draw_triangle(a + vec2(-5., -5.), a + vec2(5., 5.), p + d * 25., c);
-            line(a, p - d * 21., 5., c);
-            line(a - vec2(10., 10.), a + vec2(10., 10.), 4., c);
-            diamond(p.x - 22., p.y + 22., 4., c);
-        }
-        1 => {
-            for dy in [-7., 6.] {
-                let a = p + vec2(0., dy - 9.);
-                for d in [-1., 1.] {
-                    line(a, a + vec2(d * 15., 15.), 4., c)
-                }
-            }
-        }
-        2 => slip(p, -1., c),
-        4 => {
-            let d = vec2(0.707, -0.707);
-            ring(p, 10., 5., c);
-            line(p - d * 7., p - d * 28., 4., c);
-            draw_triangle(
-                p + d * 32.,
-                p + d * 9. + d.perp() * 8.,
-                p + d * 9. - d.perp() * 8.,
-                c,
-            );
-        }
-        _ => {
-            for dx in [-7., 7.] {
-                ring(p + vec2(dx, 0.), 13., 4., c)
-            }
-            diamond(p.x, p.y, 5., c);
-        }
-    }
-}
-/// 회피의 겹친 꺾쇠. `dir`은 지금 누르면 몸이 갈 쪽이다.
-fn slip(p: Vec2, dir: f32, c: Color) {
-    for dx in [-10., 4.] {
-        let a = p + vec2(dir * (dx + 9.), 0.);
-        for d in [-1., 1.] {
-            line(a, a + vec2(dir * -12., d * 15.), 4., c)
-        }
-    }
 }
 /// 화면 좌표에서 조작부에 닿기 전에 서서히 카메라를 따라 보낸다.
 /// 원점은 스틱 중심 120, 바깥 고리 96. 움직임과 충돌은 월드 좌표 그대로다.
@@ -409,11 +354,6 @@ impl Panel {
     /// 화면에 놓인 터치 버튼의 수.
     fn keys(&self) -> usize {
         5
-    }
-    /// 오른쪽 터치 버튼들이 시작하는 자리.
-    pub fn wall(&self) -> f32 {
-        let (jump, r) = button(self.width, self.large, 1);
-        jump.x - r
     }
     pub fn thumb_shift(&self, x: f32) -> f32 {
         thumb_shift(x, self.width, self.large)
@@ -704,53 +644,6 @@ impl Panel {
             a.lean = self.tilt(a);
         }
     }
-    pub fn background(&self, w: &World, show: &crate::hook::Show, alpha: f32, height: f32) {
-        if self.at_title() {
-            self.backdrop(show);
-            return;
-        }
-        if crate::district::draw(
-            &self.district,
-            w.route.room,
-            vec2(self.width, height),
-            (w.seen_body(alpha).mid() - 480.) / 480.,
-            w.ticks as f32 + alpha,
-        ) {
-            return;
-        }
-        let width = self.width;
-        let sky = cover(vec2(width, height), vec2(16., 9.));
-        draw_texture_ex(
-            &self.sky,
-            sky.x,
-            sky.y,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(sky.size()),
-                ..Default::default()
-            },
-        );
-        let shade = [
-            (5, 22, 35),
-            (57, 18, 43),
-            (7, 52, 45),
-            (63, 21, 11),
-            (37, 17, 68),
-        ][(w.route.room as usize).saturating_sub(2) % 5];
-        let dusk = Color::from_rgba(shade.0, shade.1, shade.2, 88);
-        if crate::hook::air::LIVELY {
-            // Use the room tint as the veil base. The room viewport is fixed.
-            crate::hook::air::veil(vec2(width, height), width * 0.5, 0.5, w.ticks as f32, dusk);
-        } else {
-            draw_rectangle(0., (540. - height) * 0.5, width, height, dusk);
-        }
-        for i in 0..62 {
-            let t = w.ticks as f32 * 0.01 + i as f32;
-            let x = ((i * 173) as f32 + 14. * t.sin()) % width;
-            let y = 500. - ((i * 97) as f32 + t * 9.) % 435.;
-            draw_circle(x, y, 1. + t.cos() * 0.6, Color::new(1., 0.85, 0.54, 0.62));
-        }
-    }
     /// 지금 화면이 쓰는 말.
     pub(super) fn words(&self) -> &'static Words {
         #[cfg(feature = "dev")]
@@ -820,6 +713,11 @@ impl Panel {
             skill: if w.fight.timer > 0 { skill } else { "" },
             arrived: arrived.then(|| whereat(w, w.route.checkpoint, t)),
             warning: self.warning > 0.,
+            taken: if self.warning > 0. && self.page != Play {
+                self.taken()
+            } else {
+                vec![]
+            },
         };
         if let Some((old, signs)) = &*self.shown.borrow() {
             if *old == cues {
@@ -830,273 +728,73 @@ impl Panel {
         *self.shown.borrow_mut() = Some((cues, signs.clone()));
         signs
     }
-    /// 귀를 둥글린 바탕.
-    fn pill(r: Rect, round: f32, c: Color) {
-        use std::f32::consts::{FRAC_PI_2, PI};
-        let k = round.min(r.h * 0.5);
-        let corners = [
-            (vec2(r.x + k, r.y + k), PI),
-            (vec2(r.right() - k, r.y + k), PI + FRAC_PI_2),
-            (vec2(r.right() - k, r.bottom() - k), 0.),
-            (vec2(r.x + k, r.bottom() - k), FRAC_PI_2),
-        ];
-        let path: Vec<Vec2> = corners
-            .into_iter()
-            .flat_map(|(p, a)| pen::bow(p, Vec2::splat(k), a, a + FRAC_PI_2))
-            .collect();
-        pen::Pen::new().shape(&path, c);
-    }
-    /// 안내가 아닌 글이 지금 보일 장.
-    fn turn(&self, s: &Caption) -> usize {
-        page_at(s.pages.len(), self.clock, signs::EACH)
-    }
-    /// 글이 자리를 넘은 곳을 개발판에서 눈에 띄게 한다. 게임은 멈추지 않는다.
-    #[cfg(feature = "dev")]
-    fn flag(spilled: bool, r: Rect) {
-        if spilled {
-            draw_rectangle_lines(r.x - 3., r.y - 3., r.w + 6., r.h + 6., 6., RED);
-        }
-    }
-    /// 놀이 중의 글 하나. 장이 여럿이면 몇째 장인지 밑에 점으로 보인다.
-    fn sign(&self, s: &Caption, round: f32, page: usize, c: Color) {
-        #[cfg(feature = "dev")]
-        Self::flag(s.spilled, s.plate);
-        Self::pill(s.plate, round, INK);
-        for l in &s.pages[page.min(s.pages.len() - 1)] {
-            self.letters.write(l, c, true);
-        }
-        let many = s.pages.len();
-        for i in 0..if many > 1 { many } else { 0 } {
-            let x = s.plate.center().x + (i as f32 - (many - 1) as f32 * 0.5) * 14.;
-            let p = vec2(x, signs::dots(s));
-            circle(p, 5., INK);
-            circle(
-                p,
-                if i == page { 3.6 } else { 2.2 },
-                if i == page { c } else { GRAY },
-            );
-        }
-    }
-    /// 안내가 말하는 버튼의 그림. 터치에서는 화면의 그 버튼도 함께 빛난다.
-    fn keycap(&self, act: usize, cap: &Pane<()>, ticks: u64) {
-        let glow = 2. + (ticks as f32 * 0.1).sin();
-        let (r, p) = (cap.window(), cap.window().center());
-        Self::pill(r, 24., INK);
-        if act == 5 {
-            // 방향은 어느 쪽인지 글이 말한다.
-            for d in [vec2(1., 0.), vec2(0., 1.), vec2(-1., 0.), vec2(0., -1.)] {
-                let tip = p + d * 16.;
-                draw_triangle(
-                    tip,
-                    tip - d * 7. + d.perp() * 6.,
-                    tip - d * 7. - d.perp() * 6.,
-                    ICE,
-                );
-            }
-            ring(p, 23., glow, ICE);
-            return;
-        }
-        // 이름이 길면 고리도 옆으로 늘어난다.
-        let out = r.w * 0.5 - 24.;
-        if out > 0.5 {
-            let (a, b) = (p - vec2(out, 0.), p + vec2(out, 0.));
-            for (q, turn) in [(a, 90.), (b, -90.)] {
-                draw_arc(q.x, q.y, 24, 23., turn, glow, 180., WHITE);
-            }
-            for y in [-23. - glow, 23.] {
-                draw_rectangle(a.x, p.y + y, 2. * out, glow, WHITE);
-            }
-        } else {
-            ring(p, 23., glow, WHITE);
-        }
-        if self.touch {
-            self.small(act, p, 0.62, WHITE);
-        }
-        for (l, ()) in cap.lines(Scroll::default()) {
-            self.letters.write(&l, WHITE, true);
-        }
-    }
     /// 거점에 닿았거나 거점에서 다시 선 직후인가.
     fn arrived(w: &World) -> bool {
         w.route.notice > 0 && w.route.room == w.route.checkpoint
     }
-    /// 잔상이 이어 줄 베기의 수. 맞힌 것이 있을 때만 나오고, 채운 것과 빈 것으로 읽힌다.
-    fn marks(w: &World, p: Vec2, gap: f32) {
-        let n = w.echo.shade.marks();
-        for k in 0..if n > 0 { crate::shade::MARKS } else { 0 } {
-            let x = p.x + (k as f32 - 1.) * gap;
-            diamond(x, p.y, 9., INK);
-            diamond(x, p.y, 7., if k < n { WHITE } else { DARKGRAY });
-        }
+    /// 위쪽의 안내 글이 끝나는 높이. 조준점과 집중 고리, 화면이 이 밑에 선다.
+    pub fn brow(&self) -> f32 {
+        let shown = self.shown.borrow();
+        let hint = shown.as_ref().and_then(|(_, s)| s.hint.as_ref());
+        hint.map_or(0., signs::foot).max(crate::hook::LINE)
     }
-    fn hud(&self, w: &World, aimed: Option<Vec2>) {
-        let width = self.width;
-        let v = vec2(80., 61.);
-        circle(v, 36., INK);
-        ring(v, 33., 2., BRASS);
-        line(
-            v,
-            v + Vec2::from_angle(
-                w.echo.charge() * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2,
-            ) * 17.,
-            3.,
-            LILAC,
-        );
-        diamond(v.x, v.y, 5., BRASS);
-        for j in 0..6 {
-            let x = 130. + j as f32 * 24.;
-            diamond(x, 51., 14., INK);
-            diamond(x, 51., 10., if j < w.player.hp { ICE } else { DARKGRAY });
-        }
-        for i in 0..2 {
-            let (p, r) = corner(width, i);
-            circle(p, r, INK);
-            ring(p, 30., 1.6, BRASS);
-            if i == 0 {
-                for a in [-5., 5.] {
-                    draw_rectangle(p.x + a - 2., p.y - 9., 4., 18., BRASS);
-                }
-            } else {
-                for k in 0..3 {
-                    let a = p + vec2(-15. + k as f32 * 10., if k == 1 { -7. } else { -13. });
-                    let b = a + vec2(10., if k == 1 { -6. } else { 6. });
-                    line(a, b, 2., BRASS);
-                    line(a, a + vec2(0., 20.), 2., BRASS);
-                    line(a + vec2(0., 20.), b + vec2(0., 20.), 2., BRASS);
-                }
-                line(p + vec2(15., -7.), p + vec2(15., 13.), 2., BRASS);
-            }
-        }
+    /// 놀이 화면의 자리표. `aimed`는 버튼 밑에 드는 조준 표시, `lead`는 다음 종이 있는 쪽이다.
+    pub fn sheet(&self, w: &World, aimed: Option<Vec2>, lead: Option<Lead>) -> Sheet {
         let signs = self.signs(w);
-        let key = self.reader.hint.1;
-        let show = signs.hint.is_some();
-        if let Some(s) = &signs.skill {
-            self.sign(s, 0., self.turn(s), BRASS);
-        }
-        if let Some(s) = &signs.hint {
-            self.sign(s, 21., self.reader.page(s.pages.len()), WHITE);
-            if let (Some(act), Some(cap)) = (key, &signs.cap) {
-                self.keycap(act, cap, w.ticks);
-            }
-        }
-        if let Some(s) = &signs.arrived {
-            self.sign(s, 17., self.turn(s), BRASS);
-        }
-        let pulse = 0.5 + 0.5 * (w.ticks as f32 * 0.1).sin();
-        if w.echo.ready() {
-            ring(v, 37., 2., LILAC);
-        }
-        if !self.touch {
-            Self::marks(w, v + vec2(0., 50.), 17.);
-        }
-        if !self.touch {
-            return;
-        }
-        let (o, delta) = self
-            .stick
-            .map_or((vec2(120., 441.), Vec2::ZERO), |(_, o, x)| (o, x));
-        if show && key == Some(5) {
-            ring(o, 96., 3. + pulse * 4., ICE);
-        }
-        circle(o, 94., Color::new(0.02, 0.06, 0.1, 0.47));
-        ring(o, 91., 2., Color::new(0.9, 0.88, 0.72, 0.67));
-        for d in [-1., 1.] {
-            let p = o + vec2(d * 62., 0.);
-            for h in [-1., 1.] {
-                line(p, p + vec2(-10. * d, h * 11.), 3., WHITE)
-            }
-        }
-        for d in [-1., 1.] {
-            let q = o + vec2(0., d * 62.);
-            for x in [-11., 11.] {
-                line(q, q + vec2(x, -10. * d), 3., ICE);
-            }
-        }
-        let thumb = o + delta.clamp_length_max(44.);
-        circle(thumb, 37., INK);
-        ring(thumb, 35., 3., ICE);
-        diamond(thumb.x, thumb.y, 8., ICE);
-        for i in 0..self.keys() {
-            let (p, r) = self.key(i);
-            let act = self.action(i);
-            let c = match act {
-                0 => BRASS,
-                1 => ICE,
-                2 if w.player.cooldown > 0 => GRAY,
-                3 if w.echo.ready() => LILAC,
-                3 => GRAY,
-                4 => Color::from_rgba(255, 150, 122, 255),
-                _ => WHITE,
-            };
-            circle(
-                p,
-                r,
-                if self.held.iter().any(|(_, k)| *k == i) {
-                    color_u8!(41, 103, 117, 240)
-                } else {
-                    Color::new(0.02, 0.07, 0.12, 0.46)
-                },
-            );
-            if act == 3 {
-                Self::marks(w, p + vec2(0., r + 13.), 22.);
-            }
-            // 버튼 위에 겨눈 자리의 집중 고리가 얹히면 빛을 거둔다. 고리 둘이 겹치면 둘 다 안 읽힌다.
-            let bare = aimed.is_none_or(|at| (at - p).length() > r + 14.);
-            let lit = key == Some(act) || act == DODGE && tells::first_aims(w);
-            if show && lit && bare {
-                ring(p, r - 2., 2. + pulse * 3., WHITE);
-            }
-            if act == 2 && w.player.cooldown > 0 {
-                let h = 30. * (1. - w.player.cooldown as f32 / 30.).clamp(0., 1.);
-                line(p + vec2(-15., 29.), p + vec2(h - 15., 29.), 4., ICE);
-            }
-            ring(p, r - 1., 2., Color { a: 0.68, ..c });
-
-            if act == 2 {
-                slip(p, self.way_out(w), c);
-            } else {
-                emblem(act, p, c);
-            }
-        }
-    }
-    /// 지금 회피하면 갈 쪽.
-    fn way_out(&self, w: &World) -> f32 {
         let push = self.stick.map_or(0., |(_, _, d)| axis(d.x));
-        w.player.way(push, Default::default()).1
-    }
-    /// `aimed`는 버튼 밑에 드는 조준 표시가 화면에 놓인 자리.
-    pub fn draw(&self, w: &World, aimed: Option<Vec2>) {
-        if screen_height() > screen_width() {
-            draw_rectangle(0., -3000., self.width, 6540., color_u8!(5, 18, 29, 243));
-            let pane = signs::turned(self.width, &self.loom());
-            let still = Scroll::default();
-            if let Some((r, _)) = pane.spots(still).find(|s| *s.1) {
-                draw_rectangle_lines(r.x, r.y, r.w, r.h, 7., BRASS);
-                diamond(r.right() - 23., r.center().y, 7., ICE);
-            }
-            for (l, title) in pane.lines(still) {
-                self.letters
-                    .write(&l, if *title { WHITE } else { ICE }, true);
-            }
-            return;
-        }
-        self.screen(w, aimed);
-        if let Some(s) = &self.signs(w).warning {
-            // 메뉴에서는 제목 위에 잠깐 얹힌다. 뒤의 글이 비치지 않게 한 겹 더 어둡게.
-            let r = s.plate;
-            if self.page != Play {
-                draw_rectangle(r.x, r.y, r.w, r.h, INK);
-            }
-            self.sign(s, 0., self.turn(s), WHITE);
-            draw_rectangle_lines(r.x, r.y, r.w, r.h, 2., LILAC);
-        }
-    }
-    fn screen(&self, w: &World, aimed: Option<Vec2>) {
+        let pages = signs.hint.as_ref().map_or(1, |s| s.pages.len());
+        let gauge = hud::Gauge {
+            width: self.width,
+            inset: self.inset(),
+            touch: self.touch,
+            large: self.large,
+            swapped: self.swapped,
+            ticks: w.ticks,
+            hp: w.player.hp,
+            charge: w.echo.charge(),
+            ready: w.echo.ready(),
+            marks: w.echo.shade.marks(),
+            cooldown: w.player.cooldown,
+            slip: w.player.way(push, Default::default()).1,
+            held: std::array::from_fn(|i| self.held.iter().any(|(_, k)| *k == i)),
+            stick: self.stick.map(|(_, o, x)| (o, x)),
+            key: self.reader.hint.1,
+            first_aims: tells::first_aims(w),
+            aimed,
+            lead,
+            page: self.reader.page(pages),
+            clock: self.clock,
+        };
         if self.page == Play {
-            self.hud(w, aimed);
-            self.after();
+            return hud::compose(&gauge, &signs);
+        }
+        let mut sheet = Sheet::default();
+        hud::words(&gauge, &signs, &mut sheet);
+        sheet
+    }
+    /// 메뉴나, 놀이 화면의 버튼과 표시.
+    pub fn draw(&self, w: &World, sheet: &Sheet) {
+        if screen_height() > screen_width() {
+            self.turned(&self.loom());
+        } else if self.page == Play {
+            self.lay(sheet, |s| !s.item.wordy());
         } else {
             self.menu(w);
+        }
+    }
+    /// 글. 화면에서 무엇보다 나중에 그려 아무것도 글을 덮지 못한다.
+    pub fn tell(&self, sheet: &Sheet) {
+        if screen_height() > screen_width() {
+            return;
+        }
+        self.lay(sheet, |s| s.item.wordy());
+        #[cfg(feature = "dev")]
+        for (a, b) in sheet.clashes() {
+            paint::flag(true, a.shape.bounds());
+            paint::flag(true, b.shape.bounds());
+        }
+        if self.page == Play {
+            self.after();
         }
     }
 }

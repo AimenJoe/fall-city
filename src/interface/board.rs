@@ -106,6 +106,8 @@ pub(super) struct News {
     pub bells: Vec<Vec2>,
     /// 화살표가 가리키는, 아직 안 울린 종.
     pub next: Option<usize>,
+    /// 도시에서 지금 선 칸.
+    pub me: Option<Vec2>,
     /// 이름을 아는 동네.
     pub towns: [bool; 6],
 }
@@ -114,6 +116,8 @@ impl News {
         let (reach, towns) = town.known();
         let r = &w.route;
         let here = PLACES.iter().position(|p| *p == r.room);
+        let b = &w.player.body;
+        let me = vec2(b.mid(), b.y + b.h * 0.5) / TILE;
         let mut seen = [false; PLACES.len()];
         for (s, p) in seen.iter_mut().zip(PLACES) {
             *s = w.visited & (1 << p as u16) != 0;
@@ -138,6 +142,7 @@ impl News {
             bells: w.line.bells.iter().map(|b| b.at / TILE).collect(),
             next: (0..w.line.bells.len())
                 .find(|&i| r.rang & (1 << i) == 0 && town.next == Some(w.line.bells[i].at)),
+            me: r.room.open().then_some(me),
             towns,
         }
     }
@@ -252,6 +257,17 @@ impl Board {
         }
         out.sort_by_key(|r| r.0);
         out.into_iter().map(|r| r.1).collect()
+    }
+    /// 글과 칸과 그림이 차지한 곳.
+    pub fn taken(&self, rolls: [Scroll; 2]) -> Vec<Rect> {
+        let mut all = self.rows(rolls);
+        for (well, pane) in self.panes() {
+            let roll = well.map_or(Scroll::default(), |w| rolls[w as usize]);
+            all.extend(pane.lines(roll).map(|(l, _)| l.rect()));
+        }
+        all.extend(self.sketch.as_ref().map(|s| s.frame));
+        all.push(self.map);
+        all
     }
     /// 칸이 굴러가는 창 안에 있으면 그 창 안에서의 자리.
     pub fn inner(&self, row: usize) -> Option<(&Pane<Part>, Rect)> {

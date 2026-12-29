@@ -205,6 +205,7 @@ async fn main() {
             acc -= 1. / 60.;
         }
         hook.show.touch = panel.touch;
+        hook.show.sign = panel.brow();
         if paused {
             hook.show.unsight();
         }

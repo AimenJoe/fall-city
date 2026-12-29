@@ -1,7 +1,7 @@
 //! 한 화면을 넘어 이어진 도시를 그린다. 보이는 칸만 칠하므로 지도가 커도 그리는 양은 같다.
 use super::*;
 use crate::hook::crumble::{Piece, State};
-/// 주인공은 화면 끝에서 이만큼 안쪽에 늘 있다. 되감거나 튕겨 날아가도 놓치지 않는다.
+/// 주인공은 화면 끝에서 이만큼 안쪽에 늘 있다. 위의 안내 글이 두 줄이면 그 밑이다. 되감거나 튕겨 날아가도 놓치지 않는다.
 const KEEP: Vec2 = vec2(150., 96.);
 /// 화면 밖이라도 이만큼까지는 그린다. 종틀과 적의 그림이 자리보다 크다.
 const MARGIN: f32 = 220.;
@@ -29,7 +29,8 @@ impl Show {
         let hero = mix(s.hero.was, s.hero.at, alpha);
         let (near, far) = self.edges(s, size, hero.y);
         let mid = hero + BODY * 0.5;
-        let slack = (size * 0.5 - KEEP).max(Vec2::ZERO);
+        let keep = vec2(KEEP.x, KEEP.y + self.brow - LINE);
+        let slack = (size * 0.5 - keep).max(Vec2::ZERO);
         let c = self.lens.seen(alpha).clamp(mid - slack, mid + slack);
         let mut c = c.clamp(near, far) + self.shake(alpha);
         if self.touch {

@@ -21,7 +21,7 @@ pub fn hints(words: &'static Words) -> Vec<Say> {
     assert!(all.len() > 75, "{}", all.len());
     all
 }
-fn cues(width: f32) -> Cues {
+pub fn cues(width: f32) -> Cues {
     Cues {
         width,
         grain: super::super::letters::tests::PLAIN,
@@ -34,6 +34,7 @@ fn cues(width: f32) -> Cues {
         skill: "",
         arrived: None,
         warning: false,
+        taken: vec![],
     }
 }
 /// 안내, 기술 이름, 거점 알림, 저장 알림이 한꺼번에 떠도 서로와 체력과 버튼을 가리지 않는다.

@@ -1,7 +1,7 @@
 //! 도시의 지도. 가 본 곳만 보이고, 지금 자리와 종을 모양으로 가른다.
 //! 칸을 찍지 않고 윤곽을 화면의 화소에 맞춰 그리므로 어느 화면에서나 또렷하다.
 use super::{
-    board::{Facts, Loom, Mark, Part, Tone},
+    board::{Facts, Loom, Mark, News, Part, Tone},
     pen::{bow, Pen},
     *,
 };
@@ -88,7 +88,7 @@ pub(super) enum Label {
     Here(Pane<Part>),
     Listed(Vec2),
 }
-/// 아는 동네의 이름을 지도 `frame` 안에, 종과 서로를 비켜 놓는다. `near`는 크게 볼 때의 배율과 가운데 칸이다.
+/// 아는 동네의 이름을 지도 `frame` 안에, 종과 문과 지금 자리와 서로를 비켜 놓는다. `near`는 크게 볼 때의 배율과 가운데 칸이다.
 /// 가장자리에 걸린 이름은 안으로 당겨 잘리지 않게 한다.
 pub(super) fn labels(
     f: &Facts,
@@ -125,17 +125,13 @@ pub(super) fn labels(
             (p.max(lo).min(hi.max(lo)), pane.size())
         })
         .collect();
-    let r = if near.is_some() { 13. } else { 9. };
-    let bells: Vec<Rect> = f
-        .news
-        .bells
-        .iter()
-        .enumerate()
-        .map(|(i, &b)| (at(b), r * if f.news.next == Some(i) { 1.9 } else { 1. }))
-        .filter(|(b, _)| frame.contains(*b))
-        .map(|(b, r)| Rect::new(b.x - r, b.y - r, 2. * r, 2. * r))
+    let marks: Vec<Rect> = marks(&f.news, near.is_some())
+        .into_iter()
+        .map(|(p, r)| (at(p), r))
+        .filter(|(p, _)| frame.contains(*p))
+        .map(|(p, r)| Rect::new(p.x - r, p.y - r, 2. * r, 2. * r))
         .collect();
-    let spots = scatter(&wishes, frame, &bells, 60.);
+    let spots = scatter(&wishes, frame, &marks, 60.);
     let spots = all.into_iter().zip(spots);
     spots
         .map(|((i, p, pane), spot)| {
@@ -147,6 +143,17 @@ pub(super) fn labels(
         })
         .collect()
 }
+/// 지도 위의 표시들의 칸과, 화면에서 차지하는 반지름. 이름은 이것을 덮지 않는다.
+pub(super) fn marks(n: &News, near: bool) -> Vec<(Vec2, f32)> {
+    let r = if near { 13. } else { 9. };
+    let bell = |i| r * if n.next == Some(i) { 1.9 } else { 1. };
+    let bells = n.bells.iter().enumerate().map(|(i, &b)| (b, bell(i)));
+    let gate = (GATE, if near { 15.6 } else { 12.1 });
+    let me = n.me.map(|p| (p, if near { 25. } else { 20. }));
+    bells.chain([gate]).chain(me).collect()
+}
+/// 회랑으로 가는 문의 칸.
+const GATE: Vec2 = vec2(TO_HALL / TILE, STREET - 4.4);
 /// 칸을 화면으로 옮기는 자.
 #[derive(Copy, Clone)]
 struct Lens {
@@ -403,12 +410,7 @@ impl Panel {
         let mut pen = Pen::new();
         let home = r.bell.map(usize::from);
         let r2 = if near { 13. } else { 9.5 };
-        gate(
-            &mut pen,
-            lens.mark(vec2(TO_HALL / TILE, STREET - 4.4), r2),
-            r2,
-            k,
-        );
+        gate(&mut pen, lens.mark(GATE, r2), r2, k);
         let r0 = if near { 13. } else { 9. };
         for (i, b) in w.line.bells.iter().enumerate() {
             let on = r.rang & (1 << i) != 0;

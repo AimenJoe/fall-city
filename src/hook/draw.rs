@@ -532,6 +532,10 @@ pub struct Show {
     pub wings: Vec<crate::painted::flyer::Wing>,
     guard_art: guard::Art,
     pub touch: bool,
+    /// 위쪽 안내 글이 끝나는 높이. 글이 두 줄이 되면 화면이 그만큼 더 비켜 선다.
+    pub sign: f32,
+    /// 그 높이를 부드럽게 따라간 값.
+    brow: f32,
     /// 도시에서 엄지에 가린 적을 비켜 보이려고 화면이 오른쪽으로 간 만큼. 앞 틱과 이번 틱.
     aside: (f32, f32),
 }
@@ -632,6 +636,8 @@ fn ease_turn(gap: f32) -> f32 {
 fn mix(a: Vec2, b: Vec2, k: f32) -> Vec2 {
     a + (b - a) * k
 }
+/// 한 줄짜리 안내가 끝나는 높이.
+pub const LINE: f32 = 73.;
 impl Show {
     pub fn new(s: &Stage) -> Self {
         let full = Image::from_file_with_format(
@@ -740,6 +746,8 @@ impl Show {
             wings: vec![],
             guard_art: guard::Art::new(&full),
             touch: false,
+            sign: LINE,
+            brow: LINE,
             aside: (0., 0.),
         }
     }
@@ -1487,11 +1495,13 @@ impl Show {
                 below,
                 mark: (aim.at.y, aim.mark != Mark::Empty),
                 aiming: s.focus.aiming(),
+                brow: self.brow,
             },
             edges,
             size.y,
             T.rush,
         );
+        self.brow += (self.sign - self.brow) * 0.12;
         self.step_aside(s);
         // 던지는 틱에는 적이 떠난 자리에서 뒤로 바람이 인다.
         for f in &s.foes {
@@ -2499,7 +2509,7 @@ impl Show {
             // 화면 밖을 겨눠도 고리는 보이는 데에 남는다.
             // 위쪽에는 안내 글과 버튼이 있어 그 밑에 둔다.
             let edge = Vec2::splat(r + 8.).min(size * 0.5);
-            let top = vec2(0., 72.).min(size * 0.5 - edge);
+            let top = vec2(0., self.sign - 1.).min(size * 0.5 - edge);
             let mut at = to.clamp(left + edge + top, left + size - edge);
             if aim.mark == Mark::Empty {
                 // 걸린 자리의 고리는 표시에서 떼지 않고, 빈 곳의 고리만 버튼을 비켜 내려온다.
