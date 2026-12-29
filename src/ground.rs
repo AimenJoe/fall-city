@@ -74,6 +74,16 @@ const NUDGE: [f32; 4] = [6., 12., 18., 24.];
 const LEAN: [f32; 6] = [6., -6., 12., -12., 18., -18.];
 /// 적이 사람을 알아보는 거리.
 const SIGHT: Vec2 = vec2(430., 110.);
+/// 종과 첫 문에서 이만큼은 쉼터다. 적이 걸어 들어오지 않고, 밖에서는 안의 사람을 알아보지 못한다.
+const HAVEN: Vec2 = vec2(240., 160.);
+fn mid(b: &Aabb) -> Vec2 {
+    vec2(b.mid(), b.y + b.h * 0.5)
+}
+/// `p`를 품은 쉼터의 가운데.
+fn haven(m: &Map, p: Vec2) -> Option<Vec2> {
+    let near = |c: &Vec2| (p - *c).abs().cmplt(HAVEN).all();
+    m.bells.iter().copied().chain([m.start]).find(near)
+}
 
 /// 이어진 도시.
 impl Ground for Map {
@@ -155,11 +165,13 @@ impl Ground for Map {
     fn brink(&self, b: &Aabb, dir: f32) -> bool {
         let toe = vec2(b.mid() + dir * (b.w * 0.5 + 6.), b.bottom() + 1.);
         let t = self.get(Cell::at(toe));
-        !t.blocks() && t != Tile::Plank
+        // 쉼터 쪽으로는 가지 않는다. 끌려 들어온 적이 나가는 것은 막지 않는다.
+        let calm = haven(self, vec2(toe.x, mid(b).y)).is_some_and(|c| (c.x - b.mid()) * dir > 0.);
+        calm || !t.blocks() && t != Tile::Plank
     }
     fn notices(&self, foe: &Aabb, hero: &Aabb) -> bool {
-        let mid = |b: &Aabb| vec2(b.mid(), b.y + b.h * 0.5);
         let d = (mid(hero) - mid(foe)).abs();
-        d.x < SIGHT.x && d.y < SIGHT.y && self.sees(mid(foe), mid(hero))
+        let calm = haven(self, mid(hero)).is_some() && haven(self, mid(foe)).is_none();
+        !calm && d.x < SIGHT.x && d.y < SIGHT.y && self.sees(mid(foe), mid(hero))
     }
 }
