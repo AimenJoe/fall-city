@@ -2628,6 +2628,15 @@ impl Show {
         }
         self.slash(s, at + BODY * 0.5, foot, alpha);
         let pose = self.stance(s, alpha);
+        if h.down > 0 {
+            // 큰 적 앞에 누워도 몸이 갈려 보이게 등 뒤가 은은히 밝다.
+            let at = pose.foot - vec2(0., 20.);
+            for i in 1..=18 {
+                let r = vec2(4.6, 1.7) * i as f32;
+                let light = 0.032 * self.dusk * pose.tint.a;
+                draw_ellipse(at.x, at.y, r.x, r.y, 0., fade(PALE, light));
+            }
+        }
         let neck = cel::collar(s, &pose).0;
         self.cloth.draw(pose.foot, neck, alpha, pose.tint);
         self.cel.draw(s, &self.clamp, pose);

@@ -6,12 +6,13 @@ from followups import *
 
 from scarf import flutter
 from cling import cling, SWINGS, CUTS, READY
-from tumble import tumble, AIR, FLOOR
+from tumble import tumble, AIR, FLOOR, MEET
 from cuts import cut as alternate, tip
 
 CLING = 141
+LYING = AIR + FLOOR
 TUMBLE = CLING + SWINGS + CUTS
-SKID = TUMBLE + AIR + FLOOR
+SKID = TUMBLE + LYING
 HURL = SKID + 3
 STOP = HURL + 8
 AIR = STOP + 4
@@ -39,7 +40,9 @@ DRAG = ROUND + len(SWEEP)
 # Let down until the boots find the floor: toes first with the fist still up on the rope,
 # then the knees give while the arm and the sword come down to the front.
 LAND = DRAG + 4
-COUNT = LAND + 3
+# The hips meet the floor before the back does.
+SIT = LAND + 3
+COUNT = SIT + MEET
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16
 
@@ -51,6 +54,8 @@ def trail(j, x, z, pitch):
 
 
 def move(i):
+    if i >= SIT:
+        return tumble(LYING + i - SIT)
     if AIMS <= i < ROUND:
         return cling(SWINGS + CUTS + i - AIMS)
     land = i - LAND if i >= LAND else None
@@ -271,7 +276,7 @@ def move(i):
         z, lean, x, yaw = 0.69, -4, -0.06, 0
         boots = [boot(-1, -0.42), boot(1, 0.34)]
     if drag is not None:
-        z, lean, x = [(0.67, -3, -0.03), (0.63, -8, 0.02), (0.6, -13, 0.06), (0.615, -11, 0.05)][drag]
+        z, lean, x = [(0.67, -6, -0.02), (0.63, -14, 0.05), (0.6, -21, 0.11), (0.615, -18, 0.09)][drag]
         yaw = [6, 14, 20, 18][drag]
         turn = [-4, -8, -10, -10][drag]
         boots = [

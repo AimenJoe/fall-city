@@ -124,6 +124,16 @@ pub fn frame(f: Frame) {
     set_camera(&screen);
     panel.draw(world);
 }
+/// 맞는 자리. 색을 빼고 봐도 갈리게, 어두운 테 안에 밝은 테를 두른다.
+fn zone(r: Aabb, fill: Color, wide: f32) {
+    let frame = |out: f32, wide: f32, c: Color| {
+        let (w, h) = (r.w + out * 2., r.h + out * 2.);
+        draw_rectangle_lines(r.x - out, r.y - out, w, h, wide * 2., c);
+    };
+    draw_rectangle(r.x, r.y, r.w, r.h, fill);
+    frame(2., wide + 4., Color::new(0.03, 0.04, 0.09, 0.8));
+    frame(0., wide, Color::new(1., 0.93, 0.72, 1.));
+}
 fn foes(world: &World, show: &Show, alpha: f32) {
     for (i, e) in world.seen_enemies(alpha).iter().enumerate() {
         if e.hp == 0 {
@@ -133,13 +143,15 @@ fn foes(world: &World, show: &Show, alpha: f32) {
             }
             continue;
         }
-        if let Some(r) = e.telegraph() {
-            rect(r, Color::new(1., 0.72, 0.25, 0.10));
-            border(r, ORANGE);
+        // 이미 쓰러진 몸에는 맞는 자리를 알리지 않는다.
+        let live = world.line.hero.down == 0;
+        if let Some(r) = e.telegraph().filter(|_| live) {
+            // 때가 가까울수록 안이 밝아진다.
+            let near = (f32::from(e.age) / 24.).min(1.);
+            zone(r, Color::new(1., 0.8, 0.4, 0.1 + 0.16 * near), 3.);
         }
-        if let Some(r) = e.danger() {
-            rect(r, Color::new(1., 0.3, 0.3, 0.22));
-            border(r, RED);
+        if let Some(r) = e.danger().filter(|_| live) {
+            zone(r, Color::new(1., 0.62, 0.52, 0.34), 5.);
         }
         let c = match e.kind {
             Kind::Dummy => GRAY,

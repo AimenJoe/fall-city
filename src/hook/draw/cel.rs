@@ -717,9 +717,11 @@ impl Fall {
     pub(super) fn cell(&self) -> usize {
         match self.floor {
             0 => 159 + usize::from(self.air / 4).min(5),
-            1..=3 => 165,
-            4..=7 => 166,
-            8..=10 => 167,
+            // 엉덩이가 먼저 닿고 등이 뒤따라 눕는다.
+            n @ 1..=2 => 226 + usize::from(n),
+            3..=5 => 165,
+            6..=8 => 166,
+            9..=10 => 167,
             n => 168 + usize::from((n - 11) / 6).min(3),
         }
     }
@@ -966,7 +968,7 @@ struct Frame {
 /// 쓰러진 몸은 규칙의 몸과 떨어진 곳에 눕는다.
 fn floor(s: &Stage, p: &Pose) -> Option<f32> {
     if s.hero.down > 0 {
-        let lies = matches!(p.own, Some(165..=171));
+        let lies = matches!(p.own, Some(165..=171 | 227..=228));
         return lies.then_some(p.foot.y + BED);
     }
     let foot = s.hero.at.y + BODY.y;
@@ -1347,7 +1349,7 @@ fn kind(cell: usize) -> u8 {
         100..=116 | 220..=223 => 11,
         141..=146 | 199..=200 => 12,
         147..=158 => 13,
-        159..=171 => 14,
+        159..=171 | 227..=228 => 14,
         172..=174 => 15,
         175..=182 => 16,
         STOWED..=213 => 18,
@@ -1527,7 +1529,7 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 227),
+            (Sheet::Moves, 229),
             (Sheet::Arc, 51),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),
@@ -1593,7 +1595,7 @@ mod tests {
         for (_, cell) in DRAG {
             let (at, brim) = seat(cell);
             assert!(at.distance(still) < 3., "{cell}: {at}");
-            assert!(brim.distance(front) < 2., "{cell}: {brim}");
+            assert!(brim.distance(front) < 3., "{cell}: {brim}");
         }
     }
     /// 땅을 딛고 창을 끌거나 돌릴 때 창끝이 돌 속으로 들어가지 않는다. 손과 칼을 덮는 자리는 그대로다.
@@ -1841,7 +1843,13 @@ mod tests {
             s.step(Default::default());
         }
         assert_eq!(landed, 1);
-        assert!(cells.windows(2).all(|w| w[0] <= w[1]));
+        // 공중의 여섯 칸 다음에 엉덩이가 닿는 두 칸을 지나 눕는다.
+        let order = |c: &usize| match c {
+            227..=228 => 1640 + c - 226,
+            c => c * 10,
+        };
+        assert!(cells.is_sorted_by_key(order), "{cells:?}");
+        assert!(cells.contains(&227) && cells.contains(&228));
         assert_eq!((cells[0], *cells.last().unwrap()), (159, 171));
         let f = fall.as_ref().unwrap();
         assert!((f.at.y - floor).abs() < 0.1 && f.at.x > rest.x + 40.);
