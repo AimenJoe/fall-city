@@ -1,7 +1,7 @@
 //! 갈고리 구간을 그린다. 규칙은 바꾸지 않고 읽기만 한다.
 use super::{
     foe::{Foe, Kind, Mood, Way},
-    map::{Cell, Map, Tile, TILE},
+    map::{Cell, Tile, TILE},
     sheet, Event, Mark, Rope, Stage, BODY, T,
 };
 use macroquad::prelude::*;
@@ -87,11 +87,15 @@ impl SwingLegs {
 }
 /// 빛이 바닥 돌 밑으로 새지 않게 `p`를 그 아래 첫 바닥의 윗면까지만 내린다. `top`은 빛이 도는
 /// 가운데의 높이다. 벽 속은 바닥으로 보지 않는다.
-fn above(map: &Map, top: f32, p: Vec2) -> Vec2 {
-    let solid = |y: i32| map.get(Cell(Cell::at(p).0, y)).blocks();
+fn above(s: &Stage, top: f32, p: Vec2) -> Vec2 {
+    let solid = |y: i32| s.map.get(Cell(Cell::at(p).0, y)).blocks();
     let floor =
         (Cell::at(vec2(p.x, top)).1 + 1..=Cell::at(p).1).find(|y| solid(*y) && !solid(y - 1));
-    vec2(p.x, floor.map_or(p.y, |y| p.y.min(y as f32 * TILE)))
+    // 얇은 발판은 지도의 칸이 아니다.
+    let shelf = |b: &crate::collision::Aabb| (b.x..b.right()).contains(&p.x) && b.y > top;
+    let shelf = s.ledge.filter(shelf).map_or(p.y, |b| b.y);
+    let floor = floor.map_or(p.y, |y| y as f32 * TILE);
+    vec2(p.x, p.y.min(floor).min(shelf))
 }
 /// 몸 가운데를 도는 휜 빛. 각도는 앞이 0이고 화면에서 시계 방향으로 는다.
 #[derive(Clone, Copy)]
@@ -107,8 +111,8 @@ struct Crescent {
     rush: bool,
 }
 impl Crescent {
-    /// `map`이 있으면 바닥에서 잘린다.
-    fn draw(&self, dim: f32, map: Option<&Map>) {
+    /// `stage`가 있으면 바닥에서 잘린다.
+    fn draw(&self, dim: f32, stage: Option<&Stage>) {
         let light = self.light * dim;
         let turn = |u: f32| {
             let v = Vec2::from_angle(self.from + (self.to - self.from) * u);
@@ -137,7 +141,7 @@ impl Crescent {
             let c = if self.rush { HOT } else { PALE };
             let at = |a: Vec2, w: f32| {
                 let p = self.mid + a * (self.r - Vec2::splat(w));
-                map.map_or(p, |m| above(m, self.mid.y, p))
+                stage.map_or(p, |s| above(s, self.mid.y, p))
             };
             let (p0, p1) = (at(a, 0.), at(b, 0.));
             let (q0, q1) = (at(a, w), at(b, w));
@@ -282,7 +286,7 @@ impl Trail {
         (hub + (vec2(x * self.face, y) - hub) * reach, z)
     }
     /// `near`면 몸보다 앞에 있는 쪽만 그린다. 첫 타만 몸을 한 바퀴 감는다.
-    fn draw(&self, foot: Vec2, near: bool, map: Option<&Map>) {
+    fn draw(&self, foot: Vec2, near: bool, stage: Option<&Stage>) {
         const N: usize = 40;
         if self.light <= 0. {
             return;
@@ -315,7 +319,7 @@ impl Trail {
             };
             let w = inward * (width * (x * (1. - x) * 4.).max(0.).sqrt() * light);
             let set = [foot + p, foot + p + w, foot + p + w * 1.6];
-            let cut = set.map(|q| map.map_or(q, |m| above(m, foot.y + hub.y, q)));
+            let cut = set.map(|q| stage.map_or(q, |s| above(s, foot.y + hub.y, q)));
             (z, cut, cut[0] == set[0])
         };
         let mut last = section(0);
@@ -462,6 +466,8 @@ pub struct Show {
     /// 앞 틱에 검이 몸 앞에 있었는가, 그리고 그 검을 뒤로 넘기는 데 남은 틱.
     ahead: bool,
     gather: u8,
+    /// 머리 위로 벤 채 막 내려앉은 틱인가.
+    falls: bool,
     ember: Option<(Glow, u8)>,
     /// 맞고 뒤로 뜬 뒤로 지난 틱.
     tossed: u8,
@@ -667,6 +673,7 @@ impl Show {
             wake: 0,
             ahead: false,
             gather: 0,
+            falls: false,
             tossed: 0,
             righting: 0,
             soar: None,
@@ -1144,11 +1151,16 @@ impl Show {
         let cuts = h.swing.is_some_and(|age| !self.lands_after(s, age));
         let runs = pace > 0.8 && !cuts && h.holding.is_none();
         let runs = runs && matches!(s.rope, Rope::Idle);
-        let lands = runs && self.landing == 8 && self.ahead;
+        // 머리 위까지 벤 검은 앞을 지나 내려온다. 등 뒤로 한 장에 넘어가지 않는다.
+        let high = self.wield.high();
+        self.falls = h.ground && self.landing == 8 && high;
+        let lands = runs && self.landing == 8 && (self.ahead || high);
         let stops = self.gather == LANDS && self.pace - pace > 0.4;
+        // 웅크려 멈추던 몸이 다시 달리는 틱부터 앞의 검을 넘긴다.
+        let rises = pace > self.pace || matches!(self.halt, 15 | 28 | 40..);
         self.gather = match self.gather {
-            _ if !runs || stops || self.halt > 0 => 0,
-            _ if lands => LANDS,
+            _ if !runs || stops || self.halt > 0 && !rises => 0,
+            _ if lands => LANDS + u8::from(high),
             0 => self.wield.tuck(),
             n => n.saturating_sub(u8::from(s.freeze == 0)),
         };
@@ -1172,11 +1184,7 @@ impl Show {
             s.map.get(Cell::at(toe)).blocks()
         };
         self.drag = self.wield.drag(self.drag, s);
-        self.halt = if pace > self.pace
-            || !h.ground
-            || h.swing.is_some()
-            || matches!(self.halt, 15 | 28 | 40..)
-        {
+        self.halt = if rises || !h.ground || h.swing.is_some() {
             0
         } else if stops {
             31
@@ -3029,8 +3037,13 @@ impl Show {
             32..=63 if cel::skid(s).is_some() => cel::skid(s),
             // 멈춰 서는 한두 틱에 벌떡 섰다가 다시 달리지 않는다.
             0..=31 if self.skid > 0 => Some(174),
+            0..=63 if self.falls => Some(239),
             0..=63 if self.halt > 0 => cel::halt(self.halt),
-            32..=63 if self.gather > 0 => Some([115, 114, 113, 112, 31][self.gather as usize - 1]),
+            32..=63 if self.gather > 0 => {
+                Some([115, 114, 113, 112, 31, 239][self.gather as usize - 1])
+            }
+            // 다 벤 몸이 뒤로 밀리며 내려앉으면 뛰지 않고 웅크린 채 미끄러진다.
+            32..=63 if h.swing.is_some() && h.v.x * h.face < -0.8 => Some(31),
             _ => None,
         };
         let soar = self.soar.filter(|_| (64..96).contains(&index));
@@ -3048,7 +3061,7 @@ impl Show {
             .or(skid)
             .or(cel::hurl(s, index))
             .or(cel::flung(self.tossed, self.righting, index))
-            .or(soar.map(|f| self.wield.arm(f.cell())))
+            .or(soar.map(|f| self.wield.arm(f.cell(), false)))
             .or(cel::letting_go(&self.footing).filter(|_| (64..96).contains(&index)))
             // 앞에 든 검은 뛰어오르는 팔과 함께 넘기지 않고 아래로 내린다.
             .or((64..96)
@@ -3070,7 +3083,7 @@ impl Show {
             pass: None,
             hold,
             held: cel::held_cell(&self.footing)
-                .map(|c| self.wield.arm(c))
+                .map(|c| self.wield.arm(c, hold == cel::Hold::Hang))
                 .or(cel::drag_cell(self.drag).filter(|_| hold == cel::Hold::Tow))
                 .or(self.aims.hung().or(passing).filter(|c| match c {
                     101..=116 => false,
@@ -3111,12 +3124,12 @@ impl Show {
         if let Some((glow, age)) = self.ember.filter(|(_, age)| *age > 0) {
             let dim = 1. - age as f32 / EMBER as f32;
             match glow {
-                Glow::Ring(ring) => ring.draw(dim, Some(&s.map)),
+                Glow::Ring(ring) => ring.draw(dim, Some(s)),
                 Glow::Path(t, foot) => Trail {
                     light: t.light * dim,
                     ..t
                 }
-                .draw(foot, false, Some(&s.map)),
+                .draw(foot, false, Some(s)),
             }
         }
         let Some(age) = h.swing else { return };
@@ -3129,16 +3142,17 @@ impl Show {
             return;
         }
         if let Some(light) = Trail::of(s) {
-            light.draw(foot, false, Some(&s.map));
+            light.draw(foot, false, Some(s));
             return;
         }
-        let map = (!h.ground).then_some(&s.map);
-        self.crescent(s, mid, age, (k, alpha)).draw(1., map);
+        // 돌다가 막 내려앉은 몸의 빛도 바닥에서 잘린다.
+        let cut = (!h.ground || self.landing > 0).then_some(s);
+        self.crescent(s, mid, age, (k, alpha)).draw(1., cut);
     }
     /// 가로 베기의 빛에서 몸 앞을 지나는 쪽. 몸을 그린 다음에 얹는다.
     fn near(&self, s: &Stage, foot: Vec2) {
         if let Some(light) = Trail::of(s).filter(Trail::wraps) {
-            light.draw(foot, true, Some(&s.map));
+            light.draw(foot, true, Some(s));
         }
     }
     /// 위, 아래, 공중, 매달린 베기의 휜 빛.
@@ -3264,8 +3278,16 @@ mod touch_tests {
     /// 낮은 데서 돈 빛은 바닥에서 잘리고, 벼랑 너머와 벽 속에서는 그대로다.
     #[test]
     fn the_light_of_a_low_cut_stops_at_the_floor() {
-        let s = Stage::with("#.....#\n#.P...#\n#####.#\n#.....#\n#######");
-        let at = |x: f32, y: f32| above(&s.map, 1.2 * TILE, vec2(x, y) * TILE) / TILE;
+        let mut s = Stage::with("#.....#\n#.P...#\n#####.#\n#.....#\n#######");
+        // 얇은 발판에서도 그 폭만큼만 잘린다.
+        let shelf = crate::collision::Aabb::new(TILE, TILE * 1.5, TILE, 10.);
+        s.ledge = Some(shelf);
+        let on = |x: f32| above(&s, 1.2 * TILE, vec2(x, 1.9) * TILE).y / TILE;
+        assert_eq!((on(1.5), on(2.5)), (1.5, 1.9));
+        // 발판 밑에서 돈 빛은 발판에 걸리지 않는다.
+        assert_eq!(above(&s, 1.6 * TILE, vec2(1.5, 1.9) * TILE).y, 1.9 * TILE);
+        s.ledge = None;
+        let at = |x: f32, y: f32| above(&s, 1.2 * TILE, vec2(x, y) * TILE) / TILE;
         assert_eq!(at(2.5, 2.7), vec2(2.5, 2.));
         assert_eq!(at(2.5, 1.7), vec2(2.5, 1.7));
         assert_eq!(at(5.5, 2.7), vec2(5.5, 2.7));

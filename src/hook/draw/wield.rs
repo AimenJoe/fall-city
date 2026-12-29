@@ -9,6 +9,8 @@ const NEAR: f32 = 1.05;
 /// 한 틱에 이보다 크게 넘어가는 무기는 사이의 칸을 지난다.
 const JUMP: f32 = 0.75;
 const STEP: f32 = 0.68;
+/// 줄에 매달린 팔은 천천히 움직여 이만큼만 넘어가도 튀어 보인다.
+const HUNG: f32 = 0.5;
 /// 앞에 든 검. 땅에서 끌려 오를 때 이 검은 뒤로 넘기지 않고 아래로 내린다.
 const FRONT: f32 = 1.3;
 
@@ -58,6 +60,8 @@ impl Wield {
         let out = matches!(rope, Rope::Fly { .. });
         let was = std::mem::replace(&mut self.out, out);
         let threw = out && !was;
+        // 다 지나온 틱에는 길을 다시 내지 않는다.
+        let done = self.plan.len() == 1;
         self.plan.pop();
         let (Some(cell), Some(last)) = (cell, self.last) else {
             self.plan.clear();
@@ -79,8 +83,9 @@ impl Wield {
         } else {
             3
         };
-        let hung = matches!(cell, 32..=37 | 141..=146) && self.plan.is_empty() && self.about == 0;
-        if !(threw || aims || hung) || turn < if hung { JUMP } else { NEAR } {
+        let hung =
+            matches!(cell, 32..=37 | 141..=146) && self.plan.is_empty() && !done && self.about == 0;
+        if !(threw || aims || hung) || turn < if hung { HUNG } else { NEAR } {
             return Way::Stay;
         }
         let through = match cell {
@@ -98,7 +103,9 @@ impl Wield {
             }
             _ => return Way::Stay,
         };
-        let cells: Vec<_> = through.map(|c| (c, cel::blade(c))).collect();
+        // 매달려 검을 뽑아 내리는 칸도 허리로 가는 길이다.
+        let drawn = matches!(cell, 141..=146).then_some(237);
+        let cells: Vec<_> = through.chain(drawn).map(|c| (c, cel::blade(c))).collect();
         self.plan = path(
             from,
             to,
@@ -142,6 +149,10 @@ impl Wield {
     }
     pub(super) fn pass(&self) -> Option<usize> {
         self.pass
+    }
+    /// 무기를 머리 위에 치켜들고 있는가.
+    pub(super) fn high(&self) -> bool {
+        self.last.is_some_and(|l| (-2.2..-0.3).contains(&l.turn))
     }
     /// 달리기 시작할 때 앞에 든 검을 뒤로 넘기는 데 드는 틱. 이미 뒤에 있으면 0이다.
     pub(super) fn tuck(&self) -> u8 {
@@ -191,10 +202,12 @@ impl Wield {
         }
     }
     /// 팔을 올리는 칸. 검을 앞에 들고 있었으면 검이 아래로 내려오는 짝을 쓴다.
-    pub(super) fn arm(&self, cell: usize) -> usize {
+    /// 줄에 매달리러 올라가는 팔이면(`lifts`) 검도 미리 허리 쪽으로 내린다.
+    pub(super) fn arm(&self, cell: usize, lifts: bool) -> usize {
         match cell {
             187 if self.rise => 219,
             188 if self.rise => 218,
+            187 if lifts => 238,
             _ => cell,
         }
     }
@@ -319,6 +332,32 @@ mod tests {
                 }
             }
         }
+    }
+    /// 줄로 팔을 올리는 검과 등에서 뽑는 검은 뒤로 되돌아가지 않고 한 쪽으로만 내려온다.
+    #[test]
+    fn a_blade_sinks_to_the_hip_without_kicking_back() {
+        let w = Wield::default();
+        assert_eq!((w.arm(187, true), w.arm(187, false)), (238, 187));
+        let turns = [188, w.arm(187, true), 141].map(cel::blade);
+        assert!(turns.is_sorted_by(|a, b| a > b), "{turns:?}");
+        assert!(gap(cel::blade(237), cel::blade(141)) < 0.25);
+        assert!(gap(cel::blade(237), cel::blade(cel::STOWED)) < 0.25);
+    }
+    /// 머리 위까지 벤 채 달리며 내려앉은 검은 앞을 지나 뒤로 간다. 한 장에 크게 넘어가지 않는다.
+    #[test]
+    fn a_blade_overhead_comes_down_through_the_front() {
+        let mut w = Wield::default();
+        for (turn, high) in [(-1.7, true), (-0.6, true), (0.6, false), (2.4, false)] {
+            w.keep(turn, false, 1.);
+            assert_eq!(w.high(), high, "{turn}");
+        }
+        let path = [239, 31, 112, 113, 114, 115].map(cel::blade);
+        assert!(gap(-1.57, path[0]) < 1.25, "{path:?}");
+        assert!(
+            path.windows(2)
+                .all(|p| p[0] < p[1] && gap(p[0], p[1]) < 1.15),
+            "{path:?}"
+        );
     }
     /// 겨누기 시작할 때도 앞에 든 검이 한 틱에 등 뒤로 가지 않는다.
     #[test]
