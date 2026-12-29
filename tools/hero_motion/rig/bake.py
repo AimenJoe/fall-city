@@ -63,9 +63,18 @@ def cloth():
         return [round(v * 100) for x in (0, 0.793)
                 for p in [hand @ V((x, 0, 0))] for v in (p.x, -p.z)]
 
+    def visor(B):
+        # Visible brass brow and centre stripe, side camera in hundredths of a unit.
+        h = B["Helm"]
+        return [round(v * 100) for point in ((0,0,0), (0.30,0,0.01), (0,0,0.21))
+                for p in [h @ V(point)] for v in (p.x, -p.z)]
+
     combo = [attack(1, i) for i in range(17)]
     combo += [attack(2, i) for i in range(17)] + [attack(3, i) for i in range(24)]
     return {
+        "brow": [visor(move(i)) for i in range(COUNT)],
+        "cutbrow": [visor(alternate(i)) for i in range(51)],
+        "combobrow": [visor(B) for B in combo],
         "grip": [grip(move(i), not armed(i)) for i in range(COUNT)],
         "cutgrip": [grip(alternate(i)) for i in range(51)],
         "combogrip": [grip(B) for B in combo],

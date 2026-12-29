@@ -87,6 +87,23 @@ pub fn belfry(r: &Route, time: f32, t: Tuning) {
         2.,
         ink,
     );
+    // 종의 테와 햇빛이 닿은 면도 진자에 붙인다.
+    let glint = color_u8!(255, 235, 158, 255);
+    let dark = color_u8!(111, 62, 37, 255);
+    let stripe = |u, v, s, t, w, c| {
+        let a = at(u, v);
+        let b = at(s, t);
+        draw_line(a.x, a.y, b.x, b.y, w, c);
+    };
+    stripe(-5., 28., -12., 72., 4., dark);
+    stripe(5., 31., 10., 70., 3., glint);
+    for (y, r) in [(33., 10.), (38., 11.), (68., 15.), (81., 18.)] {
+        stripe(-r, y, r, y, 3., dark);
+        stripe(-r, y - 1., r, y - 1., 1., glint);
+    }
+    let seal = at(0., 53.);
+    draw_poly(seal.x, seal.y, 4, 8., 0., dark);
+    draw_poly(seal.x, seal.y, 4, 5., 0., glint);
     draw_circle(at(0., 90.).x, at(0., 90.).y, 5., brass);
     if r.chime > 0 {
         let spread = 1. - left;
@@ -115,6 +132,13 @@ pub fn belfry(r: &Route, time: f32, t: Tuning) {
         draw_rectangle(l + 3., y, w - 6., 27., stone);
         let seam = l + if i % 2 == 0 { 14. } else { 30. };
         draw_line(seam, y, seam, y + 27., 2., ink);
+    }
+    for x in [l + 4., l + w - 4.] {
+        draw_line(x, -120., x, 318., 3., brass);
+        for y in [75., 165., 255., 307.] {
+            draw_poly(x, y, 4, 6., 0., ink);
+            draw_poly(x, y, 4, 4., 0., brass);
+        }
     }
     draw_rectangle(l - 4., 318., w + 8., 10., brass);
     // 통째로 내려오는 무거운 문짝.
@@ -193,45 +217,18 @@ pub fn district(w: &World) {
     };
     match w.route.room {
         B => {
-            for i in 0..=18 {
-                let x = i as f32 * 54.;
-                let y = 149. + 84. * (x / 960. * std::f32::consts::PI).sin();
-                let next = 149. + 84. * ((x + 54.) / 960. * std::f32::consts::PI).sin();
-                draw_line(x, y, x + 54., next, 3., iron);
-                if i % 2 == 0 {
-                    draw_line(x, y, x, y + 24., 2., iron);
-                    lamp(x, y + 24.);
-                } else {
-                    draw_triangle(
-                        vec2(x - 13., y),
-                        vec2(x + 13., y),
-                        vec2(x, y + 29.),
-                        color_u8!(157, 58, 58, 212),
-                    );
-                }
-            }
-            for (x, y) in [(205., 331.), (487., 308.), (758., 324.)] {
-                draw_rectangle(x - 108., y, 216., 480. - y, shade);
-                for i in 0..9 {
-                    let col = if i % 2 == 0 {
-                        color_u8!(135, 53, 56, 255)
-                    } else {
-                        color_u8!(211, 150, 88, 255)
-                    };
-                    let xx = x - 108. + i as f32 * 24.;
-                    draw_rectangle(xx, y - 22., 24., 25., col);
-                    draw_circle(xx + 12., y + 3., 12., col);
-                }
-                draw_rectangle(x - 110., y - 25., 220., 5., iron);
-                for dx in [-100., 100.] {
-                    draw_rectangle(x + dx, y + 10., 7., 480. - y - 10., iron);
-                }
-                for j in 0..7 {
-                    let xx = x - 85. + j as f32 * 26.;
-                    draw_rectangle(xx, y + 46., 15., 20., bronze);
-                    draw_rectangle(xx + 3., y + 40., 9., 8., iron);
-                }
-                draw_rectangle(x - 96., y + 66., 195., 5., iron);
+            // 젖은 돌 사이에서 등불이 비친다.
+            for i in 0..14 {
+                let x = 80. + 62. * i as f32;
+                let glint = (theta * 58. + i as f32 * 9.).sin();
+                draw_line(
+                    x,
+                    479.,
+                    x + 11. + 9. * glint,
+                    479.,
+                    1.6,
+                    color_u8!(158, 224, 255, 160),
+                );
             }
         }
         C => {
@@ -287,4 +284,39 @@ pub fn district(w: &World) {
         }
         _ => {}
     }
+}
+
+/// 출구의 석조 아치와 황동 빗장. 유효한 출구를 알리는 색은 표지와 공유한다.
+pub fn portal(x: f32, color: Color) {
+    let cx = x + 32.5;
+    let ink = color_u8!(7, 15, 27, 255);
+    let stone = color_u8!(32, 48, 64, 255);
+    let bronze = color_u8!(187, 132, 69, 255);
+    for (r, tint) in [
+        (41., ink),
+        (39., bronze),
+        (37., stone),
+        (31., ink),
+        (28., color),
+        (26., ink),
+    ] {
+        draw_circle(cx, 382., r, tint);
+        draw_rectangle(cx - r, 382., 2. * r, 98., tint);
+    }
+    for n in 0..=8 {
+        let dir = Vec2::from_angle(std::f32::consts::PI * n as f32 / 8.);
+        let p = vec2(cx, 382.) - dir * 35.;
+        draw_poly(p.x, p.y, 4, 3.5, 0., bronze);
+    }
+    for d in [-1., 1.] {
+        let u = cx + d * 35.;
+        for y in [383., 421., 464.] {
+            draw_rectangle(u - 9., y, 18., 7., ink);
+            draw_rectangle(u - 8., y + 1., 16., 3., bronze);
+        }
+        draw_line(cx, 471., cx + 16. * d, 476., 2., bronze);
+    }
+    draw_poly(cx, 346., 4, 11., 0., ink);
+    draw_poly(cx, 346., 4, 7., 0., bronze);
+    draw_poly(cx, 346., 4, 4., 0., color);
 }

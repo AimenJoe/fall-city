@@ -4,3 +4,4 @@
 - miniquad 0.4.11 includes the Android/iOS controller patch reused from AimenJoe/knellroot (1786ce5b), MIT or Apache-2.0. See third_party/miniquad/PATCHED.md and license files.
 - web/icons is drawn by tools/icons/make_icons.py. sky.webp is descent.png re-encoded and title.png is set in Gowun Batang.
 - Development only. tools/hook_art assembles the terrain, guard and hook (guard and hook sourced from the game's own study in PR 13) and draws the clamp creature. tools/hero_motion/rig renders the CEL hero.
+- district.png is the indexed runtime atlas of the original scenery in docs/design/sky-district/plates.png.
