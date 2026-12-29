@@ -200,7 +200,7 @@ fn foes(world: &World, show: &Show, alpha: f32) {
         }
         // 문지기는 몸이 커서 머리 위에 띄운다.
         let bar = if e.kind == Kind::Boss {
-            e.body.y - 104.
+            e.body.y - 62.
         } else {
             e.body.y - 12.
         };
