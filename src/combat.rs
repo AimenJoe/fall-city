@@ -284,7 +284,7 @@ impl World {
         let near = self.enemies.iter().any(|e| {
             e.hp > 0
                 && e.light()
-                && e.motion == Motion::Free
+                && matches!(e.motion, Motion::Free | Motion::Air)
                 && e.phase != Phase::Attack
                 && scoop.overlaps(e.body)
         });

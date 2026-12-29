@@ -461,4 +461,62 @@ mod tests {
             assert!(w.echo.rewind().is_none() && !w.echo_hunts());
         }
     }
+    /// 때리는 중이던 적도 그림자에게 맞으면 공격이 끊기고, 쓰러지든 살든 나를 때리지 못한다.
+    #[test]
+    fn a_foe_cut_mid_attack_does_not_hit_back() {
+        use crate::enemy::{Kind, Phase};
+        for kind in [Kind::Patrol, Kind::Leaper, Kind::Boss] {
+            for (hp, age) in (1..=4).flat_map(|hp| (0..7).map(move |age| (hp, age))) {
+                let mut w = fight(20);
+                let x = w.player.body.x + 40.;
+                w.enemies = vec![Enemy::new(kind, x)];
+                w.enemies[0].hp = hp;
+                w.enemies[0].phase = Phase::Attack;
+                w.enemies[0].age = age;
+                let was = w.player.hp;
+                go(&mut w, 1, CALL);
+                for n in 1..60 {
+                    let e = &w.enemies[0];
+                    // 가벼운 적은 첫 타부터, 문지기는 이긴 뒤부터 때리지 못한다.
+                    let safe = n > 8 && e.light() || e.hp == 0;
+                    assert!(!safe || e.hp == 0 || e.danger().is_none(), "{kind:?} {n}");
+                    if e.light() || e.hp == 0 {
+                        assert_eq!(w.player.hp, was, "{kind:?} hp{hp} age{age} {n}");
+                    }
+                    go(&mut w, 1, Actions::default());
+                }
+                assert!(hp > 3 || w.enemies[0].hp == 0, "{kind:?} hp{hp}");
+            }
+        }
+    }
+    /// 돌아온 적은 떠 있다. 스틱을 위로 둔 채 띄우고 어느 때 뛰어도 공중에서 이어 벤다.
+    #[test]
+    fn a_returned_foe_can_be_launched_and_chased() {
+        for back in 31..45 {
+            for jump in 2..14 {
+                let mut w = fight(20);
+                go(&mut w, back, CALL);
+                let hp = w.enemies[0].hp;
+                let mut cut = 0;
+                for n in 0..70 {
+                    let a = Actions {
+                        attack: n == 0 || n >= jump + 6 && (n - jump - 6) % 12 == 0,
+                        aim: -1,
+                        jump: n == jump,
+                        jump_held: n >= jump,
+                        ..Default::default()
+                    };
+                    go(&mut w, 1, a);
+                    cut = cut.max(hp - w.enemies[0].hp);
+                    if w.enemies[0].motion == Motion::Free
+                        && w.enemies[0].phase != crate::enemy::Phase::Stagger
+                    {
+                        break;
+                    }
+                }
+                assert_eq!(cut, 4, "{back} {jump}");
+                assert_eq!(w.player.face, 1., "{back} {jump}");
+            }
+        }
+    }
 }
