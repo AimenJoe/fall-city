@@ -101,7 +101,13 @@ HOOKS = [
 # On the floor with the fist still up on the rope: soles flat, then the same twelve frames of
 # the hanging cut over planted boots.
 STAND = CATCH + len(KNOCK) + len(HOOKS)
-COUNT = STAND + 1 + CUTS
+# Struck with the sword behind or down: it stays there while the body folds.
+STRUCK = [
+    (159, (-0.2, -0.2, -0.36), 128),
+    (160, (-0.22, -0.2, -0.3), 136),
+    (161, (-0.24, -0.2, -0.3), 142),
+]
+COUNT = STAND + 1 + CUTS + len(STRUCK)
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16
 
@@ -144,6 +150,8 @@ def planted(k):
 
 
 def move(i):
+    if i > STAND + CUTS:
+        return carried(*STRUCK[i - STAND - CUTS - 1])
     if i > STAND:
         return planted(i - STAND - 1)
     if CATCH + len(KNOCK) <= i < STAND:

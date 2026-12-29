@@ -159,6 +159,10 @@ impl Wield {
     pub(super) fn turn(&self) -> f32 {
         self.last.map_or(0., |l| l.turn)
     }
+    /// 무기 끝이 앞보다 등 뒤에 가까운가.
+    pub(super) fn behind(&self) -> bool {
+        gap(self.turn(), 2.4) < gap(self.turn(), 0.)
+    }
     /// 앞 틱에 달리고 있었는가.
     pub(super) fn ran(&self) -> bool {
         self.last.is_some_and(|l| l.ran)

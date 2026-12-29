@@ -493,6 +493,8 @@ pub struct Show {
     ember: Option<(Glow, u8)>,
     /// 맞고 뒤로 뜬 뒤로 지난 틱.
     tossed: u8,
+    /// 맞는 순간 무기가 등 뒤나 아래에 있었는가. 날아가는 동안 그쪽에 그대로 든다.
+    behind: bool,
     /// 떠밀리기를 마치고 젖힌 허리를 도로 세우는 남은 틱.
     righting: u8,
     /// 빠르게 흔들리다 줄을 놓고 길게 뻗은 몸.
@@ -712,6 +714,7 @@ impl Show {
             falls: false,
             parry: parry::Parry::default(),
             tossed: 0,
+            behind: false,
             righting: 0,
             soar: None,
             roped: false,
@@ -1173,6 +1176,9 @@ impl Show {
             self.righting - u8::from(self.righting > 0 && s.freeze == 0)
         };
         if away && (self.tossed > 0 || self.recoil == 11) {
+            if self.tossed == 0 {
+                self.behind = self.wield.behind();
+            }
             self.tossed = self.tossed.saturating_add(u8::from(s.freeze == 0)).max(1);
         } else if self.tossed > 0 && h.ground {
             // 내려앉으며 한 번 더 휘청인다.
@@ -3207,7 +3213,7 @@ impl Show {
             .or(ready)
             .or(skid)
             .or(cel::hurl(s, index))
-            .or(cel::flung(self.tossed, self.righting, index))
+            .or(cel::flung(self.tossed, self.righting, self.behind, index))
             .or(soar.map(|f| self.wield.arm(f.cell(), false)))
             .or(cel::letting_go(&self.footing).filter(|_| (64..96).contains(&index)))
             // 앞에 든 검은 뛰어오르는 팔과 함께 넘기지 않고 아래로 내린다.

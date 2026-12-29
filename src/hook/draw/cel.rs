@@ -794,16 +794,18 @@ impl Fall {
 /// 앞의 세 장을 쓰고, 뛰어오른 자세와 섞지 않는다.
 ///
 /// 맞은 첫 틱에 허리가 꺾인 장이 나온다. 화면이 멈춘 동안 보이는 것이 그 장이다.
-pub(super) fn flung(tossed: u8, righting: u8, index: usize) -> Option<usize> {
+pub(super) fn flung(tossed: u8, righting: u8, behind: bool, index: usize) -> Option<usize> {
     if !matches!(index, 64..=95 | 208..=223) {
         return None;
     }
-    match (tossed, righting) {
-        (0, 0) => None,
-        (0, n) => Some(if n > 2 { 160 } else { 159 }),
-        (1..=7, _) => Some(160),
-        _ => Some(161),
-    }
+    let fold = match (tossed, righting) {
+        (0, 0) => return None,
+        (0, ..=2) => 0,
+        (0, _) | (1..=7, _) => 1,
+        _ => 2,
+    };
+    // 뒤에 두었던 무기는 몸만 젖혀지는 짝으로 그린다. 한 장에 앞으로 튀지 않는다.
+    Some(if behind { 281 } else { 159 } + fold)
 }
 
 /// 줄을 놓은 힘으로 날아가는 몸. 빠를수록 가는 쪽으로 길게 눕고, 꼭대기 가까이에서 접는다.
@@ -1732,7 +1734,7 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 281),
+            (Sheet::Moves, 284),
             (Sheet::Arc, 102),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),
@@ -2242,16 +2244,23 @@ mod tests {
     }
     #[test]
     fn a_blow_that_lifts_the_body_never_looks_like_a_jump() {
-        let cells: Vec<_> = (1..40).map(|n| flung(n, 0, 70).unwrap()).collect();
+        let cells: Vec<_> = (1..40).map(|n| flung(n, 0, false, 70).unwrap()).collect();
         assert!(cells.windows(2).all(|w| w[0] <= w[1]));
         assert_eq!((cells[0], cells[38]), (160, 161));
-        assert_eq!(flung(5, 0, 215), Some(160));
+        assert_eq!(flung(5, 0, true, 215), Some(282));
         // 떠밀리기를 마치면 허리를 세우는 장을 거꾸로 거친다.
-        let back: Vec<_> = (1..=4).rev().map(|n| flung(0, n, 70).unwrap()).collect();
+        let back: Vec<_> = (1..=4)
+            .rev()
+            .map(|n| flung(0, n, false, 70).unwrap())
+            .collect();
         assert_eq!(back, [160, 160, 159, 159]);
         // 줄을 던지거나 베면 그 몸짓이 먼저다.
         assert_eq!(
-            (flung(0, 0, 70), flung(9, 0, 100), flung(9, 2, 140)),
+            (
+                flung(0, 0, false, 70),
+                flung(9, 0, false, 100),
+                flung(9, 2, true, 140)
+            ),
             (None, None, None)
         );
     }
