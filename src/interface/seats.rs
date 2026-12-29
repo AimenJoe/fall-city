@@ -32,6 +32,7 @@ impl Item {
         self >= Self::Hint
     }
     /// 겹쳐도 되는 짝. 까닭이 있는 것만 여기에 적는다.
+    #[cfg(any(test, feature = "dev"))]
     pub fn may_meet(self, other: Self) -> bool {
         let (a, b) = (self.min(other), self.max(other));
         // 조이스틱은 엄지를 댄 곳에 선다. 글 자리에 대면 글이 그 위에 보이고, 화살표는 비켜 간다.
@@ -85,6 +86,7 @@ impl Shape {
             }
         }
     }
+    #[cfg(any(test, feature = "dev"))]
     pub fn bounds(self) -> Rect {
         match self {
             Shape::Disc(p, r) => Rect::new(p.x - r, p.y - r, 2. * r, 2. * r),

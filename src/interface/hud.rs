@@ -281,6 +281,9 @@ pub(super) fn words(g: &Gauge, signs: &Signs, out: &mut Sheet) {
         if item == Item::Warning {
             b.put(Stroke::Frame(s.plate, 2., LILAC));
         }
+        if s.spilled && cfg!(feature = "dev") {
+            b.put(Stroke::Frame(s.plate, 6., RED));
+        }
     };
     if let Some(s) = &signs.hint {
         say(Item::Hint, s, 21., g.page, WHITE);

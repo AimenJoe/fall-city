@@ -53,9 +53,8 @@ pub(super) fn stroke(s: &Stroke, letters: &Letters) {
     }
 }
 /// 글이 자리를 넘은 곳이나 서로 덮은 자리를 개발판에서 눈에 띄게 한다. 게임은 멈추지 않는다.
-#[cfg(feature = "dev")]
 pub(super) fn flag(on: bool, r: Rect) {
-    if on {
+    if on && cfg!(feature = "dev") {
         draw_rectangle_lines(r.x - 3., r.y - 3., r.w + 6., r.h + 6., 6., RED);
     }
 }
