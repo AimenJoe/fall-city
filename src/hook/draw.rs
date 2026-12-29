@@ -2203,7 +2203,7 @@ impl Show {
         }
     }
     /// 누르기 전에 무엇이 걸리는지 보인다. 모양이 저마다 다르다.
-    fn sight(&self, s: &Stage, alpha: f32, (left, size): (Vec2, Vec2)) {
+    pub fn sight(&self, s: &Stage, alpha: f32, (left, size): (Vec2, Vec2)) {
         // 앞의 줄이 날아가는 동안에도 다음 자리를 겨눌 수 있다.
         let hidden = match s.rope {
             Rope::Fly { .. } => !s.focus.aiming(),
@@ -2215,28 +2215,23 @@ impl Show {
         }
         let aim = s.aim();
         let from = mix(s.hero.was, s.hero.at, alpha) + vec2(BODY.x * 0.5, 26.);
+        // 길과 자리는 몸이 그려지는 곳에서 다시 잰다. 그러지 않으면 느려진 동안 틱마다 끊겨 뛴다.
+        let near = s.aim_at(from);
+        let same = std::mem::discriminant(&near.mark) == std::mem::discriminant(&aim.mark);
+        let way = if same { near } else { aim };
         let to = match aim.mark {
             Mark::Crab(i) | Mark::Guard(i) => {
                 let f = &s.foes[i];
                 mix(f.was, f.at, alpha) + f.size() * 0.5
             }
-            // 벽의 자리는 몸이 그려지는 곳에서 다시 잰다. 그러지 않으면 느려진 동안 틱마다 끊겨 뛴다.
-            _ => {
-                let near = s.aim_at(from);
-                let same = std::mem::discriminant(&near.mark) == std::mem::discriminant(&aim.mark);
-                if same {
-                    near.at
-                } else {
-                    aim.at
-                }
-            }
+            _ => way.at,
         };
         let d = to - from;
         let far = d.length().max(1.);
         let n = d / far;
         // A short gold notch shows manual aim when assistance bends the dotted line.
         let (intent, _) = s.heading();
-        if intent.dot(n) < 0.99 {
+        if intent.dot(way.shot.v.normalize_or(n)) < 0.99 {
             let u = vec2(-intent.y, intent.x);
             let tip = from + intent * 49.;
             for side in [-1., 1.] {
@@ -2245,12 +2240,22 @@ impl Show {
                 draw_line(tip.x, tip.y, end.x, end.y, 2., BRASS);
             }
         }
-        let mut q = 44. + (self.time % 24) as f32 / 24. * 24.;
-        while q < far - 16. {
-            let p = from + n * q;
-            draw_circle(p.x, p.y, 3.1, fade(INK, 0.5));
-            draw_circle(p.x, p.y, 2., fade(PALE, 0.8));
-            q += 24.;
+        // 갈고리가 실제로 날아갈 휜 길을 점으로 긋는다.
+        let mut next = 44. + (self.time % 24) as f32;
+        let (mut gone, mut last) = (0., way.shot.at(0.));
+        let steps = (way.time * 8.).ceil();
+        for i in 1..=steps as u32 {
+            let k = i as f32 / steps;
+            // 적이 틱 사이를 움직인 만큼도 길에 나눠 얹는다.
+            let p = way.shot.at(way.time * k) + (to - way.shot.at(way.time)) * k * k;
+            gone += (p - last).length();
+            last = p;
+            if gone >= next && (to - p).length() > 16. {
+                // 흰 구름과 어두운 밤 어디서나 보이게 어두운 테를 두른다.
+                draw_circle(p.x, p.y, 3.8, fade(INK, 0.88));
+                draw_circle(p.x, p.y, 2., PALE);
+                next += 24.;
+            }
         }
         let beat = 0.5 + 0.5 * (self.time as f32 * 0.16).sin();
         let both = |a: Vec2, b: Vec2, w: f32, c: Color| {
@@ -2406,13 +2411,13 @@ impl Show {
         let from = mix(s.hero.was, s.hero.at, alpha) + vec2(BODY.x * 0.5, 0.) + grip;
         let (tip, slack) = match s.rope {
             Rope::Idle => return (from, from, self.needle, 0.),
-            Rope::Fly { tip, aim } => {
-                // 규칙의 바늘은 가슴에서 나간다. 첫 틱에 아직 손보다 뒤에 있으면 손끝에 겨눈 쪽으로 놓는다.
-                let d = (aim.at - from).normalize_or_zero();
+            Rope::Fly { tip, aim, .. } => {
+                // 규칙의 바늘은 가슴에서 나간다. 첫 틱에 아직 손보다 뒤에 있으면 손끝에 던진 쪽으로 놓는다.
+                let d = aim.shot.v.normalize_or_zero();
                 let at = mix(s.hero.was, s.hero.at, alpha);
                 let tip = match self.aims.loosed() {
                     // 매달린 채 던지면 바늘은 줄을 쥔 손이 아니라 내밀던 손에서 떠난다.
-                    Some(hand) => at + hand + (aim.at - at - hand).normalize_or_zero() * 34.,
+                    Some(hand) => at + hand + d * 34.,
                     None if (tip - from).dot(d) < 34. => from + d * 34.,
                     None => tip,
                 };
@@ -2443,7 +2448,11 @@ impl Show {
                 (at, (len - (at - chest).length()).max(0.))
             }
         };
-        let d = tip - from;
+        // 날아가는 바늘은 제가 가는 쪽을 본다.
+        let d = match &s.rope {
+            Rope::Fly { aim, age, .. } if *age > 0 => aim.shot.speed(f32::from(*age)),
+            _ => tip - from,
+        };
         let turn = if d.length() < 8. {
             self.needle
         } else {
@@ -2489,6 +2498,11 @@ impl Show {
         let from = from + (tip - from).clamp_length_max(grip);
         let turn = if self.reeling { self.needle } else { turn };
         let sag = (slack * 0.4).min(60.);
+        // 풀려 나간 줄은 갈고리가 지나온 휜 길에 놓인다.
+        let arch = match &s.rope {
+            Rope::Fly { aim, age, .. } => 0.5 * aim.shot.drop * f32::from(*age).powi(2),
+            _ => 0.,
+        };
         // 손이 바늘에 바짝 붙으면 바늘은 돌 속으로 더 깊이 박힌다. 고리가 얼굴 앞에 늘어지지 않는다.
         let deep = match s.rope {
             Rope::Stuck { foe: None, .. } => (30. - (tip - from).length()).clamp(0., 19.),
@@ -2505,7 +2519,10 @@ impl Show {
             // 짧은 줄은 물결치거나 처질 길이가 없다. 손에 뭉쳐 보이지 않게 곧게 편다.
             let calm = ((far - 14.) / 46.).clamp(0., 1.);
             let bow = self.line.bow(k, far, alpha);
-            (bow * calm, sag * calm * (k * PI).sin())
+            (
+                bow * calm,
+                sag * calm * (k * PI).sin() - arch * k * (1. - k),
+            )
         });
     }
     /// 손에서 바늘까지 한 가닥. `bow`는 그 자리가 옆과 아래로 벗어난 만큼이다.
