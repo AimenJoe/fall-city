@@ -6,40 +6,14 @@ on:
     branches: ['check/**']
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: android-dev-${{ github.event_name == 'push' && github.ref || github.ref }}
   cancel-in-progress: true
 env:
   CARGO_QUAD_APK_REV: d411c8fe1c08339e46d7dc6b40ac04ea5e3a01b6
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with: {persist-credentials: false}
-      - name: Install signing key
-        if: false
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
-        run: bash tools/android/signing_key.sh
-      - id: quad
-        uses: actions/cache@v6
-        with:
-          path: ~/.cargo/bin/cargo-quad-apk
-          key: cargo-quad-apk-${{ runner.os }}-${{ env.CARGO_QUAD_APK_REV }}
-      - if: steps.quad.outputs.cache-hit != 'true'
-        run: cargo install --locked --git https://github.com/not-fl3/cargo-quad-apk --rev "$CARGO_QUAD_APK_REV"
-      - run: |
-          rustup target add aarch64-linux-android
-          bash tools/android/native_dev_apk.sh dev/with.apk
-          sed -i '/fullscreen: cfg!/d' src/main.rs
-          bash tools/android/native_dev_apk.sh dev/without.apk
-          zip -qj dev/fall-city-dev-licenses.zip assets/LICENSES.md assets/type/*txt third_party/miniquad/LICENSE*
-      - uses: actions/upload-artifact@v7
-        with: {name: fall-city-dev, path: dev, if-no-files-found: error}
   smoke:
-    needs: build
     strategy:
       fail-fast: false
       matrix:
@@ -54,7 +28,7 @@ jobs:
       - uses: actions/setup-node@v6
         with: {node-version: 24}
       - uses: actions/download-artifact@v7
-        with: {name: fall-city-dev, path: dev}
+        with: {name: fall-city-dev, path: dev, run-id: 52533732033, github-token: '${{ github.token }}'}
       - run: bash tools/android/kvm.sh
       # API 31의 x86_64 그림은 arm64 앱을 번역해 돌린다.
       - env:
