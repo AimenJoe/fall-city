@@ -838,7 +838,7 @@ impl Show {
             Event::Brick(p) => {
                 self.spray(p, 6, 6., 13., brick, Look::Chunk, 44.);
                 self.spray(p, 2, 3., 22., brick, Look::Dust, 26.);
-                self.jolt(0.07);
+                self.lens.rumble(0.07);
             }
             Event::Crack(p) => {
                 // 큰 덩어리로 갈라져 넘어간 다음에 부서진다. 처음에는 부스러기만 튄다.
