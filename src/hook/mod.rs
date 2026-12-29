@@ -17,6 +17,7 @@ mod play;
 mod sheet;
 mod sound;
 pub use play::Play;
+pub(crate) use sound::{wav, Noise};
 #[cfg(test)]
 mod city_tests;
 #[cfg(test)]
@@ -366,6 +367,13 @@ impl Stage {
     #[cfg(any(test, target_arch = "wasm32"))]
     pub fn rung(&self) -> usize {
         self.bells.iter().filter(|b| b.rung).count()
+    }
+    /// 줄이 걸린 자리.
+    pub fn anchor(&self) -> Option<Vec2> {
+        match self.rope {
+            Rope::Stuck { at, .. } => Some(at),
+            _ => None,
+        }
     }
     pub fn hanging(&self) -> bool {
         matches!(self.rope, Rope::Stuck { .. })
