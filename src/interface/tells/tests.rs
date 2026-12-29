@@ -135,12 +135,15 @@ fn scene(t: Tell) -> Case {
             ..STILL
         }),
         TowIn => Case::facing(Kind::Patrol, 260.).hand(|_, i| tap(Vec2::ZERO, i)),
-        Strike => Case::at(Scene::Flyer).x(400.).hand(|w, i| {
-            let b = w.enemies[0].body;
-            let to = vec2(b.mid(), b.y + b.h * 0.5) - w.line.hero.chest();
-            // 적이 선 자리를 한 틱 보고 나서 쏜다.
-            tap(to.normalize(), i.abs_diff(1))
-        }),
+        Strike => Case::at(Scene::Flyer)
+            .did(&[Move::Swat])
+            .x(400.)
+            .hand(|w, i| {
+                let b = w.enemies[0].body;
+                let to = vec2(b.mid(), b.y + b.h * 0.5) - w.line.hero.chest();
+                // 적이 선 자리를 한 틱 보고 나서 쏜다.
+                tap(to.normalize(), i.abs_diff(1))
+            }),
         Leap => Case::facing(Kind::Patrol, 50.).hand(up),
         AirCombo => Case::facing(Kind::Patrol, 50.).hand(|w, i| Actions {
             jump: i > 0 && w.enemies[0].motion == Motion::Air && w.player.grounded,
@@ -299,23 +302,32 @@ fn every_word_of_the_hints_is_said() {
     let left: Vec<_> = all.iter().filter(|s| !said.contains(*s)).collect();
     assert!(left.is_empty(), "{left:?}");
 }
-/// 놀이에서 0.2초 만에 끝나는 상황의 안내도 읽을 만큼 화면에 남는다. 앞서는 안내가 오면 바로 비킨다.
+/// 어느 안내든 그 상황에서 눈에 들어올 만큼은 이어서 보인다. 상황이 그보다 짧은 줄은 `Stay::Read`여야 한다.
 #[test]
-fn a_ride_too_short_to_read_leaves_its_words_on_the_screen() {
+fn every_hint_stays_long_enough_to_see() {
     use super::super::signs::Reader;
-    for t in [Tell::TowOut, Tell::TowIn] {
-        let (mut r, mut held, mut up) = (Reader::default(), 0, 0);
-        let mut last = 0;
+    let mut short = vec![];
+    for &t in Tell::ALL {
+        let (mut r, mut most, mut run, mut n) = (Reader::default(), 0, 0, 0);
         scene(t).play(|s| {
             r.hear(s, &KO, 0, 1, 1. / 60.);
-            held += i32::from(t.holds(s));
-            up += i32::from(r.hint.0 == t.say(s, &KO, 0));
-            last += 1;
-            last > 600
+            let on = !r.hint.0.is_empty() && r.hint.0 == t.say(s, &KO, 0);
+            run = if on { run + 1 } else { 0 };
+            most = most.max(run);
+            n += 1;
+            n > 1800
         });
-        assert!(held < 40 && up >= 88, "{t:?} {held} {up}");
+        if most < LEAST {
+            short.push((t, most));
+        }
+        if t.stay() == Stay::Read {
+            assert!(most >= 88, "{t:?} {most}");
+        }
     }
+    assert!(short.is_empty(), "읽기 전에 사라진다: {short:?}");
 }
+/// 0.5초. 무슨 말인지는 몰라도 어느 버튼이 빛났는지는 보인다.
+const LEAST: usize = 30;
 /// 문 앞에 서면 어느 쪽에서든 들어가는 법을 알린다. 스쳐 지나갈 때는 띄우지 않는다.
 #[test]
 fn both_gates_say_how_to_go_through() {
