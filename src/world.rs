@@ -14,6 +14,8 @@ pub enum Event {
     Win,
     Lift,
     Unlock,
+    /// 잔상으로 되돌아가기 시작했다.
+    Rewind,
 }
 pub const TERRAIN: [Aabb; 3] = [
     Aabb::new(0., 480., 960., 60.),
@@ -103,15 +105,32 @@ impl World {
             self.line.focus.cancel();
             return;
         }
-        let mut a = self.pending;
-        self.pending = Actions::default();
         self.ticks += 1;
         self.halted = false;
         self.fight.timer = self.fight.timer.saturating_sub(1);
         let t = self.weapon.tune(t);
-        if a.echo {
-            self.recall();
+        if self.pending.echo {
+            self.pending.echo = false;
+            if self.echo.rewind().is_none() {
+                self.recall();
+            }
         }
+        // 되짚는 동안 누른 것은 남겨 두었다가 닿는 틱에 쓴다. 적과 문은 멈추지 않는다.
+        if self.rewinding() {
+            self.tether(&mut Actions {
+                echo: true,
+                ..Default::default()
+            });
+            self.enemies_step();
+            self.toll(t);
+            self.resolve_combat(t);
+            self.line.ticks = self.ticks;
+            self.line
+                .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
+            return;
+        }
+        let mut a = self.pending;
+        self.pending = Actions::default();
         // Cross only a one-way ledge, never the floor or a wall.
         if a.jump
             && a.drop

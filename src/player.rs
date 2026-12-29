@@ -223,7 +223,7 @@ impl Player {
             self.rising = false;
             self.jumping = false;
             self.dash = t.dash_ticks;
-            self.dash_invul = t.dash_invul;
+            self.dash_invul = self.dash_invul.max(t.dash_invul);
             self.cooldown = t.dash_cooldown;
             self.dodge_buffer = 0;
             self.vy = 0.;
