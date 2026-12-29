@@ -63,6 +63,10 @@ impl Lens {
             ..Self::default()
         }
     }
+    /// 이어 무너지는 떨림. 쌓이지 않고 가장 센 것만 남아, 여러 층이 무너져도 길게 떨지 않는다.
+    pub fn rumble(&mut self, n: f32) {
+        self.rumble = self.rumble.max(n);
+    }
     /// `dir` 쪽으로 `n`픽셀쯤 밀린다. 이어 맞혀도 `FAR`를 넘지 않는다.
     pub fn push(&mut self, dir: Vec2, n: f32) {
         self.kick_v = (self.kick_v + dir.normalize_or_zero() * n).clamp_length_max(FAR);
