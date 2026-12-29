@@ -47,6 +47,8 @@ pub struct Menu {
     clear: f32,
     /// 막 닫힌 일시정지가 남긴 어둠.
     shut: f32,
+    /// 앞 화면의 어둠. 메뉴에서 메뉴로 넘어갈 때 밝은 방이 번쩍 드러나지 않게 여기서 이어 간다.
+    was: Veil,
     /// 기기가 움직임을 줄여 달라고 했는가.
     calm: bool,
     /// 노치와 둥근 모서리가 가리는 폭. 왼쪽과 오른쪽.
@@ -54,6 +56,57 @@ pub struct Menu {
     /// 마지막으로 본 마우스의 자리. 손에 쥔 것이 바뀌면 다시 재고, 가만히 있던 자리로 칸을 옮기지 않는다.
     mouse: Option<Vec2>,
     notes: Vec<Note>,
+}
+/// 글 뒤의 어둠. `from`까지 `near`로 짙다가 `to`에서 `far`가 된다.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+struct Veil {
+    from: f32,
+    to: f32,
+    near: f32,
+    far: f32,
+}
+impl Veil {
+    fn mix(self, b: Self, k: f32) -> Self {
+        let f = |a: f32, b: f32| a + (b - a) * k;
+        Self {
+            from: f(self.from, b.from),
+            to: f(self.to, b.to),
+            near: f(self.near, b.near),
+            far: f(self.far, b.far),
+        }
+    }
+    /// 같은 모양으로 걷힌 것.
+    fn gone(self) -> Self {
+        Self {
+            near: 0.,
+            far: 0.,
+            ..self
+        }
+    }
+}
+/// 화면마다의 어둠. 멈춘 동안에는 글이 놓이는 왼쪽만 짙어 하던 곳이 보인다.
+fn veil(page: Page, titled: bool, left: f32, width: f32) -> Veil {
+    let v = |from, to, near, far| Veil {
+        from,
+        to,
+        near,
+        far,
+    };
+    match page {
+        Title => v(left, left + 660., 0.6, 0.),
+        // 글이 끝나는 자리까지는 방의 밝은 표시가 메뉴의 표시처럼 비치지 않게 고르게 짙다.
+        Pause => v(left + 190., left + 490., 0.96, 0.5),
+        Settings if !titled => v(left + 480., left + 780., 0.96, 0.5),
+        Settings => v(-20., width + 20., 0.94, 0.8),
+        _ => v(-20., width + 20., 0.94, 0.9),
+    }
+}
+/// `from`에서 `to`로 넘어갈 때 어둠이 시작하는 자리. 놀다가 멈출 때만 밝은 데서 어두워진다.
+fn dusk(from: Page, to: Page, titled: bool, left: f32, width: f32) -> Veil {
+    match from {
+        Play => veil(to, titled, left, width).gone(),
+        _ => veil(from, titled, left, width),
+    }
 }
 impl Default for Menu {
     fn default() -> Self {
@@ -69,6 +122,7 @@ impl Default for Menu {
             fall: None,
             clear: 0.,
             shut: 0.,
+            was: Veil::default(),
             calm: false,
             inset: [0.; 2],
             mouse: None,
@@ -345,7 +399,10 @@ impl Panel {
         self.menu.press = None;
     }
     pub(super) fn opened(&mut self, from: Page) {
+        let titled = self.parent == Title;
+        let was = dusk(from, self.page, titled, self.left(), self.width);
         let m = &mut self.menu;
+        m.was = was;
         m.age = 0.;
         m.press = None;
         m.bite = None;
@@ -610,18 +667,19 @@ impl Panel {
             self.scene.clear(self.width, self.menu.clear / CLEAR);
         }
         if self.menu.shut > 0. {
-            self.dim(self.menu.shut / SHUT);
+            let v = self.veil(Pause);
+            self.dim(v.gone().mix(v, self.menu.shut / SHUT));
         }
     }
-    /// 하던 곳을 남겨 두는 어둠. 글이 놓이는 왼쪽만 짙다.
-    fn dim(&self, k: f32) {
-        let (w, h) = (self.width, 1400.);
-        // 글이 끝나는 자리까지는 방의 밝은 표시가 메뉴의 표시처럼 비치지 않게 고르게 짙다.
-        let mid = self.left() + if self.page == Settings { 480. } else { 190. };
-        let (a, b) = (thin(NIGHT, 0.96 * k), thin(NIGHT, 0.5 * k));
-        across(Rect::new(-20., -400., mid + 20., h), a, a);
-        across(Rect::new(mid, -400., 300., h), a, b);
-        across(Rect::new(mid + 300., -400., w - mid - 280., h), b, b);
+    fn veil(&self, page: Page) -> Veil {
+        veil(page, self.parent == Title, self.left(), self.width)
+    }
+    fn dim(&self, v: Veil) {
+        let (a, b) = (thin(NIGHT, v.near), thin(NIGHT, v.far));
+        let end = self.width + 20.;
+        across(Rect::new(-20., -400., v.from + 20., 1400.), a, a);
+        across(Rect::new(v.from, -400., v.to - v.from, 1400.), a, b);
+        across(Rect::new(v.to, -400., (end - v.to).max(0.), 1400.), b, b);
     }
     pub(super) fn menu(&self, w: &World) {
         let m = &self.menu;
@@ -630,17 +688,7 @@ impl Panel {
             self.front(k);
             return;
         }
-        let split = matches!(self.page, Pause | Settings);
-        if split && !self.at_title() {
-            self.dim(k);
-        } else {
-            let a = if split { 0.8 } else { 0.9 };
-            across(
-                Rect::new(-20., -400., self.width + 40., 1400.),
-                thin(NIGHT, k * 0.94),
-                thin(NIGHT, k * a),
-            );
-        }
+        self.dim(m.was.mix(self.veil(self.page), k));
         let slide = (1. - k) * -26.;
         let left = self.left();
         let title = match self.page {
@@ -1359,6 +1407,25 @@ mod tests {
             let gone = matches!(item.0, Go::Side | Go::Size);
             assert_eq!(follow(&touch, &keys, i).is_none(), gone);
         }
+    }
+    #[test]
+    fn the_dark_never_lifts_between_menus() {
+        // 메뉴에서 메뉴로 넘어가는 동안 뒤의 밝은 방이 앞뒤 화면보다 밝게 드러나지 않는다.
+        for (a, b) in [
+            (Pause, Armory),
+            (Armory, Pause),
+            (Guide, Pause),
+            (Pause, Settings),
+            (Settings, Pause),
+        ] {
+            let (from, to) = (dusk(a, b, false, 54., 960.), veil(b, false, 54., 960.));
+            for k in [0., 0.3, 0.7, 1.] {
+                let v = from.mix(to, k);
+                assert!(v.near >= 0.93 && v.far >= from.far.min(to.far) - 1e-6);
+            }
+        }
+        let v = dusk(Play, Pause, false, 54., 960.);
+        assert_eq!((v.near, v.far), (0., 0.));
     }
     #[test]
     fn a_double_tap_never_reaches_the_next_screen() {
