@@ -84,7 +84,7 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
       - run: |
           rustup target add aarch64-linux-android
-          cargo install --locked --git https://github.com/not-fl3/cargo-quad-apk --rev d411c8fe1c08339e46d7dc6b40ac04ea5e3a01b6
+          bash tools/android/quad_apk.sh
           export NDK_HOME="$ANDROID_NDK_HOME"
           cargo quad-apk build --release --no-default-features
           APK=target/android-artifacts/release/apk/fall_city.apk

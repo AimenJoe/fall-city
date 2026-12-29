@@ -126,7 +126,7 @@ pub fn facts(
                 (p, r, i)
             })
             .collect(),
-        build: "0.1.9   DEV",
+        build: "0.2.0   DEV",
         news: News {
             place: words.towns[4],
             goal: words.a_locked,

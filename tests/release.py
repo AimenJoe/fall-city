@@ -61,7 +61,7 @@ with sync_playwright() as pw,picture():
  def menu(i):wait('document.querySelector("#cover.done")&&fallCityState.menu==='+str(i))
  menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
- assert state()['version']=='0.1.9' and state()['dev']==int('dev' in sys.argv)
+ assert state()['version']=='0.2.0' and state()['dev']==int('dev' in sys.argv)
  # Neither edition offers a separate hook mode.
  tap(611,217);p.wait_for_timeout(500)
  assert state()['menu']==1 and p.evaluate('window.fallCityHook===undefined')

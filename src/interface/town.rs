@@ -25,7 +25,7 @@ const HORIZON: f32 = STREET + 6.;
 const LINE: Color = color_u8!(226, 232, 226, 255);
 /// 동네의 이름을 놓는 칸. 이름은 `Words::towns`에 같은 차례로 있다: 거리, 다리, 종탑, 기둥집, 벽돌집, 지하.
 pub(super) const TOWNS: [[f32; 2]; 6] = [
-    [23., 50.],
+    [25., 44.5],
     [72., 48.6],
     [120.5, 52.],
     [163.5, 51.9],
@@ -34,6 +34,10 @@ pub(super) const TOWNS: [[f32; 2]; 6] = [
 ];
 /// 크게 볼 때의 배율. 가까운 남은 종이 멀면 이 사이에서 줄인다.
 const CLOSE: (f32, f32) = (1.7, 3.1);
+/// 안 가 본 곳의 윤곽의 굵기와 진하기. 어두운 바탕과 3 대 1쯤 벌어져 밝은 데서도 읽힌다.
+const FAINT: (f32, f32) = (1.3, 0.56);
+/// 이보다 깊은 칸에 가 봐야 지하를 안다. 거리에 선 몸 둘레에도 발밑 몇 칸이 든다.
+const DEEP: i32 = 60;
 /// 스틱이나 방향키로 한 초에 옮겨 보는 칸.
 const PACE: f32 = 60.;
 
@@ -45,7 +49,8 @@ fn known(trail: &Trail, size: Vec2) -> [bool; 6] {
             .step_by(4)
             .filter(|&x| trail.been(Cell(x, y)))
         {
-            out[quarter(Cell(x + 1, y + 1).mid())] = true;
+            let i = quarter(Cell(x + 1, y + 1).mid());
+            out[i] |= i != 5 || y >= DEEP;
         }
     }
     out
@@ -594,11 +599,11 @@ impl Panel {
         let plan = &self.town.plan;
         for shape in [&plan.stone, &plan.brick, &plan.slab] {
             for e in shape.edges.iter().filter(|e| l.sees(e)) {
-                pen.stroke(&l.all(e), true, 0.9, l.tone(LINE, 0.26));
+                pen.stroke(&l.all(e), true, FAINT.0, l.tone(LINE, FAINT.1));
             }
         }
         for r in plan.ropes.iter().filter(|r| l.sees(r)) {
-            pen.stroke(&l.all(r), false, 0.9, l.tone(LINE, 0.26));
+            pen.stroke(&l.all(r), false, FAINT.0, l.tone(LINE, FAINT.1));
         }
     }
     fn names(&self, l: &Lens, board: &Board, near: Option<(f32, Vec2)>) {
@@ -961,5 +966,12 @@ mod tests {
             assert!(names[quarter(b.at)], "{}", b.at / TILE);
         }
         assert_eq!(known(&Trail::default(), vec2(240., 80.)), [false; 6]);
+        // 거리만 걸어서는 지하를 모른다.
+        let mut trail = Trail::default();
+        for x in 5..235 {
+            trail.walk(Cell(x, 53));
+        }
+        let names = known(&trail, vec2(240., 80.));
+        assert_eq!(names, [true, true, true, true, true, false]);
     }
 }
