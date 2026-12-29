@@ -14,7 +14,7 @@ impl Play {
     pub fn tick(&mut self, w: &mut World, quiet: bool) {
         // 온 도시의 길을 재므로 1초에 세 번만 한다.
         if w.ticks.is_multiple_of(20) || !w.route.room.open() {
-            self.show.goal = w.next_bell();
+            self.show.goal = w.next_bell(self.show.goal);
         }
         let s = &mut w.line;
         s.freeze = w.freeze;

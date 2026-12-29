@@ -329,7 +329,9 @@ impl World {
         self.line.hero.was = self.line.hero.at;
     }
     /// 아직 울린 적 없는 종 가운데 가는 길이 가장 짧은 것. 벽 너머의 종은 돌아가는 만큼 멀다.
-    pub fn next_bell(&self) -> Option<Vec2> {
+    ///
+    /// 가리키던 종(`old`)은 새 종까지의 길이 그 절반보다 짧고 여덟 칸 넘게 가까울 때만 바꾼다. 두 종 사이에서 화살표가 뒤집히지 않는다.
+    pub fn next_bell(&self, old: Option<Vec2>) -> Option<Vec2> {
         let map = &self.line.map;
         let all: Vec<_> = (0..self.line.bells.len())
             .filter(|i| self.route.room.open() && self.route.rang & (1 << i) == 0)
@@ -340,8 +342,15 @@ impl World {
         }
         let b = &self.player.body;
         let mut seen = vec![false; (map.w * map.h) as usize];
-        let mut next = std::collections::VecDeque::from([Cell::at(vec2(b.mid(), b.y + 8.))]);
-        while let Some(c) = next.pop_front() {
+        let old = old.filter(|p| all.iter().any(|b| b.1 == *p));
+        // 처음 찾은 종과 거기까지의 칸 수.
+        let mut first: Option<(Vec2, i32)> = None;
+        let start = Cell::at(vec2(b.mid(), b.y + 8.));
+        let mut next = std::collections::VecDeque::from([(start, 0)]);
+        while let Some((c, n)) = next.pop_front() {
+            if let Some((at, _)) = first.filter(|f| f.1 * 2 < n && f.1 + 8 < n) {
+                return Some(at);
+            }
             let inside = c.0 >= 0 && c.1 >= 0 && c.0 < map.w && c.1 < map.h;
             if !inside || map.get(c).blocks() {
                 continue;
@@ -350,9 +359,16 @@ impl World {
                 continue;
             }
             if let Some(hit) = all.iter().find(|b| b.0 == c) {
-                return Some(hit.1);
+                if old.is_none_or(|p| p == hit.1) {
+                    return Some(hit.1);
+                }
+                first = first.or(Some((hit.1, n)));
             }
-            next.extend([(1, 0), (0, -1), (0, 1), (-1, 0)].map(|d| Cell(c.0 + d.0, c.1 + d.1)));
+            let near = [(1, 0), (0, -1), (0, 1), (-1, 0)];
+            next.extend(near.map(|d| (Cell(c.0 + d.0, c.1 + d.1), n + 1)));
+        }
+        if let Some((at, _)) = first {
+            return Some(at);
         }
         // 벽돌로 막힌 방의 종만 남았으면 곧은 거리로 고른다.
         let me = vec2(b.mid(), b.y);
