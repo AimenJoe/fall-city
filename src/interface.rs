@@ -117,7 +117,7 @@ fn button(width: f32, large: bool, i: usize) -> (Vec2, f32) {
         (223., 76., 57.),
         (207., 204., 53.),
         (80., 233., 50.),
-        (326., 300., 54.),
+        (326., 350., 54.),
     ][i];
     (vec2(width - 32. - (x - 32.) * s, 540. - y * s), r * s)
 }
@@ -1856,8 +1856,8 @@ mod tests {
         let width = 844. * 540. / 390.;
         for large in [false, true] {
             let (hook, r) = button(width, large, 4);
-            // Market floor after the touch camera lift, with room for the lock marker.
-            assert!(hook.y + r + 72. < 480. - 84.);
+            // Also clear the higher flyer in training after the touch camera lift.
+            assert!(hook.y + r + 12. < 350. - 84.);
             for i in 0..4 {
                 let (other, radius) = button(width, large, i);
                 assert!(hook.distance(other) > r + radius);
