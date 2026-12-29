@@ -19,6 +19,7 @@ mod play;
 mod sheet;
 mod shot;
 mod sound;
+pub use draw::LINE;
 pub use play::Play;
 pub(crate) use sound::{wav, Noise};
 #[cfg(test)]

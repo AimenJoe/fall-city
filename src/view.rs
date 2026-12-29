@@ -5,7 +5,7 @@ use crate::{
     combat, cue,
     enemy::{Enemy, Kind},
     hook::Show,
-    interface::{Page, Panel},
+    interface::{Lead, Page, Panel},
     painted,
     route::{Room, PAD, TO_CITY, TO_HALL},
     tuning::Tuning,
@@ -38,11 +38,12 @@ pub fn frame(f: Frame) {
     let mut screen = Camera2D::from_display_rect(view);
     screen.zoom.y *= -1.;
     set_camera(&screen);
-    let mut mark = None;
+    let (mut mark, mut way) = (None, None);
     let town = !panel.at_title() && world.route.room.open();
     if town {
         let seen = city(&f, vec2(width, vh));
         mark = under_thumb(&f, seen).then_some(seen);
+        way = lead(&f, seen);
     } else {
         panel.background(world, show, alpha, vh);
     }
@@ -90,12 +91,16 @@ pub fn frame(f: Frame) {
     }
     set_camera(&screen);
     let aimed = mark.map(|seen| on_panel(&f, seen, world.line.aim().at));
-    panel.draw(world, aimed);
+    let sheet = panel.sheet(world, aimed, way);
+    panel.draw(world, &sheet);
     if let Some(seen) = mark {
         look_at(seen);
         show.sight(&world.line, alpha, seen);
         warnings(world, show, alpha);
+        set_camera(&screen);
     }
+    // 글이 맨 나중이다. 이 뒤에는 아무것도 그리지 않는다.
+    panel.tell(&sheet);
 }
 const INK: Color = Color::new(0.03, 0.04, 0.09, 0.85);
 const LIT: Color = Color::new(1., 0.93, 0.72, 1.);
@@ -205,107 +210,22 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     // 회랑보다 낮게 걸어 들어서자마자 표지가 보이게 한다.
     door(vec2(TO_HALL, home.y), 178., Sign::Up, SKYBLUE);
     people(world, show, f.alpha, (left, size));
-    if f.panel.page == Page::Play && !f.panel.hide_tips {
-        pointer(f, (left, size));
-    }
     if f.flash > 0. {
         let shade = Color::new(1., 1., 1., f.flash * 0.8);
         draw_rectangle(left.x, left.y, size.x, size.y, shade);
     }
     (left, size)
 }
-/// 화면 밖의 가장 가까운 새 종을 가장자리에서 가리킨다. 종이 보이면 사라진다.
-fn pointer(f: &Frame, seen: (Vec2, Vec2)) {
-    let Some(goal) = f.show.goal else {
-        return;
-    };
-    let bell = goal.bell;
-    let screen = vec2(f.panel.width, 540.);
+/// 다음 새 종이 있는 쪽을 화면의 자리로 옮긴다. 화살표를 어디에 둘지는 자리표가 정한다.
+fn lead(f: &Frame, seen: (Vec2, Vec2)) -> Option<Lead> {
+    let on = f.panel.page == Page::Play && !f.panel.hide_tips;
+    let goal = f.show.goal.filter(|_| on)?;
     let body = f.world.seen_body(f.alpha);
-    let me = on_panel(f, seen, vec2(body.mid(), body.y));
-    let to = on_panel(f, seen, bell);
-    // 화면 한 점의 크기와, 화면의 왼쪽 위가 놓인 세계의 자리.
-    let k = seen.1.x / screen.x;
-    let left = bell - to * k;
-    // 화살표는 터치 버튼이 시작하는 곳 앞에 선다.
-    let wall = if f.panel.touch {
-        f.panel.wall()
-    } else {
-        screen.x
-    };
-    let half = screen * 0.5;
-    let shown = (to - half).abs().cmplt(half - vec2(24., 30.)).all();
-    // 위의 안내 글 바로 밑. 거점 알림이 뜬 동안에는 그 밑으로 내린다.
-    let top = if f.world.route.notice > 0 { 140. } else { 112. };
-    // 종이 아니라 거기로 가는 길모퉁이 쪽을 가리킨다.
-    let ahead = me + Vec2::from_angle(f.show.point) * 2000.;
-    let p = edge(me, ahead, screen, wall, top);
-    // 버튼에 가린 종은 안 보이는 것으로 치되, 화살표 바로 곁이면 겹치므로 거둔다.
-    if shown && (!f.panel.covers(to) || (to - p).length() < 190.) {
-        return;
-    }
-    let d = Vec2::from_angle(f.show.point);
-    let side = d.perp();
-    let at = |q: Vec2| left + q * k;
-    let beat = (f.world.ticks as f32 * 0.09).sin() * 3.;
-    let tip = p + d * (34. + beat);
-    for (grow, c) in [(5., NIGHT), (0., GOLD)] {
-        let (a, b, c0) = (
-            tip + d * grow,
-            p + d * (17. + beat - grow * 0.4) + side * (13. + grow),
-            p + d * (17. + beat - grow * 0.4) - side * (13. + grow),
-        );
-        draw_triangle(at(a), at(b), at(c0), c);
-    }
-    let c = at(p);
-    draw_circle(c.x, c.y, 21. * k, NIGHT);
-    draw_circle_lines(c.x, c.y, 19. * k, 2.2 * k, GOLD);
-    // 속이 빈 종. 어깨가 둥글고 입이 벌어졌다.
-    let bell = [
-        (-10., 6.),
-        (-7., 1.),
-        (-6., -5.),
-        (0., -10.),
-        (6., -5.),
-        (7., 1.),
-        (10., 6.),
-        (-10., 6.),
-    ];
-    for l in bell.windows(2) {
-        let [a, b] = [l[0], l[1]].map(|q| at(p + vec2(q.0, q.1)));
-        draw_line(a.x, a.y, b.x, b.y, 2.4 * k, GOLD);
-    }
-    let tongue = at(p + vec2(0., 9.));
-    draw_circle(tongue.x, tongue.y, 2.8 * k, GOLD);
-}
-/// `me`에서 `to`로 그은 선이 화면 안쪽 테두리와 만나는 곳. 위의 글과 터치 버튼은 비켜 간다.
-fn edge(me: Vec2, to: Vec2, screen: Vec2, wall: f32, top: f32) -> Vec2 {
-    let (low, high) = (
-        vec2(48., top),
-        vec2(wall.min(screen.x) - 48., screen.y - 48.),
-    );
-    let me = me.clamp(low, high);
-    let d = to - me;
-    let span = |a: f32, d: f32, lo: f32, hi: f32| {
-        if d > 0. {
-            (hi - a) / d
-        } else if d < 0. {
-            (lo - a) / d
-        } else {
-            f32::INFINITY
-        }
-    };
-    let t = span(me.x, d.x, low.x, high.x).min(span(me.y, d.y, low.y, high.y));
-    let mut p = me + d * t.min(1.);
-    // 왼쪽 아래의 조이스틱도 비킨다.
-    if wall < screen.x && p.x < 250. && p.y > 310. {
-        if d.y.abs() > d.x.abs() {
-            p.x = 250.;
-        } else {
-            p.y = 310.;
-        }
-    }
-    p
+    Some(Lead {
+        me: on_panel(f, seen, vec2(body.mid(), body.y)),
+        bell: on_panel(f, seen, goal.bell),
+        way: f.show.point,
+    })
 }
 /// 적과 탄, 그림자, 그리고 주인공. `view`는 보이는 자리의 왼쪽 위와 크기.
 fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
@@ -428,8 +348,8 @@ fn foes(world: &World, show: &Show, alpha: f32) {
         if let Some(t) = dread {
             cue::draw_cross(e, t);
         }
-        let near = cue::glint(e, world.player.body, world.route.ground(&world.line.map));
-        if let Some(t) = near.filter(|_| live && e.motion == combat::Motion::Free) {
+        if let Some(t) = cue::beckons(world, i).filter(|_| live && e.motion == combat::Motion::Free)
+        {
             cue::draw_glint(e, t);
         }
         // 문지기는 몸이 커서 머리 위에 띄운다.
@@ -537,7 +457,6 @@ fn text(s: &str, x: f32, y: f32, size: f32, c: Color) {
 }
 /// 회랑의 문 위에 표지를 거는 높이. 터치 버튼이 커도 그 위로 보인다.
 const SIGN: f32 = 285.;
-const NIGHT: Color = color_u8!(8, 15, 24, 255);
 /// 문 위의 표지.
 #[derive(Clone, Copy, PartialEq)]
 enum Sign {

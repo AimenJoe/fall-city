@@ -86,6 +86,10 @@ impl Fight {
         self.x = b.mid();
         self.y = b.y + b.h * 0.5;
     }
+    /// 한 번이라도 써 본 기술인가.
+    pub fn knows(&self, m: Move) -> bool {
+        self.seen & (1 << m as u32) != 0
+    }
 }
 impl Enemy {
     pub(crate) fn light(&self) -> bool {
