@@ -240,6 +240,8 @@ pub struct Stage {
     pub foes: Vec<Foe>,
     pub slabs: Vec<Slab>,
     pub bells: Vec<Bell>,
+    /// 방에 떠 있는 발판. 칸에 맞지 않아 지형과 따로 둔다.
+    pub ledge: Option<crate::collision::Aabb>,
     pub events: Vec<Event>,
     pub ticks: u64,
     /// 첫 움직임부터 세 종을 울릴 때까지.
@@ -317,6 +319,7 @@ impl Stage {
             foes,
             slabs,
             bells: bells.collect(),
+            ledge: None,
             events: vec![],
             ticks: 0,
             #[cfg(test)]

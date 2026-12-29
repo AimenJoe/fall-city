@@ -1120,17 +1120,24 @@ impl Panel {
             thin(BRASS, 0.8 * k),
             thin(BRASS, 0.),
         );
+        // 망치는 공중 한 번에 날린다. 검과 창은 세 번 이어진다.
+        let (once, thrice) = (
+            "위 + 공격, 바로 점프해 공격",
+            "위 + 공격, 바로 점프해 세 번 공격",
+        );
+        let chase = if pick == 2 {
+            self.device("스틱을 위로 밀고 공격, 바로 점프해 공격", once, once)
+        } else {
+            self.device(
+                "스틱을 위로 밀고 공격, 바로 점프해 세 번 공격",
+                thrice,
+                thrice,
+            )
+        };
         // 먼저 익힐 둘만 크게 둔다. 이름은 싸울 때 화면에 뜨는 기술 이름과 같다.
         self.say("먼저 해 보기", vec2(x, 206.), 18, thin(BRASS, k), false);
         for (j, (name, how)) in [
-            (
-                "띄우기, 공중 추격",
-                self.device(
-                    "스틱을 위로 밀고 공격, 점프하고 공격",
-                    "위 + 공격, 이어서 점프하고 공격",
-                    "위 + 공격, 이어서 점프하고 공격",
-                ),
-            ),
+            ("띄우기, 공중 추격", chase),
             ("쳐내기", "적의 공격이 닿기 직전에 정면으로 공격"),
         ]
         .into_iter()

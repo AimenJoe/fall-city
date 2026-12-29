@@ -768,11 +768,11 @@ impl Panel {
                         crate::enemy::Kind::Patrol | crate::enemy::Kind::Leaper
                     )
             }) {
-                if !learned(Move::Grip) && !learned(Move::Launch) {
-                    return Some(("적 가까이서 아래 + 공격으로 들기", 0));
-                }
                 if !learned(Move::Launch) {
-                    return Some(("위 + 공격으로 적 띄우기", 0));
+                    return Some(("위 + 공격으로 띄우고 바로 점프", 0));
+                }
+                if !learned(Move::Grip) {
+                    return Some(("적 가까이서 아래 + 공격으로 들기", 0));
                 }
                 if !learned(Move::Crash) {
                     return Some(("적을 다른 적 쪽으로 던져 보세요", 0));
@@ -804,6 +804,10 @@ impl Panel {
     }
     fn hint(&self, w: &World) -> (&'static str, Option<usize>) {
         use crate::guide::Step::*;
+        const BACK: (&str, Option<usize>) = ("마지막 거점에서 다시 시작합니다", None);
+        if w.line.hero.down > 0 {
+            return BACK;
+        }
         if w.line.hanging() {
             return (
                 self.device("점프로 줄 놓기", "A   줄 놓기", "Space   줄 놓기"),
@@ -819,6 +823,10 @@ impl Panel {
                 ),
                 Some(4),
             );
+        }
+        // 거점에 선 까닭을 먼저 알린다. 방의 안내는 그다음이다.
+        if self.guide.step(w) == Return {
+            return BACK;
         }
         if w.route.room == Room::A && w.line.hooks < 3 && w.line.focus.steady() {
             // 처음 몇 번 겨누는 동안에는 쏘지 않고 거두는 법도 함께 보인다.
@@ -905,7 +913,7 @@ impl Panel {
                 ),
                 Some(3),
             ),
-            Return => ("마지막 거점에서 다시 시작합니다", None),
+            Return => BACK,
             Route => (Self::goal(w), None),
         }
     }

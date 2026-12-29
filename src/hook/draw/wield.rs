@@ -1,7 +1,7 @@
 //! 겨누거나 던지는 첫 틱에 검이 있던 자리. 벤 뒤 곧바로 던지면 등 뒤의 무기가 한 번에 앞으로 가므로,
 //! 그 사이의 칸을 골라 두세 틱에 걸쳐 지나간다. 줄과 몸의 자리는 첫 틱부터 제자리다.
 use super::cel;
-use crate::hook::Rope;
+use crate::hook::{Rope, Stage};
 use std::f32::consts::{PI, TAU};
 
 /// 이보다 적게 도는 무기는 그대로 둔다.
@@ -80,6 +80,25 @@ impl Wield {
     pub(super) fn keep(&mut self, turn: f32, ran: bool, face: f32) {
         self.last = Some(Last { turn, ran, face });
     }
+    /// 땅에서 줄에 끌려 미끄러진 틱. 0이면 끌려가지 않는다.
+    /// 달리다 끌리면 검이 이미 등 뒤에 있어, 검이 가장 가까운 장에서 시작한다.
+    pub(super) fn drag(&self, n: u8, s: &Stage) -> u8 {
+        let front = cel::blade(cel::DRAG[0].1);
+        let turn = self.last.map_or(front, |l| l.turn);
+        match n {
+            n if s.freeze > 0 => n,
+            _ if !cel::towed(s) => 0,
+            0 => cel::DRAG
+                .into_iter()
+                .min_by(|a, b| {
+                    let near = |c: usize| gap(turn, cel::blade(c));
+                    near(a.1).total_cmp(&near(b.1))
+                })
+                .map_or(1, |c| c.0),
+            16.. => 7,
+            n => n + 1,
+        }
+    }
     /// 지나가는 칸.
     pub(super) fn cell(&self) -> Option<usize> {
         self.plan.last().copied()
@@ -128,6 +147,41 @@ mod tests {
         Rope::Fly {
             tip: Vec2::ZERO,
             aim,
+        }
+    }
+    /// 톡 쳐서 땅을 끌려가는 동안 다리는 뛰지 않고, 무기는 한 장에 크게 돌지 않는다.
+    #[test]
+    fn a_pulled_body_slides_and_never_flaps() {
+        use crate::{input::Actions, scene::Scene, world::World};
+        for start in 100..=116 {
+            let mut w = World::new(Scene::Explore);
+            let mut wield = Wield::default();
+            wield.keep(cel::blade(start), start > 100, 1.);
+            let (mut n, mut cells) = (0, vec![]);
+            for t in 0..60 {
+                w.step(
+                    Actions {
+                        hook: t == 0,
+                        ..Default::default()
+                    },
+                    Default::default(),
+                );
+                n = wield.drag(n, &w.line);
+                assert_eq!(n > 0, cel::towed(&w.line));
+                cells.extend(cel::drag_cell(n));
+            }
+            assert!(cells.len() > 12, "{start} {}", cells.len());
+            // 다 누운 뒤에는 누운 채로 버틴다.
+            assert!(
+                cells[6..].iter().all(|c| matches!(c, 222 | 223)),
+                "{cells:?}"
+            );
+            let mut last = cel::blade(start);
+            for c in cells {
+                let turn = cel::blade(c);
+                assert!(gap(last, turn) < 0.9, "{start} {c} {}", gap(last, turn));
+                last = turn;
+            }
         }
     }
     #[test]
