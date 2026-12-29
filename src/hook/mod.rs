@@ -639,10 +639,11 @@ impl Stage {
                 };
             }
             Rope::Yank { foe, age } => {
+                let ahead = self.serve(self.foes[foe].size().x);
                 let f = &mut self.foes[foe];
                 let up = self.hero.at
                     + if f.wings || self.meet {
-                        BODY * 0.5 + vec2(self.hero.face * T.serve, -4.)
+                        BODY * 0.5 + vec2(ahead, -4.)
                     } else {
                         vec2(BODY.x * 0.5, -16.)
                     };
@@ -690,6 +691,19 @@ impl Stage {
                 };
             }
         }
+    }
+    /// 끌려온 적을 놓을 검 앞자리. 벽 속이면 벽 앞까지만 간다. 그러지 않으면 벽과 몸 사이를 오가며 떤다.
+    fn serve(&self, wide: f32) -> f32 {
+        let h = &self.hero;
+        let free = |d: &f32| {
+            let x = h.at.x + (BODY.x - wide) * 0.5 + h.face * d;
+            self.map.free(vec2(x, h.at.y), vec2(wide, BODY.y - 2.))
+        };
+        // 넓은 적은 벽에 붙은 몸보다 조금 뒤에서부터 재야 든다.
+        let back = ((BODY.x - wide) * 0.5).min(0.);
+        let steps = (T.serve - back) as i32 / 4;
+        let ahead = (0..=steps).map(|n| T.serve - n as f32 * 4.).find(free);
+        h.face * ahead.unwrap_or(T.serve)
     }
     /// 끌려가던 끝에 닿았는가. 닿으면 줄을 놓는다.
     /// 큰 적에게는 몸이 닿을 때고, 땅에서는 매달릴 높이가 아닌 자리에 닿을 때다.
