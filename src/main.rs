@@ -67,6 +67,12 @@ async fn main() {
         let old = panel.page;
         panel.resume = saves.resume_room();
         panel.poll(&mut a, &mut ui);
+        // 손가락이 끊기거나 화면을 벗어나면 갈고리를 쏘지 않고 거둔다.
+        let cut = std::mem::take(&mut panel.cut);
+        if cut {
+            latch.cut_hook();
+            a.hook &= a.hook_held;
+        }
         let mut stored = saves.choose(panel.settings());
         let opened = match ui.begin {
             Some(Begin::Resume) => saves.resume(),
@@ -84,6 +90,7 @@ async fn main() {
             latch = Latch::default();
             acc = 0.;
             world.pending = Default::default();
+            world.line.focus.cancel();
         }
         let prev = scene;
         if ui.train {
@@ -133,6 +140,7 @@ async fn main() {
                 &world.player,
                 &world.enemies,
                 &world.route,
+                world.weapon,
                 world.weapon.tune(Default::default()),
             );
             hook.show.reset(&world.line);
@@ -142,6 +150,7 @@ async fn main() {
             latch = Latch::default();
             acc = 0.;
             world.pending = Default::default();
+            world.line.focus.cancel();
             panel.clear();
         }
         if panel.page != Page::Play || portrait || ui.reset {
@@ -162,7 +171,7 @@ async fn main() {
             world.weapon = panel.weapon;
         }
         if !paused && !rotated {
-            acc += get_frame_time().min(0.1);
+            acc += world.heed(&a, get_frame_time().min(0.1), cut);
         }
         rotated = portrait;
         while acc >= 1. / 60. {
@@ -174,6 +183,7 @@ async fn main() {
             panel.guide.observe(&world);
             acc -= 1. / 60.;
         }
+        let alpha = world.alpha(acc * 60.);
         let t = world.weapon.tune(t);
         if real {
             stored &= saves.keep(&world);
@@ -194,7 +204,7 @@ async fn main() {
             match e {
                 Event::Hit => flash = 0.09,
                 Event::Hurt => flash = 0.12,
-                Event::Parry | Event::Win | Event::Lift | Event::Unlock | Event::Rewind => {}
+                Event::Parry | Event::Win | Event::Lift | Event::Unlock => {}
             }
             if !panel.quiet {
                 sfx.play(e);
@@ -210,6 +220,7 @@ async fn main() {
             panel: &panel,
             show: &hook.show,
             look,
+            alpha,
             flash,
             #[cfg(feature = "dev")]
             lab: scene.spec().tuning.then_some((&lab, scene)),

@@ -3,7 +3,7 @@ use crate::{
     collision::{move_body, Aabb},
     enemy::{Enemy, Kind, Pattern, Phase},
     input::Actions,
-    tuning::{Tuning, AIR_HITS, AIR_POP},
+    tuning::Tuning,
     world::{Event, World, TERRAIN},
 };
 #[derive(Default, Debug, PartialEq, Eq, Clone, Copy)]
@@ -197,7 +197,6 @@ impl World {
                     e.body.y = p.y - e.body.h - 5.;
                 }
                 Motion::Free => {
-                    e.juggled = 0;
                     if let Some(shot) = e.tick(p, &TERRAIN) {
                         self.projectiles.push(shot)
                     }
@@ -212,9 +211,6 @@ impl World {
                     if floor && e.motion == Motion::Air {
                         e.stagger();
                         e.vy = 0.;
-                        if e.doomed {
-                            e.hp = 0;
-                        }
                     }
                 }
             }
@@ -327,28 +323,8 @@ impl World {
                 if self.weapon == Weapon::Hammer {
                     e.hp = e.hp.saturating_sub(1);
                 }
-                // 띄운 적은 체력이 다해도 콤보가 끝날 때까지 남았다가, 부딪히거나 떨어지며 쓰러진다.
-                if (up || follow) && e.light() && e.hp == 0 {
-                    e.hp = 1;
-                    e.doomed = true;
-                }
-                // 망치는 한 대로 날린다. 검과 창은 띄운 채로 벤다.
-                let juggle = follow
-                    && p.aim <= 0
-                    && e.light()
-                    && self.weapon != Weapon::Hammer
-                    && e.juggled + 1 < AIR_HITS;
                 if follow {
                     self.fight.show(Move::Follow, e.body);
-                }
-                if juggle {
-                    e.juggled += 1;
-                    e.send(Motion::Air, p.face * 0.8, -AIR_POP);
-                    p.vy = -AIR_POP;
-                    p.jumping = false;
-                    p.rising = true;
-                    p.link = true;
-                    continue;
                 }
                 if p.aim > 0 && !p.grounded && e.kind != Kind::Dummy {
                     p.vy = -9.;
@@ -472,115 +448,6 @@ mod tests {
             assert!(!w.player.grounded);
             assert_ne!(w.fight.seen & (1 << Move::Follow as u32), 0, "{weapon:?}");
         }
-    }
-    /// 위로 띄우고 따라 뛴 뒤 `gap`틱마다 공격을 누른다.
-    fn air_combo(weapon: Weapon, gap: usize) -> World {
-        let mut w = spar();
-        w.weapon = weapon;
-        w.enemies[0].hp = 9;
-        step(&mut w, swing(-1));
-        wait(&mut w, weapon.tune(Tuning::default()).windup as usize);
-        for n in 0..90 {
-            let mut a = swing(0);
-            a.attack = n % gap == 0;
-            a.jump = n == 0;
-            a.jump_held = true;
-            step(&mut w, a);
-            if w.enemies[0].motion == Motion::Thrown {
-                break;
-            }
-        }
-        w
-    }
-    /// 서두르든 박자를 두든, 띄운 적을 땅에 닿기 전에 세 번 베고 세 번째에 날린다.
-    #[test]
-    fn a_launched_foe_takes_three_air_cuts_and_the_last_throws() {
-        for weapon in [Weapon::Sword, Weapon::Spear] {
-            for gap in [5, 8, 12, 16, 20] {
-                let w = air_combo(weapon, gap);
-                assert_eq!(
-                    (w.enemies[0].motion, w.enemies[0].hp, w.player.grounded),
-                    (Motion::Thrown, 5, false),
-                    "{weapon:?} {gap}"
-                );
-            }
-        }
-        // 망치는 첫 대에 날린다. 띄우기와 한 대가 저마다 두 배다.
-        assert_eq!(air_combo(Weapon::Hammer, 12).enemies[0].hp, 5);
-    }
-    /// 땅에서 두 번 베고 띄운 순찰자를 공중에서 세 번 더 벤다. 체력이 먼저 다해도 콤보는 끊기지 않는다.
-    #[test]
-    fn ground_cuts_flow_into_a_launch_and_a_full_air_combo() {
-        for weapon in [Weapon::Sword, Weapon::Spear] {
-            let mut w = spar();
-            w.weapon = weapon;
-            w.enemies.truncate(1);
-            let (mut launched, mut cuts) = (None, 0);
-            for n in 0..150 {
-                let up = w.player.chain == 2 && launched.is_none();
-                let mut a = swing(if up { -1 } else { 0 });
-                a.attack = n % 6 == 0;
-                a.jump_held = true;
-                let was = w.enemies[0].juggled;
-                let e = &w.enemies[0];
-                if launched.is_none() && e.motion == Motion::Air {
-                    launched = Some(n);
-                    a.jump = true;
-                }
-                step(&mut w, a);
-                cuts += u8::from(w.enemies[0].juggled > was);
-                if w.enemies[0].motion == Motion::Thrown {
-                    cuts += 1;
-                    break;
-                }
-            }
-            assert!(launched.is_some_and(|n| n < 60), "{weapon:?} {launched:?}");
-            assert_eq!(cuts, AIR_HITS, "{weapon:?}");
-            wait(&mut w, 60);
-            assert_eq!(w.enemies[0].hp, 0);
-        }
-    }
-    /// 체력이 다한 채 띄우고 따라가지 않으면 떨어지며 쓰러진다.
-    #[test]
-    fn a_doomed_foe_dies_on_landing() {
-        let mut w = spar();
-        w.enemies.truncate(1);
-        w.enemies[0].hp = 1;
-        step(&mut w, swing(-1));
-        wait(&mut w, 8);
-        assert!(w.enemies[0].hp == 1 && w.enemies[0].motion == Motion::Air);
-        wait(&mut w, 70);
-        assert_eq!(w.enemies[0].hp, 0);
-    }
-    /// 이어 때리지 않으면 떨어져 처음으로 돌아간다. 공중에 가둬 둘 수 없다.
-    #[test]
-    fn juggling_ends_on_the_ground() {
-        let mut w = air_combo(Weapon::Sword, 200);
-        w.enemies.truncate(1);
-        assert_eq!(w.enemies[0].motion, Motion::Free);
-        assert_eq!(w.enemies[0].juggled, 0);
-        assert_eq!(w.enemies[0].hp, 7);
-    }
-    /// 체력이 다한 적도 마지막 한 대에 날아가, 부딪힌 적까지 때리고 쓰러진다.
-    #[test]
-    fn the_last_air_cut_sends_a_dying_foe_into_the_next() {
-        let mut w = spar();
-        w.enemies[1].body.x = 330.;
-        let hp = w.enemies[1].hp;
-        step(&mut w, swing(-1));
-        wait(&mut w, 5);
-        for n in 0..90 {
-            let mut a = swing(0);
-            a.attack = n % 8 == 0 && w.enemies[0].motion == Motion::Air;
-            a.jump = n == 0;
-            a.jump_held = true;
-            // 기다리는 적은 바닥이 아니라 날아오는 길에 둔다.
-            w.enemies[1].body.y = w.enemies[0].body.y;
-            step(&mut w, a);
-        }
-        assert_eq!(w.enemies[0].hp, 0);
-        assert_eq!(w.enemies[1].hp, hp - 1);
-        assert_ne!(w.fight.seen & (1 << Move::Crash as u32), 0);
     }
     #[test]
     fn grab_carry_throw_hits_both_once() {

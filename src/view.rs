@@ -21,13 +21,15 @@ pub struct Frame<'a> {
     pub show: &'a Show,
     /// 위아래로 살피는 정도.
     pub look: f32,
+    /// 지난 틱과 이번 틱 사이에서 지금 그릴 때.
+    pub alpha: f32,
     pub flash: f32,
     #[cfg(feature = "dev")]
     pub lab: Option<(&'a Lab, Scene)>,
 }
 pub fn frame(f: Frame) {
     let (world, panel, show) = (f.world, f.panel, f.show);
-    let (t, look, flash) = (f.tuning, f.look, f.flash);
+    let (t, look, flash, alpha) = (f.tuning, f.look, f.flash, f.alpha);
     clear_background(Color::from_rgba(6, 16, 29, 255));
     let width = panel.width;
     let vh = screen_height() * width / screen_width().max(1.);
@@ -37,30 +39,31 @@ pub fn frame(f: Frame) {
     set_camera(&screen);
     panel.background(world);
     if panel.page != Page::Title {
+        let body = world.seen_body(alpha);
         let mut camera = Camera2D::from_display_rect(view);
         camera.zoom.y *= -1.;
         camera.target.x = 480.;
         if panel.touch {
             camera.target.y += 84.;
             // Reserve thumb space at the room exits without shrinking the player.
-            camera.target.x += panel.thumb_shift(world.player.body.mid());
+            camera.target.x += panel.thumb_shift(body.mid());
         }
         let offset = if world.route.active() && world.route.room != Room::Drill {
-            t.camera * ((432. - world.player.body.y) / 300.).clamp(0., 1.)
+            t.camera * ((432. - body.y) / 300.).clamp(0., 1.)
         } else {
             0.
         };
         camera.target.y += look * 52.;
-        camera.target += show.shake();
-        camera.target.y = camera.target.y.min(world.player.body.y + vh * 0.5 - 90.);
+        camera.target += show.shake(alpha);
+        camera.target.y = camera.target.y.min(body.y + vh * 0.5 - 90.);
         camera.target.y -= offset;
         set_camera(&camera);
         let left = camera.target.x - width * 0.5;
         draw_rectangle(left, 480., width, 260., Color::from_rgba(7, 17, 29, 255));
         art::viaduct(left, width);
-        show.street(&world.line);
+        show.street(&world.line, alpha);
         if world.route.active() {
-            place(world, t);
+            place(world, t, alpha);
         }
         for x in (0..960).step_by(40) {
             draw_line(
@@ -73,19 +76,21 @@ pub fn frame(f: Frame) {
             );
             draw_circle(x as f32 + 20., 197., 3., GOLD);
         }
-        foes(world, show);
+        foes(world, show, alpha);
         for p in &world.projectiles {
-            rect(p.body, if p.reflected { SKYBLUE } else { ORANGE });
-            border(p.body, YELLOW);
+            let body = Aabb {
+                x: p.body.x - p.vx * (1. - alpha),
+                ..p.body
+            };
+            rect(body, if p.reflected { SKYBLUE } else { ORANGE });
+            border(body, YELLOW);
         }
-        if let Some(old) = world.echo.anchor() {
-            if (old.body.x - world.player.body.x).abs() > 8.
-                || (old.body.y - world.player.body.y).abs() > 10.
-            {
+        if let Some(old) = world.echo.seen_anchor(alpha) {
+            if (old.body.x - body.x).abs() > 8. || (old.body.y - body.y).abs() > 10. {
                 show.ghost(old, false);
             }
         }
-        if let Some(ghost) = world.echo.ghost {
+        if let Some(ghost) = world.echo.seen_ghost(alpha) {
             show.ghost(ghost, true);
         }
         if world.fight.timer > 30 {
@@ -103,17 +108,8 @@ pub fn frame(f: Frame) {
                 col,
             );
         }
-        if let Some(back) = world.echo.rewind() {
-            let wash = 0.2 * (back.progress() * std::f32::consts::PI).sin();
-            draw_rectangle(left, -540., width, 1620., Color::new(0.2, 0.1, 0.42, wash));
-            show.rewind(back);
-        } else {
-            show.actor(&world.line, 1.);
-        }
-        if world.echo.guard > 0 {
-            let left = f32::from(world.echo.guard) / f32::from(crate::tuning::RETURN_GUARD);
-            show.guard(world.player.body, left);
-        }
+        let size = vec2(width, vh);
+        show.actor(&world.line, alpha, (camera.target - size * 0.5, size));
         camera.target.y += offset;
         set_camera(&camera);
         if flash > 0. {
@@ -127,8 +123,8 @@ pub fn frame(f: Frame) {
     set_camera(&screen);
     panel.draw(world);
 }
-fn foes(world: &World, show: &Show) {
-    for (i, e) in world.enemies.iter().enumerate() {
+fn foes(world: &World, show: &Show, alpha: f32) {
+    for (i, e) in world.seen_enemies(alpha).iter().enumerate() {
         if e.hp == 0 {
             continue;
         }
@@ -162,7 +158,7 @@ fn foes(world: &World, show: &Show) {
             }
         }
         if matches!(e.kind, Kind::Patrol | Kind::Leaper | Kind::Boss) {
-            show.city_foe(&world.line, i);
+            show.city_foe(&world.line, i, alpha);
         } else {
             let x = b.mid();
             let bot = b.bottom();
@@ -269,7 +265,7 @@ fn text(s: &str, x: f32, y: f32, size: f32, c: Color) {
         },
     );
 }
-fn place(w: &World, t: Tuning) {
+fn place(w: &World, t: Tuning, alpha: f32) {
     use Room::*;
     let r = &w.route;
     art::district(w);
@@ -410,7 +406,7 @@ fn place(w: &World, t: Tuning) {
         draw_circle_lines(226., 438., 30., 2., GOLD);
     }
     if r.room == F {
-        art::belfry(r, w.ticks, t);
+        art::belfry(r, w.ticks as f32 - 1. + alpha, t);
     }
     if r.room == E {
         draw_circle(

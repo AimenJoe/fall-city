@@ -69,9 +69,11 @@ with sync_playwright() as p:
     page.evaluate("padAxes[0]=0")
     page.evaluate("padButtons[0]=false")
     wait("fallCityState.y===432")
-    page.evaluate("padButtons[3]=true")
-    wait("fallCityHook.hanging===1&&fallCityState.windup===6")
+    # The pad holds to aim and hooks on release.
+    page.evaluate("padButtons[3]=true");page.wait_for_timeout(250)
+    assert page.evaluate("fallCityHook.hooks===0&&fallCityHook.hanging===0")
     page.evaluate("padButtons[3]=false")
+    wait("fallCityHook.hanging===1&&fallCityState.windup===6")
     press("[");wait("fallCityState.windup===5")
     print("synthetic browser gamepad",state())
     for number,hp in [(2,4),(3,4),(4,3),(5,20),(6,11)]:
@@ -160,6 +162,22 @@ with sync_playwright() as p:
     assert state()['dash']==0 and state()['uses']==0
     press("Space");hook("fallCityHook.hanging===0&&fallCityHook.vy<0")
     page.screenshot(path=str(ROOT/"tests/hook-smoke.png"))
+    # Holding the button aims in slow time and shoots only on release.
+    hook("fallCityHook.ground===1||fallCityHook.tick>900")
+    def pace():
+        page.wait_for_timeout(300)
+        return page.evaluate("""() => new Promise(done => {const tick=fallCityHook.tick,from=performance.now();
+            setTimeout(() => done((fallCityHook.tick-tick)*1000/60/(performance.now()-from)), 400)})""")
+    shots=page.evaluate("fallCityHook.hooks")
+    page.keyboard.down("i");slow=pace()
+    assert slow<0.75 and page.evaluate("fallCityHook.hooks")==shots,slow
+    page.keyboard.up("i");hook(f"fallCityHook.hooks>{shots}")
+    # Losing the window drops the aim: no late shot, and time runs again.
+    press("Space");page.wait_for_timeout(200);shots=page.evaluate("fallCityHook.hooks")
+    page.keyboard.down("i");page.wait_for_timeout(200);page.evaluate("dispatchEvent(new Event('blur'))")
+    free=pace();page.keyboard.up("i");page.wait_for_timeout(400)
+    assert free>slow and page.evaluate("fallCityHook.hooks")==shots,(slow,free)
+    print("aim in slow time",round(slow,2),round(free,2))
     press("Escape");hook("fallCityHook.paused===1");held=page.evaluate("fallCityHook.tick")
     page.wait_for_timeout(300);assert page.evaluate("fallCityHook.tick")==held
     press("Enter");hook(f"fallCityHook.paused===0&&fallCityHook.tick>{held}")

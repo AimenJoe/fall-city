@@ -21,6 +21,10 @@ pub struct Latch {
     pending: Actions,
 }
 impl Latch {
+    /// 떼지 않고 끊긴 갈고리는 아직 쓰지 않은 누름까지 버린다.
+    pub fn cut_hook(&mut self) {
+        self.pending.hook = false;
+    }
     pub fn push(&mut self, a: Actions) {
         // Continuous steering is independent of the buffered jump edge.
         self.pending.axis = a.axis;

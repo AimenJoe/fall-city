@@ -1,7 +1,7 @@
 //! 결정 0010의 통과 기준을 재는 시험. 재미는 사람이 본다.
 use super::{pilot::Pilot, *};
 /// 천장과 양쪽 벽과 바닥이 있는 빈 방.
-fn hall(w: usize, h: usize, floor: &str) -> String {
+pub(super) fn hall(w: usize, h: usize, floor: &str) -> String {
     let mut rows = vec!["#".repeat(w)];
     for _ in 1..h - 2 {
         rows.push(format!("#{}#", ".".repeat(w - 2)));
@@ -10,11 +10,11 @@ fn hall(w: usize, h: usize, floor: &str) -> String {
     rows.push("#".repeat(w));
     rows.join("\n")
 }
+/// 한 틱 안에 누르고 뗀다. 톡 치기 가운데 가장 짧은 것이다.
 fn press(x: f32, y: f32) -> Input {
     Input {
         stick: vec2(x, y),
         hook: true,
-        hook_held: true,
         ..Default::default()
     }
 }
@@ -311,33 +311,22 @@ fn the_hook_bites_walls_ceilings_planks_and_foes() {
 /// 기준 3. 놓는 순간 속도가 그대로 남고, 0.5초 뒤에도 가로 속도가 남는다.
 #[test]
 fn letting_go_keeps_the_speed() {
-    for jump in [false, true] {
-        let mut s = Stage::with(&hall(90, 12, "........P"));
-        assert!(catch(&mut s, 1., 0.));
-        let hold = Input {
-            hook_held: true,
-            ..push(1., 0.)
-        };
-        // 공중에서 다시 앞 위로 건다.
-        s.step(Input {
-            stick: vec2(0.72, -0.69),
-            hook: true,
-            ..hold
-        });
-        run(&mut s, 24, hold);
-        assert!(s.hanging());
-        let v = s.hero.v;
-        assert!(v.x > T.run, "{v}");
-        s.step(if jump {
-            Input { jump: true, ..hold }
-        } else {
-            push(1., 0.)
-        });
-        assert!(!s.hanging());
-        assert!((s.hero.v.x - v.x).abs() < 0.5, "{v} {}", s.hero.v);
-        run(&mut s, 30, push(0., 0.));
-        assert!(s.hero.v.x > v.x * 0.85, "{v} {}", s.hero.v);
-    }
+    let mut s = Stage::with(&hall(90, 12, "........P"));
+    assert!(catch(&mut s, 1., 0.));
+    // 공중에서 다시 앞 위로 건다.
+    s.step(press(0.72, -0.69));
+    run(&mut s, 24, push(1., 0.));
+    assert!(s.hanging());
+    let v = s.hero.v;
+    assert!(v.x > T.run, "{v}");
+    s.step(Input {
+        jump: true,
+        ..push(1., 0.)
+    });
+    assert!(!s.hanging());
+    assert!((s.hero.v.x - v.x).abs() < 0.5, "{v} {}", s.hero.v);
+    run(&mut s, 30, push(0., 0.));
+    assert!(s.hero.v.x > v.x * 0.85, "{v} {}", s.hero.v);
 }
 /// 톡 치면 매달린 채 남고, 걸린 채 다시 누르면 곧바로 새 자리에 건다.
 #[test]
@@ -393,13 +382,13 @@ fn the_blade_works_while_hanging() {
     }
     assert!(cut);
 }
-struct Dice(u32);
+pub(super) struct Dice(pub u32);
 impl Dice {
-    fn unit(&mut self) -> f32 {
+    pub fn unit(&mut self) -> f32 {
         self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         (self.0 >> 8) as f32 / 16_777_216.
     }
-    fn pick(&mut self, a: f32, b: f32) -> f32 {
+    pub fn pick(&mut self, a: f32, b: f32) -> f32 {
         a + (b - a) * self.unit()
     }
 }

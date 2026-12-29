@@ -94,7 +94,7 @@ fn run(out: &mut String, name: &str, mut w: World, script: Script) {
                 Event::Hurt => 1,
                 Event::Parry => 2,
                 Event::Win => 3,
-                Event::Lift | Event::Rewind => 4,
+                Event::Lift => 4,
                 Event::Unlock => 5,
             }] += 1;
         }

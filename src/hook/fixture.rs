@@ -2,6 +2,7 @@
 use super::*;
 impl Stage {
     pub fn step(&mut self, input: Input) {
+        let fire = self.trigger(&input);
         let h = &mut self.hero;
         // 멈춘 동안에도 누름은 받아 둔다.
         let arm = |on: bool, left: &mut u8, busy: bool| {
@@ -16,8 +17,8 @@ impl Stage {
         if input.jump {
             h.jump_aim = input.stick;
         }
-        if input.hook {
-            h.hook_aim = input.stick;
+        if fire {
+            h.hook_aim = self.stick;
         }
         if input.attack {
             h.cut_aim = input.stick;
@@ -27,16 +28,7 @@ impl Stage {
         if input.attack && h.linkable() && h.swing.is_some() {
             h.attack_buffer = 12;
         }
-        arm(input.hook, &mut h.hook_buffer, busy);
-        // Filter small directional tremors, never delay a fresh flick or release.
-        let old = self.stick;
-        let raw = input.stick;
-        self.stick =
-            if old.length() >= 0.35 && raw.length() >= 0.35 && old.angle_between(raw).abs() < 0.2 {
-                old.lerp(raw, 0.42).normalize_or_zero() * raw.length()
-            } else {
-                raw
-            };
+        arm(fire, &mut h.hook_buffer, busy);
         // On the last frozen tick alpha resumes. Never interpolate back
         // to the position just before contact.
         self.hero.was = self.hero.at;
@@ -56,7 +48,7 @@ impl Stage {
         }
         self.moved |= input.stick != Vec2::ZERO || input.hook || input.jump || input.attack;
         if self.moved && self.done.is_none() {
-            self.clock += 1;
+            self.clock += self.spent();
         }
         if self.hero.down > 0 {
             self.hero.down -= 1;
@@ -71,19 +63,30 @@ impl Stage {
         } else {
             let neutral = input.stick.length() <= 0.2;
             let live = self.stick;
-            if neutral && self.hero.hook_buffer > 0 {
+            if self.hero.hook_buffer > 0 {
                 self.stick = self.hero.hook_aim;
             }
-            self.hooks_tick(input);
-            self.stick = live;
             let mut motion = input;
+            // 겨누는 동안 스틱은 겨누기만 한다. 톡 치는 동안에는 달리던 발을 멈추지 않는다.
+            let rest = self.resting();
+            if rest {
+                motion.stick = Vec2::ZERO;
+                if live.x.abs() > 0.2 && self.hero.swing.is_none() {
+                    self.hero.face = live.x.signum();
+                }
+            }
+            self.hooks_tick(motion.stick);
+            self.stick = live;
+            let was_ground = self.hero.ground;
             if neutral
+                && !rest
                 && self.hero.jump_buffer > 0
                 && (self.hero.ground || self.hero.coyote > 1 || self.hanging())
             {
                 motion.stick = self.hero.jump_aim;
             }
             self.hero_tick(motion);
+            self.rest(was_ground);
             let cut = if neutral && self.hero.attack_buffer > 0 {
                 self.hero.cut_aim
             } else {
@@ -209,7 +212,7 @@ impl Stage {
         } else {
             T.gravity_down
         };
-        self.tension(x);
+        self.tension();
         let h = &mut self.hero;
         if let Some((l, r, top)) = wind {
             let c = h.chest();

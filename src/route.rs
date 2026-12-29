@@ -262,6 +262,7 @@ impl World {
             &self.player,
             &self.enemies,
             &self.route,
+            self.weapon,
             self.weapon.tune(Tuning::default()),
         );
         self.line.hero.was = self.line.hero.at;
@@ -322,9 +323,6 @@ impl World {
     }
     /// 잔상이 종을 칠 예정이거나 방금 쳐서, 지금 문으로 달리면 닫히기 전에 닿는가.
     pub fn echo_opens(&self) -> bool {
-        if self.echo.rewind().is_some() {
-            return self.reaches_gate(self.echo.landing(BELL));
-        }
         let r = &self.route;
         let rung = (r.by_echo && r.chime > 0).then_some(r.chime as usize);
         let open = self.echo.last_strike(BELL).map(gate_shuts).or(rung);
@@ -332,10 +330,7 @@ impl World {
     }
     /// 지금 잔상을 쓰고 곧장 달리면 문이 닫히기 전에 닿는가.
     pub fn echo_would_open(&self) -> bool {
-        self.reaches_gate(self.echo.next_strike(BELL))
-    }
-    fn reaches_gate(&self, landing: Option<(crate::echo::Pose, usize)>) -> bool {
-        landing.is_some_and(|(pose, n)| {
+        self.echo.next_strike(BELL).is_some_and(|(pose, n)| {
             let mut p = self.player.clone();
             p.resume_pose(&pose);
             // 누른 다음 틱부터 달린다고 친다.
@@ -391,7 +386,7 @@ impl World {
             r.apex = r.apex.max(480. - p.body.bottom());
         }
     }
-    pub fn travel(&mut self, a: Actions) {
+    pub fn travel(&mut self, a: Actions, steer: f32) {
         let p = &self.player;
         let x = p.body.mid();
         let r = &mut self.route;
@@ -414,7 +409,7 @@ impl World {
         }
         let upper =
             self.player.grounded && self.player.body.bottom() == 290. && x < 290. && a.axis < 0.;
-        if a.axis * r.held <= 0. {
+        if steer * r.held <= 0. {
             r.held = 0.;
         }
         let left = x <= 22. && a.axis < 0. && r.held == 0.;
@@ -426,7 +421,7 @@ impl World {
             r.reward = true;
             self.events.push(Event::Unlock);
             // 바로 옆이 나가는 문이다. 등을 켜러 온 걸음 그대로 나가지 않게 한다.
-            self.land(a.axis);
+            self.land(steer);
             return;
         }
         if from == E && right {

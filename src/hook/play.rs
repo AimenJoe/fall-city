@@ -19,12 +19,10 @@ impl Play {
         }
         let h = &s.hero;
         let feet = h.at + macroquad::math::vec2(15., 62.);
-        // 되짚어 가는 것은 뛰거나 내려앉는 것이 아니다.
-        let rewinding = w.echo.rewind().is_some();
-        if !rewinding && h.ground && h.was.y < h.at.y {
+        if h.ground && h.was.y < h.at.y {
             s.events.push(Event::Land(feet, w.player.impact));
         }
-        if !rewinding && !h.ground && h.was.y > h.at.y && h.was.y == 418. {
+        if !h.ground && h.was.y > h.at.y && h.was.y == 418. {
             s.events.push(Event::Jump(feet));
         }
         if w.player.attack_age == Some(0) {

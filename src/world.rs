@@ -14,8 +14,6 @@ pub enum Event {
     Win,
     Lift,
     Unlock,
-    /// 잔상으로 되돌아가기 시작했다.
-    Rewind,
 }
 pub const TERRAIN: [Aabb; 3] = [
     Aabb::new(0., 480., 960., 60.),
@@ -31,6 +29,8 @@ pub struct World {
     pub enemies: Vec<Enemy>,
     pub projectiles: Vec<Projectile>,
     pub freeze: u8,
+    /// 맞고 때린 멈춤이 끝났지만 다음 틱이 아직 오지 않았다.
+    pub(crate) halted: bool,
     pub events: Vec<Event>,
     pub ticks: u64,
     pub(crate) pending: Actions,
@@ -59,6 +59,7 @@ impl World {
             enemies: Enemy::squad(spec.foes),
             projectiles: vec![],
             freeze: 0,
+            halted: false,
             events: vec![],
             ticks: 0,
             pending: Actions::default(),
@@ -89,6 +90,7 @@ impl World {
         self.pending.echo |= a.echo;
         if self.freeze > 0 {
             self.freeze -= 1;
+            self.halted = true;
             return;
         }
         if self.player.hp == 0 && self.route.active() {
@@ -98,32 +100,18 @@ impl World {
             return;
         }
         if self.player.hp == 0 || self.cleared {
-            return;
-        }
-        self.ticks += 1;
-        self.fight.timer = self.fight.timer.saturating_sub(1);
-        let t = self.weapon.tune(t);
-        if self.pending.echo {
-            self.pending.echo = false;
-            if self.echo.rewind().is_none() {
-                self.recall();
-            }
-        }
-        // 되짚는 동안 누른 것은 남겨 두었다가 닿는 틱에 쓴다. 적과 문은 멈추지 않는다.
-        if self.rewinding() {
-            self.tether(&mut Actions {
-                echo: true,
-                ..Default::default()
-            });
-            self.enemies_step();
-            self.toll(t);
-            self.resolve_combat(t);
-            self.line.ticks = self.ticks;
-            self.line.sync(&self.player, &self.enemies, &self.route, t);
+            self.line.focus.cancel();
             return;
         }
         let mut a = self.pending;
         self.pending = Actions::default();
+        self.ticks += 1;
+        self.halted = false;
+        self.fight.timer = self.fight.timer.saturating_sub(1);
+        let t = self.weapon.tune(t);
+        if a.echo {
+            self.recall();
+        }
         // Cross only a one-way ledge, never the floor or a wall.
         if a.jump
             && a.drop
@@ -139,6 +127,9 @@ impl World {
             self.player.drop_through();
             a.jump = false;
         }
+        // 겨누는 동안 몸은 스틱을 따르지 않지만, 문은 손을 떼었는지를 알아야 한다.
+        let steer = a.axis;
+        let stood = self.player.grounded;
         self.tether(&mut a);
         self.grip(&mut a);
         let before = self.player.body.bottom();
@@ -152,10 +143,12 @@ impl World {
         self.toll(t);
         self.resolve_combat(t);
         self.line.ticks = self.ticks;
-        self.line.sync(&self.player, &self.enemies, &self.route, t);
+        self.line
+            .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
+        self.line.rest(stood);
         if self.route.active() {
             if self.player.hp > 0 {
-                self.travel(a);
+                self.travel(a, steer);
             }
             return;
         }
