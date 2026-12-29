@@ -861,9 +861,11 @@ impl Panel {
         if w.holding() {
             return Some(("공격으로 던지기  /  아래 + 공격은 찍기", 0));
         }
-        if w.enemies
-            .iter()
-            .any(|e| e.motion == crate::combat::Motion::Air && e.hp > 0)
+        // 되감는 동안에는 그림자가 띄운 적이 아직 멀다.
+        if w.echo.rewind().is_none()
+            && w.enemies
+                .iter()
+                .any(|e| e.motion == crate::combat::Motion::Air && e.hp > 0)
         {
             return Some(("점프로 따라가 공중에서 공격하세요", 1));
         }
