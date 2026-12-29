@@ -489,6 +489,14 @@ impl Panel {
         let (jump, r) = button(self.width, self.large, 1);
         jump.x - r
     }
+    /// 화면의 `p`가 터치 버튼에 가렸는가.
+    pub fn hides(&self, p: Vec2) -> bool {
+        self.touch
+            && (0..5).any(|i| {
+                let (at, r) = button(self.width, self.large, i);
+                (p - at).length() < r
+            })
+    }
     pub fn thumb_shift(&self, x: f32) -> f32 {
         thumb_shift(x, self.width, self.large)
     }
