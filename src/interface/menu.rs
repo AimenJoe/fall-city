@@ -1,5 +1,5 @@
 //! 메뉴의 뼈대: 화면마다 무엇이 어디에 놓이고, 어떻게 고르고, 어떻게 움직이는가.
-//! 왼쪽의 줄 하나에 칸이 매달려 있고, 고른 칸에는 갈고리가 걸린다. 까닭은 docs/decisions/0012-menus.md.
+//! 왼쪽의 줄 하나에 칸이 매달려 있고, 고른 칸에는 갈고리가 걸린다. 까닭은 docs/decisions/0013-menus.md.
 use super::{
     chime::Note, diamond, emblem, line, place_name, ring, Page, Panel, BRASS, ICE, INK, LILAC,
     PLACES, SKILLS,
@@ -1136,7 +1136,7 @@ impl Panel {
                 "회피 중 공격 또는 점프로 연계",
                 "회피 중 공격 또는 점프로 연계",
             ),
-            "잔상은 이전 위치로 돌아가 공격을 반복합니다",
+            "잔상은 지나간 길을 되감고, 되감는 동안 다치지 않습니다",
         ]
         .iter()
         .enumerate()
