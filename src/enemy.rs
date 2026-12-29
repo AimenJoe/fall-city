@@ -132,6 +132,10 @@ pub struct Enemy {
     pub face: f32,
     pub last_attack: u64,
     pub last_echo: u64,
+    /// 떠 있는 동안 공중에서 맞은 수.
+    pub juggled: u8,
+    /// 떠 있는 동안 체력이 다했다. 부딪히거나 떨어지면 쓰러진다.
+    pub doomed: bool,
     pub contacted: bool,
     pub target: f32,
     pub vx: f32,
@@ -155,6 +159,8 @@ impl Enemy {
             face: -1.,
             last_attack: 0,
             last_echo: 0,
+            juggled: 0,
+            doomed: false,
             contacted: false,
             target: x,
             vx: 0.,
