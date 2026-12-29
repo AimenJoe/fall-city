@@ -2009,8 +2009,18 @@ impl Show {
         for y in a.1..=b.1 {
             for x in a.0..=b.0 {
                 let c = Cell(x, y);
-                let at = vec2(x as f32, y as f32) * TILE;
+                let still = vec2(x as f32, y as f32) * TILE;
+                let at = still + self.tremor(s, c);
                 let t = m.get(c);
+                if at != still && matches!(t, Tile::Stone | Tile::Brick) {
+                    // 떨리는 칸 사이로 하늘이 비치지 않게 제자리에도 한 장 깐다.
+                    let p = if t == Tile::Brick {
+                        sheet::BRICK
+                    } else {
+                        sheet::STONE
+                    };
+                    self.cell(p, c, still, color_u8!(150, 160, 170, 255));
+                }
                 let near = |dx: i32, dy: i32| m.get(Cell(x + dx, y + dy));
                 match t {
                     Tile::Air => {}
@@ -2046,7 +2056,10 @@ impl Show {
                     Tile::Slab => {
                         self.cell(sheet::STONE, c, at, color_u8!(255, 244, 214, 255));
                     }
-                    Tile::Stone => self.cell(sheet::STONE, c, at, color_u8!(196, 206, 216, 255)),
+                    Tile::Stone => {
+                        let (off, tone) = self.worn(s, c);
+                        self.cell(sheet::STONE, c, at + off, tone);
+                    }
                     Tile::Brick => self.cell(sheet::BRICK, c, at, color_u8!(214, 206, 206, 255)),
                 }
                 if !t.blocks() {

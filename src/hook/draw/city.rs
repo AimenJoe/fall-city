@@ -1,5 +1,6 @@
 //! 한 화면을 넘어 이어진 도시를 그린다. 보이는 칸만 칠하므로 지도가 커도 그리는 양은 같다.
 use super::*;
+use crate::hook::crumble::{Piece, State};
 /// 주인공은 화면 끝에서 이만큼 안쪽에 늘 있다. 되감거나 튕겨 날아가도 놓치지 않는다.
 const KEEP: Vec2 = vec2(150., 96.);
 /// 화면 밖이라도 이만큼까지는 그린다. 종틀과 적의 그림이 자리보다 크다.
@@ -64,8 +65,161 @@ impl Show {
         for (i, b) in s.bells.iter().enumerate().filter(|(_, b)| near(b.at)) {
             self.bell(s, i, b, alpha);
         }
+        for (p, k) in self.worked(s, left, size) {
+            // 처음 1초에 눈에 띄도록 금은 먼저 빨리 자라고 나중에 천천히 자란다.
+            let k = k.sqrt();
+            if let State::Falling { drop, .. } = p.state {
+                for c in &p.cells {
+                    let at = c.mid() + vec2(-0.5 * TILE, drop - 0.5 * TILE);
+                    self.cell(sheet::STONE, *c, at, WHITE);
+                    fissure(at, *c, 1.);
+                }
+            } else {
+                for c in &p.cells {
+                    let (off, _) = self.worn(s, *c);
+                    fissure(c.mid() - Vec2::splat(TILE * 0.5) + off, *c, k);
+                }
+            }
+        }
+        for q in s.slabs.iter().filter(|q| q.falling) {
+            self.slab(mix(q.was, q.at, alpha), q.size);
+        }
         for w in &self.wrecks {
             self.wreck(w, alpha);
         }
+        self.waves(s);
+    }
+    /// 금이 갔거나 떨어지는, 화면 가까이의 조각.
+    fn worked<'a>(
+        &self,
+        s: &'a Stage,
+        left: Vec2,
+        size: Vec2,
+    ) -> impl Iterator<Item = (&'a Piece, f32)> {
+        let mid = left + size * 0.5;
+        let drop = |p: &Piece| match p.state {
+            State::Falling { drop, .. } => vec2(0., drop),
+            _ => Vec2::ZERO,
+        };
+        let pieces = s.ruin.iter().flat_map(|r| &r.pieces);
+        pieces
+            .map(|p| (p, p.strain()))
+            .filter(move |(p, k)| *k > 0. && p.near(mid - drop(p), size.x * 0.5, size.y * 0.5))
+    }
+    /// 금 간 돌이 떨리는 만큼과 밝기. 성한 돌은 가만히 있다.
+    pub(super) fn worn(&self, s: &Stage, c: Cell) -> (Vec2, Color) {
+        let k = s.ruin.as_ref().map_or(0., |r| r.strain(c));
+        let shake = ((k - 0.45) / 0.55).max(0.);
+        let t = self.time as f32;
+        let off = vec2((t * 1.9).sin(), (t * 2.7).cos()) * shake * 2.2;
+        let light = |v: f32| (v + (255. - v) * k * 0.55) / 255.;
+        (off, Color::new(light(196.), light(206.), light(216.), 1.))
+    }
+    /// 땅이 울리기 전 1초, 딛거나 걸린 자리의 둘레가 점점 크게 떨린다. 이웃한 칸이 엇갈려 들썩여 윗면이 들쭉날쭉해진다.
+    pub(super) fn tremor(&self, s: &Stage, c: Cell) -> Vec2 {
+        let Some((at, k)) = s.ruin.as_ref().and_then(|r| r.alarm) else {
+            return Vec2::ZERO;
+        };
+        let near = 1. - (c.mid() - at).length() / 190.;
+        let t = self.time as f32;
+        let odd = if c.0.rem_euclid(2) == 0 { 1. } else { -1. };
+        let hop = (t * 0.9).sin() * odd * (1.5 + 5.5 * k);
+        vec2((t * 2.3).sin() * (0.8 + 1.6 * k), hop) * near.max(0.).sqrt()
+    }
+    /// 울리기 전의 떨림표. 발밑이나 갈고리의 양옆에 휜 줄이 하나, 둘, 셋으로 는다.
+    fn waves(&self, s: &Stage) {
+        let Some((at, k)) = s.ruin.as_ref().and_then(|r| r.alarm) else {
+            return;
+        };
+        let c = at + vec2(0., if s.hanging() { 18. } else { -18. });
+        let shown = 1 + (k * 3.) as i32;
+        for i in 0..shown.min(3) {
+            let r = 34. + 15. * i as f32 + (self.time as f32 * 1.1 + i as f32).sin() * 2.;
+            for side in [-1., 1.] {
+                let p = |j: i32| {
+                    let a = j as f32 * 0.16;
+                    c + vec2(side * a.cos(), a.sin()) * r
+                };
+                for (w, color) in [(8., INK), (4., color_u8!(240, 246, 248, 255))] {
+                    for j in -3..3 {
+                        let (a, b) = (p(j), p(j + 1));
+                        draw_line(a.x, a.y, b.x, b.y, w, color);
+                        draw_circle(b.x, b.y, w * 0.5, color);
+                    }
+                    draw_circle(p(-3).x, p(-3).y, w * 0.5, color);
+                }
+            }
+        }
+    }
+    /// 울리기 전의 잔돌과 먼지. 땅에서는 튀어 오르고, 걸린 자리에서는 떨어진다. 갈수록 많고 크고 높다.
+    fn quake(&mut self, s: &Stage) {
+        let Some((at, k)) = s.ruin.as_ref().and_then(|r| r.alarm) else {
+            return;
+        };
+        if !self.time.is_multiple_of(if k < 0.4 { 5 } else { 3 }) {
+            return;
+        }
+        let (pale, dust) = (color_u8!(222, 234, 238, 255), color_u8!(178, 196, 204, 255));
+        let (up, wide) = if s.hanging() {
+            (Vec2::Y, 34.)
+        } else {
+            (-Vec2::Y, 78.)
+        };
+        for i in 0..1 + (k * 2.5) as i32 {
+            let side = (self.time as f32 * 1.7 + i as f32 * 2.4).sin() * wide;
+            let from = at + vec2(side, 0.);
+            let (fast, big) = (4.5 + 5. * k, 7. + 6. * k);
+            self.jet(from, up, 0.35, 1, fast, big, pale, Look::Chunk, 30.);
+            self.jet(
+                from,
+                up,
+                0.9,
+                1,
+                1.4 + k,
+                13. + 7. * k,
+                dust,
+                Look::Dust,
+                26.,
+            );
+        }
+    }
+    /// 떨어지기 직전의 돌 밑으로 먼지가 샌다.
+    pub fn crumbs(&mut self, s: &Stage) {
+        self.quake(s);
+        if !self.time.is_multiple_of(5) {
+            return;
+        }
+        let half = self.screen.get() * 0.5;
+        let left = self.mid - half;
+        let loose: Vec<Cell> = self
+            .worked(s, left, half * 2.)
+            .filter(|(p, k)| *k > 0.45 && !matches!(p.state, State::Falling { .. }))
+            .map(|(p, _)| p.cells[self.time as usize * 7 % p.cells.len()])
+            .collect();
+        for c in loose {
+            let from = c.mid() + vec2(0., TILE * 0.5);
+            let stone = color_u8!(150, 170, 180, 255);
+            self.jet(from, Vec2::Y, 0.3, 1, 2., 9., stone, Look::Dust, 26.);
+            self.jet(from, Vec2::Y, 0.2, 1, 3., 4., stone, Look::Chunk, 34.);
+        }
+    }
+}
+/// 금은 짧게 시작해 칸을 가로지른다. 색이 아니라 길이로 읽는다.
+fn fissure(at: Vec2, c: Cell, k: f32) {
+    // 이웃한 칸이 한꺼번에 갈라지지 않게 조금씩 늦춘다.
+    let late = (c.0 * 5 + c.1 * 3).rem_euclid(7) as f32 / 7.;
+    let grown = (k * 1.6 - late * 0.6).clamp(0., 1.);
+    let path = CRACKS[(c.0 + c.1).rem_euclid(2) as usize];
+    let whole = (path.len() - 1) as f32 * grown;
+    let w = 1.6 + 2.6 * grown;
+    for (i, l) in path.windows(2).enumerate() {
+        let part = (whole - i as f32).clamp(0., 1.);
+        if part == 0. {
+            break;
+        }
+        let [a, b] = [l[0], l[1]].map(|p| at + vec2(p.0, p.1));
+        let b = mix(a, b, part);
+        draw_line(a.x, a.y, b.x, b.y, w, INK);
+        draw_circle(b.x, b.y, w * 0.5, INK);
     }
 }
