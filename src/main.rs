@@ -6,6 +6,9 @@ mod interface;
 use interface::Page;
 
 mod collision;
+mod cue;
+#[cfg(test)]
+mod deflect_tests;
 mod echo;
 mod enemy;
 #[cfg(test)]

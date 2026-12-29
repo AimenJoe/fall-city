@@ -2,7 +2,7 @@
 use crate::{
     art,
     collision::Aabb,
-    combat,
+    combat, cue,
     enemy::{Enemy, Kind},
     hook::Show,
     interface::{Page, Panel},
@@ -338,9 +338,14 @@ fn foes(world: &World, show: &Show, alpha: f32) {
             let near = (f32::from(e.age) / 24.).min(1.);
             if e.kind == Kind::Flyer {
                 aim_line(r, near);
-            } else {
+            } else if cue::dread(e).is_none() {
                 omen(r, near);
             }
+        }
+        let dread = cue::dread(e).filter(|_| live);
+        if let Some(t) = dread {
+            cue::draw_doom(e.landing(), t);
+            cue::draw_dread(e, t);
         }
         if let Some(r) = e.danger().filter(|_| live) {
             strike(r);
@@ -375,6 +380,14 @@ fn foes(world: &World, show: &Show, alpha: f32) {
         }
         if e.motion == combat::Motion::Held {
             continue;
+        }
+        cue::draw_daze(e, world.ticks as f32 + alpha);
+        if let Some(t) = dread {
+            cue::draw_cross(e, t);
+        }
+        let near = cue::glint(e, world.player.body, world.route.ground(&world.line.map));
+        if let Some(t) = near.filter(|_| live && e.motion == combat::Motion::Free) {
+            cue::draw_glint(e, t);
         }
         // 문지기는 몸이 커서 머리 위에 띄운다.
         let bar = if e.kind == Kind::Boss {

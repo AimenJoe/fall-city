@@ -1165,7 +1165,7 @@ impl Panel {
         self.say("먼저 해 보기", vec2(x, 206.), 18, thin(BRASS, k), false);
         for (j, (name, how)) in [
             ("띄우기, 공중 추격", chase),
-            ("쳐내기", "적의 공격이 닿기 직전에 정면으로 공격"),
+            ("쳐내기", "적이 빛날 때 적 쪽으로 회피, 또는 정면으로 공격"),
         ]
         .into_iter()
         .enumerate()
@@ -1192,7 +1192,7 @@ impl Panel {
                 "아래 베기 도약",
                 self.device("공중에서 아래로 밀고 공격", air, air),
             ),
-            ("회피 반격", "회피한 뒤 바로 공격하면 적에게 돌진"),
+            ("회피 반격", "적의 공격이 빗나간 뒤 공격하면 돌진"),
         ]
         .into_iter()
         .enumerate()

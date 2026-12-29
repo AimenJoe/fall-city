@@ -6,6 +6,7 @@ use super::{
 };
 use crate::{
     combat::Motion,
+    cue,
     enemy::{Enemy, Kind, Pattern, Phase},
     world::World,
 };
@@ -17,6 +18,8 @@ struct Seen {
     flash: u8,
     fallen: u16,
     flung: bool,
+    /// 이번 공격의 별을 이미 알렸다.
+    glinted: bool,
 }
 pub struct Play {
     pub show: Show,
@@ -105,6 +108,19 @@ impl Play {
         if s.ticks == 0 {
             self.show.reset(s);
             self.seen.clear();
+        }
+        for (e, old) in w.enemies.iter().zip(&mut self.seen) {
+            let at = vec2(e.body.mid(), e.body.y);
+            if e.hp > 0 && cue::dread(e).is_some_and(cue::thumps) {
+                s.events.push(Event::Dread(at));
+            }
+            if !e.parries() {
+                old.glinted = false;
+            } else if !old.glinted && cue::glint(e, w.player.body, w.route.ground(&s.map)).is_some()
+            {
+                old.glinted = true;
+                s.events.push(Event::Glint(at));
+            }
         }
         // 소리는 규칙이 내던 것만 낸다.
         for e in cast(&mut self.seen, &w.enemies, s) {

@@ -15,28 +15,28 @@ const GROUND: [(Kind, Pattern, [f32; 3]); 5] = [
     (Kind::Boss, Pattern::Double, [60., 90., 125.]),
     (Kind::Boss, Pattern::Rush, [90., 160., 240.]),
 ];
-fn dodge(axis: f32) -> Actions {
+pub(crate) fn dodge(axis: f32) -> Actions {
     Actions {
         dodge: true,
         axis,
         ..Default::default()
     }
 }
-fn push(axis: f32) -> Actions {
+pub(crate) fn push(axis: f32) -> Actions {
     Actions {
         axis,
         ..Default::default()
     }
 }
 /// 멈춘 틱을 건너뛰고 한 틱.
-fn step(w: &mut World, a: Actions) {
+pub(crate) fn step(w: &mut World, a: Actions) {
     w.step(a, Tuning::default());
     while w.freeze > 0 {
         w.step(push(a.axis), Tuning::default());
     }
 }
 /// `x`에 선 나와, `gap`만큼 떨어져 막 예고를 시작한 적 하나.
-fn duel(kind: Kind, pattern: Pattern, gap: f32, x: f32) -> World {
+pub(crate) fn duel(kind: Kind, pattern: Pattern, gap: f32, x: f32) -> World {
     let mut w = World::new(Scene::Patrol);
     w.player.body.x = x - w.player.body.w * 0.5;
     let mut e = Enemy::new(kind, 0.);
@@ -54,7 +54,7 @@ fn duel(kind: Kind, pattern: Pattern, gap: f32, x: f32) -> World {
     w
 }
 /// 가만히 서 있으면 맞는 틱.
-fn lands(w: &World) -> u8 {
+pub(crate) fn lands(w: &World) -> u8 {
     let e = &w.enemies[0];
     let mut w = duel(
         e.kind,
@@ -227,7 +227,8 @@ fn backing_off_once_outlasts_the_double_swing() {
 fn a_cut_after_passing_turns_to_the_foe() {
     for wait in 9..=20 {
         let mut w = duel(Kind::Patrol, Pattern::Swipe, 80., 480.);
-        let press = lands(&w) - 2;
+        // 쳐내기에는 이르게 눌러 지나친다.
+        let press = lands(&w) - 18;
         let hp = w.enemies[0].hp;
         for n in 0..press + wait + 22 {
             step(
@@ -408,5 +409,37 @@ fn a_bare_evade_flows_into_a_cut_or_a_jump() {
             });
             assert!(done, "{wait} {jump}");
         }
+    }
+}
+/// 문지기의 예고를 보고 물러난 손은, 언제 베어도 아직 안 끝난 공격 속으로 파고들지 않는다.
+/// 헛친 뒤에는 파고들어 벤다.
+#[test]
+fn a_riposte_waits_out_the_gatekeeper() {
+    for pattern in [Pattern::Slam, Pattern::Double] {
+        let mut cut = 0;
+        for gap in [60., 90., 120.] {
+            for react in [14, 20, 27] {
+                for wait in 2..=40 {
+                    let mut w = duel(Kind::Boss, pattern, gap, 480.);
+                    let hp = w.enemies[0].hp;
+                    for n in 0..90 {
+                        step(
+                            &mut w,
+                            Actions {
+                                dodge: n == react,
+                                attack: n == react + wait,
+                                ..Default::default()
+                            },
+                        );
+                        if w.enemies[0].phase == Phase::Recover && w.player.attack_age.is_none() {
+                            break;
+                        }
+                    }
+                    assert_eq!(w.player.hp, 6, "{pattern:?} {gap} {react} {wait}");
+                    cut += u32::from(w.enemies[0].hp < hp);
+                }
+            }
+        }
+        assert!(cut > 40, "{pattern:?} {cut}");
     }
 }

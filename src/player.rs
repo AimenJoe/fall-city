@@ -1,4 +1,9 @@
-use crate::{collision::Aabb, ground::Ground, input::Actions, tuning::Tuning};
+use crate::{
+    collision::Aabb,
+    ground::Ground,
+    input::Actions,
+    tuning::{Tuning, DEFLECT, DEFLECT_GUARD, HASTY, PATIENCE},
+};
 /// 회피가 몸을 옮기는 길.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Evade {
@@ -29,12 +34,20 @@ pub struct Player {
     buffered_aim: i8,
     pub dash_cut: bool,
     pub evade: Evade,
+    /// 앞으로 피하는 몸이 공격을 쳐낼 수 있는 남은 틱.
+    pub brace: u8,
+    /// 회피를 마지막으로 누른 뒤 지난 틱.
+    calm: u8,
+    /// 그때 서두르지 않고 눌렀다.
+    steady: bool,
     /// 이번에 물러나다 벽이나 발판 끝에 막혔다.
     pub(crate) cornered: bool,
     /// 되받아칠 수 있는 남은 틱.
     pub(crate) slip: u8,
-    /// 파고들 때 앞의 적까지 남은 거리. 적을 지나쳐 가지 않는다.
+    /// 파고들거나 쳐내려 할 때 앞의 적까지 남은 거리. 적을 지나쳐 가지 않는다.
     pub(crate) leash: f32,
+    /// 앞의 문지기가 아직 치는 중이다. 다 물러난 뒤 그 자리에서 벤다.
+    pub(crate) wary: bool,
     pub link: bool,
     /// 띄우는 베기가 닿을 때까지 맡아 둔 점프.
     pub(crate) leap: bool,
@@ -71,9 +84,13 @@ impl Player {
             buffered_aim: 0,
             dash_cut: false,
             evade: Evade::Ahead,
+            brace: 0,
+            calm: u8::MAX,
+            steady: true,
             cornered: false,
             slip: 0,
             leash: f32::INFINITY,
+            wary: false,
             link: false,
             leap: false,
             spring: 0,
@@ -155,7 +172,8 @@ impl Player {
     }
     /// 물러나는 앞 절반. 이때 누른 공격은 다 물러날 때까지 맡아 둔다.
     fn recoils(&self, t: Tuning) -> bool {
-        self.evade == Evade::Back && self.dash > t.back_ticks / 2
+        let left = if self.wary { 0 } else { t.back_ticks / 2 };
+        self.evade == Evade::Back && self.dash > left
     }
     /// 회피한 바로 뒤. 물러났으면 파고들며 베고, 지나쳤으면 돌아서서 벤다.
     pub(crate) fn slips(&self) -> bool {
@@ -163,7 +181,7 @@ impl Player {
     }
     /// 방금 시작한 베기를 파고들며 베는 것으로 바꾼다.
     pub(crate) fn lunge(&mut self, t: Tuning) {
-        self.slip = 0;
+        (self.slip, self.brace) = (0, 0);
         self.evade = Evade::Lunge;
         self.dash = t.windup + t.active;
         self.dash_cut = true;
@@ -174,6 +192,28 @@ impl Player {
     /// 회피로 맞지 않는 동안.
     pub(crate) fn slides(&self, t: Tuning) -> bool {
         self.dash_invul > 0 && self.cooldown + t.dash_invul > t.dash_cooldown
+    }
+    fn leash_left(&self) -> f32 {
+        if self.face < 0. {
+            self.leash
+        } else {
+            f32::INFINITY
+        }
+    }
+    fn leash_right(&self) -> f32 {
+        if self.face > 0. {
+            self.leash
+        } else {
+            f32::INFINITY
+        }
+    }
+    /// 공격을 쳐냈다. 그 자리에 서서 바로 벨 수 있다.
+    pub(crate) fn deflected(&mut self) {
+        (self.dash, self.brace, self.slip) = (0, 0, 0);
+        self.vx = 0.;
+        self.dash_invul = self.dash_invul.max(DEFLECT_GUARD);
+        self.cooldown = self.cooldown.min(8);
+        self.calm = u8::MAX;
     }
     /// 뒤는 보이지 않는다. 물러나다 발 디딜 데가 없으면 그 앞에서 멈춘다.
     pub(crate) fn stay_on(&mut self, was: Aabb) {
@@ -233,7 +273,7 @@ impl Player {
         self.vx = if self.body.mid() < origin { -5. } else { 5. };
         self.vy = -5.;
         self.cancel();
-        self.slip = 0;
+        (self.slip, self.brace) = (0, 0);
         self.dash = 0;
         true
     }
@@ -250,6 +290,14 @@ impl Player {
         self.cooldown = self.cooldown.saturating_sub(1);
         self.dash_invul = self.dash_invul.saturating_sub(1);
         self.slip = self.slip.saturating_sub(1);
+        self.brace = self.brace.saturating_sub(1);
+        self.calm = self.calm.saturating_add(1);
+        // 마구 누르는 손은 쳐내지 못한다. 때를 보고 한 번 눌러야 한다.
+        let poised = self.calm >= PATIENCE;
+        if a.dodge {
+            self.calm = 0;
+            self.steady = poised;
+        }
         if self.grounded {
             self.coyote = t.coyote
         } else {
@@ -329,6 +377,11 @@ impl Player {
         {
             self.evade = self.way(a.axis, t).0;
             self.cornered = false;
+            self.brace = match (self.evade, self.steady) {
+                (Evade::Back | Evade::Lunge, _) => 0,
+                (_, true) => DEFLECT,
+                _ => HASTY,
+            };
             if self.evade == Evade::Carry {
                 self.vx = self.vx.signum() * self.vx.abs().max(t.dash_speed);
                 self.vy = self.vy.min(0.);
@@ -401,7 +454,8 @@ impl Player {
                 Evade::Carry => self.vx,
                 Evade::Lunge => {
                     let pace = t.lunge / f32::from(t.windup + t.active);
-                    self.face * pace.min(self.leash)
+                    let most = if self.wary { 0. } else { self.leash };
+                    self.face * pace.min(most)
                 }
             };
             self.vy = if self.evade == Evade::Carry {
@@ -453,6 +507,10 @@ impl Player {
                 t.gravity
             };
             self.vy = (self.vy + g).min(18.);
+        }
+        if self.brace > 0 {
+            // 칠 참인 적 앞에서 버틴다.
+            self.vx = self.vx.clamp(-self.leash_left(), self.leash_right());
         }
         self.vy = self.vy.max(ground.top() - self.body.y);
         self.impact = self.vy;

@@ -76,6 +76,18 @@ pub const REWIND: u8 = 20;
 /// 돌아온 뒤에도 이 틱 동안은 맞지 않는다. 적 한가운데로 돌아와도 한 번은 피할 수 있다.
 pub const RETURN_GUARD: u8 = 18;
 
+/// 앞으로 피하며 쳐낼 수 있는 틱. 이보다 일찍 누르면 그냥 지나친다.
+pub const DEFLECT: u8 = 14;
+/// 앞서 누른 회피에서 이만큼 지나지 않아 또 누르면, 쳐낼 수 있는 틱이 `HASTY`로 준다.
+pub const PATIENCE: u8 = 45;
+pub const HASTY: u8 = 3;
+/// 쳐내면 적이 이만큼 비틀거린다. 검으로 맞부딪치면 때가 더 짧은 대신 더 오래 비틀거린다.
+pub const DAZE: u8 = 40;
+pub const CLASH: u8 = 66;
+/// 쳐낸 바로 뒤에 맞지 않는 틱.
+pub const DEFLECT_GUARD: u8 = 14;
+/// 닿기 이만큼 앞에서 쳐낼 때를 알리는 별이 번쩍인다.
+pub const GLINT: u8 = 28;
 /// 회피하는 몸의 양옆으로 이만큼까지 온 공격은 스친 것으로 친다.
 pub const BRUSH: f32 = 48.;
 /// 띄운 적은 공중에서 이만큼 벤다. 마지막 한 대가 날려 버린다.
