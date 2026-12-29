@@ -7,7 +7,7 @@ from followups import *
 from scarf import flutter
 from cling import cling, SWINGS, CUTS, READY
 from tumble import tumble, AIR, FLOOR, MEET
-from cuts import cut as alternate, throwing, tip
+from cuts import cut as alternate, body, swing, throwing, tip
 
 CLING = 141
 LYING = AIR + FLOOR
@@ -63,7 +63,45 @@ TURNOVER = [
     # Landing at a run with the sword still overhead: it falls through the front.
     (31, (0.3, -0.18, -0.06), -20),
 ]
-COUNT = OVER + len(TURNOVER)
+# An attack knocked away on the way in. The blade is already hooked under it and lifting on
+# the tick the sparks fly, then it carries on over the head. Where the hand is from the
+# shoulder, the blade, then the body: forward, up, lean, chest, hips, rear heel, front boot.
+CATCH = OVER + len(TURNOVER)
+KNOCK = [
+    ((-4, 0.6, -44), (0.13, 0.7, 13, 22, 16, 34, 0.45)),
+    ((-46, 0.68, -86), (0.09, 0.79, -5, 34, 18, 40, 0.42)),
+    ((-88, 0.66, -128), (0.03, 0.8, -11, 26, 10, 28, 0.36)),
+    ((22, 0.56, -6), (0.02, 0.76, 6, -4, -2, 10, 0.31)),
+]
+# The same in the air, then a run with the blade gone over the shoulder, then the slide in
+# with the point kept low ahead. The last one starts that slide with the sword still behind.
+HOOKS = [
+    (26, (0.5, -0.12, 0.03), -44),
+    (27, (0.42, -0.14, 0.36), -84),
+    (28, (0.44, -0.15, -0.2), -6),
+    (12, (-0.36, -0.2, 0.1), 196),
+    (71, (0.27, -0.2, -0.36), 27),
+    (72, (0.26, -0.2, -0.32), 20),
+    (73, (0.24, -0.2, -0.26), 11),
+    (74, (0.24, -0.2, -0.26), 9),
+    (75, (0.25, -0.2, -0.27), 12),
+    (76, (0.27, -0.19, -0.32), 21),
+    (77, (0.29, -0.16, -0.35), 28),
+    (71, (0.12, -0.22, -0.3), 56),
+    # The first ticks of a step back: from behind, from low ahead, from over the shoulder.
+    (62, (0.04, -0.22, -0.3), 84),
+    (63, (0.24, -0.2, -0.3), 22),
+    (62, (0.3, -0.2, -0.2), -10),
+    (62, (0.12, -0.2, 0.36), -106),
+    # A slide in that starts from rest takes the sword back past the hip.
+    (71, (-0.04, -0.22, -0.22), 98),
+    # Running with the hook drawn, seven steps where the sword still comes past the hip.
+    *[(106 + k, (-0.02, -0.22, -0.24), 95) for k in range(7)],
+]
+# On the floor with the fist still up on the rope: soles flat, then the same twelve frames of
+# the hanging cut over planted boots.
+STAND = CATCH + len(KNOCK) + len(HOOKS)
+COUNT = STAND + 1 + CUTS
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16
 
@@ -85,15 +123,41 @@ def carried(pose, spot, blade, moving=True):
     return B
 
 
+def knock(k):
+    (way, reach, blade), (x, z, lean, yaw, turn, heel, front) = KNOCK[k]
+    B = body(0, x, z, lean, yaw, turn)
+    legs(B, -1, boot(-1, -0.43, 0, heel))
+    legs(B, 1, boot(1, front))
+    # The free arm swings back as the sword goes up.
+    s = [0.75, 1, 0.8, 0.25][k]
+    swing(B, way, reach, blade, (0.395 - 0.75 * s, 0.123 + 0.16 * s, -0.18 - 0.16 * s))
+    flutter(B, 0.8 * k, [30, 38, 24, 12][k], 24)
+    return B
+
+
+def planted(k):
+    """The hanging cut with the boots on the floor. The hips stay where they hung."""
+    B = move(CLING + SWINGS + k)
+    legs(B, -1, boot(-1, -0.27, 0, 13))
+    legs(B, 1, boot(1, 0.2))
+    return B
+
+
 def move(i):
-    if i >= OVER:
+    if i > STAND:
+        return planted(i - STAND - 1)
+    if CATCH + len(KNOCK) <= i < STAND:
+        return carried(*HOOKS[i - CATCH - len(KNOCK)])
+    if CATCH <= i < STAND:
+        return knock(i - CATCH)
+    if OVER <= i < STAND:
         j = i - OVER
         return carried(*TURNOVER[j], moving=not 5 <= j < 8)
-    if i >= SIT:
+    if SIT <= i < STAND:
         return tumble(LYING + i - SIT)
     if AIMS <= i < ROUND:
         return cling(SWINGS + CUTS + i - AIMS)
-    land = i - LAND if i >= LAND else None
+    land = 3 if i == STAND else i - LAND if i >= LAND else None
     drag = i - DRAG if DRAG <= i < LAND else None
     if drag is not None or land is not None:
         i = 100
@@ -313,12 +377,12 @@ def move(i):
             boot(1, [0.42, 0.58, 0.72, 0.69][drag], 0, [-5, -13, -22, -19][drag]),
         ]
     if land is not None:
-        z, lean, x = [(0.86, 3, -0.01), (0.76, 5, -0.03), (0.68, 5, -0.05)][land]
-        yaw = [-30, -20, -9][land]
-        turn = [-12, -10, -8][land]
+        z, lean, x = [(0.86, 3, -0.01), (0.76, 5, -0.03), (0.68, 5, -0.05), (0.885, 1, 0)][land]
+        yaw = [-30, -20, -9, -26][land]
+        turn = [-12, -10, -8, -10][land]
         boots = [
-            boot(-1, [-0.2, -0.32, -0.4][land], 0, [30, 14, 3][land]),
-            boot(1, [0.17, 0.27, 0.33][land], 0, [24, 4, 0][land]),
+            boot(-1, [-0.2, -0.32, -0.4, -0.27][land], 0, [30, 14, 3, 6][land]),
+            boot(1, [0.17, 0.27, 0.33, 0.19][land], 0, [24, 4, 0, 0][land]),
         ]
     if skid is not None:
         # The face already points the new way. Both soles still bite the old one.
@@ -427,11 +491,11 @@ def move(i):
             pitch = [71, 112, 146, 141][drag]
         if land is not None:
             target = (
-                shoulder + V([(-0.29, -0.1, -0.46), (-0.12, -0.19, -0.43), (0.13, -0.17, -0.41)][land])
+                shoulder + V([(-0.29, -0.1, -0.46), (-0.12, -0.19, -0.43), (0.13, -0.17, -0.41), (-0.27, -0.12, -0.46)][land])
                 if j < 0
-                else V([(0.07, 0.05, 1.95), (17 / 42, 0.05, 67 / 42), (21 / 42, 0.06, 55 / 42)][land])
+                else V([(0.07, 0.05, 1.95), (17 / 42, 0.05, 67 / 42), (21 / 42, 0.06, 55 / 42), (0.07, 0.05, 1.95)][land])
             )
-            pitch = [100, 82, 58][land]
+            pitch = [100, 82, 58, 98][land]
         if stop is not None:
             target = shoulder + V(
                 [(-0.3, -0.22, -0.4), (-0.17, -0.2, -0.27), (0.12, -0.18, -0.27), (0.26, -0.13, -0.37)][stop]
@@ -454,13 +518,13 @@ def move(i):
         B["Forearm." + side] = link(elbow, wrist)
         B["Hand." + side] = at(wrist, -14 if j < 0 else 33, pitch if j < 0 else 12, 8)
         if land is not None and j > 0:
-            B["Hand.L"] = at(wrist, [0, 12, 24][land], [-90, -52, -18][land], [0, 3, 6][land])
+            B["Hand.L"] = at(wrist, [0, 12, 24, 0][land], [-90, -52, -18, -90][land], [0, 3, 6, 0][land])
     if soar is not None:
         flutter(B, 1.2 * soar, 20, 24)
     elif drag is not None:
         flutter(B, 0.8 * drag, -14, 26)
     elif land is not None:
-        flutter(B, 0.9 * land, [30, 40, 22][land], 22)
+        flutter(B, 0.9 * land, [30, 40, 22, 18][land], 22)
     elif stop is not None:
         flutter(B, 0.9 + 0.8 * stop, [-14, 19, 27, 17][stop], 26)
     elif skid is not None:

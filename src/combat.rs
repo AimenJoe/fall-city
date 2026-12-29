@@ -70,9 +70,15 @@ pub struct Fight {
     pub x: f32,
     pub y: f32,
 }
+/// 싸움의 표시가 떠 있는 틱.
+const SHOWN: u8 = 43;
 impl Fight {
+    /// 이번 틱에 `m`을 했는가.
+    pub fn just(&self, m: Move) -> bool {
+        self.timer == SHOWN && self.last == m
+    }
     pub(crate) fn show(&mut self, m: Move, b: Aabb) {
-        self.timer = 43;
+        self.timer = SHOWN;
         self.last = m;
         self.seen |= 1 << m as u32;
         self.x = b.mid();
