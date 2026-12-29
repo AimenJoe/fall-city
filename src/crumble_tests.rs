@@ -378,7 +378,7 @@ fn a_trying_hand_is_seldom_tossed() {
     let rate = |n: u32| n as f32 / 120.;
     let tossed = rate(all.iter().map(|t| t.0).sum());
     let fought: u32 = all.iter().map(|t| t.1).sum();
-    println!("60초에 땅이 울린 수 {tossed:.2}, 적 옆에서 {fought}");
+    println!("60초에 땅이 울린 수 {tossed:.2}, 적과 {fought}");
     // 규칙을 고치기 전에는 4.4번과 68번이었다.
     assert!(tossed < 3. && fought <= 4);
 }
