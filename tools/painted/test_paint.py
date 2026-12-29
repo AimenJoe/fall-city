@@ -85,6 +85,21 @@ class Paint(unittest.TestCase):
                 paint.build(im, SPEC)
             self.assertIn(word, str(why.exception))
 
+    def test_a_mottled_body_is_not_guessed(self):
+        board = np.array(sheet(star=False))
+        navy = (board[..., :3] == paint.rgb(NAVY)).all(2)
+        worn = navy & (np.random.default_rng(1).random(navy.shape) > 0.002)
+        board[worn, :3] = (70, 62, 52)
+        board = Image.fromarray(board)
+        with self.assertRaises(paint.Refused) as why:
+            paint.build(board, SPEC)
+        self.assertIn("nudge", str(why.exception))
+        w, h = board.size
+        pins = {name: [w * (2 * c + 1) / 6, h * (2 * r + 1) / 4] for name, c, r in SPEC["poses"]}
+        got = paint.build(board, {**SPEC, "nudge": {**pins, "eye": [pins["aim"][0] - 40, pins["aim"][1]]}})
+        self.assertLess(got["eye"][0], 0)
+        self.assertEqual(got["eye"][1], 0)
+
     def test_prompts_are_whole(self):
         for piece in paint.PIECES:
             text = paint.prompt(piece)

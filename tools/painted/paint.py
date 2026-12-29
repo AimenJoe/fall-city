@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""나노바나나에서 받은 그림을 게임 그림으로 바꾼다. numpy, scipy, pillow가 필요하다.
+"""그림 생성 앱에서 받은 그림을 게임 그림으로 바꾼다. numpy, scipy, pillow가 필요하다.
 
   paint.py prompt flyer              붙여 넣을 프롬프트를 찍는다
-  paint.py take 받은그림.png flyer    검사하고, 원본을 WebP로 들이고, 굽는다
+  paint.py take 받은그림.png flyer "만든 앱"   검사하고, 원본을 WebP로 들이고, 굽는다
   paint.py bake                      들여 둔 원본에서 게임 그림과 표를 다시 굽는다
   paint.py look flyer 폴더           게임 크기로 밝은 데, 어두운 데, 흑백, 색약으로 본다
   paint.py tile 벽.png 폴더          이어 붙이는 무늬의 이음매를 잰다
@@ -142,7 +142,11 @@ def blob(a, code, loose=34):
     lab, n = nd.label(hit)
     if n == 0:
         return None
-    k = 1 + int(np.argmax(nd.sum(hit, lab, np.arange(1, n + 1))))
+    area = nd.sum(hit, lab, np.arange(1, n + 1))
+    k = 1 + int(np.argmax(area))
+    # 얼룩진 몸통은 작은 조각만 잡힌다. 그 가운데는 자세마다 달라 몸이 흔들린다.
+    if area[k - 1] < (a[..., 3] > 0.8).sum() * 0.01:
+        return None
     y, x = nd.center_of_mass(lab == k)
     return x, y
 
@@ -173,7 +177,8 @@ def build(image, spec):
     for name, a in poses.items():
         pin = spec["nudge"].get(name) or blob(a, spec["anchor"])
         if pin is None:
-            raise Refused(f"'{name}'에서 몸통 색({spec['anchor']})을 찾지 못했다. pieces.json의 nudge에 자리를 적는다")
+            raise Refused(f"'{name}'에서 몸통 색({spec['anchor']})을 한 덩어리로 찾지 못했다. "
+                          "pieces.json의 nudge에 모든 자세에 있는 한 점의 자리를 적는다")
         pins[name] = pin
     reach = [0, 0, 0, 0]
     for name, a in poses.items():
@@ -250,7 +255,7 @@ def bake():
     return some
 
 
-def take(path, piece):
+def take(path, piece, app):
     spec = PIECES[piece]
     image = Image.open(path)
     got = build(image, spec)
@@ -262,7 +267,7 @@ def take(path, piece):
         "size": list(image.size),
         "bytes": Path(path).stat().st_size,
         "chunks": chunks(Path(path)),
-        "made_with": "Google Nano Banana (Gemini app)",
+        "made_with": app,
     }
     (SOURCE / f"{piece}.json").write_text(json.dumps(note, ensure_ascii=False, indent=2) + "\n")
     bake()
@@ -347,7 +352,7 @@ def main(args):
     if args[:1] == ["prompt"]:
         print(prompt(args[1]), end="")
     elif args[:1] == ["take"]:
-        got, note = take(args[1], args[2])
+        got, note = take(args[1], args[2], args[3])
         print(f"{args[2]}: 배율 {got['scale']:.2f}, 눈 {got['eye']}, 버린 조각 {got['dropped']}")
         print("출처 덩어리", note["chunks"], "png", (ART / f"{args[2]}.png").stat().st_size, "바이트")
     elif args == ["bake"]:
@@ -365,4 +370,4 @@ if __name__ == "__main__":
     try:
         main(sys.argv[1:])
     except Refused as why:
-        raise SystemExit(f"다시 받기: {why}")
+        raise SystemExit(f"멈춤: {why}")
