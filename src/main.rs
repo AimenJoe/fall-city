@@ -44,6 +44,8 @@ fn config() -> Conf {
         window_resizable: true,
         // 개발판에서 먼저 폰의 촘촘한 화면을 그대로 쓴다.
         high_dpi: cfg!(feature = "dev"),
+        // Android의 내비게이션 막대를 숨긴다. Cargo.toml의 fullscreen은 상태 막대만 맡는다.
+        fullscreen: cfg!(target_os = "android"),
         ..Default::default()
     }
 }
