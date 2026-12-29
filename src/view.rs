@@ -3,7 +3,7 @@ use crate::{
     art,
     collision::Aabb,
     combat,
-    enemy::Kind,
+    enemy::{Enemy, Kind},
     hook::Show,
     interface::{Page, Panel},
     painted,
@@ -97,6 +97,22 @@ pub fn frame(f: Frame) {
 }
 const INK: Color = Color::new(0.03, 0.04, 0.09, 0.85);
 const LIT: Color = Color::new(1., 0.93, 0.72, 1.);
+fn flyer(world: &World, show: &Show, i: usize, e: &Enemy, alpha: f32) {
+    // 첫 틱이 가기 전의 한 장에는 아직 기억이 없다.
+    let wing = show.wings.get(i).copied();
+    let wing = wing.unwrap_or_else(|| painted::flyer::Wing::new(e));
+    // 여럿이 함께 젓지 않게 어긋나게 준다.
+    let time = world.ticks as f32 + alpha + i as f32 * 11.;
+    painted::flyer::draw(e, wing, GOLD, time, world.seen_body(alpha).mid());
+}
+/// 탄이 지날 길. 줄은 탄과 렌즈의 한가운데를 지난다.
+fn aim_line(r: Aabb, near: f32) {
+    let c = Color::new(1., 0.8, 0.4, 0.1 + 0.16 * near);
+    draw_rectangle(r.x, r.y, r.w, r.h, c);
+    let y = r.y + r.h * 0.5;
+    draw_rectangle(r.x, y - 3.5, r.w, 7., INK);
+    draw_rectangle(r.x, y - 1.5, r.w, 3., LIT);
+}
 /// 곧 맞을 자리. 바닥에 밝은 받침을 깔고 그 위를 옅게 채운다. 색을 빼고 봐도 갈리게 어두운 테를 두른다.
 fn omen(r: Aabb, near: f32) {
     let c = Color::new(1., 0.8, 0.4, 0.1 + 0.16 * near);
@@ -304,6 +320,8 @@ fn foes(world: &World, show: &Show, alpha: f32) {
             // 쓰러지는 몸은 규칙이 지운 뒤에도 마저 쓰러진다.
             if e.kind == Kind::Boss {
                 show.city_foe(&world.line, i, alpha);
+            } else if e.kind == Kind::Flyer {
+                flyer(world, show, i, e, alpha);
             }
             continue;
         }
@@ -311,7 +329,12 @@ fn foes(world: &World, show: &Show, alpha: f32) {
         let live = world.line.hero.down == 0;
         if let Some(r) = e.telegraph().filter(|_| live) {
             // 때가 가까울수록 안이 밝아진다.
-            omen(r, (f32::from(e.age) / 24.).min(1.));
+            let near = (f32::from(e.age) / 24.).min(1.);
+            if e.kind == Kind::Flyer {
+                aim_line(r, near);
+            } else {
+                omen(r, near);
+            }
         }
         if let Some(r) = e.danger().filter(|_| live) {
             strike(r);
@@ -340,7 +363,7 @@ fn foes(world: &World, show: &Show, alpha: f32) {
         if matches!(e.kind, Kind::Patrol | Kind::Leaper | Kind::Boss) {
             show.city_foe(&world.line, i, alpha);
         } else if e.kind == Kind::Flyer {
-            painted::flyer::draw(e, c, world.ticks as f32 + alpha + i as f32 * 11.);
+            flyer(world, show, i, e, alpha);
         } else {
             painted::flyer::shape(e, c);
         }
@@ -350,6 +373,11 @@ fn foes(world: &World, show: &Show, alpha: f32) {
         // 문지기는 몸이 커서 머리 위에 띄운다.
         let bar = if e.kind == Kind::Boss {
             e.body.y - 62.
+        } else if e.kind == Kind::Flyer {
+            // 치켜든 날개 위로 띄우고, 밝은 하늘에 묻히지 않게 두른다.
+            let y = e.body.y - 28.;
+            draw_rectangle(e.body.x - 2., y - 2., e.body.w + 4., 8., INK);
+            y
         } else {
             e.body.y - 12.
         };
