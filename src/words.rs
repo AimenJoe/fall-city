@@ -124,7 +124,6 @@ words! {
     crash: Say,
     /// 갈고리를 타고 오가며 치는 두 공격의 묶음.
     tow: Say,
-    tow_how: Say,
     bounce: Hands,
     riposte: Say,
     riposte_how: Say,
@@ -286,6 +285,19 @@ mod tests {
     fn slots(s: &str) -> BTreeSet<String> {
         let parts = s.split('{').skip(1);
         parts.map(|p| p.split('}').next().unwrap().into()).collect()
+    }
+    /// 무기 화면에서 묶어 가르치는 기술은 싸울 때 뜨는 이름을 그대로 단다. 말마다 같다.
+    #[test]
+    fn what_the_armory_teaches_is_named_as_in_a_fight() {
+        use crate::combat::Move::*;
+        for (_, w) in ALL {
+            let name = |m| w.skills[m as usize - 1];
+            for (title, both) in [(w.chase, [Launch, Follow]), (w.tow, [Swat, Pierce])] {
+                for m in both {
+                    assert!(title.contains(name(m)), "{title}: {}", name(m));
+                }
+            }
+        }
     }
     fn all(w: &Words) -> Vec<(&'static str, Say)> {
         let mut out = vec![];

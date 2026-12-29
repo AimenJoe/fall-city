@@ -704,7 +704,8 @@ fn lesson(f: &Facts, m: &Loom, wide: f32) -> Knot {
     // 망치는 공중 한 번에 날린다. 검과 창은 세 번 이어진다.
     let chase = f.held(t.chases[usize::from(pick != Weapon::Hammer)]);
     // 먼저 익힐 셋만 크게 둔다. 이 게임의 가운데인 갈고리가 맨 앞이다.
-    let big = [(t.tow, t.tow_how), (t.chase, chase), (t.skills[3], t.parry)];
+    // 이름은 싸울 때 뜨는 기술 이름이고, 갈고리의 설명은 놀이 중의 안내와 같은 말이다.
+    let big = [(t.tow, t.try_tow), (t.chase, chase), (t.skills[3], t.parry)];
     let big = big.map(|(name, how)| {
         let two = vec![m.serif(name, 25, Tone::Cream), m.body(how, 20, Tone::White)];
         dotted(Tone::Brass, 6., 14., column(Side::Left, 0., two))
