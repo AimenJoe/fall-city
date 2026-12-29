@@ -8,13 +8,13 @@
 
 | 캐릭터 | 투명 시트 | 애니메이션 정보 |
 | --- | --- | --- |
-| A 길잡이 | [guide.png](guide.png) | [guide.json](guide.json) |
-| B 등불지기 | [lamp.png](lamp.png) | [lamp.json](lamp.json) |
-| C 돛 수선공 | [sail.png](sail.png) | [sail.json](sail.json) |
+| A 길잡이 | [guide.webp](guide.webp) | [guide.json](guide.json) |
+| B 등불지기 | [lamp.webp](lamp.webp) | [lamp.json](lamp.json) |
+| C 돛 수선공 | [sail.webp](sail.webp) | [sail.json](sail.json) |
 
 ## 프레임 표
 
-한 시트는 2048×2048 RGBA PNG입니다. 256×256 칸을 왼쪽 위 0번부터 한 줄에 8개씩 읽습니다. 시간은 60Hz 기준이며 각 숫자는 한 그림을 유지하는 틱 수입니다.
+한 시트는 2048×2048 RGBA 그림이며 손실 없는 WebP입니다. 256×256 칸을 왼쪽 위 0번부터 한 줄에 8개씩 읽습니다. 시간은 60Hz 기준이며 각 숫자는 한 그림을 유지하는 틱 수입니다.
 
 | 동작 | 키 | 칸 번호 | 틱 | 반복 |
 | --- | --- | --- | --- | --- |

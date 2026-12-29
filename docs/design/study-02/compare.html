@@ -88,7 +88,7 @@
     #lane {
       position: absolute;
       overflow: hidden;
-      background: #104059 url("development/sky.png") 68% var(--level) / auto
+      background: #104059 url("development/sky.webp") 68% var(--level) / auto
         313% no-repeat;
       width: 100%;
     }
@@ -160,7 +160,7 @@
       justify-content: space-evenly;
       position: relative;
       isolation: isolate;
-      background-image: url("development/sky.png");
+      background-image: url("development/sky.webp");
       background-size: 105% 313%;
       background-position: center var(--level);
       aspect-ratio: 4.5;
@@ -302,10 +302,10 @@
     </p>
     <h2>동작별 원화</h2>
     <p>갈고리 줄과 모자, 손과 집게 사이의 틈이 보이는지 비교해 보세요.</p>
-    <img src="development/hook.png" alt="갈고리 이동" />
-    <img src="development/grip.png" alt="집게 들어 올리기" />
-    <img src="art/00-choices.png" alt="달리기와 올려베기" />
-    <img src="art/00-direction.png" alt="세 후보의 원래 배경" />
+    <img src="development/hook.webp" alt="갈고리 이동" />
+    <img src="development/grip.webp" alt="집게 들어 올리기" />
+    <img src="art/00-choices.webp" alt="달리기와 올려베기" />
+    <img src="art/00-direction.webp" alt="세 후보의 원래 배경" />
   </main>
   <script>
     const figs = [
@@ -324,14 +324,14 @@
         "2560x1080",
       ],
       photos = [
-        "screens/mobile-844x390.png",
-        "screens/mobile-568x320.png",
-        "screens/mobile-812x375.png",
-        "screens/mobile-1024x768.png",
-        "screens/desk-1280x720.png",
-        "screens/desk-1280x800.png",
-        "screens/desk-1920x1080.png",
-        "screens/desk-2560x1080.png",
+        "screens/mobile-844x390.webp",
+        "screens/mobile-568x320.webp",
+        "screens/mobile-812x375.webp",
+        "screens/mobile-1024x768.webp",
+        "screens/desk-1280x720.webp",
+        "screens/desk-1280x800.webp",
+        "screens/desk-1920x1080.webp",
+        "screens/desk-2560x1080.webp",
       ],
       el = (id) => document.getElementById(id);
     const people = ["A 길잡이", "B 등불지기", "C 돛 수선공"];
@@ -340,7 +340,7 @@
     let i = 1,
       j = 0,
       scene = 0;
-    // The three strips in sky.png have narrow seams between them.
+    // The three strips in sky.webp have narrow seams between them.
     const streets = settings.map((name, row) => {
       const strip = document.createElement("div");
       strip.className = "street";
@@ -402,7 +402,7 @@
         settings[scene] +
         "  /  " +
         el("poses").children[i].textContent;
-      el("portrait").src = "development/" + portraits[j] + ".png";
+      el("portrait").src = "development/" + portraits[j] + ".webp";
       for (let k = 0; k < 3; k++) {
         el("poses").children[k].setAttribute("aria-pressed", k == i);
         let box = el("grid").children[k];

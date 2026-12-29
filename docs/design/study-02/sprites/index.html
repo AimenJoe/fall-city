@@ -172,7 +172,7 @@
       c = canvas.getContext("2d");
     const sheets = names.map((n) => {
       const im = new Image();
-      im.src = n + ".png";
+      im.src = n + ".webp";
       return im;
     });
     const labels = [
@@ -333,7 +333,7 @@
       })
       .catch(() => {
         $("aside").textContent =
-          "PNG 3개를 HTML과 같은 폴더에 두세요.";
+          "WebP 3개를 HTML과 같은 폴더에 두세요.";
       });
   </script>
 </html>

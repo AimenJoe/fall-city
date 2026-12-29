@@ -8,13 +8,13 @@
 
 **844 × 390**에서는 왼쪽 스틱과 캐릭터 사이에 틈이 있다.
 
-[![844 × 390 휴대폰에서 스틱 오른쪽에 보이는 주인공](screens/mobile-844x390.png)](screens/mobile-844x390.png)
+[![844 × 390 휴대폰에서 스틱 오른쪽에 보이는 주인공](screens/mobile-844x390.webp)](screens/mobile-844x390.webp)
 
 **568 × 320**에서는 캐릭터가 스틱 안쪽에 비친다. **1024 × 768**에서도 스틱 윗선이 얼굴을 가로지른다.
 
-[![568 × 320에서 주인공과 스틱이 겹침](screens/mobile-568x320.png)](screens/mobile-568x320.png)
+[![568 × 320에서 주인공과 스틱이 겹침](screens/mobile-568x320.webp)](screens/mobile-568x320.webp)
 
-[![1024 × 768에서 스틱 윗선과 주인공이 겹침](screens/mobile-1024x768.png)](screens/mobile-1024x768.png)
+[![1024 × 768에서 스틱 윗선과 주인공이 겹침](screens/mobile-1024x768.webp)](screens/mobile-1024x768.webp)
 
 ## 해상도에 따라 달라지는 것
 
@@ -24,14 +24,14 @@
 
 | 실행 화면 원본 | 입력 | 몸 높이 | 세로 비율 |
 | --- | --- | ---: | ---: |
-| [568 × 320](screens/mobile-568x320.png) | 터치 | 28.4 px | 8.9% |
-| [812 × 375](screens/mobile-812x375.png) | 터치 | 33.3 px | 8.9% |
-| [844 × 390](screens/mobile-844x390.png) | 터치 | 34.7 px | 8.9% |
-| [1024 × 768](screens/mobile-1024x768.png) | 터치 | 51.2 px | 6.7% |
-| [1280 × 720](screens/desk-1280x720.png) | 키보드 | 64 px | 8.9% |
-| [1280 × 800](screens/desk-1280x800.png) | 키보드 | 64 px | 8.0% |
-| [1920 × 1080](screens/desk-1920x1080.png) | 키보드 | 96 px | 8.9% |
-| [2560 × 1080](screens/desk-2560x1080.png) | 키보드 | 96 px | 8.9% |
+| [568 × 320](screens/mobile-568x320.webp) | 터치 | 28.4 px | 8.9% |
+| [812 × 375](screens/mobile-812x375.webp) | 터치 | 33.3 px | 8.9% |
+| [844 × 390](screens/mobile-844x390.webp) | 터치 | 34.7 px | 8.9% |
+| [1024 × 768](screens/mobile-1024x768.webp) | 터치 | 51.2 px | 6.7% |
+| [1280 × 720](screens/desk-1280x720.webp) | 키보드 | 64 px | 8.9% |
+| [1280 × 800](screens/desk-1280x800.webp) | 키보드 | 64 px | 8.0% |
+| [1920 × 1080](screens/desk-1920x1080.webp) | 키보드 | 96 px | 8.9% |
+| [2560 × 1080](screens/desk-2560x1080.webp) | 키보드 | 96 px | 8.9% |
 
 **다음 비교 제안** — 첫 진입 시 카메라를 왼쪽으로 옮겨 주인공이 스틱 오른쪽에 보이게 하거나, 태블릿 아래 여백에 조작부를 내린다. 먼저 가림을 해소한 다음 기본 배율과 115%, 130%에서 칼끝과 착지 지점을 비교한다. 이번 자료에는 게임 변경이 없다.
 
