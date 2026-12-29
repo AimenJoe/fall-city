@@ -1152,15 +1152,8 @@ impl Show {
             let at = h.at + vec2(BODY.x * 0.5 + h.face * 40., BODY.y);
             if s.map.get(Cell::at(at + vec2(0., 4.))) != Tile::Air {
                 self.spray(at, 7, 5., 8., BRASS, Look::Spark, 14.);
-                self.spray(
-                    at,
-                    4,
-                    3.,
-                    9.,
-                    color_u8!(150, 170, 180, 200),
-                    Look::Dust,
-                    20.,
-                );
+                let stone = color_u8!(150, 170, 180, 200);
+                self.bits.puff(at, 0., 4, 3., 9., stone);
             }
         }
         self.legs.step(s.hanging(), h.v.x * h.face + kick * 11.);
@@ -1247,15 +1240,8 @@ impl Show {
         };
         if let Some(x) = heel.filter(|x| s.freeze == 0 && !blocked(*x)) {
             let at = h.at + vec2(BODY.x * 0.5 + h.face * x, BODY.y);
-            self.spray(
-                at,
-                2,
-                2.4,
-                8.,
-                color_u8!(150, 176, 190, 150),
-                Look::Dust,
-                18.,
-            );
+            let dust = color_u8!(150, 176, 190, 150);
+            self.bits.puff(at, 0., 2, 2.4, 8., dust);
         }
         self.dusk = (self.dusk + if h.down > 0 { 0.07 } else { -0.05 }).clamp(0., 1.);
         let lay = self.fall.is_some();
@@ -1265,15 +1251,8 @@ impl Show {
                 .as_ref()
                 .map(|f| f.at + vec2(BODY.x * 0.5, BODY.y))
             {
-                self.spray(
-                    at,
-                    9,
-                    5.,
-                    12.,
-                    color_u8!(150, 170, 180, 255),
-                    Look::Dust,
-                    26.,
-                );
+                let stone = color_u8!(150, 170, 180, 255);
+                self.bits.puff(at, 0., 9, 5., 12., stone);
                 self.jolt(0.25);
             }
         }
@@ -1418,15 +1397,8 @@ impl Show {
             self.crabs[i].flinch.tick(f.flash, away, s.freeze > 0);
             if self.crabs[i].thud {
                 let foot = f.at + f.size() * vec2(0.5, 1.);
-                self.spray(
-                    foot,
-                    7,
-                    4.,
-                    9.,
-                    color_u8!(150, 176, 190, 170),
-                    Look::Dust,
-                    22.,
-                );
+                let dust = color_u8!(150, 176, 190, 170);
+                self.bits.puff(foot, 0., 7, 4., 9., dust);
             }
         }
         self.guards.resize_with(s.foes.len(), Default::default);
@@ -1454,15 +1426,8 @@ impl Show {
             let away = (f.mid().x - h.chest().x).signum();
             self.guards[i].flinch.tick(f.flash, away, s.freeze > 0);
             if let Some(at) = self.guards[i].thud {
-                self.spray(
-                    at,
-                    3,
-                    2.2,
-                    7.,
-                    color_u8!(150, 176, 190, 120),
-                    Look::Dust,
-                    20.,
-                );
+                let dust = color_u8!(150, 176, 190, 120);
+                self.bits.puff(at, 0., 3, 2.2, 7., dust);
             }
         }
         if speed > T.rush && self.time.is_multiple_of(2) {
@@ -2136,13 +2101,20 @@ impl Show {
     fn shadow(&self, s: &Stage, foot: Vec2, ground: bool, r: f32) {
         let c = Cell::at(foot + vec2(0., 1.));
         let floor = |y: &i32| {
-            let t = s.map.get(Cell(c.0, *y));
-            // 지나가는 널빤지는 발이 그 위에 있을 때만 그림자를 받는다.
-            t.blocks() || t == Tile::Plank && *y as f32 * TILE >= foot.y - 3.
+            let at = Cell(c.0, *y);
+            let t = s.map.get(at);
+            // 지나가는 널빤지는 발이 그 위에 있을 때만 그림자를 받는다. 가로줄은 받지 못한다.
+            let board = t == Tile::Plank && cable::strung(s, at).is_none();
+            t.blocks() || board && *y as f32 * TILE >= foot.y - 3.
         };
-        let y = match (c.1..c.1 + 6).find(floor) {
+        let tile = (c.1..c.1 + 6).find(floor).map(|y| y as f32 * TILE);
+        // 탐험의 발판은 칸에 맞지 않아 지도에 없다.
+        let over =
+            |b: &crate::collision::Aabb| b.y >= foot.y - 3. && (b.x..b.right()).contains(&foot.x);
+        let ledge = s.ledge.filter(over).map(|b| b.y);
+        let y = match tile.into_iter().chain(ledge).reduce(f32::min) {
             _ if ground => foot.y,
-            Some(y) => (y as f32 * TILE).max(foot.y),
+            Some(y) => y.max(foot.y),
             None => return,
         };
         let k = 1. - (y - foot.y) / 240.;
@@ -2889,7 +2861,8 @@ impl Show {
                     101..=116 => false,
                     214..=217 => hold == cel::Hold::Reach,
                     _ => cel::hangs(s, &self.footing),
-                })),
+                }))
+                .or(cel::on_toes(&self.footing)),
             stride,
             face: fall.map_or(h.face, |f| f.face),
             own,
