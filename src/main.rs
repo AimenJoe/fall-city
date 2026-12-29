@@ -212,6 +212,12 @@ async fn main() {
         let old = panel.page;
         panel.resume = saves.resume_room();
         panel.poll(&mut a, &mut ui);
+        // 손가락이 끊기거나 화면을 벗어나면 갈고리를 쏘지 않고 거둔다.
+        let cut = std::mem::take(&mut panel.cut);
+        if cut {
+            latch.cut_hook();
+            a.hook &= a.hook_held;
+        }
         let mut stored = saves.choose(panel.settings());
         // 탐험은 늘 장면 7이다.
         let opened = match ui.begin {
@@ -230,6 +236,7 @@ async fn main() {
             latch = Latch::default();
             acc = 0.;
             world.pending = Default::default();
+            world.line.focus.cancel();
         }
         if ui.motion && cfg!(feature = "dev") {
             modern = !modern;
@@ -293,6 +300,7 @@ async fn main() {
             latch = Latch::default();
             acc = 0.;
             world.pending = Default::default();
+            world.line.focus.cancel();
             panel.clear();
         }
         if panel.page != Page::Play || portrait || ui.reset {
@@ -314,7 +322,7 @@ async fn main() {
             world.weapon = panel.weapon;
         }
         if !paused && !rotated {
-            acc += get_frame_time().min(0.1);
+            acc += world.heed(&a, get_frame_time().min(0.1), cut);
         }
         rotated = portrait;
         while acc >= 1. / 60. {
@@ -326,6 +334,7 @@ async fn main() {
             panel.guide.observe(&world);
             acc -= 1. / 60.;
         }
+        let alpha = world.alpha(acc * 60.);
         let t = world.weapon.tune(t);
         if real {
             stored &= saves.keep(&world);
@@ -371,30 +380,31 @@ async fn main() {
         set_camera(&screen);
         panel.background(&world);
         if panel.page != Page::Title {
+            let body = world.seen_body(alpha);
             let mut camera = Camera2D::from_display_rect(view);
             camera.zoom.y *= -1.;
             camera.target.x = 480.;
             if panel.touch {
                 camera.target.y += 84.;
                 // Reserve thumb space at the room exits without shrinking the player.
-                camera.target.x += panel.thumb_shift(world.player.body.mid());
+                camera.target.x += panel.thumb_shift(body.mid());
             }
             let offset = if world.route.active() && scenario != 8 {
-                t.camera * ((432. - world.player.body.y) / 300.).clamp(0., 1.)
+                t.camera * ((432. - body.y) / 300.).clamp(0., 1.)
             } else {
                 0.
             };
             camera.target.y += look * 52.;
-            camera.target += hook.show.shake();
-            camera.target.y = camera.target.y.min(world.player.body.y + vh * 0.5 - 90.);
+            camera.target += hook.show.shake(alpha);
+            camera.target.y = camera.target.y.min(body.y + vh * 0.5 - 90.);
             camera.target.y -= offset;
             set_camera(&camera);
             let left = camera.target.x - width * 0.5;
             draw_rectangle(left, 480., width, 260., Color::from_rgba(7, 17, 29, 255));
             art::viaduct(left, width);
-            hook.show.street(&world.line);
+            hook.show.street(&world.line, alpha);
             if world.route.active() {
-                scene(&world, t);
+                scene(&world, t, alpha);
             }
             for x in (0..960).step_by(40) {
                 draw_line(
@@ -407,7 +417,7 @@ async fn main() {
                 );
                 draw_circle(x as f32 + 20., 197., 3., GOLD);
             }
-            for (i, e) in world.enemies.iter().enumerate() {
+            for (i, e) in world.seen_enemies(alpha).iter().enumerate() {
                 if e.hp == 0 {
                     continue;
                 }
@@ -441,7 +451,7 @@ async fn main() {
                     }
                 }
                 if matches!(e.kind, Kind::Patrol | Kind::Leaper | Kind::Boss) {
-                    hook.show.city_foe(&world.line, i);
+                    hook.show.city_foe(&world.line, i, alpha);
                 } else {
                     let x = b.mid();
                     let bot = b.bottom();
@@ -477,17 +487,19 @@ async fn main() {
                 );
             }
             for p in &world.projectiles {
-                rect(p.body, if p.reflected { SKYBLUE } else { ORANGE });
-                border(p.body, YELLOW);
+                let body = Aabb {
+                    x: p.body.x - p.vx * (1. - alpha),
+                    ..p.body
+                };
+                rect(body, if p.reflected { SKYBLUE } else { ORANGE });
+                border(body, YELLOW);
             }
-            if let Some(old) = world.echo.anchor() {
-                if (old.body.x - world.player.body.x).abs() > 8.
-                    || (old.body.y - world.player.body.y).abs() > 10.
-                {
+            if let Some(old) = world.echo.seen_anchor(alpha) {
+                if (old.body.x - body.x).abs() > 8. || (old.body.y - body.y).abs() > 10. {
                     hook.show.ghost(old, false);
                 }
             }
-            if let Some(ghost) = world.echo.ghost {
+            if let Some(ghost) = world.echo.seen_ghost(alpha) {
                 hook.show.ghost(ghost, true);
             }
             if world.fight.timer > 30 {
@@ -501,7 +513,9 @@ async fn main() {
             }
             #[cfg(feature = "dev")]
             let p = &world.player;
-            hook.show.actor(&world.line, 1.);
+            let size = vec2(width, vh);
+            hook.show
+                .actor(&world.line, alpha, (camera.target - size * 0.5, size));
             camera.target.y += offset;
             set_camera(&camera);
             if flash > 0. {
@@ -573,7 +587,7 @@ async fn main() {
         next_frame().await;
     }
 }
-fn scene(w: &World, t: tuning::Tuning) {
+fn scene(w: &World, t: tuning::Tuning, alpha: f32) {
     use route::Room::*;
     let r = &w.route;
     art::district(w);
@@ -714,7 +728,7 @@ fn scene(w: &World, t: tuning::Tuning) {
         draw_circle_lines(226., 438., 30., 2., GOLD);
     }
     if r.room == F {
-        art::belfry(r, w.ticks, t);
+        art::belfry(r, w.ticks as f32 - 1. + alpha, t);
     }
     if r.room == E {
         draw_circle(

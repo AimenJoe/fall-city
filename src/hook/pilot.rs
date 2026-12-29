@@ -10,6 +10,8 @@ pub struct Pilot {
     bricks: usize,
     left: u32,
     hold: Input,
+    /// 갈고리를 누르고 있는 틱. 0이면 톡 친다.
+    press: u32,
 }
 fn bricks(m: &Map) -> usize {
     (0..m.w * m.h)
@@ -39,10 +41,11 @@ fn field(m: &Map, to: Vec2) -> Vec<f32> {
     }
     far
 }
-/// 버튼은 한 번만 누르고 스틱은 그대로 둔다.
-fn held(a: Input) -> Input {
+/// 버튼은 한 번만 누르고 스틱은 그대로 둔다. `age`는 누른 뒤 지난 틱.
+fn held(a: Input, age: u32, press: u32) -> Input {
     Input {
         hook: false,
+        hook_held: a.hook_held && age < press,
         jump: false,
         attack: false,
         ..a
@@ -57,12 +60,20 @@ impl Pilot {
             bricks: bricks(&s.map),
             left: 0,
             hold: Input::default(),
+            press: 0,
+        }
+    }
+    /// 느려진 동안 여덟 틱(실제로는 0.4초쯤)을 눌러 겨누는 손.
+    pub fn aiming(s: &Stage, bell: usize) -> Self {
+        Self {
+            press: 14,
+            ..Self::new(s, bell)
         }
     }
     pub fn next(&mut self, s: &Stage) -> Input {
         if self.left > 0 {
             self.left -= 1;
-            return held(self.hold);
+            return held(self.hold, HOLD - 1 - self.left, self.press);
         }
         let now = bricks(&s.map);
         if now != self.bricks {
@@ -85,10 +96,10 @@ impl Pilot {
                 let input = Input {
                     stick,
                     hook: act == 1,
+                    hook_held: act == 1 && self.press > 0,
                     jump: act == 2,
                     jump_held: act == 2,
                     attack: act == 3,
-                    ..Default::default()
                 };
                 let score = self.score(s, input) + act as f32 * 0.1;
                 if score < best.0 {
@@ -107,8 +118,8 @@ impl Pilot {
     fn score(&self, s: &Stage, input: Input) -> f32 {
         let mut t = s.clone();
         t.step(input);
-        for _ in 1..AHEAD {
-            t.step(held(input));
+        for age in 1..AHEAD {
+            t.step(held(input, age, self.press));
         }
         if t.bells[self.bell].rung {
             return -100.;
