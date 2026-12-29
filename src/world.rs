@@ -77,13 +77,16 @@ impl World {
     }
     /// 쓰러지는 한 틱. 다 쓰러졌으면 거짓. 규칙의 몸은 맞은 자리에 멈추고, 날아가 눕는 몸은 그림이 움직인다.
     /// 줄과 쥔 적은 놓고, 적과 탄은 멈추지 않는다. 문과 종은 살아 있는 몸을 기다린다.
-    fn fall(&mut self, t: Tuning) -> bool {
+    /// `rise`는 이 틱에 공격이나 점프를 새로 눌렀는가다. 다 누운 몸은 그 누름에 바로 일어난다.
+    fn fall(&mut self, t: Tuning, rise: bool) -> bool {
+        use crate::tuning::{FALL, LAID};
         let left = match self.line.hero.down {
             0 => {
                 // 돌아갈 자취와 재현하던 잔상은 쓰러지는 순간 사라진다.
                 self.echo = Default::default();
-                crate::tuning::FALL
+                FALL
             }
+            n if rise && FALL - n + 1 >= LAID => 0,
             n => n - 1,
         };
         if left == 0 {
@@ -131,7 +134,7 @@ impl World {
             return;
         }
         if self.player.hp == 0 && self.route.active() {
-            if !self.fall(t) {
+            if !self.fall(t, a.attack || a.jump) {
                 let axis = self.pending.axis;
                 self.respawn();
                 self.land(axis);

@@ -1,5 +1,7 @@
 """저장소 뿌리에서 python3 tools/painted/test_paint.py. 받은 그림 없이 돈다."""
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -79,12 +81,76 @@ class Paint(unittest.TestCase):
             (ground.convert("RGB"), "바탕"),
             (sheet(skip=("aim",)), "aim"),
             (sheet(shift=(-230, 0)), "hurt"),
+            (sheet(skip=("aim",)), "왼쪽 아래 'aim'(겨누기)"),
             (joined, "붙어"),
             (board.resize((390, 260)), "작다"),
         ]:
             with self.assertRaises(paint.Refused) as why:
                 paint.build(im, SPEC)
             self.assertIn(word, str(why.exception))
+
+    def test_a_pose_cut_by_the_border_is_refused(self):
+        w, h = 1248, 832
+        for box, name in [((90, 0, w, h), "왼쪽 위"), ((0, 130, w, h), "위"), ((0, 0, w, h - 160), "아래")]:
+            with self.assertRaises(paint.Refused) as why:
+                paint.build(sheet(star=False).crop(box), SPEC)
+            self.assertIn("잘렸다", str(why.exception))
+            self.assertIn(name, str(why.exception))
+
+    def test_a_nudge_belongs_to_one_picture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            other = Path(folder) / "other.png"
+            sheet().save(other)
+            with self.assertRaises(paint.Refused) as why:
+                paint.take(other, "flyer", "시험")
+            self.assertIn("nudge_for", str(why.exception))
+        paint.fits(SPEC, "아무 그림")
+        paint.fits({**SPEC, "nudge": {"aim": [1, 1]}, "nudge_for": "a"}, "a")
+
+    def test_wrong_names_and_files_get_one_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            text, half = Path(folder) / "글.png", Path(folder) / "반.png"
+            text.write_text("그림이 아니다")
+            sheet().save(half)
+            half.write_bytes(half.read_bytes()[:3000])
+            for args, word in [
+                (["prompt", "flier"], "있는 것: flyer"),
+                (["take", "a.png", "flier"], "있는 것: flyer"),
+                (["look", "flier", folder], "있는 것: flyer"),
+                (["take", f"{folder}/없다.png", "flyer", "시험"], "파일이 없다"),
+                (["take", str(text), "flyer", "시험"], "그림 파일이 아니다"),
+                (["take", str(half), "flyer", "시험"], "끝까지"),
+                (["tile", str(text), folder], "그림 파일이 아니다"),
+            ]:
+                with self.assertRaises(paint.Refused) as why:
+                    paint.main(args)
+                self.assertIn(word, str(why.exception))
+                self.assertNotIn("\n", str(why.exception))
+
+    def test_a_shot_has_no_body_and_no_tell(self):
+        """탄: 네 장, 빈칸 둘, 몸통 색도 예고도 없다. 테두리의 가운데에 맞춘다."""
+        spec = {
+            "grid": [3, 2], "poses": [["a", 0, 0], ["b", 1, 0], ["c", 2, 0], ["back", 0, 1]], "say": {"back": "쳐낸 탄"},
+            "faces": -1, "dense": 3, "span": 16, "measure": ["a", "b", "c"], "anchor": None, "tell": None, "nudge": {},
+        }
+
+        def shots(x=0):
+            im = Image.new("RGBA", (1536, 1024))
+            d = ImageDraw.Draw(im)
+            for i in range(3):
+                d.ellipse((512 * i + 76 + x, 136, 512 * i + 436 + x, 376), CREAM, INK, 40)
+            d.polygon([(40, 728), (470, 768), (40, 808)], CREAM, INK, 14)
+            return im
+
+        got = paint.build(shots(), spec)
+        self.assertEqual((len(got["cells"]), tuple(got["eye"])), (4, (0.0, 0.0)))
+        x, y = got["pivot"]
+        for cell in got["cells"]:
+            x0, y0, x1, y1 = paint.box(cell)
+            self.assertLess(abs((x0 + x1) / 2 - x) + abs((y0 + y1) / 2 - y), 2)
+        with self.assertRaises(paint.Refused) as why:
+            paint.build(shots(-75), spec)
+        self.assertIn("왼쪽 위 'a'", str(why.exception))
 
     def test_a_mottled_body_is_not_guessed(self):
         board = np.array(sheet(star=False))
