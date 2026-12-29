@@ -38,6 +38,12 @@ struct Look {
     tuck: f32,
     /// 걸으며 몸이 들린 높이. 발은 따라 들리지 않는다.
     rise: f32,
+    /// 메뚜기처럼 긴 뒷다리로 뛰는가. 색이 아니라 윤곽으로 갈린다.
+    springs: bool,
+    /// 뛰려고 웅크린 정도. 몸이 낮아져도 무릎은 높이 남는다.
+    coil: f32,
+    /// 디딘 바닥. 기운 몸의 발도 이 밑으로 내려가지 않는다. 떠 있으면 없다.
+    floor: Option<f32>,
 }
 #[derive(Clone, Debug, Default)]
 pub struct Crab {
@@ -121,8 +127,11 @@ impl Crab {
                 let k = (age / f.tell() as f32).min(1.);
                 let low = (k * 1.5).min(1.);
                 lift.x = -s * 8. * low * low + (age * 2.4).sin() * 1.8 * k;
+                // 뛰는 집게는 고개를 들지 않고 배를 바닥에 붙인다. 무릎만 높이 남는다.
+                let (tip, press) = if f.springs { (0.2, 2.) } else { (0.3, 0.) };
+                lift.y = press * low;
                 (
-                    -s * 0.3 * low,
+                    -s * tip * low,
                     vec2(1.08 + 0.12 * low, 1.1 - 0.2 * low),
                     low,
                     0.2,
@@ -191,6 +200,9 @@ impl Crab {
             if f.mood == Mood::Rest { 0.4 } else { 0.16 },
         );
         n.pace = self.pace;
+        n.springs = f.springs;
+        n.floor = f.ground.then_some(foot.y);
+        toward(&mut n.coil, f32::from(u8::from(f.mood == Mood::Tell)), 0.12);
         n.rise = -lift.y;
         let flat = self.flat.clamp(-0.3, 0.3);
         // 옆으로 돌아선 만큼 바닥에서 띄운다. 모서리가 땅을 파고들지 않는다.
@@ -257,11 +269,19 @@ impl Crab {
             gait: f(a.gait, b.gait),
             tuck: f(a.tuck, b.tuck),
             rise: f(a.rise, b.rise),
+            coil: f(a.coil, b.coil),
             ..*b
         };
         let flip = if side > 0. { -1. } else { 1. };
         let spin = Vec2::from_angle(turn);
-        legs(&l, tint, |p| at + spin.rotate(vec2(p.x * flip, p.y) * grow));
+        let place = |p: Vec2| {
+            let p = at + spin.rotate(vec2(p.x * flip, p.y) * grow);
+            vec2(p.x, l.floor.map_or(p.y, |y| p.y.min(y)))
+        };
+        if l.springs {
+            spring(&l, true, tint, place);
+        }
+        legs(&l, tint, place);
         draw_texture_ex(
             art,
             at.x - dims.x / 2.,
@@ -275,6 +295,9 @@ impl Crab {
                 ..Default::default()
             },
         );
+        if l.springs {
+            spring(&l, false, tint, place);
+        }
     }
 }
 
@@ -290,6 +313,47 @@ fn stride(k: f32) -> (f32, f32) {
         (reach * (PI * u).cos(), 8.5 * (PI * u).sin())
     }
 }
+/// 뛰는 집게의 뒷다리 하나에서 엉덩이, 무릎, 발끝. 등의 고리를 가리지 않게 그 뒤에 선다.
+/// 뛰면 뒤로 곧게 편다.
+fn hind(l: &Look, far: bool) -> [Vec2; 3] {
+    let aside = if far { 7. } else { 0. };
+    let (x, up) = stride(l.pace / 8. + if far { 0. } else { 0.5 });
+    let hip = vec2(21. + aside * 0.5, 3.);
+    let bent = vec2(33. + aside - l.coil * 3., -27. - l.coil * 12.);
+    let sole = vec2(
+        44. + aside + x * 0.6 - l.coil * 4.,
+        TALL + l.rise - up * l.gait,
+    );
+    [
+        hip,
+        bent.lerp(vec2(32., 8.), l.tuck),
+        sole.lerp(vec2(56. + aside, 19.), l.tuck),
+    ]
+}
+fn spring(l: &Look, far: bool, tint: Color, place: impl Fn(Vec2) -> Vec2) {
+    let shade = |c: Color| Color::new(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a * tint.a);
+    let ink = shade(color_u8!(16, 24, 44, 255));
+    let brass = shade(color_u8!(245, 163, 46, 255));
+    let fill = shade(if far {
+        color_u8!(41, 81, 106, 255)
+    } else {
+        color_u8!(219, 169, 115, 255)
+    });
+    let [hip, knee, sole] = hind(l, far);
+    // 허벅지는 굵고 정강이는 발끝으로 뾰족하다.
+    for (edge, c) in [(1.8, ink), (0., fill)] {
+        for (a, b, wide, thin) in [(hip, knee, 4.4, 2.2), (knee, sole, 2.2, 0.6)] {
+            let n = (b - a).normalize_or_zero().perp();
+            let (u, v) = (n * (wide + edge), n * (thin + edge));
+            let [p, q, r, s] = [a + u, a - u, b + v, b - v].map(&place);
+            draw_triangle(p, q, r, c);
+            draw_triangle(q, r, s, c);
+        }
+    }
+    let at = place(knee);
+    draw_circle(at.x, at.y, 4.2, ink);
+    draw_circle(at.x, at.y, 2.3, brass);
+}
 /// 네 다리. 가까운 둘은 밝고 먼 둘은 어둡다. 색을 가리지 않아도 밝기로 갈린다.
 fn legs(l: &Look, tint: Color, place: impl Fn(Vec2) -> Vec2) {
     let shade = |c: Color| Color::new(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a * tint.a);
@@ -297,6 +361,9 @@ fn legs(l: &Look, tint: Color, place: impl Fn(Vec2) -> Vec2) {
     let navy = shade(color_u8!(27, 48, 71, 255));
     let brass = shade(color_u8!(245, 163, 46, 255));
     for (rest, far, share) in LEGS {
+        if l.springs && rest > 0. {
+            continue;
+        }
         let (x, up) = stride(l.pace / 8. + share);
         let x = rest + x * (1. - l.tuck * 0.7) + l.tuck * 7.;
         let y = TALL + l.rise - up * l.gait - l.tuck * 6.;
@@ -391,6 +458,33 @@ mod tests {
             .iter()
             .find(|(f, _)| f.mood == Mood::Rest && f.age == 3);
         assert!(shut.unwrap().1.now.jaw < 0.05);
+    }
+    /// 뛰는 집게는 무릎이 등의 고리보다 높고, 웅크리면 더 솟는다. 뛰면 다리가 뒤로 펴진다.
+    #[test]
+    fn the_leaping_one_reads_by_its_knees() {
+        for far in [false, true] {
+            let still = hind(&Look::default(), far);
+            let coiled = hind(
+                &Look {
+                    coil: 1.,
+                    ..Look::default()
+                },
+                far,
+            );
+            let flying = hind(
+                &Look {
+                    tuck: 1.,
+                    ..Look::default()
+                },
+                far,
+            );
+            assert!(still[1].y < LOOP.y && coiled[1].y < still[1].y - 8.);
+            assert!((still[2].y - TALL).abs() < 9. && still[1].x > LOOP.x + 14.);
+            assert!(
+                flying.windows(2).all(|w| w[1].x > w[0].x + 6.),
+                "{flying:?}"
+            );
+        }
     }
     #[test]
     fn it_rolls_over_instead_of_flipping() {

@@ -54,6 +54,8 @@ pub struct Foe {
     /// 알림의 길이. 0이면 제 종류의 길이다.
     pub notice: u16,
     pub ground: bool,
+    /// 뛰어 덮치는 집게인가. 그림만 갈린다.
+    pub springs: bool,
     /// 나는 적인가. 끌어오면 쥐지 않고 검이 닿는 앞에 띄워 둔다.
     pub wings: bool,
     #[cfg(test)]
@@ -82,6 +84,7 @@ impl Foe {
             way: Way::Smash,
             notice: 0,
             ground: true,
+            springs: false,
             wings: false,
             #[cfg(test)]
             last_hit: 0,

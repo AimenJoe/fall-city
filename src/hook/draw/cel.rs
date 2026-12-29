@@ -1424,6 +1424,8 @@ pub(super) fn between(cell: usize) -> &'static [usize] {
 }
 /// 줄을 쥐고 달리는 칸. 검이 앞에서 뒤까지 고루 있다.
 pub(super) const PULLS: &[usize] = &[103, 104, 105, 106, 112, 113, 114, 115];
+/// 머리 위의 검이 뒤로 넘어가기 전에 지나는 칸. 웅크려 앞에 든다.
+pub(super) const LOWERS: &[usize] = &[31];
 /// 베기 시작한 첫 틱에 지나는 칸.
 pub(super) fn draws(ground: bool) -> &'static [usize] {
     between(if ground { 0 } else { 24 })
@@ -1444,8 +1446,8 @@ fn kind(cell: usize) -> u8 {
     match cell {
         0..=7 | 117..=140 | 229..=231 => 0,
         8..=23 => 1,
-        24..=29 | 187..=191 | 197..=198 | 218..=219 | 232..=233 => 2,
-        30 | 31 => 3,
+        24..=29 | 187..=191 | 197..=198 | 218..=219 | 232..=233 | 238 => 2,
+        30 | 31 | 239 => 3,
         32..=37 | 214..=217 => 4,
         38..=53 => 5,
         54..=61 => 6,
@@ -1455,7 +1457,7 @@ fn kind(cell: usize) -> u8 {
         94..=99 | 192..=196 => 10,
         100..=116 | 220..=223 => 11,
         141..=146 | 199..=200 => 12,
-        147..=158 => 13,
+        147..=158 | 237 => 13,
         159..=171 | 227..=228 => 14,
         172..=174 => 15,
         175..=182 => 16,
@@ -1480,7 +1482,7 @@ pub(super) fn lead(s: &Stage, pose: &Pose) -> (Option<Vec2>, Vec2) {
     let fist = match f.cell {
         _ if f.sheet != Sheet::Moves => None,
         32..=37 | 100..=116 | 220..=223 => Some(REACH),
-        187 => Some(LOWER[0].1),
+        187 | 238 => Some(LOWER[0].1),
         188 => Some(LOWER[1].1),
         // 공중에서 돌아서는 동안에도 고리를 놓지 않는다.
         197 => Some(ABOUT[0]),
@@ -1639,7 +1641,7 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 237),
+            (Sheet::Moves, 240),
             (Sheet::Arc, 102),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),

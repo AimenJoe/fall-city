@@ -56,6 +56,12 @@ TURNOVER = [
     # From the first cut in the air down past the feet into the second.
     (68, (0.2, -0.2, -0.4), 45),
     (69, (-0.02, -0.22, -0.44), 104),
+    # Hanging by one fist, the sword slides down off the back to the hip.
+    (158, (-0.2, -0.2, -0.36), 109),
+    # The other fist goes up to the rope while the sword sinks to the hip.
+    (187, (-0.16, -0.2, -0.42), 117),
+    # Landing at a run with the sword still overhead: it falls through the front.
+    (31, (0.3, -0.18, -0.06), -20),
 ]
 COUNT = OVER + len(TURNOVER)
 # Ground passing under one frame of the sixteen.
@@ -82,7 +88,7 @@ def carried(pose, spot, blade, moving=True):
 def move(i):
     if i >= OVER:
         j = i - OVER
-        return carried(*TURNOVER[j], moving=j < 5)
+        return carried(*TURNOVER[j], moving=not 5 <= j < 8)
     if i >= SIT:
         return tumble(LYING + i - SIT)
     if AIMS <= i < ROUND:
