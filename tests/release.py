@@ -1,12 +1,22 @@
 """Test a built canvas through the public touch entry point."""
 import sys,shutil,time
+from contextlib import contextmanager
 from playwright.sync_api import sync_playwright
 KEY='fallcity.dev.save' if 'dev' in sys.argv else 'fallcity.save'
-with sync_playwright() as pw:
+pages=[]
+# A failure leaves the screen it stopped on, so a run on another machine can still be read.
+@contextmanager
+def picture():
+ try:yield
+ except BaseException:
+  path='tests/failed-'+('dev' if 'dev' in sys.argv else 'production')+'.png'
+  if pages:pages[-1].screenshot(path=path);print('stopped here:',path,flush=True)
+  raise
+with sync_playwright() as pw,picture():
  wk='webkit' in sys.argv
  b=pw.webkit.launch() if wk else pw.chromium.launch(executable_path=shutil.which("chromium") or pw.chromium.executable_path,args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
  p=b.new_page(viewport=dict(width=844,height=390),has_touch=True,is_mobile=True,device_scale_factor=2 if wk else 1)
- errors=[]
+ pages.append(p);errors=[]
  p.on("pageerror",lambda e:errors.append(str(e)))
  p.goto(sys.argv[1])
  if p.locator('a.play').count():
