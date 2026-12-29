@@ -161,7 +161,6 @@ pub struct Settings {
     pub quiet: bool,
     pub hide_tips: bool,
     pub weapon: crate::combat::Weapon,
-    pub simple: bool,
 }
 impl Settings {
     fn read(r: &Record) -> Self {
@@ -170,7 +169,6 @@ impl Settings {
             large: r.on("large"),
             quiet: r.on("quiet"),
             hide_tips: r.on("hide_tips"),
-            simple: r.on("simple"),
             weapon: crate::combat::Weapon::ALL
                 .get(r.get("weapon").parse::<usize>().unwrap_or(0))
                 .copied()
@@ -183,7 +181,6 @@ impl Settings {
             r.set("weapon", self.weapon as u8);
         }
         for (k, new, old) in [
-            ("simple", self.simple, old.simple),
             ("swap", self.swapped, old.swapped),
             ("large", self.large, old.large),
             ("quiet", self.quiet, old.quiet),

@@ -35,7 +35,6 @@ pub struct World {
     pub cleared: bool,
     pub weapon: crate::combat::Weapon,
     pub fight: crate::combat::Fight,
-    pub extras: bool,
     pub training: bool,
 }
 impl World {
@@ -64,7 +63,6 @@ impl World {
             cleared: false,
             weapon: Default::default(),
             fight: Default::default(),
-            extras: true,
             training: scene == Scene::Training,
         }
     }

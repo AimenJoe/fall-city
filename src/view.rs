@@ -22,7 +22,6 @@ pub struct Frame<'a> {
     /// 위아래로 살피는 정도.
     pub look: f32,
     pub flash: f32,
-    pub modern: bool,
     #[cfg(feature = "dev")]
     pub lab: Option<(&'a Lab, Scene)>,
 }
@@ -116,7 +115,7 @@ pub fn frame(f: Frame) {
         }
     }
     set_camera(&screen);
-    panel.draw(world, f.modern);
+    panel.draw(world);
 }
 fn foes(world: &World, show: &Show) {
     for (i, e) in world.enemies.iter().enumerate() {
@@ -215,13 +214,7 @@ fn overlay(world: &World, lab: &Lab, scene: Scene, camera: &mut Camera2D, offset
     }
 
     draw_rectangle(684., 88., 266., 228., Color::from_rgba(12, 18, 26, 220));
-    text(
-        &format!("Preset {}   Precision tuning", lab.preset),
-        695.,
-        110.,
-        18.,
-        WHITE,
-    );
+    text("Precision tuning", 695., 110., 18., WHITE);
     for (i, (name, v)) in lab.rows().iter().enumerate() {
         let y = 131. + i as f32 * 17.;
         text(
@@ -233,7 +226,7 @@ fn overlay(world: &World, lab: &Lab, scene: Scene, camera: &mut Camera2D, offset
         );
     }
     text(
-        "1-6 combat   7 lift   8 loop    Q/E or LB/RB cycle    Tab/Y A/B",
+        "1-6 combat   7 lift   8 loop    Q/E or LB/RB cycle",
         12.,
         101.,
         17.,

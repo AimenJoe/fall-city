@@ -2,25 +2,15 @@ use crate::{input::Ui, tuning::Tuning};
 pub struct Lab {
     pub row: usize,
     pub tuning: Tuning,
-    pub preset: char,
 }
 impl Lab {
     pub fn new() -> Self {
         Self {
             row: 0,
             tuning: Tuning::default(),
-            preset: 'A',
         }
     }
     pub fn apply(&mut self, ui: &Ui) {
-        if ui.toggle {
-            self.preset = if self.preset == 'A' { 'B' } else { 'A' };
-            self.tuning = if self.preset == 'A' {
-                Tuning::a()
-            } else {
-                Tuning::b()
-            };
-        }
         if ui.row {
             self.row = (self.row + 1) % 10
         }

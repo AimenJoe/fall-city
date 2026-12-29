@@ -54,7 +54,6 @@ async fn main() {
     panel.apply(saves.settings());
     // 첫 화면에서 연 탐험만 저장한다. 연습실과 개발용 키로 바꾼 장면은 저장을 건드리지 않는다.
     let mut real = false;
-    let mut modern = true;
     let mut acc = 0.;
     let mut flash = 0.;
 
@@ -86,9 +85,6 @@ async fn main() {
             acc = 0.;
             world.pending = Default::default();
         }
-        if ui.motion && cfg!(feature = "dev") {
-            modern = !modern;
-        }
         let prev = scene;
         if ui.train {
             scene = Scene::Training;
@@ -106,7 +102,6 @@ async fn main() {
                 scene = s;
             }
             lab.apply(&ui);
-            lab.tuning = lab.tuning.motion(modern);
         }
         if panel.page == Page::Title {
             scene = Scene::Explore;
@@ -162,8 +157,7 @@ async fn main() {
         #[cfg(feature = "dev")]
         let t = lab.tuning;
         #[cfg(not(feature = "dev"))]
-        let t = Tuning::default().motion(modern);
-        world.extras = !panel.simple;
+        let t = Tuning::default();
         if world.player.attack_age.is_none() {
             world.weapon = panel.weapon;
         }
@@ -217,7 +211,6 @@ async fn main() {
             show: &hook.show,
             look,
             flash,
-            modern,
             #[cfg(feature = "dev")]
             lab: scene.spec().tuning.then_some((&lab, scene)),
         });

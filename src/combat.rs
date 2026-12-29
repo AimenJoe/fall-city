@@ -233,17 +233,14 @@ impl World {
             e.stagger();
             e.vy = 0.;
             e.damage();
-            if self.extras && (slam || wall) {
+            if slam || wall {
                 e.hp = e.hp.saturating_sub(1);
             }
             for (j, o) in self.enemies.iter_mut().enumerate() {
                 if j == i || o.hp == 0 || o.motion == Motion::Held {
                     continue;
                 }
-                if (self.extras
-                    && slam
-                    && (o.body.mid() - b.mid()).abs() < 106.
-                    && o.body.bottom() > 440.)
+                if (slam && (o.body.mid() - b.mid()).abs() < 106. && o.body.bottom() > 440.)
                     || Some(j) == other
                 {
                     o.damage();
@@ -329,7 +326,7 @@ impl World {
                 if follow {
                     self.fight.show(Move::Follow, e.body);
                 }
-                if p.aim > 0 && !p.grounded && self.extras && e.kind != Kind::Dummy {
+                if p.aim > 0 && !p.grounded && e.kind != Kind::Dummy {
                     p.vy = -9.;
                     p.jumping = false;
                     p.rising = true;
@@ -367,11 +364,6 @@ impl World {
             shot.body.x += shot.vx;
             shot.life = shot.life.saturating_sub(1);
             if !shot.reflected && parry && shot.vx * p.face < 0. && shot.body.overlaps(guard) {
-                if !self.extras {
-                    self.fight.show(Move::Parry, shot.body);
-                    self.events.push(Event::Parry);
-                    return false;
-                }
                 shot.reflected = true;
                 shot.vx *= -1.5;
                 self.fight.show(Move::Reflect, shot.body);
@@ -475,16 +467,13 @@ mod tests {
         step(&mut w, swing(1));
         step(&mut w, swing(-1));
         assert_eq!(w.enemies[0].motion, Motion::Air);
-        for extras in [true, false] {
-            let mut w = spar();
-            w.extras = extras;
-            w.enemies[1].body.x = 222.;
-            step(&mut w, swing(1));
-            step(&mut w, swing(1));
-            wait(&mut w, 10);
-            assert_eq!(w.fight.last, Move::Slam);
-            assert_eq!(w.enemies[1].hp, if extras { 3 } else { 4 });
-        }
+        let mut w = spar();
+        w.enemies[1].body.x = 222.;
+        step(&mut w, swing(1));
+        step(&mut w, swing(1));
+        wait(&mut w, 10);
+        assert_eq!(w.fight.last, Move::Slam);
+        assert_eq!(w.enemies[1].hp, 3);
         let mut w = World::new(Scene::Boss);
         w.enemies[0].body.x = 190.;
         step(&mut w, swing(1));
@@ -586,17 +575,14 @@ mod tests {
         }
     }
     #[test]
-    fn downward_strike_rebounds_only_with_extras() {
-        for extras in [true, false] {
-            let mut w = spar();
-            w.extras = extras;
-            w.player.body.x = 194.;
-            w.player.body.y = 350.;
-            w.player.grounded = false;
-            step(&mut w, swing(1));
-            wait(&mut w, 5);
-            assert_eq!(w.player.vy < 0., extras);
-        }
+    fn downward_strike_rebounds() {
+        let mut w = spar();
+        w.player.body.x = 194.;
+        w.player.body.y = 350.;
+        w.player.grounded = false;
+        step(&mut w, swing(1));
+        wait(&mut w, 5);
+        assert!(w.player.vy < 0.);
     }
     #[test]
     fn each_weapon_can_open_latch_without_echo() {

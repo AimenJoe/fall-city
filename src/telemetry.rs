@@ -29,7 +29,6 @@ pub fn publish(scene: Scene, world: &World, t: Tuning, panel: &Panel) {
             flags: u32,
             lifts: u32,
             deaths: u32,
-            modern: u32,
             vx: f32,
             vy: f32,
             grounded: u32,
@@ -50,7 +49,6 @@ pub fn publish(scene: Scene, world: &World, t: Tuning, panel: &Panel) {
             weapon: u32,
             holding: u32,
             moves: u32,
-            extras: u32,
             enemy_age: u32,
         );
     }
@@ -74,7 +72,6 @@ pub fn publish(scene: Scene, world: &World, t: Tuning, panel: &Panel) {
                 + 16 * u32::from(world.route.gate),
             world.route.lifts,
             world.route.deaths,
-            u32::from(t.modern),
             world.player.vx,
             world.player.vy,
             u32::from(world.player.grounded),
@@ -95,7 +92,6 @@ pub fn publish(scene: Scene, world: &World, t: Tuning, panel: &Panel) {
             panel.weapon as u32,
             world.holding() as u32,
             world.fight.seen,
-            world.extras as u32,
             world.enemies.first().map_or(0, |e| e.age as u32),
         );
     }

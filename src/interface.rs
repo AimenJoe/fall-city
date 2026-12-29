@@ -57,7 +57,6 @@ pub struct Panel {
     pub quiet: bool,
     pub hide_tips: bool,
     pub weapon: crate::combat::Weapon,
-    pub simple: bool,
     pub guide: crate::guide::Guide,
     /// 이어 할 탐험이 다시 서는 방. 없으면 첫 화면에 이어하기가 없다.
     pub resume: Option<Room>,
@@ -249,7 +248,6 @@ impl Panel {
             quiet: false,
             hide_tips: false,
             weapon: Default::default(),
-            simple: false,
             guide: Default::default(),
             resume: None,
             practice: false,
@@ -276,7 +274,6 @@ impl Panel {
             quiet: self.quiet,
             hide_tips: self.hide_tips,
             weapon: self.weapon,
-            simple: self.simple,
         }
     }
     pub fn apply(&mut self, s: Choices) {
@@ -285,7 +282,6 @@ impl Panel {
         self.quiet = s.quiet;
         self.hide_tips = s.hide_tips;
         self.weapon = s.weapon;
-        self.simple = s.simple;
     }
     pub fn clear(&mut self) {
         self.held.clear();
@@ -334,10 +330,8 @@ impl Panel {
                     &all[..all.len() - 1]
                 }
             }
-            Armory if self.parent == Title => {
-                &["검", "창", "망치", "추가 효과", "연습 시작", "돌아가기"]
-            }
-            Armory => &["검", "창", "망치", "추가 효과", "돌아가기"],
+            Armory if self.parent == Title => &["검", "창", "망치", "연습 시작", "돌아가기"],
+            Armory => &["검", "창", "망치", "돌아가기"],
             Settings => &[
                 "공격과 점프 위치",
                 "터치 버튼 크기",
@@ -356,8 +350,6 @@ impl Panel {
                 "탐험",
                 "이동 연습",
                 "종탑",
-                "이동 비교",
-                "전투 비교",
                 "돌아가기",
             ],
             Confirm => &["취소", "처음부터 시작"],
@@ -422,8 +414,7 @@ impl Panel {
             }),
             Armory => match i {
                 0..=2 => self.weapon = crate::combat::Weapon::ALL[i],
-                3 => self.simple = !self.simple,
-                4 if self.parent == Title => {
+                3 if self.parent == Title => {
                     ui.train = true;
                     self.open(Play)
                 }
@@ -458,8 +449,6 @@ impl Panel {
                         ui.reset = true;
                         self.open(Play)
                     }
-                    10 => ui.motion = true,
-                    11 => ui.toggle = true,
                     _ => self.open(self.parent),
                 }
             }
@@ -1302,7 +1291,7 @@ impl Panel {
             emblem(act, p, c);
         }
     }
-    pub fn draw(&self, w: &World, modern: bool) {
+    pub fn draw(&self, w: &World) {
         if screen_height() > screen_width() {
             let p = vec2(self.width / 2., 270.);
             draw_rectangle(0., -3000., self.width, 6540., color_u8!(5, 18, 29, 243));
@@ -1318,7 +1307,7 @@ impl Panel {
             );
             return;
         }
-        self.screen(w, modern);
+        self.screen(w);
         if self.warning > 0. {
             let p = vec2(self.width / 2., if self.page == Play { 130. } else { 30. });
             draw_rectangle(p.x - 185., p.y - 20., 370., 40., INK);
@@ -1326,7 +1315,7 @@ impl Panel {
             self.label("이 기기에 저장하지 못했습니다", p, 20, WHITE, false);
         }
     }
-    fn screen(&self, w: &World, modern: bool) {
+    fn screen(&self, w: &World) {
         let x = self.width / 2.;
         if self.page == Play {
             self.hud(w);
@@ -1429,7 +1418,7 @@ impl Panel {
                         "공격으로 던지기   /   위로 띄우거나 아래로 찍기",
                         "공격이 닿기 직전 정면 공격으로 쳐내기",
                         "회피 중 공격으로 적끼리 충돌시키기",
-                        "추가 효과   /   벽 피해 · 찍기 충격파 · 탄 반사",
+                        "벽 피해   /   찍기 충격파   /   탄 반사",
                         "공중 아래 베기 적중 시 다시 도약",
                     ]
                     .iter()
@@ -1575,13 +1564,6 @@ impl Panel {
             let suffix = match (self.page, i) {
                 (Title, 0) => self.resume.map_or("", place_name),
                 (Armory, 0..=2) if i == self.weapon as usize => "   장착",
-                (Armory, 3) => {
-                    if self.simple {
-                        "   끔"
-                    } else {
-                        "   켬"
-                    }
-                }
                 (Settings, 0) => {
                     if self.swapped {
                         "   전환"
@@ -1608,13 +1590,6 @@ impl Panel {
                         "   끔"
                     } else {
                         "   켬"
-                    }
-                }
-                (Lab, 10) => {
-                    if modern {
-                        " NEW"
-                    } else {
-                        " OLD"
                     }
                 }
                 _ => "",
