@@ -1959,33 +1959,36 @@ mod tests {
             attack: true,
             ..Default::default()
         };
-        let mut waits = vec![];
-        for up in [0., 40., 80., 107., 140., 180., 260.] {
-            let mut w = World::new(Scene::Explore);
-            w.route.room = Room::B;
-            w.enemies.clear();
-            w.player.body.x = 480.;
-            w.player.body.y -= up;
-            w.player.grounded = up == 0.;
-            w.player.hp = 1;
-            assert!(w.player.hurt_by(0.));
-            let (mut fall, mut n, mut floor) = (None, 0, 0);
-            loop {
-                w.step(mash, Tuning::default());
-                if w.player.hp > 0 {
-                    break;
+        // 한 화면 방에서도 이어진 큰 도시에서도 같다.
+        for scene in [Scene::Explore, Scene::City] {
+            let mut waits = vec![];
+            for up in [0., 40., 80., 107., 140., 180., 260.] {
+                let mut w = World::new(scene);
+                if scene == Scene::Explore {
+                    w.route.room = Room::B;
+                    w.player.body.x = 480.;
                 }
-                Fall::step(&mut fall, &w.line);
-                n += 1;
-                floor = fall.as_ref().map_or(0, |f: &Fall| f.floor);
+                w.enemies.clear();
+                w.player.body.y -= up;
+                w.player.grounded = up == 0.;
+                w.player.hp = 1;
+                assert!(w.player.hurt_by(0.));
+                let (mut fall, mut n, mut floor) = (None, 0, 0);
+                loop {
+                    w.step(mash, Tuning::default());
+                    if w.player.hp > 0 {
+                        break;
+                    }
+                    Fall::step(&mut fall, &w.line);
+                    n += 1;
+                    floor = fall.as_ref().map_or(0, |f: &Fall| f.floor);
+                }
+                assert!(floor > 3, "{scene:?} {up}: {n} {floor}");
+                waits.push(n);
             }
-            assert!(floor > 3, "{up}: {n} {floor}");
-            waits.push(n);
+            let ends = waits[0] == LAID && waits[6] <= FALL;
+            assert!(waits.is_sorted() && ends, "{scene:?} {waits:?}");
         }
-        assert!(
-            waits.is_sorted() && waits[0] == LAID && waits[6] <= FALL,
-            "{waits:?}"
-        );
     }
     /// 탐험의 발판은 칸에 맞지 않아도 그 위에 눕고, 가로줄은 지나 떨어진다.
     #[test]
