@@ -1,0 +1,45 @@
+name: Signing key
+# 한 번만 쓰는 워크플로. APK의 서명 키를 러너 안에서 만들어 저장소 시크릿 ANDROID_DEBUG_KEYSTORE_B64에 바로 넣는다.
+# 컴퓨터 없이 폰에서 하려고 둔다. 누르는 순서는 docs/release.md에 있고, 다 쓰면 이 파일을 지운다.
+# 이 파일이 release 갈래에 들어갈 때 한 번 돈다. 그때는 SECRETS_TOKEN이 없어 아무 일도 하지 않고, 넣은 뒤 그 실행을 다시 돌린다.
+on:
+  push:
+    branches: ['release/**']
+    paths: [.github/workflows/signing-key.yml]
+permissions: {}
+concurrency:
+  group: signing-key
+  cancel-in-progress: false
+jobs:
+  make:
+    if: github.repository == 'AimenJoe/fall-city'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # 다른 액션을 쓰지 않는다. 키는 이 단계의 임시 폴더에만 있다가 지워지고, 로그와 아티팩트와 캐시에 남지 않는다.
+      - env:
+          GH_TOKEN: ${{ secrets.SECRETS_TOKEN }}
+          NAME: ANDROID_DEBUG_KEYSTORE_B64
+        run: |
+          set -euo pipefail
+          say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          if [[ -z "$GH_TOKEN" ]]; then
+            say "SECRETS_TOKEN이 없어 아무 일도 하지 않았다."
+            exit 0
+          fi
+          # 목록을 읽지 못하면 여기서 멈춘다. 있는 키를 덮어쓰면 이미 깐 앱 위에 새 판이 깔리지 않는다.
+          names=$(gh secret list --repo "$GITHUB_REPOSITORY" --json name --jq '.[].name')
+          if grep -qx "$NAME" <<<"$names"; then
+            say "$NAME이 이미 있어 그대로 두었다."
+            exit 0
+          fi
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          # 비밀번호와 별칭은 Android 빌드 도구가 디버그 키에서 찾는 정해진 값이다.
+          keytool -genkeypair -keystore "$work/debug.keystore" -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+          base64 -w0 "$work/debug.keystore" | gh secret set "$NAME" --repo "$GITHUB_REPOSITORY" >/dev/null
+          names=$(gh secret list --repo "$GITHUB_REPOSITORY" --json name --jq '.[].name')
+          grep -qx "$NAME" <<<"$names"
+          say "$NAME을 넣었다. 이제 SECRETS_TOKEN과 그 토큰을 지운다."
