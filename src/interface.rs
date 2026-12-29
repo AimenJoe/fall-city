@@ -901,7 +901,7 @@ impl Panel {
         match self.guide.step(w) {
             Move => (
                 self.device(
-                    "왼쪽 스틱을 오른쪽으로 미세요",
+                    "왼쪽 원을 오른쪽으로 미세요",
                     "왼쪽 스틱을 오른쪽으로",
                     "D 또는 오른쪽 방향키로 이동",
                 ),
