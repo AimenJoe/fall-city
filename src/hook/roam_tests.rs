@@ -109,8 +109,8 @@ fn skies(m: &Map) -> Vec<Vec2> {
         .collect()
 }
 /// `sky`에 뜬 적을 `from`에서 쏜다. 줄이 닿으면 끌려와 앞에 서고, 곧 베이고, 돌에 묻히지 않고, 다시 제자리를 잡고 난다.
-/// 돌려주는 값은 줄이 닿았는가와 베였는가.
-fn reel(sky: Vec2, from: Vec2) -> (bool, bool) {
+/// 돌려주는 값은 줄이 닿았는가, 베였는가, 끌려오며 좌우로 떤 틱의 수다.
+fn reel(sky: Vec2, from: Vec2) -> (bool, bool, u32) {
     let go = |w: &mut World, a: Actions| {
         w.player.hurt = 40;
         w.step(a, Tuning::default());
@@ -131,6 +131,7 @@ fn reel(sky: Vec2, from: Vec2) -> (bool, bool) {
     };
     go(&mut w, shot);
     let (mut held, mut served, mut cut) = (false, None, false);
+    let (mut last, mut step, mut shakes) = (w.enemies[0].body.x, 0., 0);
     for i in 0..600 {
         let attack = served.is_some_and(|s| i == s + 2);
         go(
@@ -144,16 +145,19 @@ fn reel(sky: Vec2, from: Vec2) -> (bool, bool) {
         let core = Aabb::new(b.x + 2., b.y + 2., b.w - 4., b.h - 4.);
         assert!(w.line.map.clear(&core), "{sky} {from}: 돌에 묻혔다");
         held |= e.motion == Motion::Pulled;
+        let dx = b.x - last;
+        shakes += u32::from(held && served.is_none() && dx * step < 0. && dx.abs() > 8.);
+        (last, step) = (b.x, dx);
         if held && e.motion == Motion::Air {
             served.get_or_insert(i);
         }
         cut |= served.is_some_and(|s| i <= s + 24) && e.hp < 30;
         if !held && i > 60 {
-            return (false, false);
+            return (false, false, 0);
         }
         let home = e.motion == Motion::Free && (e.roost - b.y).abs() < 1.;
         if served.is_some_and(|s| i > s + 24) && home {
-            return (true, cut);
+            return (true, cut, shakes);
         }
     }
     panic!("{sky} {from}: 제자리로 날아오르지 못한다");
@@ -162,7 +166,7 @@ fn reel(sky: Vec2, from: Vec2) -> (bool, bool) {
 #[test]
 fn a_flyer_is_reeled_in_anywhere_in_the_city() {
     let m = World::new(Scene::City).line.map;
-    let (mut shots, mut held, mut cuts) = (0, 0, 0);
+    let (mut shots, mut held, mut cuts, mut shakes) = (0, 0, 0, 0);
     for sky in skies(&m) {
         for (deg, far) in [
             (20f32, 160.),
@@ -178,12 +182,13 @@ fn a_flyer_is_reeled_in_anywhere_in_the_city() {
             if !m.clear(&body) {
                 continue;
             }
-            let (hit, cut) = reel(sky, from);
+            let (hit, cut, shook) = reel(sky, from);
             shots += 1;
             held += u32::from(hit);
             cuts += u32::from(cut);
+            shakes += u32::from(shook > 1);
         }
     }
-    println!("쏨 {shots}, 끌려옴 {held}, 벰 {cuts}");
-    assert!(shots > 500 && held * 10 > shots * 9 && cuts * 100 > held * 98);
+    println!("쏨 {shots}, 끌려옴 {held}, 벰 {cuts}, 떪 {shakes}");
+    assert!(shots > 500 && held * 10 > shots * 9 && cuts * 100 > held * 98 && shakes == 0);
 }

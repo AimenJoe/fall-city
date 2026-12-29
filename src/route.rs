@@ -303,6 +303,7 @@ impl World {
             Stage::street()
         };
         self.echo = Default::default();
+        self.tow = Default::default();
         self.fight.timer = 0;
         self.visited |= 1 << room as u16;
         let r = &mut self.route;
@@ -354,7 +355,7 @@ impl World {
         self.line.hero.was = self.line.hero.at;
     }
     /// 발을 `foot`에 놓는다.
-    fn stand(&mut self, foot: Vec2) {
+    pub(crate) fn stand(&mut self, foot: Vec2) {
         let b = &mut self.player.body;
         (b.x, b.y) = (foot.x - b.w * 0.5, foot.y - b.h);
     }

@@ -167,9 +167,10 @@ fn the_korean_hints_stay_where_they_were() {
         }
     }
 }
-/// 무기의 기술 이름은 전처럼 체력 위에 있다. 852×393에서 왼쪽 문 표지를 가리지 않는 자리다.
+/// 무기의 기술 이름은 체력 바로 밑의 한 줄이다. 카메라 구멍이 있는 화면 끝을 피하고,
+/// 852×393에서 왼쪽 문 표지(가운데 44.5, 반지름 24)를 가리지 않는다.
 #[test]
-fn the_korean_skill_names_stay_above_the_hearts() {
+fn the_korean_skill_names_sit_right_below_the_hearts() {
     let bench = Bench::new(Tongue::Plain);
     for skill in bench.words.skills {
         let c = Cues {
@@ -178,7 +179,7 @@ fn the_korean_skill_names_stay_above_the_hearts() {
         };
         let r = bench.with(|m| compose(&c, m)).skill.unwrap().plate;
         assert!(
-            inside(r, Rect::new(114., 5., 154., 28.)) && r.w > 153.9,
+            inside(r, Rect::new(120., 67., 154., 28.)) && r.w > 153.9 && r.x > 44.5 + 24.,
             "{r:?}"
         );
     }

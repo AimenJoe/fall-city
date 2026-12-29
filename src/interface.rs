@@ -3,7 +3,7 @@ use crate::{
     route::Room,
     save::Settings as Choices,
     text::{page_at, scatter, Caption, Node, Pad, Pane, Place, Scroll, Side, Type},
-    words::{self, Hands, Say, Words},
+    words::{self, Say, Words},
     world::World,
 };
 use board::{numbered, Board};
@@ -762,15 +762,15 @@ impl Panel {
         }
         &words::KO
     }
-    /// 손에 쥔 것에 맞는 글.
-    fn held(&self, h: Hands) -> Say {
-        h[if self.touch {
+    /// 손에 쥔 것. 차례는 터치, 패드, 자판이다.
+    fn hand(&self) -> usize {
+        if self.touch {
             0
         } else if self.pad {
             1
         } else {
             2
-        }]
+        }
     }
     fn goal(w: &World, t: &Words) -> Say {
         use Room::*;
@@ -812,13 +812,17 @@ impl Panel {
     /// 싸움과 종탑에서 먼저 띄우는 한 줄과, 함께 밝힐 버튼.
     fn tip(w: &World, gleams: bool, t: &Words) -> Option<(Say, usize)> {
         use crate::combat::Move;
-        let learned = |skill: Move| w.fight.seen & (1 << skill as u32) != 0;
+        let learned = |skill: Move| Self::learned(w, skill);
         if w.holding() {
             return Some((t.holding, 0));
         }
         // 갈고리로 끌어온 적은 이미 검 앞에 있다. 뛰면 오히려 못 벤다.
         if w.player.grounded && w.enemies.iter().any(|e| e.hp > 0 && e.waits(&w.player)) {
             return Some((t.strike, 0));
+        }
+        // 적이 끌려오는 동안에는 줄을 탄 공격을 알린다. 내가 끌려갈 때의 것은 `told`에 있다.
+        if matches!(w.line.rope, crate::hook::Rope::Yank { .. }) && !learned(Move::Swat) {
+            return Some((t.tow_in, 0));
         }
         // 되감는 동안에는 그림자가 띄운 적이 아직 멀다.
         if w.echo.rewind().is_none()
@@ -856,6 +860,9 @@ impl Panel {
                 if !learned(Move::Crash) {
                     return Some((t.try_throw, 0));
                 }
+                if !learned(Move::Swat) {
+                    return Some((t.try_tow, 4));
+                }
             } else if w.training {
                 return Some(shot_tip(w, t));
             }
@@ -881,49 +888,66 @@ impl Panel {
         }
         None
     }
+    /// 한 번이라도 써 본 기술인가.
+    fn learned(w: &World, skill: crate::combat::Move) -> bool {
+        w.fight.seen & (1 << skill as u32) != 0
+    }
     /// 처음 몇 번 겨누는 동안인가. 이때는 쏘지 않고 거두는 회피 버튼도 함께 빛난다.
     fn first_aims(w: &World) -> bool {
         let first = w.route.room == Room::A || w.route.room.open();
         first && w.line.hooks < 3 && w.line.focus.steady()
     }
     fn hint(&self, w: &World) -> (Say, Option<usize>) {
+        Self::told(w, &self.guide, self.words(), self.hand())
+    }
+    /// 지금 보일 안내와 빛날 버튼. `hand`는 손에 쥔 것이다.
+    fn told(
+        w: &World,
+        guide: &crate::guide::Guide,
+        t: &Words,
+        hand: usize,
+    ) -> (Say, Option<usize>) {
         use crate::guide::Step::*;
-        let t = self.words();
         if Self::first_aims(w) {
             // 처음 몇 번 겨누는 동안에는 쏘지 않고 거두는 법도 함께 보인다.
-            return (self.held(t.aiming), Some(4));
+            return (t.aiming[hand], Some(4));
         }
         let restart = (t.reset, None);
         if w.line.hero.down > 0 {
             return restart;
         }
+        // 첫 거리에서 배우는 동안에는 새 공격이나 쳐내기, 못 막는 공격의 안내가 끼어들지 않는다. 회피는 누르는 버튼이 같다.
+        let step = guide.step(w);
+        let lesson = w.route.room.open() && !matches!(step, Route | Return);
         if w.line.hanging() {
-            return (self.held(t.let_go), Some(1));
+            // 큰 적에게 끌려가는 줄은 닿으면 저절로 풀린다. 놓는 법보다 닿을 때 할 일이 먼저다.
+            let towed = matches!(w.line.rope, crate::hook::Rope::Stuck { foe: Some(_), .. });
+            if towed && !lesson && !Self::learned(w, crate::combat::Move::Pierce) {
+                return (t.tow_out, Some(0));
+            }
+            return (t.let_go[hand], Some(1));
         }
         if w.holding() {
-            return (self.held(t.throw), Some(4));
+            return (t.throw[hand], Some(4));
         }
         // 거점에 선 까닭을 먼저 알린다. 방의 안내는 그다음이다.
-        if self.guide.step(w) == Return {
+        if step == Return {
             return restart;
         }
         // 세 번 맞힌 바로 그때 한 번 알려 준다. 써 보면 더 띄우지 않는다.
         if w.echo.shade.marks() == crate::shade::MARKS
-            && w.fight.seen & (1 << crate::combat::Move::Shade as u32) == 0
+            && !Self::learned(w, crate::combat::Move::Shade)
             && w.echo_hunts()
         {
-            return (self.held(t.shade), Some(3));
+            return (t.shade[hand], Some(3));
         }
-        // 첫 거리에서 배우는 동안에는 쳐내기나 못 막는 공격의 안내가 끼어들지 않는다. 회피는 누르는 버튼이 같다.
-        let step = self.guide.step(w);
-        let lesson = w.route.room.open() && !matches!(step, Route | Return);
-        let tip = Self::tip(w, self.guide.parries(w), t);
+        let tip = Self::tip(w, guide.parries(w), t);
         if let Some((tip, key)) = tip.filter(|_| !lesson) {
             return (tip, Some(key));
         }
         // 처음 한 번만 나오는 안내를 가리지 않게, 헛쏠 때마다 나오는 이것은 그 아래에 둔다.
-        if self.guide.high(w) {
-            return (self.held(t.high), Some(4));
+        if guide.high(w) {
+            return (t.high[hand], Some(4));
         }
         if w.route.room == Room::A && w.route.at_gate(&w.player.body, &w.line) {
             return (Self::goal(w, t), Some(5));
@@ -935,26 +959,26 @@ impl Panel {
             && (w.route.rung || w.player.body.x < 175.)
         {
             if w.route.chime > 0 && w.echo_would_open() {
-                return (self.held(t.echo_now), Some(3));
+                return (t.echo_now[hand], Some(3));
             }
             if w.player.body.x <= 300. {
                 return (Self::goal(w, t), Some(0));
             }
         }
-        match self.guide.step(w) {
-            Move => (self.held(t.learn_move), Some(5)),
-            Jump => (self.held(t.learn_jump), Some(1)),
+        match step {
+            Move => (t.learn_move[hand], Some(5)),
+            Jump => (t.learn_jump[hand], Some(1)),
             // 도시에서 베기를 묻는 것은 길을 막은 벽돌이다.
-            Attack if w.route.room.open() => (self.held(t.learn_brick), Some(0)),
-            Attack => (self.held(t.learn_cut), Some(0)),
-            Dodge => (self.held(t.learn_dodge), Some(2)),
-            Echo => (self.held(t.learn_echo), Some(3)),
-            Hook => (self.held(t.learn_hook), Some(4)),
-            Aim => (self.held(t.learn_aim), Some(4)),
+            Attack if w.route.room.open() => (t.learn_brick[hand], Some(0)),
+            Attack => (t.learn_cut[hand], Some(0)),
+            Dodge => (t.learn_dodge[hand], Some(2)),
+            Echo => (t.learn_echo[hand], Some(3)),
+            Hook => (t.learn_hook[hand], Some(4)),
+            Aim => (t.learn_aim[hand], Some(4)),
             Return => restart,
             // 첫 종을 울린 뒤로는 화살표만으로 충분하다. 할 일은 멈춘 화면에 있다.
             Route if w.route.room.open() && w.route.rang != 0 => ("", None),
-            Route if self.guide.between(w) => ("", None),
+            Route if guide.between(w) => ("", None),
             Route => (Self::goal(w, t), None),
         }
     }
@@ -1116,7 +1140,7 @@ impl Panel {
             diamond(x, p.y, 7., if k < n { WHITE } else { DARKGRAY });
         }
     }
-    fn hud(&self, w: &World) {
+    fn hud(&self, w: &World, aimed: Option<Vec2>) {
         let width = self.width;
         let v = vec2(80., 61.);
         circle(v, 36., INK);
@@ -1227,7 +1251,10 @@ impl Panel {
             if act == 3 {
                 Self::marks(w, p + vec2(0., r + 13.), 22.);
             }
-            if show && (key == Some(act) || act == DODGE && Self::first_aims(w)) {
+            // 버튼 위에 겨눈 자리의 집중 고리가 얹히면 빛을 거둔다. 고리 둘이 겹치면 둘 다 안 읽힌다.
+            let bare = aimed.is_none_or(|at| (at - p).length() > r + 14.);
+            let lit = key == Some(act) || act == DODGE && Self::first_aims(w);
+            if show && lit && bare {
                 ring(p, r - 2., 2. + pulse * 3., WHITE);
             }
             if act == 2 && w.player.cooldown > 0 {
@@ -1248,7 +1275,8 @@ impl Panel {
         let push = self.stick.map_or(0., |(_, _, d)| axis(d.x));
         w.player.way(push, Default::default()).1
     }
-    pub fn draw(&self, w: &World) {
+    /// `aimed`는 버튼 밑에 드는 조준 표시가 화면에 놓인 자리.
+    pub fn draw(&self, w: &World, aimed: Option<Vec2>) {
         if screen_height() > screen_width() {
             draw_rectangle(0., -3000., self.width, 6540., color_u8!(5, 18, 29, 243));
             let pane = signs::turned(self.width, &self.loom());
@@ -1263,7 +1291,7 @@ impl Panel {
             }
             return;
         }
-        self.screen(w);
+        self.screen(w, aimed);
         if let Some(s) = &self.signs(w).warning {
             // 메뉴에서는 제목 위에 잠깐 얹힌다. 뒤의 글이 비치지 않게 한 겹 더 어둡게.
             let r = s.plate;
@@ -1274,9 +1302,9 @@ impl Panel {
             draw_rectangle_lines(r.x, r.y, r.w, r.h, 2., LILAC);
         }
     }
-    fn screen(&self, w: &World) {
+    fn screen(&self, w: &World, aimed: Option<Vec2>) {
         if self.page == Play {
-            self.hud(w);
+            self.hud(w, aimed);
             self.after();
         } else {
             self.menu(w);
@@ -1600,6 +1628,79 @@ mod tests {
         });
         assert!(up && w.player.grounded);
         assert_eq!(Panel::tip(&w, false, &KO), Some(LEAP));
+    }
+    /// 줄을 탄 공격의 안내는 다른 안내에 가리지 않고 화면까지 나온다. 해 보면 거두고, 벽에 건 줄은 늘 놓는 법을 알린다.
+    #[test]
+    fn the_blade_on_a_rope_is_told_on_the_screen() {
+        use crate::{combat::Move, enemy::Enemy, enemy::Kind, guide::Guide, hook::Rope};
+        use crate::{input::Actions, scene::Scene, tuning::Tuning, world::World};
+        let fire = |lean| Actions {
+            hook: true,
+            lean,
+            ..Default::default()
+        };
+        let go = |w: &mut World, a| {
+            w.step(a, Tuning::default());
+            w.line.freeze = w.freeze;
+        };
+        let told = |w: &World, hand| Panel::told(w, &Guide::default(), &KO, hand);
+        let towed = |w: &World| matches!(w.line.rope, Rope::Stuck { foe: Some(_), .. });
+        let yanked = |w: &World| matches!(w.line.rope, Rope::Yank { .. });
+        // 톡 쏜 뒤 줄이 걸려 있는 동안 화면에 나온 안내를 모두 모은다.
+        let seen = |mut w: World, lean, on: &dyn Fn(&World) -> bool, hand| {
+            go(&mut w, fire(lean));
+            let mut all = vec![];
+            for _ in 0..90 {
+                go(&mut w, Actions::default());
+                if on(&w) {
+                    all.push(told(&w, hand));
+                }
+            }
+            assert!(!all.is_empty());
+            all.dedup();
+            all
+        };
+        let facing = |kind, skills: &[Move]| {
+            let mut w = World::new(Scene::Patrol);
+            w.enemies = vec![Enemy::new(kind, 560.)];
+            w.player.body.x = 300.;
+            w.fight.seen = skills.iter().map(|&m| 1 << m as u32).sum();
+            w
+        };
+        for (hand, &let_go) in KO.let_go.iter().enumerate() {
+            let off = (let_go, Some(1));
+            // 큰 적에게 끌려간다.
+            let w = facing(Kind::Boss, &[]);
+            assert_eq!(seen(w, Vec2::ZERO, &towed, hand), [(KO.tow_out, Some(0))]);
+            let w = facing(Kind::Boss, &[Move::Pierce]);
+            assert_eq!(seen(w, Vec2::ZERO, &towed, hand), [off]);
+            // 벽에 건 줄.
+            let up = vec2(0.6, -0.8);
+            let wall = |w: &World| w.line.hanging() && !towed(w);
+            assert_eq!(seen(facing(Kind::Dummy, &[]), up, &wall, hand), [off]);
+            // 작은 적이 끌려온다.
+            let w = facing(Kind::Patrol, &[]);
+            assert_eq!(seen(w, Vec2::ZERO, &yanked, hand), [(KO.tow_in, Some(0))]);
+            let w = facing(Kind::Patrol, &[Move::Swat]);
+            let after = seen(w, Vec2::ZERO, &yanked, hand);
+            assert!(after.iter().all(|h| h.0 != KO.tow_in), "{after:?}");
+            // 띄우고 들고 던져 본 뒤에는 거는 것부터 권한다.
+            let mut w = facing(Kind::Patrol, &[Move::Launch, Move::Grip, Move::Crash]);
+            w.training = true;
+            assert_eq!(told(&w, hand), (KO.try_tow, Some(4)));
+            w.fight.seen |= 1 << Move::Swat as u32;
+            assert_ne!(told(&w, hand).0, KO.try_tow);
+            // 첫 거리에서 배우는 동안에는 새 공격이 끼어들지 않는다.
+            let mut w = World::new(Scene::City);
+            w.line.rope = Rope::Stuck {
+                at: w.line.hero.at,
+                len: 100.,
+                foe: Some(0),
+                crack: false,
+                age: 0,
+            };
+            assert_eq!(told(&w, hand), off);
+        }
     }
     /// 겨눈 자리가 화면 안에 있는가. 엄지를 비켜 카메라가 옆으로 가도 걸릴 곳은 보여야 한다.
     #[test]

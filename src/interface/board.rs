@@ -55,6 +55,8 @@ pub(super) enum Part {
     Aside,
     /// 버튼 그림. `usize::MAX`는 움직이기.
     Key(usize),
+    /// 끝난 화면의 기술 칸과 그 안의 마름모와 이름.
+    Chip(usize),
     Skill(usize),
     SkillName(usize),
     /// 그림 속 터치 버튼의 이름.
@@ -694,6 +696,7 @@ fn lesson(f: &Facts, m: &Loom, wide: f32) -> Knot {
         (t.skills[5], f.held(t.grip)),
         (t.skills[6], t.toss),
         (t.skills[7], t.crash),
+        (t.tow, t.tow_how),
         (t.skills[2], f.held(t.bounce)),
         (t.riposte, t.riposte_how),
     ];
@@ -993,6 +996,8 @@ fn question(f: &Facts, m: &Loom) -> Knot {
         ],
     )
 }
+/// 끝난 화면의 기술 칸에서 글의 양옆에 남기는 만큼.
+const CHIP: f32 = 9.;
 fn results(f: &Facts, m: &Loom) -> Knot {
     let t = f.words;
     let n = &f.news;
@@ -1028,8 +1033,9 @@ fn results(f: &Facts, m: &Loom) -> Knot {
     let most = (0..t.skills.len()).map(|j| skill(j).natural(m.ruler));
     let most = most.fold(138., f32::max);
     let skills = (0..t.skills.len()).map(|j| {
-        let least = vec2(most, 0.);
-        cell(least, Pad::default(), Side::Middle, Part::Blank, skill(j))
+        let least = vec2(most + 2. * CHIP, 0.);
+        let pad = Pad::even(CHIP, 2.);
+        cell(least, pad, Side::Left, Part::Chip(j), skill(j))
     });
     column(
         Side::Middle,
@@ -1047,10 +1053,10 @@ fn results(f: &Facts, m: &Loom) -> Knot {
             gap(38.),
             m.middle(t.tried, Type::serif(20), Tone::Brass),
             gap(12.8),
-            // 두 줄로 나누고 줄마다 가운데로 모은다.
+            // 이름의 길이와 상관없이 같은 너비의 칸에 다섯씩 놓는다.
             narrow(
-                shelf(Side::Middle, vec2(0., 10.8), skills.collect()),
-                most * t.skills.len().div_ceil(2) as f32,
+                shelf(Side::Left, vec2(6., 5.), skills.collect()),
+                (most + 2. * CHIP) * 5. + 6. * 4. + 0.5,
             ),
         ],
     )

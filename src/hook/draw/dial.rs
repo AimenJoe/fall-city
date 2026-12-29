@@ -36,3 +36,64 @@ pub(super) fn draw(at: Vec2, radius: f32, share: f32, open: f32) {
         draw_circle(tip.x, tip.y, 3.8, fade(WHITE, open));
     }
 }
+
+/// 차오르는 틱과, 다 찬 뒤 옅어지는 틱.
+const FILL: f32 = 12.;
+const EBB: f32 = 9.;
+/// 이만큼은 더 차야 알린다. 가득 찬 채 건 것은 알릴 것이 없다.
+const NOTE: f32 = 0.08;
+/// 이어 걸어 더 찬 집중. 다음에 겨눌 때 고리가 넉넉한 까닭을 거는 순간에 보인다.
+#[derive(Default)]
+pub(super) struct Refill {
+    /// 앞 틱의 이어 건 수와 남은 집중. 막 켠 화면에서는 모른다.
+    was: Option<(u8, f32)>,
+    /// 차기 앞뒤의 집중과 지난 틱.
+    rise: Option<(f32, f32, f32)>,
+}
+impl Refill {
+    /// `run`은 땅에 내려서지 않고 이어 건 수, `left`는 남은 집중.
+    pub(super) fn tick(&mut self, run: u8, left: f32) {
+        self.rise = self
+            .rise
+            .map(|(a, b, age)| (a, b, age + 1.))
+            .filter(|r| r.2 < FILL + EBB);
+        if let Some((ago, had)) = self.was.replace((run, left)) {
+            if run > ago && run > 1 && left - had > NOTE {
+                self.rise = Some((had, left, 0.));
+            }
+        }
+    }
+    /// 보일 집중과 고리의 짙기.
+    pub(super) fn now(&self, alpha: f32) -> Option<(f32, f32)> {
+        let (from, to, age) = self.rise?;
+        let age = age + alpha;
+        let k = 1. - (1. - (age / FILL).min(1.)).powi(3);
+        let open = 1. - ((age - FILL) / EBB).clamp(0., 1.);
+        Some((from + (to - from) * k, open))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// 땅에서 건 첫 줄과 이미 가득 찬 채 건 줄은 알리지 않고, 이어 걸어 더 찬 때만 한 번 차오르고 사라진다.
+    #[test]
+    fn only_a_run_of_hooks_that_fills_focus_shows() {
+        let mut r = Refill::default();
+        r.tick(0, 0.2);
+        r.tick(1, 0.7);
+        assert!(r.now(0.).is_none());
+        r.tick(1, 1.);
+        r.tick(2, 1.);
+        assert!(r.now(0.).is_none());
+        r.tick(2, 0.1);
+        r.tick(3, 0.85);
+        let (mut last, mut n) = (0., 0);
+        while let Some((share, _)) = r.now(0.) {
+            assert!((0.1..=0.85).contains(&share) && share >= last);
+            (last, n) = (share, n + 1);
+            r.tick(3, 0.85);
+        }
+        assert!(n as f32 == FILL + EBB && last > 0.849, "{n} {last}");
+    }
+}

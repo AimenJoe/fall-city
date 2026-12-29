@@ -5,6 +5,7 @@ use crate::hook::{
     cel_map,
     map::{Cell, Map, Tile, TILE},
 };
+use crate::tow::Trick;
 use macroquad::prelude::*;
 use std::f32::consts::TAU;
 
@@ -932,6 +933,32 @@ fn cut_cell(h: &crate::hook::Hero, age: u8) -> usize {
         _ => arc_cell(!h.aloft(), h.swing_dir.y, age),
     }
 }
+/// 줄을 탄 공격의 칸. 땅의 둘째와 셋째 타에서 빌려 쓴다. 끌려오는 적을 기다리는 동안은 검을 뒤로 뺀 칸이다.
+pub(super) fn trick_cell(s: &Stage) -> Option<usize> {
+    let Some(f) = s.hero.feat else {
+        return match s.rope {
+            Rope::Yank { age, .. } if s.meet => Some(usize::from(age > 3)),
+            _ => None,
+        };
+    };
+    let cells: &[usize] = match f.trick {
+        Trick::Swat => &[3, 4, 5, 5, 6, 6, 7, 7, 7, 8, 8, 9, 10, 11],
+        Trick::Pierce => &[23, 23, 23, 24, 24, 24, 25, 25, 26, 27, 28, 29, 30, 31],
+        Trick::Bounce => &[4, 5, 6, 6, 7, 7, 8, 8, 9, 10, 11],
+    };
+    Some(cells[usize::from(f.age).min(cells.len() - 1)])
+}
+/// 꿰뚫는 몸은 가는 쪽으로 눕는다. 나머지는 바로 선다.
+pub(super) fn trick_turn(s: &Stage) -> f32 {
+    match s.hero.feat {
+        Some(f) if f.trick == Trick::Pierce && f.age < 9 => {
+            let up = f.dir.y.atan2(f.dir.x.abs()).clamp(-1.2, 1.2);
+            let up = if s.hero.ground { up.min(0.) } else { up };
+            up * s.hero.face * (1. - f32::from(f.age.saturating_sub(5)) / 4.)
+        }
+        _ => 0.,
+    }
+}
 /// 날리는 베기의 검끝이 몸 가운데를 도는 각도.
 pub(super) fn wheel(age: u8) -> f32 {
     (cel_map::HURL[usize::from(age).min(BEATS - 1)] as f32).to_radians()
@@ -1301,6 +1328,17 @@ impl Imprint {
 impl Frame {
     fn of(s: &Stage, pose: &Pose) -> Self {
         let h = &s.hero;
+        if let Some(cell) = trick_cell(s) {
+            return Self {
+                sheet: Sheet::Followups,
+                cell,
+                size: vec2(288., 224.),
+                cols: 6,
+                base: 41.,
+                scale: pose.stretch * 0.76,
+                swing: pose.swing,
+            };
+        }
         let index = pose.index;
         // 무기가 지나는 칸은 베기 첫 틱에도 먼저 보인다.
         let pass = pose.pass.filter(|_| pose.turn.is_none());

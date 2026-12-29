@@ -1107,6 +1107,12 @@ impl Panel {
                     self.small(act, p, 0.62, thin(WHITE, k));
                 }
             }
+            Part::Chip(j) => {
+                let done = self.news.skills & (1 << (j + 1)) != 0;
+                let c = if done { ICE } else { GRAY };
+                draw_rectangle(r.x, r.y, r.w, r.h, thin(NIGHT, 0.8 * k));
+                draw_rectangle_lines(r.x, r.y, r.w, r.h, 2., thin(c, 0.45 * k));
+            }
             Part::Skill(j) => {
                 let done = self.news.skills & (1 << (j + 1)) != 0;
                 let c = thin(if done { ICE } else { GRAY }, k);
@@ -1409,6 +1415,8 @@ mod tests {
             Move::Wall => "벽 충돌",
             Move::Slam => "내리꽂기",
             Move::Shade => "잔상 추격",
+            Move::Swat => "후려치기",
+            Move::Pierce => "꿰뚫기",
         };
         let all = [
             Move::Launch,
@@ -1422,6 +1430,8 @@ mod tests {
             Move::Wall,
             Move::Slam,
             Move::Shade,
+            Move::Swat,
+            Move::Pierce,
         ];
         assert_eq!(all.len(), KO.skills.len());
         for m in all {

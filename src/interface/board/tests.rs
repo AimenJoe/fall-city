@@ -245,6 +245,7 @@ fn solid(part: Part) -> bool {
     !matches!(
         part,
         Part::Blank
+            | Part::Chip(_)
             | Part::Where
             | Part::Row(_)
             | Part::Choice(..)

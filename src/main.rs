@@ -28,6 +28,7 @@ mod shade;
 #[cfg(target_arch = "wasm32")]
 mod telemetry;
 mod text;
+mod tow;
 mod tuning;
 mod view;
 mod way;

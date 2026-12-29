@@ -16,6 +16,8 @@ pub static KO: Words = Words {
         "벽 충돌",
         "내리꽂기",
         "잔상 추격",
+        "후려치기",
+        "꿰뚫기",
     ],
     buttons: ["공격", "점프", "회피", "잔상", "갈고리"],
     weapons: ["검", "창", "망치"],
@@ -92,6 +94,8 @@ pub static KO: Words = Words {
     ],
     toss: "들고 공격, 위는 띄우고 아래는 내리꽂기",
     crash: "회피 중 공격으로 적끼리",
+    tow: "갈고리 공격",
+    tow_how: "끌려오거나 끌려갈 때, 닿는 순간 공격",
     bounce: [
         "공중에서 아래로 밀고 공격",
         "공중에서 아래 + 공격 적중",
@@ -182,6 +186,8 @@ pub static KO: Words = Words {
     shot: "점프해서 날아오는 탄을 정면으로 베기",
     holding: "공격으로 던지기  /  아래 + 공격은 찍기",
     strike: "지금 공격하세요",
+    tow_in: "끌려오는 적이 닿는 순간 공격",
+    tow_out: "적에게 닿는 순간 공격",
     leap: "점프로 따라가 공중에서 공격하세요",
     air_combo: "공중에서 이어 공격하세요",
     dread: "가시 고리가 보이면 뒤로 회피하세요",
@@ -189,6 +195,7 @@ pub static KO: Words = Words {
     try_launch: "위 + 공격으로 띄우고 바로 점프",
     try_grip: "적 가까이서 아래 + 공격으로 들기",
     try_throw: "적을 다른 적 쪽으로 던져 보세요",
+    try_tow: "적에게 갈고리를 걸고 닿는 순간 공격",
     boss_choice: "문지기는 선택입니다. 땅울림은 점프",
 
     aiming: [

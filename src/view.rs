@@ -89,7 +89,8 @@ pub fn frame(f: Frame) {
         }
     }
     set_camera(&screen);
-    panel.draw(world);
+    let aimed = mark.map(|seen| on_panel(&f, seen, world.line.aim().at));
+    panel.draw(world, aimed);
     if let Some(seen) = mark {
         look_at(seen);
         show.sight(&world.line, alpha, seen);
@@ -327,7 +328,9 @@ fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
     if let Some(ghost) = world.echo.seen_ghost(alpha) {
         show.ghost(ghost, true);
     }
-    if world.fight.timer > 30 {
+    // 줄을 탄 공격은 제 빛이 있다.
+    let own = matches!(world.fight.last, combat::Move::Swat | combat::Move::Pierce);
+    if world.fight.timer > 30 && !own {
         let fight = &world.fight;
         let col = if matches!(fight.last, combat::Move::Parry | combat::Move::Reflect) {
             SKYBLUE

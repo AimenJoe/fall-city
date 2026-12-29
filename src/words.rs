@@ -59,7 +59,7 @@ words! {
     /// 도시의 동네. `town::TOWNS`의 차례다.
     towns: [Say; 6],
     /// 기술. `combat::Move`의 차례다. 싸울 때, 무기와 기술, 끝난 화면이 같은 말을 쓴다.
-    skills: [Say; 11],
+    skills: [Say; 13],
     /// 버튼. 공격, 점프, 회피, 잔상, 갈고리.
     buttons: [Say; 5],
     /// 무기. `combat::Weapon`의 차례다.
@@ -122,6 +122,9 @@ words! {
     grip: Hands,
     toss: Say,
     crash: Say,
+    /// 갈고리를 타고 오가며 치는 두 공격의 묶음.
+    tow: Say,
+    tow_how: Say,
     bounce: Hands,
     riposte: Say,
     riposte_how: Say,
@@ -200,6 +203,9 @@ words! {
     shot: Say,
     holding: Say,
     strike: Say,
+    /// 작은 적이 끌려오는 동안과, 큰 적에게 끌려가는 동안.
+    tow_in: Say,
+    tow_out: Say,
     leap: Say,
     air_combo: Say,
     dread: Say,
@@ -207,6 +213,7 @@ words! {
     try_launch: Say,
     try_grip: Say,
     try_throw: Say,
+    try_tow: Say,
     boss_choice: Say,
 
     // 조작의 안내

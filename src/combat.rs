@@ -61,6 +61,8 @@ pub enum Move {
     Wall = 9,
     Slam = 10,
     Shade = 11,
+    Swat = 12,
+    Pierce = 13,
 }
 #[derive(Default)]
 pub struct Fight {
@@ -224,6 +226,7 @@ impl World {
                 }
                 Motion::Free => {
                     e.juggled = 0;
+                    (e.pierced, e.bowl) = (false, false);
                     // 떨어지든, 부딪히든, 갈고리에서 놓이든 다시 설 힘은 없다.
                     if e.doomed {
                         e.hp = 0;
@@ -268,11 +271,12 @@ impl World {
                 continue;
             }
             let e = &mut self.enemies[i];
+            let bowl = std::mem::take(&mut e.bowl);
             e.stagger();
             e.vy = 0.;
             e.damage();
-            if slam || wall {
-                e.hp = e.hp.saturating_sub(1);
+            for extra in [slam || wall, bowl] {
+                e.hp = e.hp.saturating_sub(extra.into());
             }
             for (j, o) in self.enemies.iter_mut().enumerate() {
                 if j == i || o.hp == 0 || o.motion == Motion::Held {
@@ -284,6 +288,9 @@ impl World {
                     || Some(j) == other
                 {
                     o.damage();
+                    if bowl {
+                        o.hp = o.hp.saturating_sub(1);
+                    }
                     if o.light() {
                         o.stagger();
                     }

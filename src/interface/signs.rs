@@ -106,13 +106,14 @@ pub(super) fn compose(c: &Cues, m: &Loom) -> Signs {
         out.hint = Some(hint);
     }
     if c.play && !c.skill.is_empty() {
-        // 체력 위. 터치 화면에서 왼쪽 문 표지를 비킨다. 길면 체력 밑의 두 줄로.
+        // 카메라 구멍과 둥근 모서리에 가리지 않게 화면 끝이 아니라 체력 밑에 둔다. 길면 두 줄로.
+        // 초상과 왼쪽 문 표지의 오른쪽이다.
         let lanes = [
-            Rect::new(114., 5., 168., 28.),
+            Rect::new(120., 67., 162., 28.),
             Rect::new(122., 69., 160., 54.),
         ];
         let told = Told {
-            mid: 191.,
+            mid: 197.,
             ..told(18, vec2(8., 1.76), 2, 154.)
         };
         out.skill = Some(caption(m.ruler, &m.say(c.skill), told, &lanes));
