@@ -541,7 +541,8 @@ fn turned_around() {
                             assert_eq!(w.player.face, -1.);
                         }
                     }
-                    ok += (w.enemies[0].last_attack != own) as u32;
+                    let hit = w.enemies[0].last_attack != own;
+                    ok += hit as u32;
                     flips += (w.player.face != -1.) as u32;
                 }
             }

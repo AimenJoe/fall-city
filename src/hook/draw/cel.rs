@@ -1263,6 +1263,7 @@ mod tests {
         ] {
             for cell in 0..count {
                 let mut pose = Imprint {
+                    light: None,
                     weapon: Weapon::Spear,
                     foot: vec2(20., 10.),
                     pivot: vec2(20., -15.),
@@ -1297,6 +1298,7 @@ mod tests {
         for face in [-1., 1.] {
             for cell in 0..cel_map::GRIP.len() {
                 let mut i = Imprint {
+                    light: None,
                     frame: Frame {
                         sheet: Sheet::Moves,
                         cell,
