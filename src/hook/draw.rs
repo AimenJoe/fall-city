@@ -143,6 +143,12 @@ impl Crescent {
         }
     }
 }
+/// 공중에서 벤 빛. 땅에 닿아도 그 자리에서 잦아든다.
+#[derive(Clone, Copy)]
+enum Glow {
+    Ring(Crescent),
+    Path(Trail, Vec2),
+}
 /// 공중에서 돌던 빛이 내려앉은 뒤 사라지는 틱.
 /// 바늘 끝에서 줄이 묶인 고리까지.
 const RING: Vec2 = vec2(-31., 4.);
@@ -162,8 +168,10 @@ fn upright(back: &crate::echo::Rewind) -> bool {
 const SCAR: u8 = 12;
 /// 허공을 내려 벨 때 검끝에서 휘어 내려가는 빛의 크기.
 const HOOK: Vec2 = vec2(46., 62.);
-/// 땅에서 앞을 베는 세 타의 빛. 그림을 구울 때 잰 검끝의 길을 그대로 따라간다.
+/// 땅에서 앞을 베는 세 타와 띄운 적을 공중에서 베는 앞의 두 타의 빛. 그림을 구울 때 잰 검끝의 길을 그대로 따라간다.
+#[derive(Clone, Copy)]
 struct Trail {
+    /// 1~3은 땅의 세 타, 4와 5는 공중의 두 타.
     chain: u8,
     face: f32,
     /// 첫 판정 틱부터 잰 머리와 꼬리의 틱.
@@ -178,40 +186,54 @@ impl Trail {
     fn of(s: &Stage) -> Option<Self> {
         let h = &s.hero;
         let live = h.swing?.checked_sub(h.windup())? as f32;
-        if !h.ground || h.swing_dir.y != 0. {
-            return None;
-        }
-        let chain = h.chain.clamp(1, 3);
+        let chain = match (!h.aloft(), h.flurry) {
+            (true, _) if h.swing_dir.y == 0. => h.tier().min(3),
+            (false, n @ 1..=2) if !s.hanging() => 3 + n,
+            _ => return None,
+        };
         // 첫 타는 검이 등 뒤로 가면 앞쪽의 빛부터 바로 지운다.
-        let last = T.active + if chain == 1 { 1 } else { 4 };
+        let last = T.active + if matches!(chain, 1 | 4) { 1 } else { 4 };
         let k = (live / last as f32).min(1.);
         // 머리는 그 틱에 그린 검끝이다. 꼬리는 칼을 당긴 자리에서 뒤따라온다.
-        let (back, end) = [(-1., 5.), (-1.6, 5.), (-1.6, 1.)][usize::from(chain) - 1];
+        let (back, end) = match chain {
+            1 => (-1., 5.),
+            4 => (-1.6, 5.),
+            2 | 5 => (-1.6, 5.),
+            _ => (-1.6, 1.),
+        };
         Some(Self {
             chain,
-            face: h.swing_dir.x,
+            face: h.face,
             head: live.min(end),
             tail: back
                 + (end - back)
                     * match chain {
-                        1 => k.powf(1.5),
-                        2 => k * k,
+                        1 | 4 => k.powf(1.5),
+                        2 | 5 => k * k,
                         _ => k * (2. - k),
                     },
             light: 1. - k * k,
             rush: chain == 3 || h.v.length() > T.rush,
             // 옆으로 도는 첫 타는 빛의 끝이 머리 앞으로 칼날처럼 삐져나오지 않게 더 당긴다.
             reach: match (s.weapon, chain) {
-                (crate::combat::Weapon::Hammer, 1) => 0.78,
+                (crate::combat::Weapon::Hammer, 1 | 4) => 0.78,
                 (crate::combat::Weapon::Hammer, _) => 0.94,
+                // 공중의 빛은 칼끝보다 조금 멀리 뻗는다. 맞는 네모가 땅에서보다 넓다.
+                (_, 4 | 5) => 1.18,
                 _ => 1.,
             },
         })
+    }
+    /// 몸통을 감고 도는 납작한 베기인가.
+    fn wraps(&self) -> bool {
+        matches!(self.chain, 1 | 4)
     }
     /// 빛이 도는 가운데.
     fn hub(&self) -> Vec2 {
         match self.chain {
             1 => vec2(34. * self.face, -38.),
+            4 => vec2(12. * self.face, -36.),
+            5 => vec2(4. * self.face, -52.),
             _ => vec2(20. * self.face, -48.),
         }
     }
@@ -221,6 +243,8 @@ impl Trail {
         let i = ((t + 2.) * 8.).clamp(0., path.len() as f32 - 1.);
         let (a, b) = (path[i as usize], path[i.ceil() as usize]);
         let [x, y, z] = std::array::from_fn(|n| a[n] + (b[n] - a[n]) * i.fract());
+        // 공중의 첫 타는 비스듬히 내려다본 고리라, 몸 앞을 지나는 쪽이 더 처진다.
+        let y = if self.chain == 4 { y - z * 0.5 } else { y };
         let hub = self.hub();
         (hub + (vec2(x * self.face, y) - hub) * self.reach, z)
     }
@@ -232,13 +256,13 @@ impl Trail {
         }
         // 빛의 두께는 도는 가운데를 향한다. 납작하게 도는 첫 타는 위아래로 붙는다.
         let hub = self.hub();
-        let flat = if self.chain == 1 { 0.3 } else { 1. };
+        let flat = if self.wraps() { 0.3 } else { 1. };
         let along = |i: usize| self.tail + (self.head - self.tail) * i as f32 / N as f32;
         // 검이 멈춘 뒤에는 남은 길이 짧아지는 만큼 빛도 가늘어진다.
         let long: f32 = (1..=N)
             .map(|i| self.at(along(i)).0.distance(self.at(along(i - 1)).0))
             .sum();
-        let width: f32 = [8., 14., 18.][usize::from(self.chain) - 1];
+        let width: f32 = [8., 14., 18., 18., 25.][usize::from(self.chain) - 1];
         let width = width.min(long * 0.2);
         let color = if self.rush { HOT } else { PALE };
         let light = self.light;
@@ -260,7 +284,7 @@ impl Trail {
             let next = section(i);
             // 뻗은 팔과 검은 가리지 않는다. 몸통을 감는 쪽만 앞에 얹고, 팔에 닿기 전에
             // 가늘어져 몸 뒤의 빛으로 넘어간다.
-            let front = self.chain == 1 && last.0 + next.0 < 0.;
+            let front = self.wraps() && last.0 + next.0 < 0.;
             let wrap = |p: Vec2| ((26. - (p.x - foot.x) * self.face) / 36.).clamp(0., 1.);
             let (from, to) = (wrap(last.1[0]), wrap(next.1[0]));
             let shown = if near {
@@ -396,7 +420,7 @@ pub struct Show {
     /// 앞 틱에 검이 몸 앞에 있었는가, 그리고 그 검을 뒤로 넘기는 데 남은 틱.
     ahead: bool,
     gather: u8,
-    ember: Option<(Crescent, u8)>,
+    ember: Option<(Glow, u8)>,
     /// 맞고 뒤로 뜬 뒤로 지난 틱.
     tossed: u8,
     /// 떠밀리기를 마치고 젖힌 허리를 도로 세우는 남은 틱.
@@ -1133,10 +1157,14 @@ impl Show {
             (Some(age), _) if !h.ground => {
                 let k = (age - h.windup()) as f32 / (T.active + 4) as f32;
                 (k < 1.).then(|| {
-                    (
-                        self.crescent(s, h.at + BODY * 0.5 + vec2(self.heft, 0.), age, (k, 1.)),
-                        0,
-                    )
+                    let glow = match Trail::of(s) {
+                        Some(t) => Glow::Path(t, h.at + vec2(BODY.x * 0.5, BODY.y)),
+                        None => {
+                            let mid = h.at + BODY * 0.5 + vec2(self.heft, 0.);
+                            Glow::Ring(self.crescent(s, mid, age, (k, 1.)))
+                        }
+                    };
+                    (glow, 0)
                 })
             }
             // 땅에 닿아 맞는 네모가 바뀌어도, 돌던 빛은 그 자리에서 잦아든다.
@@ -1346,12 +1374,16 @@ impl Show {
         self.flung.extend(flown.map(|f| (f.mid(), f.v)));
         if h.swing.is_some() {
             self.slams = h.ground && h.swing_dir.y == 0. && h.chain == 3;
-            self.cut = match (h.swing_dir.y, h.ground, h.chain) {
+            self.cut = match (h.swing_dir.y, h.ground, h.tier()) {
                 (y, ..) if y != 0. => vec2(h.face * 0.25, y),
                 (_, true, 2) => vec2(h.face * 0.6, -0.8),
                 (_, true, 3) => vec2(h.face * 0.8, 0.55),
                 (_, true, _) => vec2(h.face, 0.),
-                _ => vec2(h.face, 0.35),
+                _ => match h.flurry {
+                    1 => vec2(h.face, 0.),
+                    2 => vec2(h.face * 0.35, -0.95),
+                    _ => vec2(h.face, 0.35),
+                },
             };
         }
         if let Some(at) = self.struck.take() {
@@ -2562,7 +2594,7 @@ impl Show {
     /// 거두는 동안 다리가 먼저 달려 나간다.
     fn departs(&self, s: &Stage, age: u8) -> bool {
         let h = &s.hero;
-        let level = h.ground && h.swing_dir.y == 0. && h.chain < 2;
+        let level = h.ground && h.swing_dir.y == 0. && h.tier() < 2;
         level && age >= FIRST && h.v.x * h.face > 0.8
     }
     pub fn pose(&self, s: &Stage, alpha: f32) -> usize {
@@ -2774,6 +2806,10 @@ impl Show {
         if !h.ground && matches!(index, 64..=95 | 128..=159) {
             foot += self.footing.settle();
         }
+        if h.rolls() {
+            // 머리가 바닥에 묻히지 않게 조금 떠서 돈다.
+            foot.y -= 10.;
+        }
         let tint = if self.flinch.press(0.) >= 1. {
             // 맞은 순간의 몸짓은 옅어지지 않고 또렷이 보인다.
             color_u8!(255, 170, 150, 255)
@@ -2897,11 +2933,20 @@ impl Show {
     }
     fn slash(&self, s: &Stage, mid: Vec2, foot: Vec2, alpha: f32) {
         let h = &s.hero;
-        if let Some((ring, age)) = self.ember.filter(|(_, age)| *age > 0) {
-            ring.draw(1. - age as f32 / EMBER as f32);
+        if let Some((glow, age)) = self.ember.filter(|(_, age)| *age > 0) {
+            let dim = 1. - age as f32 / EMBER as f32;
+            match glow {
+                Glow::Ring(ring) => ring.draw(dim),
+                Glow::Path(t, foot) => Trail {
+                    light: t.light * dim,
+                    ..t
+                }
+                .draw(foot, false),
+            }
         }
         let Some(age) = h.swing else { return };
-        if age < h.windup() {
+        // 내려앉으며 마저 도는 동안에는 공중에서 남긴 빛만 잦아든다.
+        if age < h.windup() || h.rolls() {
             return;
         }
         let k = ((age - h.windup()) as f32 / (T.active + 4) as f32).min(1.);
@@ -2916,7 +2961,7 @@ impl Show {
     }
     /// 가로 베기의 빛에서 몸 앞을 지나는 쪽. 몸을 그린 다음에 얹는다.
     fn near(&self, s: &Stage, foot: Vec2) {
-        if let Some(light) = Trail::of(s).filter(|t| t.chain == 1) {
+        if let Some(light) = Trail::of(s).filter(Trail::wraps) {
             light.draw(foot, true);
         }
     }
@@ -2937,12 +2982,28 @@ impl Show {
         if !h.ground {
             // 빛의 머리는 그 틱의 검끝이고, 꼬리는 칼을 들어 올린 자리에서 뒤따라온다.
             let hanging = cel::hangs(s, &self.footing);
-            let edge = |age| cel::edge(false, h.swing_dir.y, hanging, age);
+            // 날리는 베기는 더 크고 뜨겁게 돈다.
+            let hurls = h.flurry == crate::tuning::AIR_HITS && !hanging;
+            let edge = |age: u8| match hurls {
+                true => cel::wheel(
+                    (age + T.windup)
+                        .saturating_sub(h.windup())
+                        .min(T.windup + 6),
+                ),
+                false => cel::edge(false, h.swing_dir.y, hanging, age),
+            };
             let (start, end) = (edge(h.windup() - 1), edge(h.windup() + 5));
             // 느려진 동안 몸이 틱 사이를 돌면 빛의 머리도 검끝을 따라간다.
             let last = edge(age - 1);
             let head = last + (edge(age) - last) * alpha;
-            return of(vec2(82., 82.), start + (end - start) * k * k, head, 0.5);
+            let from = start + (end - start) * k * k;
+            if hurls {
+                return Crescent {
+                    rush: true,
+                    ..of(vec2(94., 94.), from, head, 0.62)
+                };
+            }
+            return of(vec2(82., 82.), from, head, 0.5);
         }
         let (start, head) = cel::sweep(h.swing_dir.y, age);
         if h.swing_dir.y > 0. {
@@ -3099,6 +3160,28 @@ mod cel_tests {
                     a.chain
                 );
             }
+        }
+    }
+    /// 공중의 앞 두 타도 빛의 머리는 그 틱에 그린 검끝 쪽이다.
+    #[test]
+    fn air_light_leads_with_the_painted_tip() {
+        for flurry in [1, 2] {
+            let mut s = Stage::with("######\n#....#\n#..P.#\n######");
+            (s.hero.ground, s.hero.flurry) = (false, flurry);
+            for age in T.windup..T.windup + 4 {
+                s.hero.swing = Some(age);
+                let t = Trail::of(&s).unwrap();
+                let cell = 51 + 17 * (usize::from(flurry) - 1) + usize::from(age);
+                let [.., x, y] = crate::hook::cel_map::CUTGRIP[cell];
+                let tip = vec2(x.into(), y.into()) * 0.42 - t.hub();
+                let head = t.at(t.head).0 - t.hub();
+                let gap = head.angle_between(tip).abs();
+                assert!(gap < 0.5, "{flurry} {age} {gap}");
+            }
+            // 매달리거나 땅에 서면 다른 빛이다.
+            s.hero.ground = true;
+            s.hero.chain = 1;
+            assert_eq!(Trail::of(&s).unwrap().chain, 1);
         }
     }
     #[test]
