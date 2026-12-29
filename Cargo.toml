@@ -39,5 +39,7 @@ version_code = 3
 [package.metadata.android.activity_attributes]
 "android:screenOrientation" = "sensorLandscape"
 "android:exported" = "true"
+# 설치 화면의 "열기"로 켠 뒤 아이콘을 눌러도 겹쳐 켜지지 않는다. miniquad는 한 프로세스에서 두 번 시작하지 못한다.
+"android:launchMode" = "singleTask"
 [patch.crates-io]
 miniquad = { path = "third_party/miniquad" }

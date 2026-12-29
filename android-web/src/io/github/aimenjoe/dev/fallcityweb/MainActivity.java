@@ -46,13 +46,16 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     // 빌드할 때 바꿀 수 있다: tools/android/webview_apk.sh의 WEB_URL.
     static final String URL = "https://dev--fall-city.netlify.app/";
     static final long RETRY_MS = 3000;
+    // 이만큼 지나도 첫 그림이 없으면 받는 중이라고 알린다. 빠른 망에서는 뜨지 않는다.
+    static final long SLOW_MS = 1500;
 
     final Handler ui = new Handler(Looper.getMainLooper());
     final Pad pad = new Pad();
     final Runnable again = this::retry;
+    final Runnable slow = () -> tell("게임을 받는 중이에요.", false);
     WebView web;
     LinearLayout notice;
-    TextView reason;
+    TextView reason, button;
     InputManager inputs;
     boolean front, missed;
     long lastBack;
@@ -181,18 +184,21 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
             public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
                 Log.w(TAG, err.getDescription() + " " + req.getUrl());
                 // 한 번이라도 연 뒤에는 서비스 워커가 끊긴 망에서도 연다. 첫 실행만 여기로 온다.
-                if (req.isForMainFrame()) miss("인터넷에 연결되지 않아 게임을 받지 못했어요.");
+                if (req.isForMainFrame()) miss("게임을 받지 못했어요. 인터넷 연결을 확인해 주세요.\n연결되면 저절로 열려요.");
             }
 
             @Override
             public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse res) {
                 Log.w(TAG, "HTTP " + res.getStatusCode() + " " + req.getUrl());
-                if (req.isForMainFrame()) miss("지금은 개발판이 열리지 않아요. 잠시 뒤에 다시 해 볼게요.");
+                if (req.isForMainFrame()) miss("지금은 개발판이 열리지 않아요.\n열릴 때까지 저절로 다시 해 볼게요.");
             }
 
             @Override
-            public void onPageFinished(WebView view, String url) {
-                if (missed || notice.getVisibility() != View.VISIBLE) return;
+            public void onPageCommitVisible(WebView view, String url) {
+                // 여기부터는 웹의 여는 화면이 얼마나 받았는지 보여 준다.
+                if (missed) return;
+                ui.removeCallbacks(slow);
+                if (notice.getVisibility() != View.VISIBLE) return;
                 notice.setVisibility(View.GONE);
                 web.requestFocus();
             }
@@ -230,14 +236,26 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         }
+        load();
+    }
+
+    void load() {
         web.loadUrl(URL);
+        ui.postDelayed(slow, SLOW_MS);
+    }
+
+    /** 웹이 아직 그리지 못하는 동안 앱이 대신 알린다. */
+    void tell(String what, boolean button) {
+        reason.setText(what);
+        this.button.setVisibility(button ? View.VISIBLE : View.GONE);
+        notice.setVisibility(View.VISIBLE);
     }
 
     /** 게임을 받지 못했다. WebView의 영어 오류 화면을 덮고 까닭을 알린 뒤, 스스로도 다시 해 본다. */
     void miss(String why) {
         missed = true;
-        reason.setText(why);
-        notice.setVisibility(View.VISIBLE);
+        ui.removeCallbacks(slow);
+        tell(why, true);
         ui.removeCallbacks(again);
         ui.postDelayed(again, RETRY_MS);
     }
@@ -246,7 +264,16 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         if (!missed || !front) return;
         // onPageStarted는 HTTP 오류보다 늦게 올 수 있어 여기서 지운다.
         missed = false;
-        web.loadUrl(URL);
+        ui.removeCallbacks(again);
+        load();
+    }
+
+    /** 눌렀다는 것이 보이도록 글을 바꾸고 잠깐 뒤에 받는다. 끊긴 망에서는 받기가 곧바로 실패한다. */
+    void press() {
+        if (!missed) return;
+        tell("다시 해 보는 중이에요.", false);
+        ui.removeCallbacks(again);
+        ui.postDelayed(again, 600);
     }
 
     View notice() {
@@ -255,7 +282,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         reason.setTextColor(0xffffeec8);
         reason.setTextSize(18);
         reason.setGravity(Gravity.CENTER);
-        TextView button = new TextView(this);
+        button = new TextView(this);
         button.setText("다시 해 보기");
         button.setTextColor(0xffffeec8);
         button.setTextSize(18);
@@ -264,7 +291,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         line.setStroke((int) (2 * dp), 0xffffcb52);
         line.setCornerRadius(4 * dp);
         button.setBackground(line);
-        button.setOnClickListener(v -> retry());
+        button.setOnClickListener(v -> press());
         LinearLayout.LayoutParams below = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         below.topMargin = (int) (24 * dp);
@@ -359,7 +386,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
             int b = button(key);
             if (notice.getVisibility() == View.VISIBLE) {
                 if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
-                    if (b == 0) retry();
+                    if (b == 0) press();
                     if (b == 1 || b == 8) back();
                 }
                 return b >= 0 || super.dispatchKeyEvent(e);

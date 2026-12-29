@@ -24,9 +24,15 @@ for line in (root / '_headers').read_text().splitlines():
 
 class Handler(SimpleHTTPRequestHandler):
     slow = True
+    broken = False
 
     def log_message(self, *_):
         pass
+
+    def do_GET(self):
+        if Handler.broken:
+            return self.send_error(500)
+        super().do_GET()
 
     def end_headers(self):
         for path in ('/*', self.path.split('?')[0]):
@@ -108,6 +114,20 @@ with sync_playwright() as pw, picture('pwa-' + (play.strip('/') or 'dev')) as wa
     ready()
     assert page.evaluate("()=>localStorage.getItem('kept')") == '1'
     context.set_offline(False)
+    # A broken server opens the kept game too, and the next good answer brings the new version at once.
+    Handler.broken = True
+    page.reload()
+    ready()
+    Handler.broken = False
+    html = root / play.strip('/') / 'index.html'
+    text = html.read_text()
+    html.write_text(text.replace('<title>', '<title>next '))
+    page.reload()
+    ready()
+    assert page.title().startswith('next '), page.title()
+    html.write_text(text)
+    assert page.evaluate("()=>localStorage.getItem('kept')") == '1'
+    print('broken server OK')
     assert not errors, errors
     print('offline start OK')
 
