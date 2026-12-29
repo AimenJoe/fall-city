@@ -256,6 +256,7 @@ mod bits;
 mod cel;
 mod cloth;
 mod crab;
+mod dial;
 mod ease;
 mod guard;
 mod lens;
@@ -275,6 +276,7 @@ pub struct Show {
     ease: ease::Ease,
     /// 매달린 몸이 줄 쪽으로 기운 각도.
     sway: f32,
+    sway_was: f32,
     /// 바늘이 가리키던 각도. 손에 바짝 붙으면 이것을 지킨다.
     needle: f32,
     line: line::Line,
@@ -486,6 +488,7 @@ impl Show {
             cloth: cloth::Cloth::new(),
             ease: ease::Ease::default(),
             sway: 0.,
+            sway_was: 0.,
             needle: 0.,
             line: line::Line::default(),
             props: prop::Props::default(),
@@ -557,7 +560,7 @@ impl Show {
         self.footing = cel::Footing::default();
         self.cloth.drop();
         self.ease.reset();
-        self.sway = 0.;
+        (self.sway, self.sway_was) = (0., 0.);
         self.fall = None;
         self.held = false;
         self.yanked = None;
@@ -1061,6 +1064,7 @@ impl Show {
         }
         self.legs.step(s.hanging(), h.v.x * h.face + kick * 11.);
         self.footing.step(s);
+        self.sway_was = self.sway;
         self.sway = cel::sway(s, &self.footing, self.sway, kick);
         let roped = cel::hangs(s, &self.footing);
         self.soar = if roped || h.ground || h.swing.is_some() || h.hurt > 40 || h.holding.is_some()
@@ -1632,7 +1636,7 @@ impl Show {
             let shade = fade(color_u8!(6, 14, 28, 255), 0.62 * self.dusk);
             draw_rectangle(left.x, left.y, size.x, size.y, shade);
         }
-        self.sight(s, alpha);
+        self.sight(s, alpha, (left, size));
         // 줄이 발아래로 뻗으면 몸 앞을 지난다. 뒤에 그리면 등이나 발에서 솟은 듯 보인다.
         let over = cel::crosses(s, &self.footing);
         if !over {
@@ -2011,8 +2015,14 @@ impl Show {
         }
     }
     /// 누르기 전에 무엇이 걸리는지 보인다. 모양이 저마다 다르다.
-    fn sight(&self, s: &Stage, alpha: f32) {
-        if s.hero.down > 0 || matches!(s.rope, Rope::Fly { .. } | Rope::Yank { .. }) {
+    fn sight(&self, s: &Stage, alpha: f32, (left, size): (Vec2, Vec2)) {
+        // 앞의 줄이 날아가는 동안에도 다음 자리를 겨눌 수 있다.
+        let hidden = match s.rope {
+            Rope::Fly { .. } => !s.focus.aiming(),
+            Rope::Yank { .. } => true,
+            _ => false,
+        };
+        if s.hero.down > 0 || hidden {
             return;
         }
         let aim = s.aim();
@@ -2103,10 +2113,23 @@ impl Show {
                 }
             }
         }
+        let open = s.focus.shown();
+        if open > 0. {
+            let r = match aim.mark {
+                Mark::Wall | Mark::Empty => 31.,
+                Mark::Crack => 46.,
+                Mark::Crab(i) | Mark::Guard(i) => s.foes[i].size().max_element() * 0.72 + 24.,
+                Mark::Bell(_) => 60.,
+            };
+            // 화면 밖을 겨눠도 고리는 보이는 데에 남는다.
+            let edge = Vec2::splat(r + 8.).min(size * 0.5);
+            let at = to.clamp(left + edge, left + size - edge);
+            dial::draw(at, r, s.focus.share(alpha), open);
+        }
     }
     /// 줄의 두 끝과 바늘의 각도, 늘어진 길이.
     fn point(&self, s: &Stage, alpha: f32) -> (Vec2, Vec2, f32, f32) {
-        let mut hand = cel::hand(s, &self.footing, self.sway);
+        let mut hand = cel::hand(s, &self.footing, self.lean(alpha));
         if cel::aloft(s, &self.footing) {
             hand = self.ease.carry(hand);
         }
@@ -2143,6 +2166,10 @@ impl Show {
             d.y.atan2(d.x)
         };
         (from, tip, turn, slack)
+    }
+    /// 줄을 따라 기운 만큼. 시간이 느려져도 몸이 끊겨 돌지 않게 틱 사이를 채운다.
+    fn lean(&self, alpha: f32) -> f32 {
+        self.sway_was + (self.sway - self.sway_was) * alpha
     }
     fn braces(&self) -> bool {
         cel::wall_cell(&self.footing).is_some()
@@ -2472,10 +2499,10 @@ impl Show {
         let (foot, pivot, swing) = if (96..128).contains(&index) {
             // 매달린 몸은 가운데를 축으로 줄을 따라 기운다. 디딘 발은 돌리지 않는다.
             let foot = foot + cel::sink(s, &self.footing);
-            (foot, foot + cel::CORE, self.sway)
+            (foot, foot + cel::CORE, self.lean(alpha))
         } else if (64..96).contains(&index) && !h.ground {
             // 크게 기운 채 줄을 놓으면 몇 틱에 걸쳐 바로 선다.
-            (foot, foot + cel::CORE, swing + self.sway)
+            (foot, foot + cel::CORE, swing + self.lean(alpha))
         } else {
             (foot, pivot, swing)
         };

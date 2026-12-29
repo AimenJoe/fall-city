@@ -65,6 +65,9 @@ pub struct Panel {
     pub practice: bool,
     /// 갈고리 구간을 하는 중인가. 개발판에서만 켜진다.
     pub hook: bool,
+    /// 갈고리를 누르던 손가락이 떼지 않고 끊겼는가. 갈고리 구간이 읽고 지운다.
+    #[cfg(feature = "dev")]
+    pub cut: bool,
     /// 저장 실패 알림이 남은 시간(초).
     pub warning: f32,
     pub gaze: f32,
@@ -157,6 +160,9 @@ fn emblem(act: usize, p: Vec2, c: Color) {
         }
     }
 }
+/// 갈고리를 아직 안 써 본 사람에게 버튼을 알리는 때. 그 앞 2.7초는 할 일을 읽는 시간이다.
+#[cfg(feature = "dev")]
+const CALL: std::ops::Range<u32> = 165..520;
 /// 갈고리 구간의 버튼. 갈고리가 엄지가 쉬는 자리에 가장 크게 놓인다.
 fn hook_button(width: f32, large: bool, i: usize) -> (Vec2, f32) {
     let s = if large { 1.12 } else { 1. };
@@ -252,6 +258,8 @@ impl Panel {
             resume: None,
             practice: false,
             hook: false,
+            #[cfg(feature = "dev")]
+            cut: false,
             warning: 0.,
             gaze: 0.,
             stick: None,
@@ -286,6 +294,10 @@ impl Panel {
         self.simple = s.simple;
     }
     pub fn clear(&mut self) {
+        #[cfg(feature = "dev")]
+        {
+            self.cut |= self.held.iter().any(|(_, i)| self.action(*i) == 3);
+        }
         self.held.clear();
         self.stick = None;
         self.gaze = 0.;
@@ -549,9 +561,19 @@ impl Panel {
     fn pointer(&mut self, kind: u32, id: u64, p: Vec2, a: &mut Actions, ui: &mut Ui) {
         if kind == 5 {
             self.clear();
+            #[cfg(feature = "dev")]
+            {
+                // 창을 벗어나면 누르고 있던 글쇠의 뗌도 오지 않는다.
+                self.cut = true;
+            }
             return;
         }
         if kind > 2 {
+            #[cfg(feature = "dev")]
+            {
+                let hook = |(k, i): &(u64, usize)| *k == id && self.action(*i) == 3;
+                self.cut |= kind == 4 && self.held.iter().any(hook);
+            }
             self.held.retain(|(k, _)| *k != id);
             if self.stick.is_some_and(|s| s.0 == id) {
                 // A fast chord may end within one render frame. Keep its
@@ -692,7 +714,11 @@ impl Panel {
             let k = match t.phase {
                 TouchPhase::Ended | TouchPhase::Cancelled => {
                     self.fingers.remove(&t.id);
-                    4
+                    if t.phase == TouchPhase::Ended {
+                        3
+                    } else {
+                        4
+                    }
                 }
                 _ if self.fingers.insert(t.id) => 1,
                 _ => 2,
@@ -1043,10 +1069,10 @@ impl Panel {
         }
         line(vec2(x - 174., 278.), vec2(x + 174., 278.), 1., BRASS);
         for (i, s) in [
-            "스틱이 가리키는 쪽에 걸립니다",
+            "누르는 동안 시간이 길어집니다",
+            "스틱으로 방향을 정하고 떼면 걸립니다",
+            "짧게 누르면 바로 나갑니다",
             "매달려 위로 밀면 줄이 짧아집니다",
-            "걸린 채 다시 누르면 다른 곳에 겁니다",
-            "길게 누르다 떼어도 줄을 놓습니다",
             "작은 적은 끌어와 한 번 더 눌러 던집니다",
             "금 간 기둥은 걸어 두면 무너집니다",
         ]
@@ -1060,13 +1086,21 @@ impl Panel {
     #[cfg(feature = "dev")]
     fn hook_hint(&self, s: &crate::hook::Stage, time: u32) -> &'static str {
         if s.hero.holding.is_some() && s.throws == 0 {
-            return self.device("갈고리로 던지기", "B   던지기", "K   던지기");
+            return self.device(
+                "갈고리를 눌러 방향을 정하고 떼면 던집니다",
+                "B를 눌러 방향을 정하고 떼면 던집니다",
+                "K를 눌러 방향을 정하고 떼면 던집니다",
+            );
         }
-        if s.hooks == 0 && time < 80 {
+        if s.hooks == 0 && time < CALL.start {
             return "종 셋을 찾아 울려 보세요";
         }
-        if s.hooks == 0 && (80..380).contains(&time) {
-            return self.device("갈고리를 눌러 보세요", "B를 눌러 보세요", "K를 눌러 보세요");
+        if s.hooks == 0 && CALL.contains(&time) {
+            return self.device(
+                "갈고리를 누르고 방향을 정한 뒤 떼 보세요",
+                "B를 누르고 방향을 정한 뒤 떼 보세요",
+                "K를 누르고 방향을 정한 뒤 떼 보세요",
+            );
         }
         if s.hanging() && s.flings == 0 {
             return self.device("점프로 줄 놓기", "A   줄 놓기", "Space   줄 놓기");
@@ -1139,7 +1173,7 @@ impl Panel {
             // 아직 안 해 본 일의 버튼만 부른다.
             let call = !self.hide_tips
                 && (act == 3
-                    && (s.hooks == 0 && (80..380).contains(&time)
+                    && (s.hooks == 0 && CALL.contains(&time)
                         || s.hero.holding.is_some() && s.throws == 0)
                     || act == 1 && s.hanging() && s.flings == 0);
             if call {

@@ -134,8 +134,20 @@ pub struct Hook {
     /// 매달려 좌우로 미는 힘.
     pub pump: f32,
     pub top: f32,
-    /// 이보다 오래 누르다 떼면 줄을 놓는다. 톡 치면 매달린 채 남는다.
-    pub hold: u16,
+    /// 이보다 짧게 톡 치면 느려지지 않는다. 여기부터 `linger`까지는 실제 시간(1/60초)이다.
+    pub quick: f32,
+    /// 제 속도에서 가장 느린 데까지 걸리는 시간.
+    pub ramp: f32,
+    /// 눌러 겨누는 동안 시간이 가는 빠르기.
+    pub slow: f32,
+    /// 가득 찬 집중이 버티는 시간.
+    pub focus: f32,
+    /// 집중이 이만큼(1이 가득) 남으면 제 속도로 돌아오기 시작한다.
+    pub fade: f32,
+    /// 공중에서 새로 걸 때 차는 집중.
+    pub regain: f32,
+    /// 겨누다 스틱을 놓아도 이만큼은 겨누던 쪽을 기억한다.
+    pub linger: f32,
     /// 점프로 끊을 때 적어도 이만큼은 위로 난다.
     pub hop: f32,
     /// 금 간 기둥이 버티는 시간.
@@ -174,7 +186,13 @@ pub const HOOK: Hook = Hook {
     reel: 7.,
     pump: 0.34,
     top: 19.,
-    hold: 24,
+    quick: 7.,
+    ramp: 4.,
+    slow: 0.3,
+    focus: 60.,
+    fade: 0.15,
+    regain: 0.5,
+    linger: 9.,
     hop: 9.5,
     strain: 24,
     throw: 20.,

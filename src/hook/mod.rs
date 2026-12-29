@@ -4,6 +4,7 @@ mod cel_map;
 mod draw;
 const CUT_STOP: u8 = 5;
 const RUSH_STOP: u8 = 8;
+mod focus;
 mod foe;
 mod map;
 mod play;
@@ -11,10 +12,13 @@ mod sheet;
 mod sound;
 pub use play::Play;
 #[cfg(test)]
+mod focus_tests;
+#[cfg(test)]
 mod pilot;
 #[cfg(test)]
 mod tests;
 use crate::tuning::HOOK as T;
+use focus::Focus;
 use foe::{Foe, Kind, Mood};
 use macroquad::math::{vec2, Vec2};
 use map::{Cell, Map, Tile, TILE};
@@ -22,6 +26,7 @@ use map::{Cell, Map, Tile, TILE};
 pub struct Input {
     /// 스틱. 오른쪽과 아래가 양수.
     pub stick: Vec2,
+    /// 갈고리를 누른 틱과 누르고 있는 동안. 떼는 틱에 쏜다(focus.rs).
     pub hook: bool,
     pub hook_held: bool,
     pub jump: bool,
@@ -122,8 +127,6 @@ pub struct Hero {
     jump_buffer: u8,
     attack_buffer: u8,
     hook_buffer: u8,
-    hook_age: u16,
-    hook_down: bool,
     jumping: bool,
     drop: u8,
 }
@@ -153,8 +156,6 @@ impl Hero {
             jump_buffer: 0,
             attack_buffer: 0,
             hook_buffer: 0,
-            hook_age: 0,
-            hook_down: false,
             jumping: false,
             drop: 0,
         }
@@ -214,6 +215,7 @@ pub struct Stage {
     pub done: Option<u32>,
     pub freeze: u8,
     pub stick: Vec2,
+    pub focus: Focus,
     /// 해 본 것. 안내를 거두는 데 쓴다.
     pub hooks: u32,
     pub flings: u32,
@@ -275,6 +277,7 @@ impl Stage {
             done: None,
             freeze: 0,
             stick: Vec2::ZERO,
+            focus: Focus::default(),
             hooks: 0,
             flings: 0,
             throws: 0,
@@ -431,6 +434,7 @@ impl Stage {
         }
     }
     pub fn step(&mut self, input: Input) {
+        let fire = self.trigger(&input);
         let h = &mut self.hero;
         // 멈춘 동안에도 누름은 받아 둔다.
         let arm = |on: bool, left: &mut u8, busy: bool| {
@@ -445,8 +449,8 @@ impl Stage {
         if input.jump {
             h.jump_aim = input.stick;
         }
-        if input.hook {
-            h.hook_aim = input.stick;
+        if fire {
+            h.hook_aim = self.stick;
         }
         if input.attack {
             h.cut_aim = input.stick;
@@ -456,16 +460,7 @@ impl Stage {
         if input.attack && h.linkable() && h.swing.is_some() {
             h.attack_buffer = 12;
         }
-        arm(input.hook, &mut h.hook_buffer, busy);
-        // Filter small directional tremors, never delay a fresh flick or release.
-        let old = self.stick;
-        let raw = input.stick;
-        self.stick =
-            if old.length() >= 0.35 && raw.length() >= 0.35 && old.angle_between(raw).abs() < 0.2 {
-                old.lerp(raw, 0.42).normalize_or_zero() * raw.length()
-            } else {
-                raw
-            };
+        arm(fire, &mut h.hook_buffer, busy);
         // On the last frozen tick alpha resumes. Never interpolate back
         // to the position just before contact.
         self.hero.was = self.hero.at;
@@ -485,7 +480,7 @@ impl Stage {
         }
         self.moved |= input.stick != Vec2::ZERO || input.hook || input.jump || input.attack;
         if self.moved && self.done.is_none() {
-            self.clock += 1;
+            self.clock += self.spent();
         }
         if self.hero.down > 0 {
             self.hero.down -= 1;
@@ -500,19 +495,30 @@ impl Stage {
         } else {
             let neutral = input.stick.length() <= 0.2;
             let live = self.stick;
-            if neutral && self.hero.hook_buffer > 0 {
+            if self.hero.hook_buffer > 0 {
                 self.stick = self.hero.hook_aim;
             }
-            self.hooks_tick(input);
-            self.stick = live;
             let mut motion = input;
+            // 겨누는 동안 스틱은 겨누기만 한다. 톡 치는 동안에는 달리던 발을 멈추지 않는다.
+            let rest = self.focus.steady() || self.focus.aiming() && self.hanging();
+            if rest {
+                motion.stick = Vec2::ZERO;
+                if live.x.abs() > 0.2 && self.hero.swing.is_none() {
+                    self.hero.face = live.x.signum();
+                }
+            }
+            self.hooks_tick(motion);
+            self.stick = live;
+            let was_ground = self.hero.ground;
             if neutral
+                && !rest
                 && self.hero.jump_buffer > 0
                 && (self.hero.ground || self.hero.coyote > 1 || self.hanging())
             {
                 motion.stick = self.hero.jump_aim;
             }
             self.hero_tick(motion);
+            self.rest(was_ground);
             let cut = if neutral && self.hero.attack_buffer > 0 {
                 self.hero.cut_aim
             } else {
@@ -560,14 +566,6 @@ impl Stage {
     }
     fn hooks_tick(&mut self, input: Input) {
         let from = self.hero.chest();
-        // 오래 누르고 있었다면 떼는 순간 놓는다. 톡 치면 매달린 채 남는다.
-        let let_go = self.hero.hook_down && !input.hook_held && self.hero.hook_age >= T.hold;
-        self.hero.hook_age = if input.hook {
-            0
-        } else {
-            self.hero.hook_age.saturating_add(1)
-        };
-        self.hero.hook_down = input.hook_held;
         if self.hero.hook_buffer > 0 && !matches!(self.rope, Rope::Yank { .. }) {
             self.hero.cancel_cut();
             let aim = self.aim();
@@ -611,7 +609,7 @@ impl Stage {
                 let at = foe.map_or(at, |i| self.foes[i].mid());
                 let gone = foe.is_some_and(|i| !self.foes[i].alive())
                     || foe.is_none() && !self.near_solid(at);
-                if gone || let_go {
+                if gone {
                     self.release(false);
                     return;
                 }
@@ -685,6 +683,7 @@ impl Stage {
                 return;
             }
             Mark::Crab(i) => {
+                self.refresh();
                 self.hooks += 1;
                 self.events.push(Event::Stick(at));
                 self.foes[i].mood = Mood::Pulled;
@@ -697,6 +696,7 @@ impl Stage {
         };
         let d = at - from;
         let far = d.length().max(1.);
+        self.refresh();
         self.hooks += 1;
         self.events.push(Event::Stick(at));
         self.hero.v += d / far * T.kick;

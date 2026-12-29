@@ -159,6 +159,22 @@ with sync_playwright() as p:
     press("k");hook("fallCityHook.hanging===1");press("k");hook("fallCityHook.hooks>=2&&fallCityHook.hanging===1&&fallCityHook.ground===0")
     press("Space");hook("fallCityHook.hanging===0&&fallCityHook.flings>=1&&fallCityHook.vy<0")
     page.screenshot(path=str(ROOT/"tests/hook-smoke.png"))
+    # Holding the button aims in slow time and shoots only on release.
+    hook("fallCityHook.ground===1||fallCityHook.tick>900")
+    def pace():
+        page.wait_for_timeout(300)
+        return page.evaluate("""() => new Promise(done => {const tick=fallCityHook.tick,from=performance.now();
+            setTimeout(() => done((fallCityHook.tick-tick)*1000/60/(performance.now()-from)), 400)})""")
+    shots=page.evaluate("fallCityHook.hooks")
+    page.keyboard.down("k");slow=pace()
+    assert slow<0.75 and page.evaluate("fallCityHook.hooks")==shots,slow
+    page.keyboard.up("k");hook(f"fallCityHook.hooks>{shots}")
+    # Losing the window drops the aim: no late shot, and time runs again.
+    press("Space");page.wait_for_timeout(200);shots=page.evaluate("fallCityHook.hooks")
+    page.keyboard.down("k");page.wait_for_timeout(200);page.evaluate("dispatchEvent(new Event('blur'))")
+    free=pace();page.keyboard.up("k");page.wait_for_timeout(400)
+    assert free>slow and page.evaluate("fallCityHook.hooks")==shots,(slow,free)
+    print("aim in slow time",round(slow,2),round(free,2))
     press("Escape");hook("fallCityHook.paused===1");held=page.evaluate("fallCityHook.tick")
     page.wait_for_timeout(300);assert page.evaluate("fallCityHook.tick")==held
     press("Enter");hook(f"fallCityHook.paused===0&&fallCityHook.tick>{held}")

@@ -1,13 +1,12 @@
 //! 갈고리 구간을 게임의 메뉴와 입력과 화면에 잇는다.
-use super::{draw::Show, sound::Sounds, Input, Stage};
+use super::{draw::Show, focus::Feed, sound::Sounds, Input, Stage};
 use crate::{input::Actions, interface::Panel};
 use macroquad::prelude::*;
 pub struct Play {
     pub stage: Stage,
     show: Show,
     sounds: Sounds,
-    acc: f32,
-    next: Input,
+    feed: Feed,
     open: bool,
 }
 impl Play {
@@ -16,14 +15,15 @@ impl Play {
         Self {
             show: Show::new(&stage),
             sounds: Sounds::load().await,
-            acc: 0.,
-            next: Input::default(),
+            feed: Feed::default(),
             open: false,
             stage,
         }
     }
     /// 이번 화면을 이 구간이 그렸으면 참. 메뉴는 `panel`이 그대로 맡는다.
     pub fn frame(&mut self, panel: &mut Panel, a: &Actions, reset: bool) -> bool {
+        // 손가락이 끊기거나 화면을 벗어나면 쏘지 않고 거둔다.
+        let cut = std::mem::take(&mut panel.cut);
         if !panel.hook {
             self.open = false;
             return false;
@@ -31,31 +31,28 @@ impl Play {
         if !self.open || reset {
             self.stage = Stage::new();
             self.show.reset(&self.stage);
-            self.next = Input::default();
-            self.acc = 0.;
+            self.feed = Feed::default();
         }
         self.open = true;
         self.show.touch = panel.touch;
         let live = panel.playing() && screen_height() <= screen_width();
         if live {
-            let n = &mut self.next;
-            n.stick = panel.tilt(a);
-            n.hook |= a.echo || a.dodge;
-            n.jump |= a.jump;
-            n.attack |= a.attack;
-            n.hook_held = a.hook_held;
-            n.jump_held = a.jump_held;
-            self.acc += get_frame_time().min(0.1);
+            let now = Input {
+                stick: panel.tilt(a),
+                hook: a.echo || a.dodge,
+                hook_held: a.hook_held,
+                jump: a.jump,
+                jump_held: a.jump_held,
+                attack: a.attack,
+            };
+            let dt = get_frame_time().min(0.1);
+            self.feed.frame(&mut self.stage, now, dt, cut);
         } else {
-            self.acc = 0.;
-            self.next = Input::default();
+            self.stage.focus.cancel();
+            self.feed = Feed::default();
         }
-        while self.acc >= 1. / 60. {
-            self.acc -= 1. / 60.;
-            self.stage.step(self.next);
-            self.next.hook = false;
-            self.next.jump = false;
-            self.next.attack = false;
+        while let Some(input) = self.feed.tick() {
+            self.stage.step(input);
             let mut heard: Vec<std::mem::Discriminant<super::Event>> = vec![];
             for e in std::mem::take(&mut self.stage.events) {
                 self.show.feel(e);
@@ -77,7 +74,7 @@ impl Play {
         let alpha = if self.stage.freeze > 0 || !live {
             1.
         } else {
-            self.acc * 60.
+            self.feed.alpha()
         };
         self.show
             .world(&self.stage, &panel.sky, vec2(width, vh), alpha);
