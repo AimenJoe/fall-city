@@ -249,7 +249,7 @@ impl Trail {
 
 // One sampled pose per simulation tick. A hit stop repeats the same
 // cell, and a buffered link replaces the recovery immediately.
-mod air;
+pub(crate) mod air;
 mod bits;
 mod cel;
 pub(crate) use cel::Imprint;

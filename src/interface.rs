@@ -783,13 +783,13 @@ impl Panel {
             (63, 21, 11),
             (37, 17, 68),
         ][(w.route.room as usize).saturating_sub(2) % 5];
-        draw_rectangle(
-            0.,
-            0.,
-            width,
-            540.,
-            Color::from_rgba(shade.0, shade.1, shade.2, 88),
-        );
+        let dusk = Color::from_rgba(shade.0, shade.1, shade.2, 88);
+        if crate::hook::air::LIVELY {
+            // Use the room tint as the veil base. The room viewport is fixed.
+            crate::hook::air::veil(vec2(width, 540.), width * 0.5, 0.5, w.ticks as f32, dusk);
+        } else {
+            draw_rectangle(0., 0., width, 540., dusk);
+        }
         for i in 0..62 {
             let t = w.ticks as f32 * 0.01 + i as f32;
             let x = ((i * 173) as f32 + 14. * t.sin()) % width;
