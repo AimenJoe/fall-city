@@ -240,7 +240,8 @@ with sync_playwright() as pw:
  hold(126);wait('fallCityState.flags===31');up();menu(7)
  def saved():return p.evaluate('k=>localStorage.getItem(k)',KEY)
  assert 'at=e' in saved() and 'beacon=1' in saved(),saved()
- tap(340,222);menu(6);tap(325,252);menu(7);assert 'at=e' in saved()
+ # Cancel sits right under the first tap, and a second tap there is dropped as a double. Press its far side.
+ tap(340,222);menu(6);tap(250,265);menu(7);assert 'at=e' in saved()
  # Finish, reload the page and continue: the run reopens where it last revived.
  tap(537,222);menu(1);p.reload();menu(1)
  p.screenshot(path='tests/continue-smoke.png')
