@@ -6,8 +6,9 @@
 use super::HOOK;
 use crate::{
     combat::{Motion, Move},
+    cue,
     enemy::Kind,
-    guide::{Guide, Step},
+    guide::{skill, Guide, Step},
     hook::{Mark, Rope},
     route::Room::{self, *},
     words::{Say, Words},
@@ -21,8 +22,11 @@ pub(super) mod tests;
 pub(super) enum Stay {
     /// 상황이 끝나면 바로 사라진다. 늦게까지 남으면 이미 한 일을 시키는 말이 된다.
     Now,
-    /// 순식간에 지나가는 상황이다. 한 번 뜨면 읽을 만큼 남는다. 앞줄의 안내는 바로 자리를 가져간다.
+    /// 순식간에 지나가는 상황이다. 아직 맞는 말인 동안(`Tell::stands`) 읽을 만큼 남는다.
+    /// 앞줄의 안내와 피하라는 안내는 바로 자리를 가져간다.
     Read,
+    /// 새로 읽기에는 너무 짧은 상황이다. 같은 말이 이미 떠 있으면 잇고, 아니면 글 없이 버튼만 빛난다.
+    Tail,
     /// 급하지 않다. 상황이 잠깐이라도 이어져야 뜬다. 줄과 줄 사이에 스치지 않는다.
     Calm,
 }
@@ -53,17 +57,39 @@ impl<'a> Sit<'a> {
     fn towed(&self) -> bool {
         matches!(self.w.line.rope, Rope::Stuck { foe: Some(_), .. })
     }
-    /// 눌러 겨눈 적에게 줄을 건 뒤 쓸 공격.
+    /// 눌러 겨눴거나 고리가 날아가는 적에게 줄이 걸린 뒤 쓸 공격.
     fn eyed(&self) -> Option<Move> {
         let l = &self.w.line;
-        if !l.focus.steady() || l.hero.holding.is_some() {
-            return None;
-        }
-        match l.aim().mark {
+        let aim = match l.rope {
+            Rope::Fly { aim, .. } => aim,
+            _ if l.focus.steady() && l.hero.holding.is_none() => l.aim(),
+            _ => return None,
+        };
+        match aim.mark {
             Mark::Crab(_) => Some(Move::Swat),
             Mark::Guard(_) => Some(Move::Pierce),
             _ => None,
         }
+    }
+    /// 줄을 탄 공격을 권할 만한 몸인가. 배우는 중이거나 맞아 밀리는 동안에는 아니다.
+    fn fresh(&self) -> bool {
+        !self.lesson && self.w.player.hurt == 0
+    }
+    /// 곁의 적이 치려 들거나 치는 중인가.
+    fn menaced(&self) -> bool {
+        let me = self.w.player.body;
+        let near = |e: &crate::enemy::Enemy| {
+            (e.body.mid() - me.mid()).abs() < 320. && (e.body.bottom() - me.bottom()).abs() < 120.
+        };
+        self.guide.gleams() || self.alive(|e| near(e) && (e.parries() || cue::dread(e).is_some()))
+    }
+    /// 그 공격을 쓸 만한 적이 줄을 걸 만한 거리에 있는가. 코앞에서는 줄을 탈 틈이 없다.
+    fn within_line(&self, m: Move) -> bool {
+        let x = self.w.player.body.mid();
+        let kind = |e: &crate::enemy::Enemy| (e.kind == Kind::Boss) == (m == Move::Pierce);
+        self.alive(|e| {
+            kind(e) && e.kind != Kind::Dummy && (120. ..420.).contains(&(e.body.mid() - x).abs())
+        })
     }
     /// 연습장이나 시장에서 걷는 적과 마주한 때. 아직 안 해 본 기술을 하나씩 권한다.
     /// 시장에서는 공격과 회피, 잔상을 먼저 배운다.
@@ -169,19 +195,25 @@ const WAY: Option<usize> = Some(5);
 table!(Tell(Sit) {
     /// 처음 몇 번 겨누는 동안에는 쏘지 않고 거두는 법도 함께 보인다.
     Aiming: ROPE, Now, |_, t, hand| t.aiming[hand] => |s| first_aims(s.w);
-    /// 닿는 것은 0.3초 만에 지나간다. 천천히 겨누는 동안 미리 알려야 때를 맞춰 누른다.
+    /// 줄을 타고 닿는 데는 0.3초도 안 걸린다. 천천히 겨누는 동안 미리 알려야 때를 맞춰 누른다.
+    /// 적이 치려 들면 피하는 것이 먼저라 권하지 않는다. 아래의 `TowOut`, `TowIn`, `Retry`까지 말이 같아
+    /// 겨눌 때부터 닿을 때까지 글은 그대로고 빛나는 버튼만 바뀐다.
     Eyed: ROPE, Calm, |_, t, _| t.try_tow
-        => |s| !s.lesson && s.eyed().is_some_and(|m| !learned(s.w, m));
+        => |s| s.fresh() && !s.menaced() && s.eyed().is_some_and(|m| !learned(s.w, m));
     Fallen: None, Now, |_, t, _| t.reset => |s| s.w.line.hero.down > 0;
     /// 큰 적에게 끌려가는 줄은 닿으면 저절로 풀린다. 놓는 법보다 닿을 때 할 일이 먼저다.
-    TowOut: CUT, Read, |_, t, _| t.tow_out
-        => |s| s.towed() && s.w.line.hanging() && !s.lesson && !learned(s.w, Move::Pierce);
-    /// 적이 끌려오는 동안에는 줄을 탄 공격을 알린다. 끌려오는 것은 0.2초라 다 온 뒤에도 남는다.
-    /// 그래서 다 온 뒤의 `Holding`과 `Strike`보다 앞이다. 누를 버튼은 셋이 같다.
-    TowIn: CUT, Read, |_, t, _| t.tow_in => |s| {
-        !s.lesson && matches!(s.w.line.rope, Rope::Yank { .. }) && !learned(s.w, Move::Swat)
+    /// 그 적이 치려 들면 비켜난다. 별은 피하라는데 글이 치라고 하면 안 된다. 누르지 않은 채 끌려가면 맞는다.
+    TowOut: CUT, Tail, |_, t, _| t.try_tow => |s| {
+        s.fresh() && !learned(s.w, Move::Pierce) && s.towed() && s.w.line.hanging() && !s.menaced()
     };
-    LetGo: JUMP, Now, |_, t, hand| t.let_go[hand] => |s| s.w.line.hanging();
+    TowIn: CUT, Tail, |_, t, _| t.try_tow => |s| {
+        s.fresh() && matches!(s.w.line.rope, Rope::Yank { .. }) && !learned(s.w, Move::Swat)
+    };
+    LetGo: JUMP, Now, |_, t, hand| t.let_go[hand] => |s| {
+        // 적에게 끌려가는 줄은 저절로 풀리므로, 그때의 공격을 배울 때까지는 놓으라고 하지 않는다.
+        let ride = s.towed() && !s.lesson && !learned(s.w, Move::Pierce);
+        s.w.line.hanging() && !ride && !s.guide.knows(skill::DROP)
+    };
     /// 든 적은 검으로 던지는 것이 가장 쉽다. 던져 본 뒤에는 갈고리로 겨누어 던지는 법을 알린다.
     Holding: CUT, Now, |_, t, _| t.holding => |s| s.w.holding() && !learned(s.w, Move::Throw);
     Throw: ROPE, Now, |_, t, hand| t.throw[hand] => |s| s.w.holding();
@@ -199,8 +231,11 @@ table!(Tell(Sit) {
     /// 이미 뜬 몸에게 점프를 시키지 않는다.
     AirCombo: CUT, Now, |_, t, _| t.air_combo => |s| aloft(s);
     Dread: EVADE, Read, |_, t, _| t.dread
-        => |s| !s.lesson && s.w.enemies.iter().any(|e| crate::cue::dread(e).is_some());
+        => |s| !s.lesson && s.w.enemies.iter().any(|e| cue::dread(e).is_some());
     Gleam: EVADE, Now, |_, t, _| t.gleam => |s| !s.lesson && s.guide.parries(s.w);
+    /// 톡 쏘아 글을 못 본 사람에게, 놓치고 난 뒤 곁에 적이 남아 있으면 다시 권한다.
+    Retry: ROPE, Calm, |_, t, _| t.try_tow
+        => |s| s.fresh() && !s.menaced() && s.guide.missed_ride().is_some_and(|m| s.within_line(m));
     TryLaunch: CUT, Calm, |_, t, _| t.try_launch => |s| s.spars(Move::Launch);
     TryGrip: CUT, Calm, |_, t, _| t.try_grip => |s| s.spars(Move::Grip);
     TryThrow: CUT, Calm, |_, t, _| t.try_throw => |s| s.spars(Move::Crash);
@@ -243,13 +278,19 @@ fn aloft(s: &Sit) -> bool {
     !s.lesson && s.w.echo.rewind().is_none() && s.alive(|e| e.motion == Motion::Air)
 }
 impl Tell {
-    /// 읽을 만큼 남는 동안에도 아직 쓸모 있는 말인가. 해 본 기술을 시키지 않는다.
-    pub fn wanted(self, w: &World) -> bool {
-        match self {
-            Self::TowOut => !learned(w, Move::Pierce),
-            Self::TowIn => !learned(w, Move::Swat),
-            _ => true,
-        }
+    /// 상황이 끝난 뒤에도 남겨 둘 만한 말인가. 맞은 뒤이거나 그 공격을 할 적이 없으면 지난 일이다.
+    pub fn stands(self, s: &Sit) -> bool {
+        let of = |kind| s.alive(|e| e.kind == kind);
+        s.w.player.hurt == 0
+            && match self {
+                Self::Dread => of(Kind::Boss),
+                Self::ShotJump | Self::ShotCut => of(Kind::Flyer),
+                _ => false,
+            }
+    }
+    /// 지금 피하라는 말인가. 남아 있는 다른 말을 밀어낸다.
+    pub fn urgent(self) -> bool {
+        matches!(self, Self::Dread | Self::Gleam)
     }
 }
 

@@ -118,23 +118,21 @@ impl Play {
             let gap = (bearing(w, g.turn) - self.show.point + PI).rem_euclid(TAU) - PI;
             self.show.point += gap * 0.12;
         }
-        let stars: Vec<bool> = (0..w.enemies.len())
-            .map(|i| cue::beckons(w, i).is_some())
-            .collect();
         let s = &mut w.line;
         s.freeze = w.freeze;
         if s.ticks == 0 {
             self.show.reset(s);
             self.seen.clear();
         }
-        for ((e, old), star) in w.enemies.iter().zip(&mut self.seen).zip(stars) {
+        for (e, old) in w.enemies.iter().zip(&mut self.seen) {
             let at = vec2(e.body.mid(), e.body.y);
             if e.hp > 0 && cue::dread(e).is_some_and(cue::thumps) {
                 s.events.push(Event::Dread(at));
             }
             if !e.parries() {
                 old.glinted = false;
-            } else if !old.glinted && star {
+            } else if !old.glinted && cue::glint(e, w.player.body, w.route.ground(&s.map)).is_some()
+            {
                 old.glinted = true;
                 s.events.push(Event::Glint(at));
             }

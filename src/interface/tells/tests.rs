@@ -2,7 +2,7 @@
 //! `Tell`이나 `Goal`에 줄을 더하면 아래의 `scene`과 `place`에 상황을 적기 전에는 시험이 빌드되지 않는다.
 use super::*;
 use crate::{
-    enemy::{Enemy, Pattern, Phase},
+    enemy::Enemy,
     guide::skill,
     hook::TILE,
     input::Actions,
@@ -129,7 +129,9 @@ fn scene(t: Tell) -> Case {
                 ..tap(vec2(0.98, -0.2), i)
             }),
         Fallen => Case::room(B, 440.).with(|w| w.player.hp = 1),
-        TowOut => Case::facing(Kind::Boss, 260.).hand(|_, i| tap(Vec2::ZERO, i)),
+        TowOut => Case::facing(Kind::Boss, 400.)
+            .with(|w| w.line.hooks = 3)
+            .hand(aimed),
         LetGo => Case::facing(Kind::Dummy, 260.).hand(|_, i| tap(vec2(0.6, -0.8), i)),
         Holding => Case::facing(Kind::Patrol, 40.).hand(grab),
         Throw => Case::facing(Kind::Patrol, 40.)
@@ -140,7 +142,16 @@ fn scene(t: Tell) -> Case {
             attack: i % 30 == 0,
             ..STILL
         }),
-        TowIn => Case::facing(Kind::Patrol, 260.).hand(|_, i| tap(Vec2::ZERO, i)),
+        TowIn => Case::facing(Kind::Patrol, 260.)
+            .with(|w| w.line.hooks = 3)
+            .hand(aimed),
+        // 톡 쏘아 손에 잡힌 적을 던지면, 저만치 떨어진 적에게 다시 해 보라고 한다.
+        Retry => Case::facing(Kind::Patrol, 260.)
+            .with(|w| w.enemies[0].hp = 9)
+            .hand(|w, i| Actions {
+                attack: w.holding() && i % 30 == 0,
+                ..tap(Vec2::ZERO, i)
+            }),
         Strike => Case::at(Scene::Flyer)
             .did(&[Move::Swat])
             .x(400.)
@@ -184,6 +195,13 @@ fn scene(t: Tell) -> Case {
         LearnHook => street(MOVE | JUMP | CUT, 20.),
         LearnAim => street(ALL & !AIM, 50.),
         Way => Case::room(A, 300.),
+    }
+}
+/// 반듯이 겨누다 놓는다.
+fn aimed(_: &World, i: usize) -> Actions {
+    Actions {
+        hook_held: i < 45,
+        ..tap(vec2(1., 0.), i)
     }
 }
 /// 고리가 찬 뒤 종을 친다.
@@ -334,30 +352,117 @@ fn every_hint_stays_long_enough_to_see() {
 }
 /// 0.5초. 무슨 말인지는 몰라도 어느 버튼이 빛났는지는 보인다.
 const LEAST: usize = 30;
-/// 큰 적에게 처음 끌려가는 동안에는 공격하라는 말만 있고, 회피하라는 별은 뜨지 않는다.
+/// 화면의 말은 지난 일을 시키지 않고, 맞는다는 신호와 다투지 않는다.
+/// 적이 어느 때에 있든 걸어 보고, 공격은 누르지 않는다.
 #[test]
-fn the_star_waits_while_a_first_tow_tells_to_cut() {
-    use crate::cue::{beckons, glint};
-    for known in [false, true] {
-        let mut c = Case::facing(Kind::Boss, 200.).hand(|_, i| tap(Vec2::ZERO, i));
-        if known {
-            c = c.did(&[Move::Pierce]);
-        }
-        // 휘두르기 바로 앞에 건다.
-        let e = &mut c.w.enemies[0];
-        (e.pattern, e.phase, e.age) = (Pattern::Double, Phase::Tell, 0);
-        let mut met = 0;
-        c.play(|s| {
-            let w = s.w;
-            let e = &w.enemies[0];
-            if s.towed() && glint(e, w.player.body, w.route.ground(&w.line.map)).is_some() {
-                met += 1;
-                assert_eq!(beckons(w, 0).is_some(), known);
+fn no_words_outlive_their_moment_or_argue_with_the_star() {
+    use super::super::signs::Reader;
+    use crate::cue::{dread, glint};
+    let (mut starred, mut hurt, mut held, mut again) = (0, 0, 0, 0);
+    for (kind, gap) in [
+        (Kind::Boss, 140.),
+        (Kind::Boss, 200.),
+        (Kind::Boss, 300.),
+        (Kind::Patrol, 200.),
+    ] {
+        for wait in (0..480).step_by(6) {
+            // 톡 쏘기와 눌러 겨누기.
+            for hold in [0, 30] {
+                let mut c = Case::facing(kind, gap).with(|w| w.line.hooks = 3);
+                for _ in 0..wait {
+                    // 적만 제 차례를 산다. 나는 처음 자리에서 다치지 않는다.
+                    let (me, ground) = (c.w.player.body, c.w.route.ground(&c.w.line.map));
+                    let e = &mut c.w.enemies[0];
+                    let x = e.body.x;
+                    e.tick(me, ground);
+                    e.body.x = x;
+                }
+                let (mut r, mut n) = (Reader::default(), 0);
+                for i in 0..400 {
+                    c.guide.observe(&c.w);
+                    let s = Sit::new(&c.w, &c.guide);
+                    r.hear(&s, &KO, 0, 1, 1. / 60.);
+                    let w = &c.w;
+                    let ours = r.hint.0 == KO.try_tow;
+                    let star = |e: &Enemy| {
+                        dread(e).is_some()
+                            || glint(e, w.player.body, w.route.ground(&w.line.map)).is_some()
+                    };
+                    if s.towed() && w.enemies.iter().any(star) {
+                        starred += 1;
+                        assert!(
+                            !ours,
+                            "별이 떴는데 치라고 한다: {kind:?} {gap} {wait} {hold} {i}"
+                        );
+                    }
+                    let winds = |e: &Enemy| e.parries() || dread(e).is_some();
+                    let near = |e: &Enemy| (e.body.mid() - w.player.body.mid()).abs() < 320.;
+                    if w.enemies.iter().any(|e| winds(e) && near(e)) {
+                        assert!(
+                            !ours,
+                            "치려 드는데 권한다: {kind:?} {gap} {wait} {hold} {i}"
+                        );
+                    }
+                    if w.player.hurt > 0 {
+                        hurt += 1;
+                        assert!(
+                            !ours,
+                            "맞은 뒤에도 남는다: {kind:?} {gap} {wait} {hold} {i}"
+                        );
+                    }
+                    if w.holding() {
+                        held += 1;
+                        assert!(!ours, "이미 들었다: {kind:?} {gap} {wait} {hold} {i}");
+                    }
+                    let free = matches!(w.line.rope, Rope::Idle);
+                    n += u32::from(ours && free && i > hold + 40);
+                    let a = Actions {
+                        hook: i == 0,
+                        hook_held: i < hold,
+                        lean: if i <= hold { vec2(1., 0.) } else { Vec2::ZERO },
+                        axis: if i > hold + 30 { -1. } else { 0. },
+                        ..STILL
+                    };
+                    c.w.heed(&a, 1. / 60., false);
+                    c.w.step(a, Default::default());
+                    c.w.line.freeze = c.w.freeze;
+                    c.w.events.clear();
+                    c.w.line.events.clear();
+                }
+                again += u32::from(n > 30);
             }
-            w.ticks > 200
-        });
-        assert!(met > 0, "{known}");
+        }
     }
+    assert!(
+        starred > 0 && hurt > 0 && held > 0 && again > 0,
+        "{starred} {hurt} {held} {again}"
+    );
+}
+/// 점프로 줄을 세 번 놓아 보면 놓는 법을 그만 알리고, 다시 하기로 새 월드가 와도 잊지 않는다.
+#[test]
+fn letting_go_is_told_until_done_three_times() {
+    let up = vec2(0.6, -0.8);
+    let mut c = Case::facing(Kind::Dummy, 260.);
+    for n in 0..5 {
+        let old = std::mem::take(&mut c.guide);
+        c = Case::facing(Kind::Dummy, 260.);
+        c.guide = old;
+        c.guide.restart();
+        let mut told = false;
+        for i in 0..90 {
+            c.guide.observe(&c.w);
+            told |= Tell::pick(&Sit::new(&c.w, &c.guide)) == Some(Tell::LetGo);
+            let hung = c.w.line.hanging();
+            let a = Actions {
+                jump: hung && i > 30,
+                ..tap(up, i)
+            };
+            c.w.step(a, Default::default());
+            c.w.line.freeze = c.w.freeze;
+        }
+        assert_eq!(told, n < 3, "{n}");
+    }
+    assert!(c.guide.knows(skill::DROP));
 }
 /// 겨눈 적이 크든 작든, 아직 안 해 본 공격을 걸기 전에 알린다.
 #[test]

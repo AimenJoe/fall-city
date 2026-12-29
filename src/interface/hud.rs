@@ -14,6 +14,9 @@ const NIGHT: Color = color_u8!(8, 15, 24, 255);
 /// 화살표의 동그라미에서 뾰족한 끝까지를 감싸는 원. 가운데가 가리키는 쪽으로 치우쳐 있다.
 const ARROW: (f32, f32) = (11., 34.);
 
+/// 조이스틱의 가운데가 이보다 높으면 시계에 닿는다.
+const STICK: f32 = 100. + 103. + 1.;
+
 /// 다음 종이 있는 쪽. 모두 이 화면의 자리다.
 #[derive(Clone, Copy, Debug)]
 pub struct Lead {
@@ -165,7 +168,7 @@ pub(super) fn compose(g: &Gauge, signs: &Signs) -> Sheet {
             b.line(p + vec2(15., -7.), p + vec2(15., 13.), 2., BRASS);
         }
     }
-    let key = g.key.filter(|_| signs.hint.is_some());
+    let key = g.key;
     if g.touch {
         stick(g, key, pulse, &mut out);
         for i in 0..5 {
@@ -179,7 +182,9 @@ pub(super) fn compose(g: &Gauge, signs: &Signs) -> Sheet {
     out
 }
 fn stick(g: &Gauge, key: Option<usize>, pulse: f32, out: &mut Sheet) {
-    let (o, delta) = g.stick.unwrap_or((vec2(120., 441.), Vec2::ZERO));
+    let (mut o, delta) = g.stick.unwrap_or((vec2(120., 441.), Vec2::ZERO));
+    // 높이 댄 엄지에는 그림만 시계와 체력 밑으로 내려선다. 손이 읽는 자리는 댄 곳 그대로다.
+    o.y = o.y.max(STICK);
     let mut b = out.take(Item::Stick, Shape::Disc(o, 103.));
     if key == Some(5) {
         b.ring(o, 96., 3. + pulse * 4., ICE);
@@ -282,7 +287,7 @@ pub(super) fn words(g: &Gauge, signs: &Signs, out: &mut Sheet) {
             b.put(Stroke::Frame(s.plate, 2., LILAC));
         }
         if s.spilled && cfg!(feature = "dev") {
-            b.put(Stroke::Frame(s.plate, 6., RED));
+            b.put(Stroke::Frame(s.plate, 3., RED));
         }
     };
     if let Some(s) = &signs.hint {

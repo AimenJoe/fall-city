@@ -2,7 +2,7 @@
 use crate::{
     combat::Move,
     enemy::{Enemy, Phase},
-    hook::TILE,
+    hook::{Rope, TILE},
     route::Room,
     world::World,
 };
@@ -17,7 +17,10 @@ pub mod skill {
     /// 위로 겨누어 걸기.
     pub const AIM: u8 = 16;
     pub const EVADE: u8 = 32;
+    /// 첫 거리에서 배우는 것 모두.
     pub const ALL: u8 = 63;
+    /// 점프로 줄 놓기. 땅이 묻지 않으므로 `ALL`에 들지 않는다.
+    pub const DROP: u8 = 64;
 }
 use skill::*;
 /// 첫 거리에서 그 조작이 있어야 지나가는 자리(칸). 땅이 묻는 차례와 같다.
@@ -30,6 +33,11 @@ const SPOTS: [(u8, Step, f32, f32); 5] = [
 ];
 /// 첫 회피에 성공한 뒤, 같은 버튼을 쓰는 쳐내기 안내가 나오기까지 쉬는 틱.
 const BREATH: u16 = 60;
+
+/// 점프로 줄을 이만큼 놓아 보면 놓는 법을 더 알리지 않는다. 겨누는 안내가 그치는 수와 같다.
+const DROPS: u8 = 3;
+/// 줄을 탄 공격을 놓친 뒤 다시 권하는 틱.
+const RETRY: u16 = 150;
 
 /// 이만큼을 벗어나지 못한 채 이 틱이 지나면 길을 못 찾는 것으로 본다.
 const ROAM: f32 = 160.;
@@ -46,6 +54,12 @@ pub struct Guide {
     missed: u16,
     /// 별을 보고 쳐내라는 안내가 뜬 뒤 남은 틱. 앞쪽에만 보이고 나머지는 쉰다.
     gleam: u16,
+    /// 점프로 줄을 놓은 수와, 지난 틱에 줄이 센 수.
+    drops: (u8, u32),
+    /// 지난 틱에 줄에 걸려 있던 적에게 쓸 공격.
+    tow: Option<Move>,
+    /// 공격하지 않고 지나간 줄타기. 다음에는 해 보라고 권할 남은 틱.
+    retry: Option<(Move, u16)>,
     room: Option<Room>,
     deaths: u32,
     returning: bool,
@@ -93,21 +107,23 @@ impl Guide {
     pub fn restart(&mut self) {
         *self = Self {
             learned: self.learned,
+            drops: (self.drops.0, 0),
             ..Default::default()
         };
     }
-    fn knows(&self, bit: u8) -> bool {
+    pub fn knows(&self, bit: u8) -> bool {
         self.learned & bit != 0
     }
     /// 첫 거리에서 아직 배울 것이 남았는가. 그동안만 한꺼번에 건너뛰는 칸을 보인다.
     pub fn teaching(&self, w: &World) -> bool {
-        w.route.room.open() && w.route.rang == 0 && self.learned != ALL
+        w.route.room.open() && w.route.rang == 0 && self.learned & ALL != ALL
     }
     pub fn observe(&mut self, w: &World) {
         if self.room != Some(w.route.room) || self.deaths != w.route.deaths {
             self.elapsed = 0;
             self.returning = self.room.is_some() && self.deaths != w.route.deaths;
             self.room = Some(w.route.room);
+            self.retry = None;
             self.deaths = w.route.deaths;
         }
         self.elapsed = self.elapsed.saturating_add(1);
@@ -128,6 +144,15 @@ impl Guide {
                 self.learned |= bit;
             }
         }
+        let drops = w.line.drops;
+        self.drops = (
+            self.drops.0.saturating_add(u8::from(drops > self.drops.1)),
+            drops,
+        );
+        if self.drops.0 >= DROPS {
+            self.learned |= DROP;
+        }
+        self.rides(w);
         self.echoed |= w.echo.uses > 0;
         let at = vec2(p.body.x, p.body.y);
         self.stay += 1;
@@ -157,6 +182,33 @@ impl Guide {
         if w.route.room.open() && self.learned & !old & EVADE != 0 {
             self.gleam = BREATH;
         }
+    }
+    /// 줄을 탄 공격을 놓쳤는가. 맞아 밀리거나 적을 들었거나 회피를 알리는 동안에는 기다렸다 권한다.
+    fn rides(&mut self, w: &World) {
+        let now = match w.line.rope {
+            Rope::Stuck { foe: Some(_), .. } => Some(Move::Pierce),
+            Rope::Yank { .. } => Some(Move::Swat),
+            _ => None,
+        };
+        let over = self.tow.filter(|_| now.is_none());
+        self.tow = now;
+        if let Some(m) = over {
+            self.retry = Some((m, RETRY));
+        }
+        if now.is_some() {
+            self.retry = None;
+        }
+        self.retry = self
+            .retry
+            .filter(|(m, left)| *left > 0 && !w.fight.knows(*m));
+        let busy = w.holding() || w.player.hurt > 0 || self.gleams();
+        if let Some((_, left)) = self.retry.as_mut().filter(|_| !busy) {
+            *left -= 1;
+        }
+    }
+    /// 방금 놓친 줄을 탄 공격.
+    pub fn missed_ride(&self) -> Option<Move> {
+        self.retry.map(|r| r.0)
     }
     /// 첫 종 앞에서 다음에 배울 자리로 가는 중인가. 그사이에는 글을 비워 둔다.
     pub fn between(&self, w: &World) -> bool {
@@ -207,13 +259,13 @@ impl Guide {
         let (x, y) = (b.mid() / TILE, b.bottom() / TILE);
         // 틈에 빠졌으면 거는 법보다 올라오는 법이 먼저다.
         let pit = (55.5..61.).contains(&y) && (25. ..36.).contains(&x);
-        if self.learned != ALL && w.route.rang == 0 && pit {
+        if self.learned & ALL != ALL && w.route.rang == 0 && pit {
             return Step::Jump;
         }
         let level = (44. ..=61.).contains(&y);
         let here = |s: &(u8, Step, f32, f32)| level && (s.2..s.3).contains(&x);
         // 미리 눌러 본 조작이라도, 그것을 묻는 자리에서 한참 맴돌면 다시 알려 준다.
-        if self.stay > LOST && self.learned != ALL {
+        if self.stay > LOST && self.learned & ALL != ALL {
             // 자리가 겹치면 앞에 있는 것을 묻는 쪽이다.
             if let Some(s) = SPOTS.iter().rev().find(|s| here(s)) {
                 return s.1;

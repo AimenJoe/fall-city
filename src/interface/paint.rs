@@ -47,7 +47,8 @@ pub(super) fn stroke(s: &Stroke, letters: &Letters) {
         Stroke::Wedge([a, b, d], c) => draw_triangle(*a, *b, *d, *c),
         Stroke::Diamond(p, r, c) => diamond(p.x, p.y, *r, *c),
         Stroke::Slab(r, c) => draw_rectangle(r.x, r.y, r.w, r.h, *c),
-        Stroke::Frame(r, w, c) => draw_rectangle_lines(r.x, r.y, r.w, r.h, *w, *c),
+        // 엔진은 굵기의 절반만 안쪽에 그린다.
+        Stroke::Frame(r, w, c) => draw_rectangle_lines(r.x, r.y, r.w, r.h, *w * 2., *c),
         Stroke::Pill(r, k, c) => pill(*r, *k, *c),
         Stroke::Text(l, c) => letters.write(l, *c, true),
     }
