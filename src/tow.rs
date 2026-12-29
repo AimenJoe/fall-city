@@ -1,5 +1,5 @@
 //! 줄을 탄 공격 둘. 끌려오는 적은 맞받아 온 쪽으로 되날리고, 끌려가는 몸은 적을 꿰뚫고 지나간다.
-//! 누름은 일찍 받아 두었다가 닿는 틱에 쓴다. 딱 맞추면 더 세다. docs/decisions/0018-tow-strikes.md
+//! 누름은 일찍 받아 두었다가 닿는 틱에 쓴다. 딱 맞추면 더 세다. docs/decisions/0020-tow-strikes.md
 use crate::{
     collision::Aabb,
     combat::{Motion, Move, Weapon},
@@ -74,6 +74,17 @@ fn wound(e: &mut Enemy, n: u8, id: u64, keep: bool) {
     }
 }
 impl World {
+    /// 하던 것을 모두 놓는다. 쓰러지거나 되짚을 때 부른다.
+    pub(crate) fn let_go(&mut self) {
+        if std::mem::take(&mut self.tow).dash.is_some() {
+            self.player.tethered = false;
+        }
+    }
+    /// 벽 너머의 적에게는 닿지 않는다.
+    fn bare(&self, e: &Enemy) -> bool {
+        let ground = self.route.ground(&self.line.map);
+        ground.sees(mid(self.player.body), mid(e.body))
+    }
     /// 몸이 가는 쪽에서 곧 닿을 적. 줄이 걸린 적이 먼저다.
     fn ahead(&self) -> Option<usize> {
         if let Rope::Stuck { foe: Some(i), .. } = self.line.rope {
@@ -95,6 +106,7 @@ impl World {
         let all = self.enemies.iter().enumerate();
         all.filter(|(_, e)| e.hp > 0 && !matches!(e.motion, Motion::Held | Motion::Pulled))
             .filter_map(|(i, e)| Some((i, soon(e)?)))
+            .filter(|&(i, _)| self.bare(&self.enemies[i]))
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(i, _)| i)
     }
@@ -123,6 +135,7 @@ impl World {
                 e.hp > 0
                     && !matches!(e.motion, Motion::Held | Motion::Pulled)
                     && reach(e).overlaps(e.body)
+                    && self.bare(e)
             })
             .min_by(|&a, &b| near(&self.enemies[a]).total_cmp(&near(&self.enemies[b])))
     }
@@ -327,11 +340,13 @@ impl World {
         self.line.rope = Rope::Idle;
         if shut && !clean && speed < T.through {
             self.feat(Trick::Bounce, false, dir, at, t);
+            self.enemies[i].last_attack = self.player.attack_id;
             let p = &mut self.player;
             (p.vx, p.vy) = (-dir.x.signum() * 6., -7.);
             (self.line.hero.v.x, self.line.hero.v.y) = (p.vx, p.vy);
             p.grounded = false;
-            p.dash_invul = p.dash_invul.max(T.shield);
+            // 휘두르던 것이 끝날 때까지 물러난다.
+            p.dash_invul = p.dash_invul.max(T.shield * 2);
             self.events.push(Event::Parry);
             self.fight.show(Move::Parry, self.enemies[i].body);
             return;

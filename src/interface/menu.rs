@@ -1192,6 +1192,7 @@ impl Panel {
             ),
             ("던지기", "들고 공격, 위는 띄우고 아래는 내리꽂기"),
             ("연쇄 충돌", "회피 중 공격으로 적끼리"),
+            ("갈고리 공격", "끌려오거나 끌려갈 때, 닿는 순간 공격"),
             (
                 "아래 베기 도약",
                 self.device("공중에서 아래로 밀고 공격", air, air),
@@ -1204,7 +1205,7 @@ impl Panel {
         .into_iter()
         .enumerate()
         {
-            let y = 372. + j as f32 * 27.;
+            let y = 369. + j as f32 * 25.;
             self.say(name, vec2(x + 26., y), 18, thin(PALE, k), false);
             self.say(how, vec2(x + 156., y), 18, thin(PALE, 0.86 * k), false);
         }
@@ -1343,21 +1344,18 @@ impl Panel {
         self.label("이번에 해 본 기술", vec2(x, 392.), 20, BRASS, true);
         for (j, n) in SKILLS.iter().enumerate() {
             let done = w.fight.seen & (1 << (j + 1)) != 0;
-            // 두 줄로 나누고 줄마다 가운데로 모은다.
-            let wide = SKILLS.len().div_ceil(2);
-            let row = wide.min(SKILLS.len() - j / wide * wide);
+            // 같은 너비의 칸 다섯씩 왼쪽을 맞춰 놓아, 이름의 길이가 달라도 줄이 가지런하다.
             let p = vec2(
-                x + ((j % wide) as f32 - (row - 1) as f32 * 0.5) * 138.,
-                432. + (j / wide) as f32 * 38.,
+                x + (j % 5) as f32 * 160. - 380.,
+                424. + (j / 5) as f32 * 31.,
             );
             let c = if done { ICE } else { GRAY };
-            let half = self.measure(n, 20, false).width * 0.5;
             // 해 본 것은 색뿐 아니라 찬 마름모로도 알린다.
-            draw_poly_lines(p.x - half - 14., p.y, 4, 6., 0., 1.6, c);
+            draw_poly_lines(p.x, p.y, 4, 6., 0., 1.6, c);
             if done {
-                diamond(p.x - half - 14., p.y, 4., c);
+                diamond(p.x, p.y, 4., c);
             }
-            self.label(n, p, 20, c, false);
+            self.say(n, p + vec2(14., 0.), 20, c, false);
         }
     }
 }

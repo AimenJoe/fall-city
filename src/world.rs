@@ -86,6 +86,7 @@ impl World {
             0 => {
                 // 돌아갈 자취와 재현하던 잔상은 쓰러지는 순간 사라진다.
                 self.echo = Default::default();
+                self.let_go();
                 FALL
             }
             n if rise && FALL - n + 1 >= LAID => 0,
@@ -155,6 +156,7 @@ impl World {
         if self.pending.echo {
             self.pending.echo = false;
             if self.echo.rewind().is_none() {
+                self.let_go();
                 self.recall();
             }
         }

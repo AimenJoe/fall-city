@@ -803,6 +803,16 @@ impl Panel {
         if w.holding() {
             return Some(("공격으로 던지기  /  아래 + 공격은 찍기", 0));
         }
+        // 줄이 적에게 걸려 있는 동안에는 줄을 탄 공격을 알린다.
+        match w.line.rope {
+            crate::hook::Rope::Yank { .. } if !learned(Move::Return) => {
+                return Some(("끌려오는 적이 닿는 순간 공격", 0));
+            }
+            crate::hook::Rope::Stuck { foe: Some(_), .. } if !learned(Move::Pierce) => {
+                return Some(("적에게 닿는 순간 공격", 0));
+            }
+            _ => {}
+        }
         // 되감는 동안에는 그림자가 띄운 적이 아직 멀다.
         if w.echo.rewind().is_none()
             && w.enemies
@@ -840,6 +850,9 @@ impl Panel {
                 }
                 if !learned(Move::Crash) {
                     return Some(("적을 다른 적 쪽으로 던져 보세요", 0));
+                }
+                if !learned(Move::Return) {
+                    return Some(("적에게 갈고리를 걸고 닿는 순간 공격", 4));
                 }
             } else if w.training {
                 return Some(shot_tip(w));

@@ -37,6 +37,10 @@ pub trait Ground {
     fn brink(&self, _: &Aabb, _dir: f32) -> bool {
         false
     }
+    /// 두 자리 사이를 돌이 가리지 않는가. 한 화면 방에는 가릴 벽이 없다.
+    fn sees(&self, _a: Vec2, _b: Vec2) -> bool {
+        true
+    }
     /// 적이 사람을 알아보는가. 한 화면 방에서는 늘 서로 보인다.
     fn notices(&self, _foe: &Aabb, _hero: &Aabb) -> bool {
         true
@@ -161,6 +165,9 @@ impl Ground for Map {
     }
     fn span(&self) -> (f32, f32) {
         (0., self.size().x)
+    }
+    fn sees(&self, a: Vec2, b: Vec2) -> bool {
+        Map::sees(self, a, b)
     }
     fn brink(&self, b: &Aabb, dir: f32) -> bool {
         let toe = vec2(b.mid() + dir * (b.w * 0.5 + 6.), b.bottom() + 1.);

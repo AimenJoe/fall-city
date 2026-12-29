@@ -1,5 +1,10 @@
 use super::*;
-use crate::scene::Scene;
+use crate::{
+    ground::Ground,
+    hook::{Cell, BODY, TILE},
+    open_tests::Dice,
+    scene::Scene,
+};
 
 fn go(w: &mut World, a: Actions) {
     w.step(a, Tuning::default());
@@ -49,20 +54,13 @@ fn ride(w: &mut World, press: Option<usize>) -> Option<usize> {
     None
 }
 
-struct Dice(u32);
-impl Dice {
-    fn unit(&mut self) -> f32 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 17;
-        self.0 ^= self.0 << 5;
-        (self.0 >> 8) as f32 / 16_777_216.
-    }
-}
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Way {
+    /// 걸어가 벤다.
     Cut,
-    Jug,
+    /// 걸고 벤다. 참이면 닿을 때에 맞춰 누른다.
     Hook(bool),
+    /// 걸고 마구 누른다.
     Mash,
 }
 /// 앞의 적 하나를 쓰러뜨리는 데 걸리는 실제 틱(멈춤도 센다). 맞은 수도 돌려준다.
@@ -83,7 +81,7 @@ fn kill(kind: Kind, weapon: Weapon, way: Way, seed: u32) -> (u32, u8, u32, u32) 
         let mut a = Actions::default();
         let near = gap.abs() < 70.;
         match way {
-            Way::Cut | Way::Jug => {
+            Way::Cut => {
                 a.axis = if near {
                     if gap.signum() == w.player.face {
                         0.
@@ -94,9 +92,6 @@ fn kill(kind: Kind, weapon: Weapon, way: Way, seed: u32) -> (u32, u8, u32, u32) 
                     gap.signum()
                 };
                 a.attack = near && real % 8 == 0;
-                if way == Way::Jug && w.player.chain == 2 {
-                    a.aim = -1;
-                }
             }
             Way::Hook(_) | Way::Mash => {
                 wait -= 1;
@@ -147,30 +142,300 @@ fn kill(kind: Kind, weapon: Weapon, way: Way, seed: u32) -> (u32, u8, u32, u32) 
     }
     (real, 200 - w.player.hp, feats, clean)
 }
+/// 예순 판의 가운데 시간(초).
+fn median(kind: Kind, weapon: Weapon, way: Way) -> f32 {
+    let mut all: Vec<_> = (1..=60).map(|s| kill(kind, weapon, way, s).0).collect();
+    all.sort();
+    let secs = all[30] as f32 / 60.;
+    println!("{kind:?} {weapon:?} {way:?}: {secs:.2}초");
+    secs
+}
+/// 때를 맞추면 걸어가 베기보다 훨씬 빠르고, 일찍 눌러도 손해가 없다. 마구 누르는 것은 맞추는 것만 못하다.
 #[test]
-fn zz_time() {
-    for kind in [Kind::Patrol, Kind::Leaper, Kind::Flyer, Kind::Boss] {
-        for weapon in Weapon::ALL {
-            for way in [
-                Way::Cut,
-                Way::Jug,
-                Way::Hook(false),
-                Way::Hook(true),
-                Way::Mash,
-            ] {
-                let r: Vec<_> = (1..=60).map(|s| kill(kind, weapon, way, s)).collect();
-                let mut t: Vec<_> = r.iter().map(|r| r.0).collect();
-                t.sort();
-                let m =
-                    |f: fn(&(u32, u8, u32, u32)) -> u32| r.iter().map(f).sum::<u32>() as f32 / 60.;
-                println!(
-                    "{kind:?} {weapon:?} {way:?}: {:.2}s hurt {:.1} feats {:.1} clean {:.1}",
-                    t[30] as f32 / 60.,
-                    m(|r| r.1.into()),
-                    m(|r| r.2),
-                    m(|r| r.3)
-                );
+fn a_ride_with_the_blade_beats_walking_up_and_never_costs_more() {
+    for kind in [Kind::Patrol, Kind::Leaper, Kind::Boss] {
+        let of = |way| median(kind, Weapon::Sword, way);
+        let (cut, early, clean, mash) = (
+            of(Way::Cut),
+            of(Way::Hook(false)),
+            of(Way::Hook(true)),
+            of(Way::Mash),
+        );
+        assert!(early < cut * 1.1, "{kind:?}: {cut} {early}");
+        assert!(
+            clean < cut * 0.8 && clean < mash,
+            "{kind:?}: {cut} {clean} {mash}"
+        );
+        assert!(clean > 0.4, "{kind:?}: 너무 쉽다 {clean}");
+    }
+}
+/// 끌려온 적은 온 쪽으로 되날아가 뒤에 있던 적을 친다. 양쪽에서, 세 무기로, 일찍 누르든 딱 맞추든 같다.
+#[test]
+fn a_reeled_foe_flies_back_and_bowls_the_next() {
+    for weapon in Weapon::ALL {
+        for side in [-1., 1.] {
+            for early in [true, false] {
+                let tag = format!("{weapon:?} {side} {early}");
+                let mut w = World::new(Scene::Patrol);
+                w.weapon = weapon;
+                w.player.body.x = 480.;
+                w.player.face = side;
+                w.enemies = [220., 330.]
+                    .map(|d| Enemy::new(Kind::Leaper, 480. + side * d))
+                    .to_vec();
+                for e in &mut w.enemies {
+                    (e.hp, e.max_hp) = (12, 12);
+                }
+                tick(&mut w, hook());
+                let mut age = 0;
+                while w.tow.feat.is_none() {
+                    age += u32::from(matches!(w.line.rope, Rope::Yank { .. }));
+                    let now = age == if early { 1 } else { 8 };
+                    tick(&mut w, if now { hit() } else { Default::default() });
+                    assert!(w.ticks < 60, "{tag}");
+                }
+                let f = w.tow.feat.unwrap();
+                assert_eq!((f.trick, f.clean), (Trick::Return, !early), "{tag}");
+                assert!(f.dir.x * side > 0.8 && w.player.face == side, "{tag}");
+                assert_eq!(w.enemies[0].motion, Motion::Thrown, "{tag}");
+                let hp = w.enemies[1].hp;
+                for _ in 0..40 {
+                    tick(&mut w, Default::default());
+                }
+                assert!(w.enemies[1].hp < hp, "{tag}: 뒤의 적");
+                assert_eq!(w.player.hp, 6, "{tag}");
             }
         }
     }
+}
+/// 줄이 걸린 뒤 어느 틱에 누르든 한 번만 나가고, 닿기 다섯 틱 앞부터만 딱 맞춘 것이다.
+#[test]
+fn a_press_waits_for_the_touch() {
+    for (kind, gap) in [(Kind::Patrol, 260.), (Kind::Boss, 300.)] {
+        // 맨 나중에 눌러도 되는 틱을 먼저 찾는다.
+        let last = (0..60)
+            .rev()
+            .find(|&n| ride(&mut facing(kind, gap), Some(n)).is_some())
+            .unwrap();
+        let mut clean = 0;
+        for n in 1..=last {
+            let mut w = facing(kind, gap);
+            ride(&mut w, Some(n));
+            let f = w.tow.feat.unwrap_or_else(|| panic!("{kind:?} {n}/{last}"));
+            assert!(f.trick != Trick::Bounce, "{kind:?} {n}");
+            clean += u32::from(f.clean);
+            assert!(
+                f.clean == (last - n < clean_span() as usize),
+                "{kind:?} {n}/{last}"
+            );
+            for _ in 0..40 {
+                tick(&mut w, Default::default());
+                assert!(w.tow.feat.is_none_or(|g| g.id == f.id), "두 번 나갔다");
+            }
+        }
+        assert_eq!(clean, clean_span(), "{kind:?}");
+        // 처음부터 마구 두드리면 첫 누름만 세어 딱 맞지 않는다.
+        let mut w = facing(kind, gap);
+        tick(&mut w, hook());
+        for n in 0..90 {
+            tick(
+                &mut w,
+                if n % 3 == 1 {
+                    hit()
+                } else {
+                    Default::default()
+                },
+            );
+            if let Some(f) = w.tow.feat {
+                assert!(!f.clean, "{kind:?}");
+            }
+        }
+    }
+}
+fn clean_span() -> u32 {
+    u32::from(T.clean + T.late) + 1
+}
+/// 누르지 않으면 예전처럼 작은 적은 손에 잡히고, 큰 적 앞에는 내려선다.
+#[test]
+fn without_a_press_nothing_changes() {
+    let mut w = facing(Kind::Patrol, 260.);
+    assert_eq!(ride(&mut w, None), None);
+    let mut w = facing(Kind::Patrol, 260.);
+    tick(&mut w, hook());
+    let held = (0..40).any(|_| {
+        tick(&mut w, Default::default());
+        w.enemies[0].motion == Motion::Held
+    });
+    assert!(held);
+    let mut w = facing(Kind::Boss, 260.);
+    let hp = w.enemies[0].hp;
+    assert_eq!(ride(&mut w, None), None);
+    assert_eq!(w.enemies[0].hp, hp);
+}
+/// 꿰뚫은 몸은 다치지 않고 적의 등 뒤에 돌아서서 선다. 달려드는 문지기도 뚫는다.
+#[test]
+fn a_pierce_ends_behind_the_foe_facing_it() {
+    for weapon in Weapon::ALL {
+        for gap in [120., 200., 320.] {
+            for attack in [false, true] {
+                let tag = format!("{weapon:?} {gap} {attack}");
+                let mut w = facing(Kind::Boss, gap);
+                w.weapon = weapon;
+                let b = &mut w.enemies[0];
+                b.face = -1.;
+                if attack {
+                    (b.phase, b.pattern, b.age) = (Phase::Attack, crate::enemy::Pattern::Rush, 0);
+                }
+                let hp = b.hp;
+                tick(&mut w, hook());
+                while w.tow.feat.is_none() {
+                    // 닿기 바로 앞에서 누른다.
+                    let left = (w.enemies[0].body.x - w.player.body.right())
+                        / (w.line.hero.v.x - w.enemies[0].vx).max(1.);
+                    let now = matches!(w.line.rope, Rope::Stuck { .. })
+                        && left < 4.
+                        && w.tow.press.is_none();
+                    tick(&mut w, if now { hit() } else { Default::default() });
+                    assert!(w.ticks < 80, "{tag}");
+                }
+                assert!(w.tow.feat.unwrap().clean, "{tag}");
+                assert_eq!(w.tow.feat.unwrap().trick, Trick::Pierce, "{tag}");
+                while w.tow.dash.is_some() {
+                    tick(&mut w, Default::default());
+                }
+                let (p, e) = (&w.player, &w.enemies[0]);
+                assert!(p.body.x > e.body.mid() && p.face == -1., "{tag}");
+                assert!(e.hp < hp && p.hp == 6, "{tag}: {}", p.hp);
+            }
+        }
+    }
+}
+/// 휘두르는 문지기의 앞은 느리게는 막혀 튕겨 나고, 빠르거나 딱 맞추면 뚫린다. 막혀도 다치지 않는다.
+#[test]
+fn a_swinging_guard_turns_a_slow_ride_aside() {
+    let run = |v: f32, clean: bool| {
+        let mut w = facing(Kind::Boss, 70.);
+        let b = &mut w.enemies[0];
+        (b.phase, b.pattern, b.face) = (Phase::Attack, crate::enemy::Pattern::Double, -1.);
+        let hp = b.hp;
+        w.run_through(0, vec2(v, 0.), clean, Tuning::default());
+        let trick = w.tow.feat.unwrap().trick;
+        for _ in 0..16 {
+            tick(&mut w, Default::default());
+        }
+        assert_eq!(w.player.hp, 6, "{v} {clean}");
+        (trick, hp - w.enemies[0].hp)
+    };
+    assert_eq!(run(13., false), (Trick::Bounce, 0));
+    assert_eq!(run(13., true), (Trick::Pierce, 3));
+    assert_eq!(run(19., false), (Trick::Pierce, 3));
+    assert_eq!(run(19., true), (Trick::Pierce, 4));
+}
+/// 꿰뚫린 가벼운 적은 나란히 떠서 세 번 더 베인다. 같은 공중에서 또 꿰뚫으면 날아가 버린다.
+#[test]
+fn a_pierced_flyer_can_be_cut_three_times_then_leaves() {
+    for weapon in [Weapon::Sword, Weapon::Spear] {
+        for side in [-1., 1.] {
+            let mut w = World::new(Scene::Flyer);
+            w.weapon = weapon;
+            w.player.body.x = 480. - side * 60.;
+            w.player.body.y = w.enemies[0].body.y;
+            w.player.grounded = false;
+            w.enemies[0].body.x = 480.;
+            (w.enemies[0].hp, w.enemies[0].max_hp) = (30, 30);
+            w.run_through(0, vec2(side * 15., -2.), false, Tuning::default());
+            while w.tow.dash.is_some() {
+                tick(&mut w, Default::default());
+            }
+            let hp = w.enemies[0].hp;
+            for _ in 0..3 {
+                tick(&mut w, hit());
+                for _ in 0..13 {
+                    tick(&mut w, Default::default());
+                }
+            }
+            assert!(
+                w.enemies[0].hp <= hp - 3,
+                "{weapon:?} {side}: {}",
+                w.enemies[0].hp
+            );
+        }
+    }
+    let mut w = World::new(Scene::Flyer);
+    w.enemies[0].hp = 30;
+    for want in [Motion::Air, Motion::Thrown] {
+        w.run_through(0, vec2(15., 0.), true, Tuning::default());
+        assert_eq!(w.enemies[0].motion, want);
+    }
+}
+/// 도시에서 아무렇게나 걸고, 베고, 되감아도 몸은 돌에 묻히지 않고 줄의 상태도 남지 않는다.
+#[test]
+fn a_careless_blade_never_leaves_the_city() {
+    let feats: u32 = std::thread::scope(|s| {
+        let runs: Vec<_> = (0..16).map(|k| s.spawn(move || roam(k))).collect();
+        runs.into_iter().map(|r| r.join().unwrap()).sum()
+    });
+    println!("도시에서 나온 새 공격 {feats}");
+    assert!(feats > 100);
+}
+fn roam(seed: u32) -> u32 {
+    let mut w = World::new(Scene::City);
+    let (mut d, mut a) = (Dice(seed * 7919 + 5), Actions::default());
+    let (mut feats, mut id) = (0, 0);
+    let m = w.line.map.clone();
+    let open: Vec<Vec2> = (6..m.h - 6)
+        .flat_map(|y| (6..m.w - 6).map(move |x| Cell(x, y)))
+        .map(|c| vec2(c.0 as f32 + 0.5, c.1 as f32 + 1.) * TILE)
+        .filter(|&f| {
+            let b = |k: f32| Aabb::new(f.x - BODY.x * 0.5 + k, f.y - BODY.y, BODY.x, BODY.y);
+            m.stands(&b(0.)) && m.clear(&b(0.)) && m.clear(&b(120.)) && m.clear(&b(-120.))
+        })
+        .collect();
+    for i in 0..60 * 60 {
+        if i % 300 == 0 {
+            // 곁에 작은 적과 큰 적과 나는 적을 세운다.
+            let f = open[(d.unit() * open.len() as f32) as usize];
+            w.let_go();
+            w.stand(f);
+            w.enemies = [
+                (Kind::Patrol, -130.),
+                (Kind::Boss, 125.),
+                (Kind::Flyer, 118.),
+            ]
+            .map(|(k, x)| Enemy::at(k, f + vec2(x, if k == Kind::Flyer { -60. } else { 0. })))
+            .to_vec();
+        }
+        (w.player.hp, w.route.wins) = (6, u16::MAX);
+        if i % 9 == 0 {
+            a.axis = (d.unit() * 3.).floor() - 1.;
+            let r = d.unit() * std::f32::consts::TAU;
+            a.lean = if d.unit() < 0.4 {
+                Vec2::ZERO
+            } else {
+                Vec2::from_angle(r)
+            };
+            a.hook_held = d.unit() < 0.3;
+        }
+        a.hook = d.unit() < 0.06;
+        a.attack = d.unit() < 0.12;
+        a.jump = d.unit() < 0.03;
+        a.dodge = d.unit() < 0.01;
+        a.echo = d.unit() < 0.004;
+        w.step(a, Tuning::default());
+        w.line.freeze = w.freeze;
+        w.line.events.clear();
+        w.events.clear();
+        let b = w.player.body;
+        let hull = Aabb::new(b.mid() - BODY.x * 0.5, b.bottom() - BODY.y, BODY.x, BODY.y);
+        assert!(w.line.map.clear(&hull), "{seed} {i} {b:?} {:?}", w.tow.feat);
+        if let Some(f) = w
+            .tow
+            .feat
+            .filter(|f| f.id != id && f.trick != Trick::Bounce)
+        {
+            id = f.id;
+            feats += 1;
+        }
+    }
+    feats
 }
