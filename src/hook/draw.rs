@@ -133,6 +133,8 @@ const RING: Vec2 = vec2(-31., 4.);
 const EMBER: u8 = 6;
 /// 다시 나올 때 실이 모이는 틱.
 const WAKE: u8 = 9;
+/// 맞은 표시가 남는 틱.
+const SCAR: u8 = 12;
 /// 허공을 내려 벨 때 검끝에서 휘어 내려가는 빛의 크기.
 const HOOK: Vec2 = vec2(46., 62.);
 /// 땅에서 앞을 베는 세 타의 빛. 그림을 구울 때 잰 검끝의 길을 그대로 따라간다.
@@ -321,6 +323,8 @@ pub struct Show {
     /// 공중 베기의 마지막 빛과 내려앉은 뒤로 지난 틱.
     /// 막 맞은 자리. 어느 쪽에서 맞았는지는 다음 틱에 안다.
     wound: Option<Vec2>,
+    /// 맞은 자리, 맞은 쪽, 지난 틱.
+    scar: Option<(Vec2, f32, u8)>,
     wake: u8,
     /// 앞 틱에 검이 몸 앞에 있었는가, 그리고 그 검을 뒤로 넘기는 데 남은 틱.
     ahead: bool,
@@ -512,6 +516,7 @@ impl Show {
             length: None,
             ember: None,
             wound: None,
+            scar: None,
             wake: 0,
             ahead: false,
             gather: 0,
@@ -570,7 +575,7 @@ impl Show {
         self.recoil = 0;
         self.ember = None;
         (self.ahead, self.gather) = (false, 0);
-        (self.wound, self.wake) = (None, 0);
+        (self.wound, self.scar, self.wake) = (None, None, 0);
         self.tossed = 0;
         self.righting = 0;
         self.line = line::Line::default();
@@ -895,6 +900,9 @@ impl Show {
         if hit && s.freeze == 5 {
             self.lens.push(vec2(h.v.x.signum(), -0.3), 9.);
         }
+        self.scar = self
+            .scar
+            .and_then(|(at, side, age)| (age < SCAR).then_some((at, side, age + 1)));
         if let Some(p) = self.wound.take() {
             // 맞은 쪽 몸 끝에서 터진다. 가운데는 비워 놀란 몸짓이 그대로 보인다.
             let side = -h.v.x.signum();
@@ -921,7 +929,7 @@ impl Show {
                 Look::Spark,
                 16.,
             );
-            self.ring(at, 42., THREAD, 14.);
+            self.scar = Some((at, side, 0));
         }
         self.flinch
             .tick(if hit { 7 } else { 0 }, h.v.x.signum(), s.freeze > 0);
@@ -1647,6 +1655,9 @@ impl Show {
             }
         }
         self.bits.draw(&s.map, alpha);
+        if let Some(scar) = self.scar {
+            Self::scar(scar, alpha);
+        }
         if let Some(Star { at, turn, n, slam }) = self.impact {
             // 벤 쪽으로 길고 옆으로 짧은 별. 내려친 별은 바닥을 따라 양쪽으로 길다.
             let length = 14. + n as f32 * 7.;
@@ -2329,6 +2340,45 @@ impl Show {
         if self.wake > 0 {
             self.gathers(foot, alpha);
         }
+    }
+    /// 맞은 표시. 어두운 테를 두른 흰 가시별이 터진다. 붉은빛이 보이지 않는
+    /// 눈에도 밝기와 뾰족한 모양으로 읽힌다.
+    fn scar((at, side, age): (Vec2, f32, u8), alpha: f32) {
+        let k = ((f32::from(age) + alpha) / f32::from(SCAR + 1)).clamp(0., 1.);
+        let left = 1. - k;
+        let r = 14. + 30. * (1. - left * left);
+        // 조준 표시의 고리와 헷갈리지 않게, 둥근 고리 대신 조각난 획이 밖으로 튀어 나간다.
+        for (w, more, c) in [(7., 1.6, INK), (3.2, 0., PALE)] {
+            for i in 0..7 {
+                let turn = Vec2::from_angle((i as f32 + 0.5) * TAU / 7. - 0.2);
+                let dir = vec2(turn.x * side, turn.y);
+                let (a, b) = (at + dir * (r - more), at + dir * (r + 11. * left + more));
+                draw_line(a.x, a.y, b.x, b.y, w * left, c);
+            }
+        }
+        // 처음 여섯 틱 동안 크게 벌어졌다가 가늘게 오므라든다.
+        let burst = (1. - (k - 0.18).abs() / 0.5).clamp(0., 1.);
+        if burst <= 0. {
+            return;
+        }
+        let tip = |i: usize, grow: f32| {
+            // 맞은 쪽으로 길고 몸 쪽으로 짧다.
+            let long = [27., 17., 22., 13., 15., 21., 18.][i];
+            let turn = Vec2::from_angle(i as f32 * TAU / 7. - 0.2);
+            at + vec2(turn.x * side, turn.y) * (long * burst + grow)
+        };
+        let notch = |i: usize, grow: f32| {
+            let turn = Vec2::from_angle((i as f32 + 0.5) * TAU / 7. - 0.2);
+            at + vec2(turn.x * side, turn.y) * (7. * burst + grow)
+        };
+        for (grow, c) in [(3.4, INK), (0., WHITE)] {
+            for i in 0..7 {
+                let (a, b) = (notch((i + 6) % 7, grow * 0.7), notch(i, grow * 0.7));
+                draw_triangle(a, tip(i, grow * 1.6), b, c);
+                draw_triangle(at, a, b, c);
+            }
+        }
+        draw_circle(at.x, at.y, 4.2 * burst, THREAD);
     }
     /// 다시 나온 몸이 다 모인 몫.
     fn waking(&self, alpha: f32) -> f32 {
