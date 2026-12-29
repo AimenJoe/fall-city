@@ -37,7 +37,8 @@ zip -qj "$work/app.apk" "$work/dex/classes.dex"
 "$bt/zipalign" -f -p 4 "$work/app.apk" "$work/aligned.apk"
 mkdir -p "$(dirname "$out")"
 "$bt/apksigner" sign --ks "$key" --ks-pass pass:android --out "$out" "$work/aligned.apk"
-"$bt/apksigner" verify "$out"
+# 네이티브 앱과 같은 키인지 지문으로 본다.
+"$bt/apksigner" verify --print-certs "$out" | sed -nE 's/.*certificate SHA-256 digest: /인증서 /p' | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 "$bt/aapt2" dump badging "$out" | tee "$work/badging" | grep -E '^(package|application-label:|application: )'
 grep -q "^package: name='io.github.aimenjoe.dev.fallcityweb'" "$work/badging"
 grep -q "^application-label:'Web Fall City'" "$work/badging"
