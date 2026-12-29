@@ -9,7 +9,6 @@ package io.github.aimenjoe.dev.fallcityweb;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Bitmap;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.input.InputManager;
 import android.net.Uri;
@@ -192,11 +191,6 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
             }
 
             @Override
-            public void onPageStarted(WebView view, String url, Bitmap icon) {
-                missed = false;
-            }
-
-            @Override
             public void onPageFinished(WebView view, String url) {
                 if (missed || notice.getVisibility() != View.VISIBLE) return;
                 notice.setVisibility(View.GONE);
@@ -249,7 +243,10 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     }
 
     void retry() {
-        if (missed && front) web.loadUrl(URL);
+        if (!missed || !front) return;
+        // onPageStarted는 HTTP 오류보다 늦게 올 수 있어 여기서 지운다.
+        missed = false;
+        web.loadUrl(URL);
     }
 
     View notice() {

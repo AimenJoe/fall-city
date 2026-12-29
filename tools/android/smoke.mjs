@@ -3,9 +3,8 @@
 //   node tools/android/smoke.mjs web 시험용.apk shots [올릴.apk]
 // web의 첫 APK는 이 커밋의 웹을 이 컴퓨터의 8382에서 읽는다. 둘째는 올릴 그대로이고 개발판 웹을 연다.
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawn} from 'node:child_process';
 import {mkdirSync, readdirSync, writeFileSync} from 'node:fs';
-import {createServer} from 'node:http';
 
 const [kind, apk, out, real] = process.argv.slice(2);
 const pkg = {native: 'io.github.aimenjoe.dev.fall_city', web: 'io.github.aimenjoe.dev.fallcityweb'}[kind];
@@ -155,7 +154,7 @@ async function open(what) {
 }
 
 // 화면에 보이는 앱의 글자.
-const words = () => { sh('uiautomator dump /sdcard/words.xml'); return sh('cat /sdcard/words.xml').match(/text="[^"]*"/g)?.join(' ') ?? ''; };
+const words = () => { sh('rm -f /sdcard/words.xml; uiautomator dump /sdcard/words.xml'); return sh('cat /sdcard/words.xml').match(/text="[^"]*"/g)?.join(' ') ?? ''; };
 const says = (what, text) => until(what, () => words().includes(text), 40);
 
 // 처음 켤 때 게임을 받지 못하면 까닭을 알리고, 뒤로는 앱을 닫고, 받을 수 있게 되면 스스로 연다.
@@ -166,13 +165,13 @@ async function first() {
  shot('web-0-offline');
  sh('input keyevent 4');
  await until('뒤로 닫기', () => !sh('dumpsys activity activities').split('\n').some(l => /ResumedActivity/.test(l) && l.includes(pkg)), 10);
- const broken = createServer((req, res) => res.writeHead(500).end('broken')).listen(8383, '127.0.0.1');
+ // adb를 기다리는 동안 이 프로세스는 답하지 못하므로 따로 띄운다.
+ const broken = spawn(process.execPath, ['-e', "require('http').createServer((q, r) => r.writeHead(500).end('broken')).listen(8383, '127.0.0.1')"]);
  adb('reverse', 'tcp:8382', 'tcp:8383');
  launch();
  await says('서버가 고장 났다는 안내', '개발판이 열리지 않아요');
  shot('web-0-broken');
- broken.close();
- broken.closeAllConnections();
+ broken.kill();
  console.log('notice OK');
 }
 
@@ -292,6 +291,6 @@ try {
  socket?.close();
  const log = adb('logcat', '-d').toString();
  writeFileSync(`${out}/logcat.txt`, log);
- console.log(log.split('\n').filter(l => /panicked|RustStdout|UnsatisfiedLink|Fatal signal|AndroidRuntime|FallCityWeb|SAPP/.test(l)).slice(-60).join('\n'));
+ console.log(log.split('\n').filter(l => /panicked|RustStdout|UnsatisfiedLink|Fatal signal|E AndroidRuntime|FallCityWeb|SAPP/.test(l)).slice(-60).join('\n'));
 }
 process.exit(process.exitCode ?? 0);
