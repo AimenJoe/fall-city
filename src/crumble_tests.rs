@@ -339,7 +339,7 @@ fn first_hand(seed: u32) -> (u32, u32) {
             (lean, begun) = (vec2(a.cos(), -a.sin()), i);
         }
         let n = i - begun;
-        let hook = act < 9 && act >= 2;
+        let hook = (2..9).contains(&act);
         let a = Actions {
             axis: if act < 2 && n < 40 {
                 act as f32 * 2. - 1.
