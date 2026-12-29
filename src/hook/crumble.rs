@@ -17,6 +17,12 @@ const BACK: u16 = 900;
 /// 쉼터가 아닌 단단한 자리에서 쉴 수 있는 틱과, 땅이 울려 몸을 띄우는 빠르기.
 pub const REST: u16 = 360;
 const TOSS: f32 = 17.;
+/// 울리기 전에 떨림과 먼지로 알리는 틱.
+const WARN: u16 = 60;
+/// 갈고리를 이만큼 다른 자리에 새로 박으면 쉬는 것이 아니라 애쓰는 것이다.
+const REACH: f32 = 40.;
+/// 이 안에 적이 있으면 싸우는 중이라 쉬는 시간을 세지 않는다.
+const FIGHT: Vec2 = vec2(240., 110.);
 /// 종과 첫 문 곁은 쉼터다. 무너지지도 울리지도 않는다.
 const SHELTER: Vec2 = vec2(200., 160.);
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -77,6 +83,10 @@ pub struct Ruin {
     /// 쉼터가 아닌 단단한 자리에서 쉰 틱과, 쉬기 시작한 자리.
     pub idle: u16,
     spot: Vec2,
+    /// 마지막으로 갈고리를 박은 자리.
+    grip: Vec2,
+    /// 곧 울릴 자리와, 얼마나 가까웠는가(0~1).
+    pub alarm: Option<(Vec2, f32)>,
 }
 const SIDES: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 fn over(a: Vec2, b: Vec2, p: Vec2, s: Vec2) -> bool {
@@ -100,6 +110,9 @@ impl Ruin {
             while i < all.len() {
                 let c = all[i];
                 i += 1;
+                // 첫 문을 덮은 벽이 처음 거는 사람 위로 떨어지지 않는다.
+                let gate = (c.mid() - map.start).abs();
+                firm |= gate.x < SHELTER.x && gate.y < SHELTER.y * 1.5;
                 firm |= map.bells.iter().any(|b| {
                     let b = Cell::at(*b);
                     c.0 == b.0 && (1..=3).contains(&(c.1 - b.1))
@@ -150,6 +163,8 @@ impl Ruin {
             w: map.w,
             idle: 0,
             spot: Vec2::ZERO,
+            grip: Vec2::ZERO,
+            alarm: None,
         }
     }
     /// 이 칸이 떨어지기까지 얼마나 왔는가(0~1).
@@ -187,6 +202,7 @@ impl Ruin {
     /// `kept`는 되짚어 갈 자취가 지나는 네모인가를 답한다. 그 자리에는 돌이 되돌아오지 않는다.
     pub fn tick(&mut self, s: &mut Stage, away: bool, kept: &dyn Fn(Vec2, Vec2) -> bool) -> Blow {
         let mut blow = Blow::default();
+        self.alarm = None;
         let touched = if away { vec![] } else { self.touched(s) };
         if !away {
             blow.toss = self.tremble(s, !touched.is_empty());
@@ -308,8 +324,27 @@ impl Ruin {
             self.idle = 0;
             return None;
         }
+        if let Rope::Stuck { at, .. } = s.rope {
+            if (at - self.grip).length() > REACH {
+                self.idle = 0;
+            }
+            self.grip = at;
+        }
+        let fight = s.foes.iter().any(|f| {
+            let d = (f.mid() - s.hero.at - BODY * 0.5).abs();
+            f.alive() && d.cmplt(FIGHT).all()
+        });
+        if fight {
+            self.idle = self.idle.min(REST - WARN);
+            return None;
+        }
         self.idle += 1;
-        if self.idle < REST || !(s.hero.ground || s.hanging()) {
+        let foot = s.hero.at + vec2(BODY.x * 0.5, BODY.y);
+        let held = s.hero.ground || s.hanging();
+        if self.idle < REST || !held {
+            let near = self.idle.saturating_sub(REST - WARN);
+            let at = if s.hanging() { at } else { foot };
+            self.alarm = (held && near > 0).then_some((at, f32::from(near) / f32::from(WARN)));
             return None;
         }
         self.idle = 0;

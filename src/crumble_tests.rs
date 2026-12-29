@@ -322,3 +322,94 @@ fn a_fallen_city_still_holds_the_hook_and_grows_back() {
         .filter(|c| !near(c))
         .all(|&c| w.line.map.get(c) == Tile::Stone));
 }
+/// 처음 하는 손. 1~4초마다 한 번, 걷거나 뛰거나 아무 위쪽으로 걸어 본다. 땅울림의 수와, 적이 곁에 있을 때의 수.
+fn first_hand(seed: u32) -> (u32, u32) {
+    let mut w = World::new(Scene::City);
+    let mut d = Dice(seed * 7919 + 13);
+    let foot = w.line.map.crabs[seed as usize % w.line.map.crabs.len()];
+    (w.player.body.x, w.player.body.y) = (foot.x - 100., foot.y - 48.);
+    w.unbury();
+    let (mut next, mut begun, mut act, mut lean) = (30, 0, 9, Vec2::ZERO);
+    let (mut tossed, mut fought) = (0, 0);
+    for i in 0..60 * 120 {
+        if i == next {
+            next = i + 60 + (d.unit() * 180.) as usize;
+            act = (d.unit() * 6.) as u32;
+            let a = (20. + 140. * d.unit()).to_radians();
+            (lean, begun) = (vec2(a.cos(), -a.sin()), i);
+        }
+        let n = i - begun;
+        let hook = act < 9 && act >= 2;
+        let a = Actions {
+            axis: if act < 2 && n < 40 {
+                act as f32 * 2. - 1.
+            } else {
+                0.
+            },
+            jump: act == 1 && n == 20,
+            lean: if hook { lean } else { Vec2::ZERO },
+            hook: hook && n == 0,
+            hook_held: hook && n < 20,
+            attack: act == 0 && n % 20 == 5,
+            ..STILL
+        };
+        w.player.hp = 6;
+        let was = w.line.ruin.as_ref().unwrap().idle;
+        let me = w.line.hero.at;
+        w.step(a, Tuning::default());
+        w.line.events.clear();
+        w.events.clear();
+        if was >= crate::hook::crumble::REST - 1 && w.line.ruin.as_ref().unwrap().idle == 0 {
+            tossed += 1;
+            let near = w
+                .line
+                .foes
+                .iter()
+                .any(|f| f.alive() && (f.mid() - me).abs().cmplt(vec2(240., 110.)).all());
+            fought += u32::from(near);
+        }
+    }
+    (tossed, fought)
+}
+/// 애쓰는 사람과 싸우는 사람은 땅울림에 덜 걸린다.
+#[test]
+fn a_trying_hand_is_seldom_tossed() {
+    let all: Vec<_> = (0..60).map(first_hand).collect();
+    let rate = |n: u32| n as f32 / 120.;
+    let tossed = rate(all.iter().map(|t| t.0).sum());
+    let fought: u32 = all.iter().map(|t| t.1).sum();
+    println!("1분에 땅울림 {tossed:.2}번, 적 곁에서 {fought}번");
+    // 규칙을 고치기 전에는 4.4번과 68번이었다.
+    assert!(tossed < 3. && fought <= 4);
+}
+/// 땅이 울리기 전에는 늘 1초쯤 떨림으로 알린다. 떠 있는 곳이나 쉼터에서는 알리지도 울리지도 않는다.
+#[test]
+fn the_ground_warns_a_second_before_it_shakes() {
+    let mut w = city(true);
+    // 거리 한가운데. 종에서 멀고 단단하다.
+    put(&mut w, vec2(36., 54.) * TILE);
+    let mut warned = 0;
+    for _ in 0..600 {
+        w.enemies.iter_mut().for_each(|e| e.hp = 0);
+        run(&mut w, STILL, 1);
+        match ruin(&w).alarm {
+            Some((at, k)) => {
+                warned += 1;
+                assert!((at - w.line.hero.at).length() < 80. && (0. ..=1.).contains(&k));
+            }
+            None if warned > 0 => break,
+            None => {}
+        }
+    }
+    assert!((55..=60).contains(&warned) && w.player.vy < -5., "{warned}");
+}
+/// 첫 문을 덮은 벽은 처음 거는 사람 위로 떨어지지 않는다.
+#[test]
+fn the_wall_over_the_first_gate_is_firm() {
+    let w = city(true);
+    assert_eq!(w.line.map.get(Cell(9, 49)), Tile::Stone);
+    assert!(!ruin(&w)
+        .pieces
+        .iter()
+        .any(|p| p.cells.contains(&Cell(9, 49))));
+}

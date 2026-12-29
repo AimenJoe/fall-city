@@ -296,6 +296,8 @@ use bits::{Bit, Bits, Kind as Spray, Look};
 use cel::Cel;
 
 pub struct Show {
+    /// 화살표가 가리킬 새 종.
+    pub goal: Option<Vec2>,
     clamp: Texture2D,
     cel: Cel,
     impact: Option<Star>,
@@ -511,6 +513,7 @@ impl Show {
             t.set_filter(FilterMode::Linear);
         }
         Self {
+            goal: None,
             cel: Cel::load(),
             clamp: Texture2D::from_file_with_format(
                 include_bytes!("../../assets/hook/clamp.png"),
@@ -1766,8 +1769,18 @@ impl Show {
         for y in a.1..=b.1 {
             for x in a.0..=b.0 {
                 let c = Cell(x, y);
-                let at = vec2(x as f32, y as f32) * TILE;
+                let still = vec2(x as f32, y as f32) * TILE;
+                let at = still + self.tremor(s, c);
                 let t = m.get(c);
+                if at != still && matches!(t, Tile::Stone | Tile::Brick) {
+                    // 떨리는 칸 사이로 하늘이 비치지 않게 제자리에도 한 장 깐다.
+                    let p = if t == Tile::Brick {
+                        sheet::BRICK
+                    } else {
+                        sheet::STONE
+                    };
+                    self.cell(p, c, still, color_u8!(150, 160, 170, 255));
+                }
                 let near = |dx: i32, dy: i32| m.get(Cell(x + dx, y + dy));
                 match t {
                     Tile::Air => {}

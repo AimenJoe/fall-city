@@ -63,6 +63,17 @@ impl Pilot {
             press: 0,
         }
     }
+    /// 위에서 `rows`칸 안의 하늘로만 가려는 손.
+    pub fn high(s: &Stage, bell: usize, rows: i32) -> Self {
+        let mut map = s.map.clone();
+        for i in rows * map.w..map.h * map.w {
+            map.set(Cell(i % map.w, i / map.w), Tile::Stone);
+        }
+        Self {
+            far: field(&map, s.bells[bell].at),
+            ..Self::aiming(s, bell)
+        }
+    }
     /// 느려진 동안 여덟 틱(실제로는 0.4초쯤)을 눌러 겨누는 손.
     pub fn aiming(s: &Stage, bell: usize) -> Self {
         Self {
@@ -76,7 +87,7 @@ impl Pilot {
             return held(self.hold, HOLD - 1 - self.left, self.press);
         }
         let now = bricks(&s.map);
-        if now != self.bricks {
+        if now < self.bricks {
             self.bricks = now;
             self.far = field(&s.map, s.bells[self.bell].at);
         }

@@ -78,6 +78,7 @@ impl Record {
 pub struct Progress {
     pub checkpoint: Room,
     bell: Option<u8>,
+    rang: u32,
     ability: bool,
     shortcut: bool,
     reward: bool,
@@ -93,6 +94,7 @@ impl Progress {
         Self {
             checkpoint: r.checkpoint,
             bell: r.bell,
+            rang: r.rang,
             ability: r.ability,
             shortcut: r.shortcut,
             reward: r.reward,
@@ -119,9 +121,12 @@ impl Progress {
         }
         // 없어진 방이면 처음 방에서 다시 선다. 얻은 것은 그대로다.
         let checkpoint = at.unwrap_or(A);
+        let bell: Option<u8> = r.get("bell").parse().ok();
         Some(Self {
             checkpoint,
-            bell: r.get("bell").parse().ok(),
+            bell,
+            // 이 키가 없던 저장에서는 마지막 종 하나만 안다.
+            rang: r.get("bells").parse().unwrap_or(0) | bell.map_or(0, |b| 1 << (b % 32)),
             ability: r.on("ability"),
             shortcut: r.on("shortcut"),
             reward: r.on("beacon"),
@@ -145,6 +150,7 @@ impl Progress {
         r.set("deaths", self.deaths);
         if let Some(bell) = self.bell {
             r.set("bell", bell);
+            r.set("bells", self.rang);
         }
         if self.moves != 0 {
             r.set("moves", self.moves);
@@ -164,6 +170,7 @@ impl Progress {
         r.deaths = self.deaths;
         r.checkpoint = self.checkpoint;
         r.bell = self.bell;
+        r.rang = self.rang;
         w.wake();
         w
     }
@@ -548,6 +555,7 @@ mod tests {
             let p = Progress {
                 checkpoint,
                 bell: Some(3),
+                rang: 0b1000_0000_0000_1011,
                 ability: true,
                 shortcut: true,
                 reward: true,
@@ -565,6 +573,13 @@ mod tests {
             assert!(w.route.boss && w.enemies.is_empty());
             assert_eq!(w.route.room, checkpoint);
         }
+    }
+    /// 울린 종을 적지 않던 저장도 마지막 종은 안다.
+    #[test]
+    fn an_old_save_remembers_its_last_bell() {
+        let w = Shared::with("v=1\nat=g\nbell=5\n").open().resume().unwrap();
+        assert_eq!((w.route.bell, w.route.rang), (Some(5), 1 << 5));
+        assert!(w.line.bells[5].rung);
     }
     #[test]
     fn restart_forgets_the_old_run_at_once() {

@@ -66,6 +66,8 @@ impl Show {
             self.bell(s, i, b, alpha);
         }
         for (p, k) in self.worked(s, left, size) {
+            // 처음 1초에 눈에 띄도록 금은 먼저 빨리 자라고 나중에 천천히 자란다.
+            let k = k.sqrt();
             if let State::Falling { drop, .. } = p.state {
                 for c in &p.cells {
                     let at = c.mid() + vec2(-0.5 * TILE, drop - 0.5 * TILE);
@@ -112,8 +114,53 @@ impl Show {
         let light = |v: f32| (v + (255. - v) * k * 0.55) / 255.;
         (off, Color::new(light(196.), light(206.), light(216.), 1.))
     }
+    /// 땅이 울리기 전 1초, 딛거나 걸린 자리의 둘레가 점점 크게 떨린다.
+    pub(super) fn tremor(&self, s: &Stage, c: Cell) -> Vec2 {
+        let Some((at, k)) = s.ruin.as_ref().and_then(|r| r.alarm) else {
+            return Vec2::ZERO;
+        };
+        let near = 1. - (c.mid() - at).length() / 170.;
+        let t = self.time as f32;
+        vec2((t * 2.3).sin(), (t * 3.1).cos()) * near.max(0.).sqrt() * (1.2 + 3. * k)
+    }
+    /// 울리기 전의 잔돌과 먼지. 땅에서는 튀어 오르고, 걸린 자리에서는 떨어진다.
+    fn quake(&mut self, s: &Stage) {
+        let Some((at, k)) = s.ruin.as_ref().and_then(|r| r.alarm) else {
+            return;
+        };
+        if !self.time.is_multiple_of(if k < 0.5 { 5 } else { 3 }) {
+            return;
+        }
+        let stone = color_u8!(178, 196, 204, 255);
+        let side = (self.time as f32 * 1.7).sin() * 62.;
+        let up = if s.hanging() { Vec2::Y } else { -Vec2::Y };
+        let from = at + vec2(side * if s.hanging() { 0.4 } else { 1. }, 0.);
+        self.jet(
+            from,
+            up,
+            0.4,
+            1,
+            3.5 + 3. * k,
+            6. + 4. * k,
+            stone,
+            Look::Chunk,
+            30.,
+        );
+        self.jet(
+            from,
+            up,
+            0.9,
+            1,
+            1.4 + k,
+            13. + 6. * k,
+            stone,
+            Look::Dust,
+            26.,
+        );
+    }
     /// 떨어지기 직전의 돌 밑으로 먼지가 샌다.
     pub fn crumbs(&mut self, s: &Stage) {
+        self.quake(s);
         if !self.time.is_multiple_of(5) {
             return;
         }

@@ -484,6 +484,11 @@ impl Panel {
     fn keys(&self) -> usize {
         5
     }
+    /// 오른쪽 터치 버튼들이 시작하는 자리.
+    pub fn wall(&self) -> f32 {
+        let (jump, r) = button(self.width, self.large, 1);
+        jump.x - r
+    }
     pub fn thumb_shift(&self, x: f32) -> f32 {
         thumb_shift(x, self.width, self.large)
     }
@@ -959,6 +964,16 @@ impl Panel {
                     "갈고리를 누르고 방향을 정한 뒤 떼 보세요",
                     "Y를 누르고 방향을 정한 뒤 떼 보세요",
                     "I를 누르고 방향을 정한 뒤 떼 보세요",
+                ),
+                Some(4),
+            );
+        }
+        if w.route.fresh(&w.line) {
+            return (
+                self.device(
+                    "위로 갈고리를 걸어 보세요",
+                    "Y로 위에 갈고리를 걸어 보세요",
+                    "I로 위에 갈고리를 걸어 보세요",
                 ),
                 Some(4),
             );

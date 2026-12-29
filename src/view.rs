@@ -110,12 +110,100 @@ fn city(f: &Frame, screen: Vec2) {
     look(left, size);
     show.land(&world.line, (left, size), f.alpha);
     let home = world.line.map.start;
-    door(vec2(TO_HALL, home.y), Sign::Up, SKYBLUE);
+    // 회랑보다 낮게 걸어 들어서자마자 표지가 보이게 한다.
+    door(vec2(TO_HALL, home.y), 178., Sign::Up, SKYBLUE);
     people(world, show, f.alpha, (left, size));
+    if f.panel.page == Page::Play && !f.panel.hide_tips {
+        pointer(f, left, size.x / screen.x);
+    }
     if f.flash > 0. {
         let shade = Color::new(1., 1., 1., f.flash * 0.8);
         draw_rectangle(left.x, left.y, size.x, size.y, shade);
     }
+}
+/// 화면 밖의 가장 가까운 새 종을 가장자리에서 가리킨다. 종이 보이면 사라진다. `k`는 화면 한 점의 크기.
+fn pointer(f: &Frame, left: Vec2, k: f32) {
+    let Some(bell) = f.show.goal else {
+        return;
+    };
+    let screen = vec2(f.panel.width, 540.);
+    let body = f.world.seen_body(f.alpha);
+    let me = (vec2(body.mid(), body.y) - left) / k;
+    let to = (bell - left) / k;
+    // 터치 버튼이 시작하는 곳. 그 밑에 깔린 종은 안 보이는 것으로 친다.
+    let wall = if f.panel.touch {
+        f.panel.wall()
+    } else {
+        screen.x
+    };
+    let half = screen * 0.5;
+    let seen = (to - half).abs().cmplt(half - vec2(24., 30.)).all();
+    if seen && (to.x < wall || to.y < 130.) {
+        return;
+    }
+    let p = edge(me, to, screen, wall);
+    let d = (to - me).normalize_or_zero();
+    let side = d.perp();
+    let at = |q: Vec2| left + q * k;
+    let beat = (f.world.ticks as f32 * 0.09).sin() * 3.;
+    let tip = p + d * (34. + beat);
+    for (grow, c) in [(5., INK), (0., GOLD)] {
+        let (a, b, c0) = (
+            tip + d * grow,
+            p + d * (17. + beat - grow * 0.4) + side * (13. + grow),
+            p + d * (17. + beat - grow * 0.4) - side * (13. + grow),
+        );
+        draw_triangle(at(a), at(b), at(c0), c);
+    }
+    let c = at(p);
+    draw_circle(c.x, c.y, 21. * k, INK);
+    draw_circle_lines(c.x, c.y, 19. * k, 2.2 * k, GOLD);
+    // 속이 빈 종. 어깨가 둥글고 입이 벌어졌다.
+    let bell = [
+        (-10., 6.),
+        (-7., 1.),
+        (-6., -5.),
+        (0., -10.),
+        (6., -5.),
+        (7., 1.),
+        (10., 6.),
+        (-10., 6.),
+    ];
+    for l in bell.windows(2) {
+        let [a, b] = [l[0], l[1]].map(|q| at(p + vec2(q.0, q.1)));
+        draw_line(a.x, a.y, b.x, b.y, 2.4 * k, GOLD);
+    }
+    let tongue = at(p + vec2(0., 9.));
+    draw_circle(tongue.x, tongue.y, 2.8 * k, GOLD);
+}
+/// `me`에서 `to`로 그은 선이 화면 안쪽 테두리와 만나는 곳. 위의 글과 터치 버튼은 비켜 간다.
+fn edge(me: Vec2, to: Vec2, screen: Vec2, wall: f32) -> Vec2 {
+    let (low, high) = (
+        vec2(48., 140.),
+        vec2(wall.min(screen.x) - 48., screen.y - 48.),
+    );
+    let me = me.clamp(low, high);
+    let d = to - me;
+    let span = |a: f32, d: f32, lo: f32, hi: f32| {
+        if d > 0. {
+            (hi - a) / d
+        } else if d < 0. {
+            (lo - a) / d
+        } else {
+            f32::INFINITY
+        }
+    };
+    let t = span(me.x, d.x, low.x, high.x).min(span(me.y, d.y, low.y, high.y));
+    let mut p = me + d * t.min(1.);
+    // 왼쪽 아래의 조이스틱도 비킨다.
+    if wall < screen.x && p.x < 250. && p.y > 310. {
+        if d.y.abs() > d.x.abs() {
+            p.x = 250.;
+        } else {
+            p.y = 310.;
+        }
+    }
+    p
 }
 /// 적과 탄, 그림자, 그리고 주인공. `view`는 보이는 자리의 왼쪽 위와 크기.
 fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
@@ -309,6 +397,9 @@ fn text(s: &str, x: f32, y: f32, size: f32, c: Color) {
         },
     );
 }
+/// 회랑의 문 위에 표지를 거는 높이. 터치 버튼이 커도 그 위로 보인다.
+const SIGN: f32 = 285.;
+const INK: Color = color_u8!(8, 15, 24, 255);
 /// 문 위의 표지.
 #[derive(Clone, Copy, PartialEq)]
 enum Sign {
@@ -319,8 +410,8 @@ enum Sign {
     Locked,
     Lamp(bool),
 }
-/// 발치 가운데가 `foot`인 문.
-fn door(foot: Vec2, sign: Sign, color: Color) {
+/// 발치 가운데가 `foot`인 문. 표지는 바닥에서 `high`만큼 위에 건다.
+fn door(foot: Vec2, high: f32, sign: Sign, color: Color) {
     let (cx, floor) = (foot.x, foot.y);
     let (x, top) = (cx - 32.5, floor - 98.);
     draw_rectangle(x, top, 65., 98., Color::from_rgba(8, 15, 24, 255));
@@ -330,8 +421,9 @@ fn door(foot: Vec2, sign: Sign, color: Color) {
         draw_line(x + d, top, x + d, floor, 3., color)
     }
     // Keep wayfinding above the mobile controls, even with large buttons.
-    let y = floor - 285.;
-    draw_line(cx, y + 23., cx, y + 155., 2., color_u8!(35, 46, 58, 255));
+    let y = floor - high;
+    let hung = floor - 130.;
+    draw_line(cx, y + 23., cx, hung, 2., color_u8!(35, 46, 58, 255));
     draw_poly(cx, y, 4, 24., 0., color);
     draw_poly(cx, y, 4, 21., 0., color_u8!(8, 15, 24, 255));
     match sign {
@@ -407,10 +499,10 @@ fn place(w: &World, t: Tuning, alpha: f32) {
             _ if x > 400. => Sign::Right,
             _ => Sign::Left,
         };
-        door(vec2(x + 32.5, 480.), sign, color);
+        door(vec2(x + 32.5, 480.), SIGN, sign, color);
     }
     if r.room == A {
-        door(vec2(TO_CITY, 480.), Sign::Up, color);
+        door(vec2(TO_CITY, 480.), SIGN, Sign::Up, color);
     }
     if let Some(s) = r.ledge() {
         rect(s, color_u8!(18, 34, 52, 255));

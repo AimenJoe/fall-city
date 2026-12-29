@@ -239,3 +239,84 @@ fn dwellers_keep_to_their_own_ledge() {
     }
     assert_eq!(w.player.hp, 6);
 }
+/// 처음 하는 손. 1~4초마다 한 번, 걷거나 뛰거나 아무 위쪽으로 걸어 본다.
+fn first_hand(seed: u32) -> f32 {
+    let mut w = World::new(Scene::City);
+    let mut d = Dice(seed * 7919 + 13);
+    let (home, mut next, mut act, mut face) = (w.player.body.x, 30, 0, 1f32);
+    let (mut lean, mut begun, mut last) = (Vec2::ZERO, 0, -1000.);
+    for i in 0..60 * 120 {
+        if i == next {
+            next = i + 60 + (d.unit() * 180.) as usize;
+            // 처음에는 오른쪽으로 가 보고, 막히면 돌아선다.
+            let at = w.player.body.x;
+            if (at - last).abs() < 40. && act < 2 || d.unit() < 0.1 {
+                face = -face;
+            }
+            last = at;
+            act = (d.unit() * 3.) as u32;
+            let a = (20. + 100. * d.unit()).to_radians();
+            (lean, begun) = (vec2(a.cos() * face, -a.sin()), i);
+        }
+        let n = i - begun;
+        let a = Actions {
+            axis: if act < 2 && n < 70 { face } else { 0. },
+            jump: act == 1 && n == 20,
+            jump_held: act == 1,
+            lean: if act == 2 { lean } else { Vec2::ZERO },
+            hook: act == 2 && n == 0,
+            hook_held: act == 2 && n < 20,
+            ..STILL
+        };
+        w.step(a, Tuning::default());
+        w.line.events.clear();
+        w.events.clear();
+        w.enemies.iter_mut().for_each(|e| e.hp = 0);
+        if (w.player.body.x - home).abs() > 400. {
+            return i as f32 / 60.;
+        }
+    }
+    120.
+}
+/// 처음 서는 곳은 걸어서도 나갈 수 있다. 위로 거는 길은 골라서 간다.
+#[test]
+fn a_first_hand_leaves_the_gate_soon() {
+    let mut all: Vec<f32> = (0..100).map(first_hand).collect();
+    all.sort_by(f32::total_cmp);
+    println!(
+        "첫 자리를 떠난 때: 가운데 {:.1}초, 열에 아홉 {:.1}초",
+        all[50], all[90]
+    );
+    assert!(all[50] < 12. && all[90] < 30.);
+}
+/// 종 곁에 돌아오면 다시 체력이 차지만, 곁에 서 있는 동안 계속 차지는 않는다.
+#[test]
+fn coming_back_to_a_bell_heals_again() {
+    let mut w = World::new(Scene::City);
+    w.enemies.iter_mut().for_each(|e| e.hp = 0);
+    let foot = w.line.bells[0].at + vec2(0., TILE * 0.5);
+    let stand = |w: &mut World, x: f32| {
+        (w.player.body.x, w.player.body.y) = (foot.x - 14. + x, foot.y - 48.);
+        run(w, STILL, 1);
+    };
+    stand(&mut w, 0.);
+    w.player.hp = 3;
+    run(&mut w, STILL, 60);
+    assert_eq!(w.player.hp, 3);
+    stand(&mut w, 100.);
+    stand(&mut w, 0.);
+    assert_eq!(w.player.hp, 6);
+}
+/// 화살표는 벽 너머가 아니라 가는 길이 짧은 새 종을 고르고, 다 울리면 사라진다.
+#[test]
+fn the_pointer_leads_to_a_bell_you_can_reach() {
+    let mut w = World::new(Scene::City);
+    let bells: Vec<Vec2> = w.line.bells.iter().map(|b| b.at).collect();
+    // 첫 자리의 바로 밑에도 종이 있지만, 바닥에 막혀 멀리 돌아야 한다.
+    assert!(w.next_bell().unwrap().y < w.line.map.start.y);
+    for _ in 0..bells.len() {
+        let next = w.next_bell().unwrap();
+        w.route.rang |= 1 << bells.iter().position(|b| *b == next).unwrap();
+    }
+    assert_eq!((w.next_bell(), w.route.rang), (None, 0xffff));
+}

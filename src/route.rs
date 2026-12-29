@@ -3,7 +3,7 @@ use crate::{
     combat::Weapon,
     enemy::{Enemy, Kind},
     ground::Ground,
-    hook::{Map, Stage, TILE},
+    hook::{Cell, Map, Stage, TILE},
     input::Actions,
     player::Player,
     tuning::Tuning,
@@ -62,6 +62,10 @@ pub struct Route {
     pub checkpoint: Room,
     /// 도시에서 마지막으로 닿은 종. 쓰러지면 그 곁에서 다시 선다.
     pub bell: Option<u8>,
+    /// 한 번이라도 울린 종의 비트. 아직 안 간 종을 가리키는 화살표와 지도가 읽는다.
+    pub rang: u32,
+    /// 지금 종 곁에 있다. 떠났다가 다시 와야 체력이 또 찬다.
+    at_bell: bool,
     /// 위로 난 문을 막 지나왔다. 위를 놓을 때까지 그 문을 다시 받지 않는다.
     risen: bool,
     pub notice: u8,
@@ -114,7 +118,7 @@ const EAST: f32 = 850.;
 /// 거점에서 다시 서는 자리.
 const REST: f32 = 140.;
 /// 회랑에서 도시로 나가는 문과, 도시에서 회랑으로 돌아오는 문의 가운데.
-pub const TO_CITY: f32 = 720.;
+pub const TO_CITY: f32 = 620.;
 pub const TO_HALL: f32 = 220.;
 /// 문 앞으로 치는 너비의 절반.
 const STEP: f32 = 34.;
@@ -219,6 +223,10 @@ impl Route {
             &TERRAIN
         }
     }
+    /// 도시에 처음 들어와 아직 첫 자리에 있는가.
+    pub fn fresh(&self, line: &Stage) -> bool {
+        self.room.open() && self.rang == 0 && (line.hero.at - line.map.start).length() < 420.
+    }
     /// 위로 난 문 앞에 서 있는가.
     pub fn at_gate(&self, x: f32) -> bool {
         self.room
@@ -281,6 +289,7 @@ impl World {
         r.rung = false;
         r.by_echo = false;
         r.risen = true;
+        r.at_bell = false;
         // 수직로에 있다면 문을 이미 지난 것이다. 문이 없던 때의 저장도 여기서 맞는다.
         r.gate |= room == D;
         self.pending = Actions::default();
@@ -306,6 +315,9 @@ impl World {
         if room.open() {
             self.player.face = 1.;
             self.stand(self.line.map.start);
+            for (i, b) in self.line.bells.iter_mut().enumerate() {
+                b.rung = self.route.rang & (1 << i) != 0;
+            }
         }
         self.line.sync(
             &self.player,
@@ -315,6 +327,39 @@ impl World {
             self.weapon.tune(Tuning::default()),
         );
         self.line.hero.was = self.line.hero.at;
+    }
+    /// 아직 울린 적 없는 종 가운데 가는 길이 가장 짧은 것. 벽 너머의 종은 돌아가는 만큼 멀다.
+    pub fn next_bell(&self) -> Option<Vec2> {
+        let map = &self.line.map;
+        let all: Vec<_> = (0..self.line.bells.len())
+            .filter(|i| self.route.room.open() && self.route.rang & (1 << i) == 0)
+            .map(|i| (Cell::at(self.line.bells[i].at), self.line.bells[i].at))
+            .collect();
+        if all.is_empty() {
+            return None;
+        }
+        let b = &self.player.body;
+        let mut seen = vec![false; (map.w * map.h) as usize];
+        let mut next = std::collections::VecDeque::from([Cell::at(vec2(b.mid(), b.y + 8.))]);
+        while let Some(c) = next.pop_front() {
+            let inside = c.0 >= 0 && c.1 >= 0 && c.0 < map.w && c.1 < map.h;
+            if !inside || map.get(c).blocks() {
+                continue;
+            }
+            if std::mem::replace(&mut seen[(c.1 * map.w + c.0) as usize], true) {
+                continue;
+            }
+            if let Some(hit) = all.iter().find(|b| b.0 == c) {
+                return Some(hit.1);
+            }
+            next.extend([(1, 0), (0, -1), (0, 1), (-1, 0)].map(|d| Cell(c.0 + d.0, c.1 + d.1)));
+        }
+        // 벽돌로 막힌 방의 종만 남았으면 곧은 거리로 고른다.
+        let me = vec2(b.mid(), b.y);
+        let far = |p: Vec2| (p - me).length();
+        all.iter()
+            .map(|b| b.1)
+            .min_by(|a, b| far(*a).total_cmp(&far(*b)))
     }
     /// 발을 `foot`에 놓는다.
     fn stand(&mut self, foot: Vec2) {
@@ -343,6 +388,7 @@ impl World {
         let bell = self.route.bell.map(usize::from);
         if let Some(b) = bell.and_then(|i| self.line.bells.get_mut(i)) {
             b.rung = true;
+            self.route.at_bell = true;
             let foot = b.at + vec2(0., TILE * 0.5);
             self.stand(foot);
             self.line.start(&self.player);
@@ -406,17 +452,23 @@ impl World {
     }
     /// 도시의 종. 닿으면 울리고, 체력이 차고, 쓰러졌을 때 다시 서는 자리가 된다.
     fn refuge(&mut self) {
-        let Some(i) = self.line.bell_near(self.player.body) else {
+        let near = self.line.bell_near(self.player.body);
+        let r = &mut self.route;
+        let came = !std::mem::replace(&mut r.at_bell, near.is_some());
+        let Some(i) = near else {
             return;
         };
-        self.line.toll(i);
-        let r = &mut self.route;
-        if r.bell != Some(i as u8) {
+        r.rang |= 1 << i;
+        let fresh = r.bell != Some(i as u8);
+        if fresh || came && self.player.hp < 6 {
             r.bell = Some(i as u8);
             r.checkpoint = r.room;
             r.notice = 90;
             self.player.hp = 6;
+            // 울렸던 종도 쉬게 해 줄 때는 다시 울린다.
+            self.line.bells[i].rung = false;
         }
+        self.line.toll(i);
     }
     pub fn surface(&mut self, t: Tuning, before: f32) {
         let r = &mut self.route;
