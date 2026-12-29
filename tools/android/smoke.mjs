@@ -191,7 +191,16 @@ async function first() {
  launch();
  await says('받는 중이라는 안내', '게임을 받는 중이에요');
  shot('web-0-slow');
+ // 끝내 답이 없으면 단추가 나온다. 이때는 스스로 다시 하지 않으므로, 열리면 단추가 한 일이다.
+ await says('다시 해 볼 단추', '다시 해 보기');
+ shot('web-0-stuck');
+ adb('reverse', 'tcp:8382', 'tcp:8382');
+ await sleep(4000);
+ assert(words().includes('다시 해 보기'), '누르기 전에 바뀌었다');
+ sh(`input tap ${W / 2} ${Math.round(H * .575)}`);
+ await open('단추로 연 첫 화면');
  late.kill();
+ socket.close();
  sh(`am force-stop ${pkg}`);
  console.log('notice OK');
 }
