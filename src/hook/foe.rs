@@ -116,7 +116,6 @@ impl Foe {
         self.mood != Mood::Dead
     }
     /// 부딪치고 맞을 수 있는가.
-    #[cfg(test)]
     pub fn solid(&self) -> bool {
         !matches!(self.mood, Mood::Dead | Mood::Held | Mood::Pulled)
     }

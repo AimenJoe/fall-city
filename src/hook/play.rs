@@ -157,6 +157,7 @@ impl Play {
         self.show.dodge(s, p.dash, p.dash_invul > 0, back);
         self.show.recall(s, w.echo.rewind());
         self.show.tick(s);
+        self.show.crumbs(s);
         self.show.watch(&w.enemies);
         w.echo.paint(self.show.imprint(s));
     }
