@@ -12,7 +12,7 @@
 | 규칙 | `world.rs`, `route.rs`, `combat.rs`, `player.rs`, `enemy.rs`, `echo.rs`, `shade.rs`, `collision.rs`, `ground.rs`, `hook/`의 `mod`·`city`·`focus`·`foe`·`map`·`shot` | 고정 틱 하나를 계산하고 사건을 낸다 |
 | 입력 | `input.rs`, `interface.rs`의 터치 | 장치를 `Actions`로 바꾼다 |
 | 앱 | `main.rs`, `save.rs`, `sfx.rs`, `hook/play.rs`, `hook/sound.rs` | 틱을 돌리고, 저장하고, 사건을 듣는다 |
-| 그리기 | `view.rs`, `art.rs`, `painted/`, `interface.rs`, `hook/draw/` | 월드를 읽어 그린다 |
+| 그리기 | `view.rs`, `cue.rs`, `art.rs`, `painted/`, `interface.rs`, `hook/draw/` | 월드를 읽어 그린다 |
 | 메뉴 | `interface/menu.rs`, `interface/title.rs`, `interface/chime.rs` | 칸의 자리와 고르기, 첫 화면의 장면, 메뉴의 소리 |
 | 시험용 | `golden.rs`, `telemetry.rs`, `lab.rs` | 규칙 고정, 브라우저 시험, 수치 창 |
 

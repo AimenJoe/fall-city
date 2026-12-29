@@ -66,6 +66,8 @@ const BELL: usize = 12;
 const READY: usize = 13;
 const TELL: usize = 14;
 const MISS: usize = 15;
+const GLINT: usize = 16;
+const DREAD: usize = 17;
 fn make(i: usize) -> Vec<u8> {
     let mut n = Noise(i as u32 * 977 + 5, 0.);
     match i {
@@ -138,6 +140,14 @@ fn make(i: usize) -> Vec<u8> {
         MISS => wav(0.13, |t, k| {
             (sweep(t, 300., 150., 0.12) * 0.5 + n.soft(0.25) * 0.5) * (1. - k).powi(2) * 0.6
         }),
+        // 별이 번쩍이는 높고 맑은 한 번. 쳐냈을 때의 쇳소리보다 짧고 얇다.
+        GLINT => wav(0.16, |t, _| {
+            ((t * TAU * 2637.).sin() * 0.5 + (t * TAU * 3951.).sin() * 0.3) * (-t * 26.).exp()
+        }),
+        // 막지 못하는 공격의 낮은 심장 소리.
+        DREAD => wav(0.2, |t, _| {
+            sweep(t, 118., 62., 0.12) * (-t * 15.).exp() * 0.95 + n.soft(0.08) * (-t * 30.).exp()
+        }),
         _ => wav(0.11, |t, k| {
             (t * TAU * 1320.).sin().signum() * (1. - k) * 0.1
         }),
@@ -146,7 +156,7 @@ fn make(i: usize) -> Vec<u8> {
 impl Sounds {
     pub async fn load() -> Self {
         let mut all = vec![];
-        for i in 0..=MISS {
+        for i in 0..=DREAD {
             all.push(load_sound_from_bytes(&make(i)).await.ok());
         }
         Self { all }
@@ -173,6 +183,8 @@ impl Sounds {
             Event::Bell(_) => (BELL, 0.9),
             Event::Tell(_) => (TELL, 0.5),
             Event::Miss(_) => (MISS, 0.5),
+            Event::Glint(_) => (GLINT, 0.6),
+            Event::Dread(_) => (DREAD, 0.9),
             Event::Wake(_) | Event::Win => return,
         };
         if let Some(s) = &self.all[i] {

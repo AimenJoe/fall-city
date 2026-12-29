@@ -15,28 +15,28 @@ const GROUND: [(Kind, Pattern, [f32; 3]); 5] = [
     (Kind::Boss, Pattern::Double, [60., 90., 125.]),
     (Kind::Boss, Pattern::Rush, [90., 160., 240.]),
 ];
-fn dodge(axis: f32) -> Actions {
+pub(crate) fn dodge(axis: f32) -> Actions {
     Actions {
         dodge: true,
         axis,
         ..Default::default()
     }
 }
-fn push(axis: f32) -> Actions {
+pub(crate) fn push(axis: f32) -> Actions {
     Actions {
         axis,
         ..Default::default()
     }
 }
 /// 멈춘 틱을 건너뛰고 한 틱.
-fn step(w: &mut World, a: Actions) {
+pub(crate) fn step(w: &mut World, a: Actions) {
     w.step(a, Tuning::default());
     while w.freeze > 0 {
         w.step(push(a.axis), Tuning::default());
     }
 }
 /// `x`에 선 나와, `gap`만큼 떨어져 막 예고를 시작한 적 하나.
-fn duel(kind: Kind, pattern: Pattern, gap: f32, x: f32) -> World {
+pub(crate) fn duel(kind: Kind, pattern: Pattern, gap: f32, x: f32) -> World {
     let mut w = World::new(Scene::Patrol);
     w.player.body.x = x - w.player.body.w * 0.5;
     let mut e = Enemy::new(kind, 0.);
@@ -54,7 +54,7 @@ fn duel(kind: Kind, pattern: Pattern, gap: f32, x: f32) -> World {
     w
 }
 /// 가만히 서 있으면 맞는 틱.
-fn lands(w: &World) -> u8 {
+pub(crate) fn lands(w: &World) -> u8 {
     let e = &w.enemies[0];
     let mut w = duel(
         e.kind,
@@ -227,7 +227,8 @@ fn backing_off_once_outlasts_the_double_swing() {
 fn a_cut_after_passing_turns_to_the_foe() {
     for wait in 9..=20 {
         let mut w = duel(Kind::Patrol, Pattern::Swipe, 80., 480.);
-        let press = lands(&w) - 2;
+        // 쳐내기에는 이르게 눌러 지나친다.
+        let press = lands(&w) - 18;
         let hp = w.enemies[0].hp;
         for n in 0..press + wait + 22 {
             step(

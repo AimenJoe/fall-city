@@ -788,13 +788,9 @@ impl Panel {
             return Some(("점프로 따라가 공중에서 공격하세요", 1));
         }
         if w.training || w.route.room == Room::B && w.enemies.iter().any(|e| e.hp > 0) {
-            if w.enemies.iter().any(|e| {
-                e.hp > 0
-                    && e.phase == crate::enemy::Phase::Tell
-                    && e.age + 12 >= e.tell_ticks()
-                    && e.kind == crate::enemy::Kind::Patrol
-            }) {
-                return Some(("정면 공격이 닿기 직전에 공격으로 쳐내기", 0));
+            // 처음 쳐낼 때까지는 예고 내내 보인다. 읽을 틈이 있어야 한다.
+            if !learned(Move::Parry) && w.enemies.iter().any(|e| e.hp > 0 && e.parries()) {
+                return Some(("적이 빛나는 순간 적 쪽으로 회피해 쳐내기", 2));
             }
             if w.enemies.iter().any(|e| {
                 e.hp > 0
@@ -824,6 +820,9 @@ impl Panel {
                 .any(|p| !p.reflected && (p.body.mid() - w.player.body.mid()).abs() < 180.)
         {
             return Some(shot_tip(w));
+        }
+        if w.enemies.iter().any(|e| crate::cue::dread(e).is_some()) {
+            return Some(("가시 고리가 보이면 뒤로 회피하세요", 2));
         }
         if w.route.room == Room::D
             && !w.route.boss
