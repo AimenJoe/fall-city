@@ -257,7 +257,7 @@ fn first(seed: u32) -> First {
     }
     o.fell = w.route.deaths;
     o.bells = w.route.rang.count_ones();
-    o.learned = g.learned.count_ones();
+    o.learned = (g.learned & skill::ALL).count_ones();
     o
 }
 fn middle(mut v: Vec<f32>) -> f32 {

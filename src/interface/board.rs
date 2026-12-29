@@ -3,8 +3,9 @@
 use super::{
     letters::Grain,
     menu::{Go, Item},
+    tells,
     town::{self, Label},
-    whereat, Page, Panel, PLACES,
+    whereat, Page, PLACES,
 };
 use crate::{
     combat::Weapon,
@@ -55,6 +56,8 @@ pub(super) enum Part {
     Aside,
     /// 버튼 그림. `usize::MAX`는 움직이기.
     Key(usize),
+    /// 끝난 화면의 기술 칸과 그 안의 마름모와 이름.
+    Chip(usize),
     Skill(usize),
     SkillName(usize),
     /// 그림 속 터치 버튼의 이름.
@@ -103,6 +106,8 @@ pub(super) struct News {
     pub bells: Vec<Vec2>,
     /// 화살표가 가리키는, 아직 안 울린 종.
     pub next: Option<usize>,
+    /// 도시에서 지금 선 칸.
+    pub me: Option<Vec2>,
     /// 이름을 아는 동네.
     pub towns: [bool; 6],
 }
@@ -111,13 +116,15 @@ impl News {
         let (reach, towns) = town.known();
         let r = &w.route;
         let here = PLACES.iter().position(|p| *p == r.room);
+        let b = &w.player.body;
+        let me = vec2(b.mid(), b.y + b.h * 0.5) / TILE;
         let mut seen = [false; PLACES.len()];
         for (s, p) in seen.iter_mut().zip(PLACES) {
             *s = w.visited & (1 << p as u16) != 0;
         }
         Self {
             place: whereat(w, r.room, t),
-            goal: Panel::goal(w, t),
+            goal: tells::goal(w, t),
             open: r.room.open(),
             charted: here.is_some(),
             here: here.unwrap_or(0),
@@ -135,6 +142,7 @@ impl News {
             bells: w.line.bells.iter().map(|b| b.at / TILE).collect(),
             next: (0..w.line.bells.len())
                 .find(|&i| r.rang & (1 << i) == 0 && town.next == Some(w.line.bells[i].at)),
+            me: r.room.open().then_some(me),
             towns,
         }
     }
@@ -249,6 +257,17 @@ impl Board {
         }
         out.sort_by_key(|r| r.0);
         out.into_iter().map(|r| r.1).collect()
+    }
+    /// 글과 칸과 그림이 차지한 곳.
+    pub fn taken(&self, rolls: [Scroll; 2]) -> Vec<Rect> {
+        let mut all = self.rows(rolls);
+        for (well, pane) in self.panes() {
+            let roll = well.map_or(Scroll::default(), |w| rolls[w as usize]);
+            all.extend(pane.lines(roll).map(|(l, _)| l.rect()));
+        }
+        all.extend(self.sketch.as_ref().map(|s| s.frame));
+        all.push(self.map);
+        all
     }
     /// 칸이 굴러가는 창 안에 있으면 그 창 안에서의 자리.
     pub fn inner(&self, row: usize) -> Option<(&Pane<Part>, Rect)> {
@@ -684,10 +703,11 @@ fn lesson(f: &Facts, m: &Loom, wide: f32) -> Knot {
     let [name, text] = t.styles[pick as usize];
     // 망치는 공중 한 번에 날린다. 검과 창은 세 번 이어진다.
     let chase = f.held(t.chases[usize::from(pick != Weapon::Hammer)]);
-    // 먼저 익힐 둘만 크게 둔다. 이름은 싸울 때 화면에 뜨는 기술 이름과 같다.
-    let big = [(t.chase, chase), (t.skills[3], t.parry)];
+    // 먼저 익힐 셋만 크게 둔다. 이 게임의 가운데인 갈고리가 맨 앞이다.
+    // 이름은 싸울 때 뜨는 기술 이름이고, 갈고리의 설명은 놀이 중의 안내와 같은 말이다.
+    let big = [(t.tow, t.try_tow), (t.chase, chase), (t.skills[3], t.parry)];
     let big = big.map(|(name, how)| {
-        let two = vec![m.serif(name, 27, Tone::Cream), m.body(how, 21, Tone::White)];
+        let two = vec![m.serif(name, 25, Tone::Cream), m.body(how, 20, Tone::White)];
         dotted(Tone::Brass, 6., 14., column(Side::Left, 0., two))
     });
     let small = [
@@ -715,25 +735,26 @@ fn lesson(f: &Facts, m: &Loom, wide: f32) -> Knot {
         );
         hang(12., Level::First, name, m.body(how, 18, Tone::Faint))
     });
-    let [launch, parry] = big;
+    let [tow, launch, parry] = big;
     column(
         Side::Left,
         0.,
         vec![
-            gap(9.),
+            gap(5.),
             m.serif(name, 28, Tone::Brass),
-            gap(3.),
+            gap(1.),
             m.body(text, 20, Tone::White),
-            gap(10.),
+            gap(6.),
             spot(wide.min(400.), 1.6, Part::Rule(Tone::Brass)),
-            gap(8.),
+            gap(6.),
             m.body(t.first, 18, Tone::Brass),
+            tow,
             launch,
             parry,
-            gap(6.),
+            gap(4.),
             spot(wide.min(400.), 1.2, Part::Rule(Tone::Pale)),
-            gap(8.),
-            column(Side::Left, 2., small.into()),
+            gap(6.),
+            column(Side::Left, 1., small.into()),
         ],
     )
 }
@@ -993,6 +1014,8 @@ fn question(f: &Facts, m: &Loom) -> Knot {
         ],
     )
 }
+/// 끝난 화면의 기술 칸에서 글의 양옆에 남기는 만큼.
+const CHIP: f32 = 9.;
 fn results(f: &Facts, m: &Loom) -> Knot {
     let t = f.words;
     let n = &f.news;
@@ -1028,8 +1051,9 @@ fn results(f: &Facts, m: &Loom) -> Knot {
     let most = (0..t.skills.len()).map(|j| skill(j).natural(m.ruler));
     let most = most.fold(138., f32::max);
     let skills = (0..t.skills.len()).map(|j| {
-        let least = vec2(most, 0.);
-        cell(least, Pad::default(), Side::Middle, Part::Blank, skill(j))
+        let least = vec2(most + 2. * CHIP, 0.);
+        let pad = Pad::even(CHIP, 2.);
+        cell(least, pad, Side::Left, Part::Chip(j), skill(j))
     });
     column(
         Side::Middle,
@@ -1047,10 +1071,10 @@ fn results(f: &Facts, m: &Loom) -> Knot {
             gap(38.),
             m.middle(t.tried, Type::serif(20), Tone::Brass),
             gap(12.8),
-            // 두 줄로 나누고 줄마다 가운데로 모은다.
+            // 이름의 길이와 상관없이 같은 너비의 칸에 다섯씩 놓는다.
             narrow(
-                shelf(Side::Middle, vec2(0., 10.8), skills.collect()),
-                most * t.skills.len().div_ceil(2) as f32,
+                shelf(Side::Left, vec2(6., 5.), skills.collect()),
+                (most + 2. * CHIP) * 5. + 6. * 4. + 0.5,
             ),
         ],
     )

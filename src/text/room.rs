@@ -30,7 +30,6 @@ pub struct Caption {
     pub tail: Rect,
     pub pages: Vec<Vec<Line>>,
     /// 자리가 글자 하나나 버튼 그림보다 좁아 넘쳤는가.
-    #[cfg_attr(not(any(test, feature = "dev")), allow(dead_code))]
     pub spilled: bool,
 }
 /// 안내를 놓을 때 화면이 정하는 것.

@@ -68,6 +68,9 @@ const TELL: usize = 14;
 const MISS: usize = 15;
 const GLINT: usize = 16;
 const DREAD: usize = 17;
+const SWAT: usize = 18;
+const PIERCE: usize = 19;
+const CLEAN: usize = 20;
 fn make(i: usize) -> Vec<u8> {
     let mut n = Noise(i as u32 * 977 + 5, 0.);
     match i {
@@ -152,6 +155,23 @@ fn make(i: usize) -> Vec<u8> {
                 + sweep(t, 690., 520., 0.08) * (-t * 26.).exp() * 0.16
                 + n.soft(0.08) * (-t * 30.).exp()
         }),
+        // 방망이로 받아친 듯 딱 끊기는 나무 소리에 낮은 울림.
+        SWAT => wav(0.26, |t, _| {
+            (t * TAU * 620.).sin() * (-t * 70.).exp() * 0.7
+                + sweep(t, 210., 55., 0.14) * (-t * 15.).exp() * 0.9
+                + n.soft(0.8) * (-t * 90.).exp() * 0.6
+        }),
+        // 천이 길게 찢기며 낮아지는 바람.
+        PIERCE => wav(0.34, |t, k| {
+            n.soft(0.75 - 0.6 * k) * (1. - k).powf(1.4) * 0.95
+                + sweep(t, 1500., 260., 0.2) * (-t * 14.).exp() * 0.32
+        }),
+        // 딱 맞았을 때 위에 얹히는 맑은 두 음.
+        CLEAN => wav(0.55, |t, _| {
+            let late = (t - 0.05).max(0.);
+            (t * TAU * 1318.).sin() * (-t * 9.).exp() * 0.34
+                + (late * TAU * 1976.).sin() * (-late * 7.).exp() * 0.3
+        }),
         _ => wav(0.11, |t, k| {
             (t * TAU * 1320.).sin().signum() * (1. - k) * 0.1
         }),
@@ -160,13 +180,26 @@ fn make(i: usize) -> Vec<u8> {
 impl Sounds {
     pub async fn load() -> Self {
         let mut all = vec![];
-        for i in 0..=DREAD {
+        for i in 0..=CLEAN {
             all.push(load_sound_from_bytes(&make(i)).await.ok());
         }
         Self { all }
     }
     pub fn play(&self, e: Event) {
-        let (i, volume) = match e {
+        if let Event::Feat(_, trick, clean) = e {
+            use crate::tow::Trick;
+            let first = match trick {
+                Trick::Swat => (SWAT, 1.),
+                Trick::Pierce => (PIERCE, 1.),
+                Trick::Bounce => (CLANG, 0.9),
+            };
+            self.sound(first);
+            if clean {
+                self.sound((CLEAN, 0.8));
+            }
+            return;
+        }
+        let one = match e {
             Event::Ready => (READY, 0.4),
             Event::Shoot => (SHOOT, 0.5),
             Event::Stick(_) | Event::Grab(_) => (STICK, 0.75),
@@ -189,8 +222,11 @@ impl Sounds {
             Event::Miss(_) => (MISS, 0.5),
             Event::Glint(_) => (GLINT, 0.6),
             Event::Dread(_) => (DREAD, 0.9),
-            Event::Wake(_) | Event::Win => return,
+            Event::Feat(..) | Event::Wake(_) | Event::Win => return,
         };
+        self.sound(one);
+    }
+    fn sound(&self, (i, volume): (usize, f32)) {
         if let Some(s) = &self.all[i] {
             play_sound(
                 s,

@@ -28,6 +28,7 @@ mod shade;
 #[cfg(target_arch = "wasm32")]
 mod telemetry;
 mod text;
+mod tow;
 mod tuning;
 mod view;
 mod way;
@@ -204,6 +205,7 @@ async fn main() {
             acc -= 1. / 60.;
         }
         hook.show.touch = panel.touch;
+        hook.show.sign = panel.brow();
         if paused {
             hook.show.unsight();
         }

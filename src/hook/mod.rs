@@ -19,6 +19,7 @@ mod play;
 mod sheet;
 mod shot;
 mod sound;
+pub use draw::LINE;
 pub use play::Play;
 pub(crate) use sound::{wav, Noise};
 #[cfg(test)]
@@ -70,6 +71,8 @@ pub enum Event {
     Slash,
     Hit(Vec2, bool),
     Clang(Vec2),
+    /// 줄을 탄 공격이 닿은 자리와, 딱 맞췄는가.
+    Feat(Vec2, crate::tow::Trick, bool),
     Grab(Vec2),
     Throw(Vec2),
     Hurt(Vec2),
@@ -159,6 +162,8 @@ pub struct Hero {
     pub swing_dir: Vec2,
     pub holding: Option<usize>,
     pub thrown: u8,
+    /// 줄을 탄 공격의 몸짓.
+    pub feat: Option<crate::tow::Feat>,
     #[cfg(test)]
     coyote: u8,
     #[cfg(test)]
@@ -196,6 +201,7 @@ impl Hero {
             swing_dir: Vec2::X,
             holding: None,
             thrown: 0,
+            feat: None,
             #[cfg(test)]
             coyote: 0,
             #[cfg(test)]
@@ -292,6 +298,8 @@ pub struct Stage {
     pub done: Option<u32>,
     weapon: crate::combat::Weapon,
     pub freeze: u8,
+    /// 끌려오는 적을 손으로 잡지 않고 검 앞으로 맞는가.
+    pub meet: bool,
     pub stick: Vec2,
     /// 매달려 옆으로 미는 힘.
     swing: f32,
@@ -299,6 +307,8 @@ pub struct Stage {
     pub focus: Focus,
     /// 해 본 것. 안내를 거두는 데 쓴다.
     pub hooks: u32,
+    /// 점프로 줄을 놓은 수.
+    pub drops: u32,
     pub flings: u32,
     pub throws: u32,
     #[cfg(test)]
@@ -367,11 +377,13 @@ impl Stage {
             done: None,
             weapon: Default::default(),
             freeze: 0,
+            meet: false,
             stick: Vec2::ZERO,
             swing: 0.,
             lead: Default::default(),
             focus: Focus::default(),
             hooks: 0,
+            drops: 0,
             flings: 0,
             throws: 0,
             #[cfg(test)]
@@ -631,10 +643,11 @@ impl Stage {
                 };
             }
             Rope::Yank { foe, age } => {
+                let ahead = self.serve(self.foes[foe].size().x);
                 let f = &mut self.foes[foe];
                 let up = self.hero.at
-                    + if f.wings {
-                        BODY * 0.5 + vec2(self.hero.face * T.serve, -4.)
+                    + if f.wings || self.meet {
+                        BODY * 0.5 + vec2(ahead, -4.)
                     } else {
                         vec2(BODY.x * 0.5, -16.)
                     };
@@ -648,7 +661,9 @@ impl Stage {
                 f.v = Vec2::ZERO;
                 f.mood = Mood::Pulled;
                 let here = age >= 11 || to.length() < 14.;
-                if here && f.wings {
+                if here && self.meet {
+                    self.rope = Rope::Idle;
+                } else if here && f.wings {
                     // 검이 닿는 앞에서 함께 살짝 떠오른다. 벤 뒤에 함께 떠 있는 것과 같은 세기라 바로 이어 벨 수 있다.
                     // 땅에 서 있으면 검이 지나는 높이를 벗어나지 않게 조금만 뜬다.
                     if self.hero.ground {
@@ -680,6 +695,19 @@ impl Stage {
                 };
             }
         }
+    }
+    /// 끌려온 적을 놓을 검 앞자리. 벽 속이면 벽 앞까지만 간다. 그러지 않으면 벽과 몸 사이를 오가며 떤다.
+    fn serve(&self, wide: f32) -> f32 {
+        let h = &self.hero;
+        let free = |d: &f32| {
+            let x = h.at.x + (BODY.x - wide) * 0.5 + h.face * d;
+            self.map.free(vec2(x, h.at.y), vec2(wide, BODY.y - 2.))
+        };
+        // 넓은 적은 벽에 붙은 몸보다 조금 뒤에서부터 재야 든다.
+        let back = ((BODY.x - wide) * 0.5).min(0.);
+        let steps = (T.serve - back) as i32 / 4;
+        let ahead = (0..=steps).map(|n| T.serve - n as f32 * 4.).find(free);
+        h.face * ahead.unwrap_or(T.serve)
     }
     /// 끌려가던 끝에 닿았는가. 닿으면 줄을 놓는다.
     /// 큰 적에게는 몸이 닿을 때고, 땅에서는 매달릴 높이가 아닌 자리에 닿을 때다.

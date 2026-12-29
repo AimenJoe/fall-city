@@ -181,7 +181,11 @@ pub fn every(screen: (f32, f32, f32), words: &'static Words) -> Vec<Facts> {
                 f.titled = !much;
                 f.resume = much.then_some(words.towns[4]);
                 f.news.cleared = much;
-                f.news.skills = if much { 0xfff } else { 0 };
+                f.news.skills = if much {
+                    (2 << words.skills.len()) - 2
+                } else {
+                    0
+                };
                 match page {
                     Title | Pause => {
                         f.aside = words.saved;
@@ -245,6 +249,7 @@ fn solid(part: Part) -> bool {
     !matches!(
         part,
         Part::Blank
+            | Part::Chip(_)
             | Part::Where
             | Part::Row(_)
             | Part::Choice(..)
@@ -266,6 +271,17 @@ fn check(pane: &Pane<Part>, what: &str) {
         assert!(inside(*r, all), "{what}: {part:?} {r:?} {all:?}");
         if solid(*part) {
             things.push((*r, format!("{part:?}")));
+        }
+    }
+    // 기술 칸은 제 이름을 품으므로 저희끼리만 본다.
+    let chips = pane
+        .within()
+        .iter()
+        .filter(|(_, p)| matches!(p, Part::Chip(_)));
+    let chips: Vec<_> = chips.map(|(r, p)| (*r, *p)).collect();
+    for (i, (r, a)) in chips.iter().enumerate() {
+        for (q, b) in &chips[i + 1..] {
+            assert!(!clash(*r, *q), "{what}: {a:?} {r:?} / {b:?} {q:?}");
         }
     }
     for (i, (r, a)) in things.iter().enumerate() {
@@ -538,8 +554,9 @@ fn every_quarter_is_named_on_the_map_or_beside_it() {
                 .rfind(|f| f.news.open)
                 .unwrap();
             f.news.towns = [true; 6];
-            let board = bench.with(|m| compose(&f, m));
             let whole = f.town;
+            f.news.me = Some(vec2(28., 50.));
+            let board = bench.with(|m| compose(&f, m));
             let mut views = vec![None];
             for zoom in [1.7, 2.4, 3.1] {
                 let half = whole / zoom * 0.5;
@@ -563,6 +580,16 @@ fn every_quarter_is_named_on_the_map_or_beside_it() {
                         }
                     })
                     .collect();
+                let (zoom, mid) = near.unwrap_or((1., whole * 0.5));
+                let on = |p: Vec2| board.map.center() + (p - mid) * (board.map.w / whole.x * zoom);
+                for (p, k) in town::marks(&f.news, near.is_some()) {
+                    let m = Rect::new(on(p).x - k, on(p).y - k, 2. * k, 2. * k);
+                    let clear = here.iter().all(|r| !clash(*r, m));
+                    assert!(
+                        clear || !board.map.contains(on(p)),
+                        "{tongue:?} {near:?} {p}"
+                    );
+                }
                 for (i, r) in here.iter().enumerate() {
                     assert!(inside(*r, board.map), "{tongue:?} {near:?} {r:?}");
                     assert!(here[i + 1..].iter().all(|q| !clash(*r, *q)));
@@ -570,6 +597,29 @@ fn every_quarter_is_named_on_the_map_or_beside_it() {
                 if near.is_none() {
                     assert_eq!(here.len() + board.listed.len(), 6, "{tongue:?}");
                 }
+            }
+        }
+    }
+}
+/// 도시의 어디에 서 있어도 지금 자리가 동네의 이름을 덮지 않는다.
+#[test]
+fn where_i_stand_never_hides_a_name() {
+    let bench = Bench::new(Tongue::Plain);
+    let mut f = every(SCREENS[1], bench.words)
+        .into_iter()
+        .rfind(|f| f.news.open)
+        .unwrap();
+    f.news.towns = [true; 6];
+    for i in 0..60 * 20 {
+        let me = vec2((i % 60) as f32 * 4. + 2., (i / 60) as f32 * 4. + 2.);
+        f.news.me = Some(me);
+        let board = bench.with(|m| compose(&f, m));
+        assert!(board.listed.is_empty(), "{me}");
+        let at = board.map.point() + me * (board.map.w / f.town.x);
+        let mine = Rect::new(at.x - 20., at.y - 20., 40., 40.);
+        for (_, l) in bench.with(|m| town::labels(&f, m, board.map, None)) {
+            if let Label::Here(p) = l {
+                assert!(!clash(p.window(), mine), "{me}");
             }
         }
     }
@@ -592,6 +642,33 @@ fn no_screen_drops_a_letter() {
                     || f.words.towns.contains(&s.as_str())
                     || s == f.words.pads;
                 assert!(drawn || shown.contains(&letters(s)), "{:?} {s}", f.page);
+            }
+        }
+    }
+}
+/// 저장하지 못했다는 알림은 메뉴의 글과 칸을 덮지 않는다.
+#[test]
+fn the_save_warning_covers_nothing_in_a_menu() {
+    use super::super::signs::{self, tests::cues, Cues};
+    for tongue in TONGUES {
+        let bench = Bench::new(tongue);
+        for screen in SCREENS {
+            for f in every(screen, bench.words) {
+                let board = bench.with(|m| compose(&f, m));
+                let mut taken = board.taken(Default::default());
+                if f.page == Title {
+                    taken.push(super::super::title::place(f.left));
+                }
+                let c = Cues {
+                    play: false,
+                    warning: true,
+                    taken: taken.clone(),
+                    ..cues(screen.0)
+                };
+                let s = bench.with(|m| signs::compose(&c, m)).warning.unwrap();
+                let clear = taken.iter().all(|r| !clash(*r, s.plate));
+                assert!(clear, "{tongue:?} {:?} {screen:?} {:?}", f.page, s.plate);
+                assert!(!s.spilled && s.plate.bottom() < 540.);
             }
         }
     }

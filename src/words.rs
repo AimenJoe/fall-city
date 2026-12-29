@@ -59,7 +59,7 @@ words! {
     /// 도시의 동네. `town::TOWNS`의 차례다.
     towns: [Say; 6],
     /// 기술. `combat::Move`의 차례다. 싸울 때, 무기와 기술, 끝난 화면이 같은 말을 쓴다.
-    skills: [Say; 11],
+    skills: [Say; 13],
     /// 버튼. 공격, 점프, 회피, 잔상, 갈고리.
     buttons: [Say; 5],
     /// 무기. `combat::Weapon`의 차례다.
@@ -122,6 +122,8 @@ words! {
     grip: Hands,
     toss: Say,
     crash: Say,
+    /// 갈고리를 타고 오가며 치는 두 공격의 묶음.
+    tow: Say,
     bounce: Hands,
     riposte: Say,
     riposte_how: Say,
@@ -200,6 +202,7 @@ words! {
     shot: Say,
     holding: Say,
     strike: Say,
+    /// 작은 적이 끌려오는 동안과, 큰 적에게 끌려가는 동안.
     leap: Say,
     air_combo: Say,
     dread: Say,
@@ -207,6 +210,7 @@ words! {
     try_launch: Say,
     try_grip: Say,
     try_throw: Say,
+    try_tow: Say,
     boss_choice: Say,
 
     // 조작의 안내
@@ -281,6 +285,19 @@ mod tests {
     fn slots(s: &str) -> BTreeSet<String> {
         let parts = s.split('{').skip(1);
         parts.map(|p| p.split('}').next().unwrap().into()).collect()
+    }
+    /// 무기 화면에서 묶어 가르치는 기술은 싸울 때 뜨는 이름을 그대로 단다. 말마다 같다.
+    #[test]
+    fn what_the_armory_teaches_is_named_as_in_a_fight() {
+        use crate::combat::Move::*;
+        for (_, w) in ALL {
+            let name = |m| w.skills[m as usize - 1];
+            for (title, both) in [(w.chase, [Launch, Follow]), (w.tow, [Swat, Pierce])] {
+                for m in both {
+                    assert!(title.contains(name(m)), "{title}: {}", name(m));
+                }
+            }
+        }
     }
     fn all(w: &Words) -> Vec<(&'static str, Say)> {
         let mut out = vec![];
