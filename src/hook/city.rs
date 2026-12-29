@@ -5,12 +5,12 @@ fn shifted(b: crate::collision::Aabb, d: Vec2) -> crate::collision::Aabb {
     crate::collision::Aabb::new(b.x + d.x, b.y + d.y, b.w, b.h)
 }
 use crate::{
-    combat::Motion,
+    combat::{Motion, Weapon},
     enemy::{Enemy, Phase},
     input::Actions,
     player::Player,
     route::Route,
-    tuning::Tuning,
+    tuning::{Tuning, AIR_HITS},
     world::World,
 };
 
@@ -100,13 +100,20 @@ impl Stage {
         p: &Player,
         enemies: &[Enemy],
         route: &Route,
-        weapon: crate::combat::Weapon,
+        weapon: Weapon,
         t: Tuning,
     ) {
         self.weapon = weapon;
         self.project(p, enemies, route);
         let h = &mut self.hero;
         h.chain = p.chain;
+        if h.attack != p.attack_id {
+            h.attack = p.attack_id;
+            h.flurry = flurry(p, enemies, weapon, t);
+        } else if p.grounded && p.aim == 0 && !h.rolls() {
+            // 내려앉아 선 몸이 다시 뜨면 그 몸에서 이어 벤다.
+            h.flurry = h.flurry.max(1);
+        }
         h.swing_dir = if p.aim == 0 {
             vec2(p.face, 0.)
         } else {
@@ -124,6 +131,29 @@ impl Stage {
                 end + (age - wind - t.active) * (h.duration() - end) / p.recovery(t)
             }
         });
+    }
+}
+/// 이번에 베기 시작한 칼을 공중에서 보일 타. 띄운 적의 몇 번째인가를 따르고, 마지막 타는 적을 날린다.
+/// 판정과 같은 네모로 보되, 칼이 나가는 동안 적이 들어올 만큼 넓게 본다.
+fn flurry(p: &Player, enemies: &[Enemy], weapon: Weapon, t: Tuning) -> u8 {
+    if p.tethered || p.aim > 0 {
+        return 0;
+    }
+    if p.grounded {
+        return if p.aim < 0 { 2 } else { p.chain.max(1) };
+    }
+    let b = p.around(t);
+    let around = crate::collision::Aabb::new(b.x - 40., b.y - 40., b.w + 80., b.h + 80.);
+    let up = enemies
+        .iter()
+        .filter(|e| e.motion == Motion::Air && e.light() && around.overlaps(e.body))
+        .map(|e| e.juggled + 1)
+        .max();
+    match (up, weapon) {
+        (None, _) => 0,
+        // 망치는 첫 대에 날린다.
+        (_, Weapon::Hammer) => AIR_HITS,
+        (Some(n), _) => n.min(AIR_HITS),
     }
 }
 impl World {

@@ -47,6 +47,7 @@ def cloth():
     """Where the two tails leave the collar in every cell. World units from the soles,
     up is negative, then the lean of the chest in radians."""
     import math
+    from cuts import COUNT as CUTS
     from moves import move, alternate, COUNT, AIMS, ROUND
 
     def spot(p):
@@ -95,36 +96,40 @@ def cloth():
     combo += [attack(2, i) for i in range(17)] + [attack(3, i) for i in range(24)]
     return {
         "brow": [visor(move(i)) for i in range(COUNT)],
-        "cutbrow": [visor(alternate(i)) for i in range(51)],
+        "cutbrow": [visor(alternate(i)) for i in range(CUTS)],
         "combobrow": [visor(B) for B in combo],
         "veil": [veil(move(i), armed(i)) for i in range(COUNT)],
-        "cutveil": [veil(alternate(i)) for i in range(51)],
+        "cutveil": [veil(alternate(i)) for i in range(CUTS)],
         "comboveil": [veil(B) for B in combo],
         "grip": [grip(move(i), not armed(i)) for i in range(COUNT)],
-        "cutgrip": [grip(alternate(i)) for i in range(51)],
+        "cutgrip": [grip(alternate(i)) for i in range(CUTS)],
         "combogrip": [grip(B) for B in combo],
         "neck": [neck(move(i)) for i in range(COUNT)],
-        "cutneck": [neck(alternate(i)) for i in range(51)],
+        "cutneck": [neck(alternate(i)) for i in range(CUTS)],
         "comboneck": [neck(B) for B in combo],
         "glove": [spot(move(i)["Hand.R"].translation) for i in range(AIMS, ROUND)],
     }
 
 
 def sweep():
-    """The path of the sword tip through each ground cut, eight points to a tick, from two
+    """The path of the sword tip through each ground cut and the first two in the air, eight points to a tick, from two
     ticks before the first live one to five after. World units from the soles, up is
     negative, then the depth. A flat cut is seen a little from above, so its near side dips."""
 
-    def spot(hit, t):
-        tip = attack(hit, t)["Hand.R"] @ V((0.793, 0, 0))
+    from cuts import level, lifting
+
+    poses = [lambda t, hit=hit: attack(hit, t) for hit in (1, 2, 3)] + [level, lifting]
+
+    def spot(pose, t):
+        tip = pose(t)["Hand.R"] @ V((0.793, 0, 0))
         dip = 0.24 * tip.y * tip.y if tip.y < 0 else 0
         return [v * 42 for v in (tip.x, -tip.z + dip, tip.y)]
 
     paths = []
-    for hit, live in ((1, 3), (2, 3), (3, 6)):
-        path = [spot(hit, live + n / 8) for n in range(-16, 41)]
+    for hit, live in ((1, 3), (2, 3), (3, 6), (4, 3), (5, 3)):
+        path = [spot(poses[hit - 1], live + n / 8) for n in range(-16, 41)]
         # The pose only bends at whole ticks. Round those corners off the light.
-        for _ in range(0 if hit == 1 else 6):
+        for _ in range(0 if hit in (1, 4) else 6):
             path = [
                 [(a + 2 * v + c) / 4 for a, v, c in zip(*path[max(0, n - 1) : n + 2])]
                 if 0 < n < len(path) - 1
@@ -358,6 +363,7 @@ if "anchors" in sys.argv:
 
 if "moves" in sys.argv:
     import json
+    from cuts import COUNT as CUTS
     from moves import move, alternate, tips, COUNT
 
     (dest / "tips.json").write_text(json.dumps(tips()))
@@ -365,5 +371,5 @@ if "moves" in sys.argv:
 
     for i in range(COUNT):
         render(move(i), "moves", i, armed(i))
-    for i in range(51):
+    for i in range(CUTS):
         render(alternate(i), "arc", i)

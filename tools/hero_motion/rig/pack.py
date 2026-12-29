@@ -50,7 +50,7 @@ def unroll(turns, way):
     return out
 
 
-tips = [unroll(t, -1 if k == 0 else 1) for k, t in enumerate(json.loads(measured.read_text()))]
+*tips, hurl = [unroll(t, -1 if k == 0 else 1) for k, t in enumerate(json.loads(measured.read_text()))]
 grasp = [[round(19 * (1 - i / 7)), round(61 + 20 * i / 7)] for i in range(8)]
 
 
@@ -69,6 +69,8 @@ for name, array, ty in [
     ("ticks", ticks, "[usize; 17]"),
     ("grasp", grasp, "[i32; 2]"),
     ("tips", tips, "[i32; 12]"),
+    # The throwing cut of an air combo turns once more, a pose a tick.
+    ("hurl", hurl, "i32"),
 ]:
     value = json.dumps(array)
     js += f"const {name} = {value};\n"
@@ -89,9 +91,9 @@ for name in ("grip", "cutgrip", "combogrip"):
     rs += f"#[rustfmt::skip]\npub(super) const {name.upper()}: [[i16; 4]; {len(cloth[name])}] = {value};\n"
 # The right glove of the cells that hold a hook out from the rope.
 rs += f"#[rustfmt::skip]\npub(super) const GLOVE: [[f32; 2]; {len(cloth['glove'])}] = {json.dumps(cloth['glove'])};\n"
-# Where the light of the three ground cuts runs.
+# Where the light of the three ground cuts and the first two in the air runs.
 sweep = json.loads(measured.with_name("sweep.json").read_text())
-rs += f"#[rustfmt::skip]\npub(super) const SWEEP: [[[f32; 3]; {len(sweep[0])}]; 3] = {json.dumps(sweep)};\n"
+rs += f"#[rustfmt::skip]\npub(super) const SWEEP: [[[f32; 3]; {len(sweep[0])}]; {len(sweep)}] = {json.dumps(sweep)};\n"
 emit(root / "src/hook/cel_map.rs", rs)
 emit(root / "web/sprites/cel-map.js", js)
 if "--check" in sys.argv or "--anchors" in sys.argv:
@@ -124,7 +126,7 @@ def loose(cell):
 
 for name, n, w, h, cols in [
     ("moves", 229, 192, 192, 11),
-    ("arc", 51, 288, 224, 6),
+    ("arc", 102, 288, 224, 6),
     ("palm", 17, 288, 192, 6),
     ("followups", 41, 288, 224, 6),
 ]:
