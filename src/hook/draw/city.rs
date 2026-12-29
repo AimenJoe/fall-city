@@ -7,6 +7,8 @@ const KEEP: Vec2 = vec2(150., 96.);
 const MARGIN: f32 = 220.;
 /// 거리의 높이. 이 아래 빈 칸은 하늘이 아니라 땅속이다.
 const STREET: i32 = 54;
+/// 땅 밑에서 주인공 둘레를 밝히는 반지름.
+const GLOW: f32 = 190.;
 /// 이 칸에 햇빛도 풀도 닿지 않는가.
 pub(super) fn buried(s: &Stage, c: Cell) -> bool {
     s.ruin.is_some() && c.1 > STREET + 2
@@ -110,6 +112,12 @@ impl Show {
         let solid = |x: i32, y: i32| s.map.get(Cell(x, y)).blocks();
         let (art, k) = self.sheet();
         let whole = art.size();
+        // 남색 옷이 벽에 묻히지 않게 주인공의 뒤를 등불이 비추듯 밝힌다.
+        let me = s.hero.at + BODY * 0.5;
+        let lit = |at: Vec2| {
+            let t = (1. - at.distance(me) / GLOW).clamp(0., 1.);
+            t * t * (3. - 2. * t)
+        };
         for y in a.1.max(STREET)..=b.1.min(s.map.h - 1) {
             let (mut wall, mut stone) = (vec![], vec![]);
             let mut indices = vec![];
@@ -127,7 +135,9 @@ impl Show {
                         .filter(|d| solid(cx + d.0, cy + d.1))
                         .count() as f32;
                     let dark = 1. - 0.16 * hug;
-                    let tone = Color::new(0.045 * dark, 0.085 * dark, 0.135 * dark, deep);
+                    let glow = 1. + 1.1 * lit(at);
+                    let tone = [0.045, 0.085, 0.135].map(|c| c * dark * glow);
+                    let tone = Color::new(tone[0], tone[1], tone[2], deep);
                     wall.push(Vertex::new2(at.extend(0.), Vec2::ZERO, tone));
                     let u = (x.rem_euclid(4) * 96) as f32 + 0.5 + 95. * dx as f32;
                     let v = (y.rem_euclid(4) * 96) as f32 + 0.5 + 95. * dy as f32;

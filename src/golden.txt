@@ -385,15 +385,15 @@
 600 City 1640.10 2112.00 -2.92 0.00 hp6 chain1 atCity | [0, 0, 0, 0, 0, 0] felt2 0 0 0 | Patrol/Approach/Free/Swipe hp4 1592.08 312.00, Leaper/Approach/Free/Swipe hp4 2125.73 958.00, Patrol/Approach/Free/Swipe hp4 2454.76 2112.00 | 1904024
 # scene 11 Hook Sword
 60 City 318.75 1917.07 0.00 -9.25 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt5 0 0 1 |  | 140997
-120 City 297.49 1611.58 -1.20 1.36 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt8 0 0 2 |  | 265274
-180 City 328.62 1687.30 -0.95 11.48 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt14 0 0 4 |  | 383324
-240 City 68.81 1871.73 -16.10 -3.03 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt18 0 0 5 |  | 516514
-300 City 41.00 1683.49 0.00 10.01 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt23 0 0 6 |  | 620611
-360 City 77.75 1728.96 1.95 6.06 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt28 0 0 7 |  | 725714
-420 City 137.34 1398.50 -1.27 -13.45 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt32 0 0 8 |  | 833347
-480 City 140.79 1275.62 6.09 10.10 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt38 0 0 10 |  | 914507
-540 City 570.86 1146.91 2.50 -7.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt43 0 0 11 |  | 1017959
-600 City 441.00 992.19 0.00 -0.84 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt47 0 0 12 |  | 1113743
+120 City 331.00 1711.57 0.00 6.87 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt8 0 0 2 |  | 266698
+180 City 496.78 2032.00 4.50 0.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt15 0 0 4 | Patrol/Approach/Free/Swipe hp4 1327.20 312.00 | 406582
+240 City 264.24 1906.73 -13.88 -3.26 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt19 0 0 5 |  | 555651
+300 City 41.00 1914.22 0.00 -5.37 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt24 0 0 6 |  | 675183
+360 City 96.19 1925.95 2.94 4.35 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt29 0 0 7 |  | 793181
+420 City 215.66 1760.94 -1.39 -11.75 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt32 0 0 8 |  | 924304
+480 City 255.24 1747.54 10.86 10.15 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt38 0 0 10 |  | 1037433
+540 City 331.00 1712.00 0.00 -7.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt43 0 0 11 |  | 1161621
+600 City 41.00 1564.17 0.00 -13.72 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt46 0 0 12 |  | 1276982
 # room A Roam Sword
 60 A 376.10 432.00 2.92 0.00 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 |  | 37820
 120 A 728.97 393.20 4.50 9.50 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 |  | 90919

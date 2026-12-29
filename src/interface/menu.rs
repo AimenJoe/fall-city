@@ -248,7 +248,7 @@ fn layout(page: Page, n: usize, foot: usize, left: f32, width: f32) -> Vec<Rect>
             .collect(),
         // 지도를 키우는 칸은 돌아가기의 오른쪽에 나란히 선다.
         Map | Guide => (0..n)
-            .map(|i| Rect::new(left + (n - 1 - i) as f32 * 380., 452., 330., 62.))
+            .map(|i| Rect::new(left + i as f32 * 380., 452., 330., 62.))
             .collect(),
         End => abreast(276., 300., 64.),
         Confirm => abreast(316., 250., 66.),
@@ -363,7 +363,8 @@ impl Panel {
             } else {
                 "크게 보기"
             };
-            all.insert(0, (Go::Near, name, false));
+            // 돌아가기가 먼저 골라져 있어야 확인을 눌러 닫힌다.
+            all.push((Go::Near, name, false));
         }
         if self.page == Pause && self.teaching && !self.hide_tips {
             skippable(&mut all);

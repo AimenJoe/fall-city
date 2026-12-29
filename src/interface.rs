@@ -349,6 +349,7 @@ impl Panel {
             && page == self.parent
             && page != Play;
         self.page = page;
+        self.town.settle();
         self.focus = if returning {
             self.parent_focus.min(self.items().len().saturating_sub(1))
         } else {
@@ -372,7 +373,7 @@ impl Panel {
             To(page) => self.open(page),
             Back => self.open(self.parent),
             Sound => self.quiet = !self.quiet,
-            Near => self.town.near = !self.town.near,
+            Near => self.town.turn(),
             Tips => {
                 self.hide_tips = !self.hide_tips;
                 if !self.hide_tips {
@@ -454,6 +455,9 @@ impl Panel {
         }
         if self.page != Play {
             self.touch_menu(kind, id, p, ui);
+        }
+        if self.page == Map {
+            self.town.touch(kind, id, p);
         }
         if kind > 2 {
             let hook = |(k, i): &(u64, usize)| *k == id && self.action(*i) == HOOK;
@@ -616,7 +620,7 @@ impl Panel {
         }
         if !self.touch && self.page != Play {
             let p = from_screen(mouse_position().into());
-            if self.holds(u64::MAX) {
+            if self.holds(u64::MAX) || self.town.holds(u64::MAX) {
                 let up = is_mouse_button_released(MouseButton::Left);
                 self.pointer(if up { 3 } else { 2 }, u64::MAX, p, a, ui);
             } else {
@@ -632,6 +636,7 @@ impl Panel {
         if initial == self.page && self.page != Play {
             let accept = !moved && (ui.accept || a.jump || a.attack);
             let [turn, slide] = pressed(self.nav, [vertical, horizontal]);
+            let looks = self.page == Map && self.town.here && self.town.near;
             if self.falling() {
                 if accept || ui.back {
                     self.skip(ui);
@@ -646,6 +651,9 @@ impl Panel {
             } else if accept {
                 // 시작을 누르는 프레임에 미리 잡은 이동 방향으로 다른 칸을 고르지 않는다.
                 self.choose(self.focus, ui);
+            } else if looks {
+                self.town
+                    .pan(vec2(a.axis, ui.gaze), get_frame_time().min(0.1));
             } else if turn {
                 self.steer(0, if ui.up { -1 } else { 1 });
             } else if slide {
