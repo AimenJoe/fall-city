@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {mkdirSync, readdirSync, writeFileSync} from 'node:fs';
+import {createServer} from 'node:http';
 
 const [kind, apk, out, real] = process.argv.slice(2);
 const pkg = {native: 'io.github.aimenjoe.dev.fall_city', web: 'io.github.aimenjoe.dev.fallcityweb'}[kind];
@@ -41,6 +42,23 @@ async function leaveAndReturn() {
  launch();
  await sleep(4000);
  alive('내려갔다 돌아온 뒤');
+}
+
+// 켜 둔 채 기기의 설정이 바뀌어도 앱이 그대로 남아야 한다. 매니페스트의 configChanges에서 빠지면 화면이 다시 만들어진다.
+async function settings() {
+ const before = pid(), front = () => sh('dumpsys activity activities').split('\n').some(l => /ResumedActivity/.test(l) && l.includes(pkg));
+ for (const [name, on, off] of [
+  ['어두운 테마', 'cmd uimode night yes', 'cmd uimode night no'],
+  ['글자 크기', 'settings put system font_scale 1.3', 'settings put system font_scale 1.0'],
+  ['글자 굵기', 'settings put secure font_weight_adjustment 300', 'settings delete secure font_weight_adjustment'],
+  ['화면 배율', 'wm density 280', 'wm density reset'],
+ ]) for (const line of [on, off]) {
+  sh(line);
+  await sleep(2500);
+  assert.equal(pid(), before, `${name} 바뀔 때 꺼졌다`);
+  assert(front(), `${name} 바뀔 때 앞에서 사라졌다`);
+ }
+ console.log('settings OK');
 }
 
 // 다른 앱에 다녀와도 시스템 막대가 숨어 있어야 한다.
@@ -87,6 +105,7 @@ async function native() {
  await sleep(2000);
  shot('native-5-back-long');
  await leaveAndReturn();
+ await settings();
  shot('native-6-return');
  bars('돌아온 뒤');
  sh(`am force-stop ${pkg}`);
@@ -135,9 +154,31 @@ async function open(what) {
  await sleep(1500);
 }
 
-async function web() {
- adb('reverse', 'tcp:8382', 'tcp:8382');
+// 화면에 보이는 앱의 글자.
+const words = () => { sh('uiautomator dump /sdcard/words.xml'); return sh('cat /sdcard/words.xml').match(/text="[^"]*"/g)?.join(' ') ?? ''; };
+const says = (what, text) => until(what, () => words().includes(text), 40);
+
+// 처음 켤 때 게임을 받지 못하면 까닭을 알리고, 뒤로는 앱을 닫고, 받을 수 있게 되면 스스로 연다.
+async function first() {
  install(apk);
+ launch();
+ await says('망이 없다는 안내', '인터넷에 연결되지 않아');
+ shot('web-0-offline');
+ sh('input keyevent 4');
+ await until('뒤로 닫기', () => !sh('dumpsys activity activities').split('\n').some(l => /ResumedActivity/.test(l) && l.includes(pkg)), 10);
+ const broken = createServer((req, res) => res.writeHead(500).end('broken')).listen(8383, '127.0.0.1');
+ adb('reverse', 'tcp:8382', 'tcp:8383');
+ launch();
+ await says('서버가 고장 났다는 안내', '개발판이 열리지 않아요');
+ shot('web-0-broken');
+ broken.close();
+ broken.closeAllConnections();
+ console.log('notice OK');
+}
+
+async function web() {
+ await first();
+ adb('reverse', 'tcp:8382', 'tcp:8382');
  await open('첫 화면');
  const view = await ask('({w:innerWidth,h:innerHeight,dpr:devicePixelRatio,agent:navigator.userAgent})');
  console.log(view, 'texture', await ask('document.createElement("canvas").getContext("webgl").getParameter(3379)'));
@@ -204,6 +245,9 @@ async function web() {
 
  await leaveAndReturn();
  await until('돌아온 화면', state, 20);
+ const page = await ask('performance.timeOrigin');
+ await settings();
+ assert.equal(await ask('performance.timeOrigin'), page, '설정이 바뀔 때 게임을 다시 받았다');
  shot('web-5-return');
  bars('돌아온 뒤');
 
