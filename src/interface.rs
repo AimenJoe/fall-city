@@ -1125,8 +1125,17 @@ impl Panel {
     fn turn(&self, s: &Caption) -> usize {
         page_at(s.pages.len(), self.clock, signs::EACH)
     }
+    /// 글이 자리를 넘은 곳을 개발판에서 눈에 띄게 한다. 게임은 멈추지 않는다.
+    #[cfg(feature = "dev")]
+    fn flag(spilled: bool, r: Rect) {
+        if spilled {
+            draw_rectangle_lines(r.x - 3., r.y - 3., r.w + 6., r.h + 6., 6., RED);
+        }
+    }
     /// 놀이 중의 글 하나. 장이 여럿이면 몇째 장인지 밑에 점으로 보인다.
     fn sign(&self, s: &Caption, round: f32, page: usize, c: Color) {
+        #[cfg(feature = "dev")]
+        Self::flag(s.spilled, s.plate);
         Self::pill(s.plate, round, INK);
         for l in &s.pages[page.min(s.pages.len() - 1)] {
             self.letters.write(l, c, true);

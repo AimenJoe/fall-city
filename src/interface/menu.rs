@@ -944,6 +944,8 @@ impl Panel {
                 let m = &self.menu;
                 self.claw(vec2(m.rail.x + 8. + slide, m.rail.y), k);
             }
+            #[cfg(feature = "dev")]
+            Self::flag(pane.spilled, pane.window());
             if rolls {
                 self.clip(None);
                 self.further(pane, pane.more(roll), well == Some(Well::Side), k);

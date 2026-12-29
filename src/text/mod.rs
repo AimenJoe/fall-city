@@ -127,9 +127,9 @@ impl Line {
         self
     }
 }
-/// 넘친 글을 개발판과 시험이 놓치지 않게 멈춘다. 운영판에서는 그대로 그린다.
+/// 넘친 글을 시험이 놓치지 않게 멈춘다. 놀 때는 멈추지 않고, 개발판만 그 자리에 붉은 테두리를 그린다.
 fn alarm(spilled: bool, what: &dyn std::fmt::Debug) {
-    if cfg!(any(test, feature = "dev")) {
+    if cfg!(test) {
         assert!(!spilled, "글이 자리를 넘었다: {what:?}");
     }
 }

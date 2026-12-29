@@ -8,7 +8,7 @@ pub struct Pane<T> {
     window: Rect,
     laid: tree::Laid<T>,
     /// 폭이 글자 하나나 그림 하나보다 좁아 옆으로 넘쳤는가.
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg_attr(not(any(test, feature = "dev")), allow(dead_code))]
     pub spilled: bool,
 }
 impl<T: Clone> Pane<T> {
