@@ -48,10 +48,6 @@ impl Focus {
     pub fn steady(&self) -> bool {
         self.aiming && self.age >= T.quick
     }
-    /// 눌러 겨누고 있거나, 그렇게 겨눈 것이 나가기를 기다리는가.
-    pub(super) fn poised(&self, waits: bool) -> bool {
-        (self.aiming || waits) && self.age >= T.quick
-    }
     /// 그리는 순간에 남은 집중.
     pub fn share(&self, alpha: f32) -> f32 {
         self.was + (self.left - self.was) * alpha
@@ -187,12 +183,6 @@ impl Stage {
         // 금 간 기둥의 자리는 겉에서 12px 안쪽이다.
         ((hit - aim.at).length() < 14.).then_some(aim)
     }
-    /// 톡 치던 앞 위에서 앞으로 표시가 내려오는 동안, 떠나온 자리와 내려온 정도.
-    pub(super) fn veer(&self, from: Vec2) -> Option<(Vec2, f32)> {
-        let k = self.focus.shown();
-        let turns = k < 1. && self.focus.steady() && self.heading().1 == super::Lean::Ahead;
-        turns.then(|| (self.aim_to(from, self.tapped()).at, k * k * (3. - 2. * k)))
-    }
     /// 스틱이 겨누기만 하는 때인가. 매달렸으면 누르자마자, 땅에서는 톡 치는 때를 넘기고부터다.
     pub(super) fn resting(&self) -> bool {
         self.focus.steady() || self.focus.aiming() && self.hanging()
@@ -227,14 +217,9 @@ impl Stage {
             f.kept = None;
             (f.age, f.idle) = (0., 0.);
         } else if f.aiming {
-            let tapping = f.age < T.quick;
             f.age += real;
             if f.age > T.quick {
                 f.left = (f.left - real / T.focus).max(0.);
-            }
-            // 여기부터 앞을 겨눈다. 톡 칠 때의 앞 위 자리는 붙들지 않는다.
-            if tapping && self.focus.steady() && self.sideways() {
-                self.focus.kept = None;
             }
         }
         fire

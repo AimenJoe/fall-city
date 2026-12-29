@@ -2037,21 +2037,12 @@ impl Show {
                 }
             }
         };
-        // 톡에서 누르기로 넘어갈 때 표시가 뛰지 않고 앞 위에서 앞으로 돌아 내려온다.
-        let to = match s.veer(from) {
-            Some((old, k)) => {
-                let (a, b) = (old - from, to - from);
-                let turn = Vec2::from_angle(a.angle_between(b) * k).rotate(a.normalize_or_zero());
-                from + turn * (a.length() + (b.length() - a.length()) * k)
-            }
-            None => to,
-        };
         let d = to - from;
         let far = d.length().max(1.);
         let n = d / far;
         // A short gold notch shows manual aim when assistance bends the dotted line.
-        let (intent, lean) = s.heading();
-        if lean != super::Lean::Rise && intent.dot(n) < 0.99 {
+        let (intent, _) = s.heading();
+        if intent.dot(n) < 0.99 {
             let u = vec2(-intent.y, intent.x);
             let tip = from + intent * 49.;
             for side in [-1., 1.] {
