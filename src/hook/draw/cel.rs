@@ -977,6 +977,14 @@ fn floor(s: &Stage, p: &Pose) -> Option<f32> {
     let ledge = s.ledge.map(|b| b.y).filter(|y| *y == foot + gap);
     (gap < 60.).then(|| ledge.unwrap_or(((foot + gap + 1.) / TILE).floor() * TILE))
 }
+/// `n`토막 가운데 가려지지 않은 토막을 이어 붙인 구간들.
+fn open(veil: u16, n: u16) -> Vec<(f32, f32)> {
+    let at = |k: u16| f32::from(k) / f32::from(n);
+    let seen: Vec<_> = (0..n).filter(|k| veil >> k & 1 == 0).collect();
+    seen.chunk_by(|a, b| a + 1 == *b)
+        .map(|run| (at(run[0]), at(run[0] + run.len() as u16)))
+        .collect()
+}
 /// 망치 머리의 반 너비와 반 두께.
 const HEAD: Vec2 = vec2(13., 8.5);
 #[derive(Clone, Copy)]
@@ -1047,8 +1055,22 @@ impl Imprint {
         [self.project(x, y), self.project(a, b), self.project(u, v)]
     }
 
+    /// 팔이나 검이 앞을 지나 가리는 자리. 0~7은 챙의 밑에서 끝, 8~11은 가운데 띠, 12는 귀다.
+    fn veil(self) -> u16 {
+        let f = self.frame;
+        match f.sheet {
+            Sheet::Moves => cel_map::VEIL[f.cell],
+            Sheet::Arc => cel_map::CUTVEIL[f.cell],
+            Sheet::Palm => cel_map::COMBOVEIL[f.cell],
+            Sheet::Followups => cel_map::COMBOVEIL[17 + f.cell],
+        }
+    }
+
     fn helmet(self, tint: Color) {
         let [center, brim, crown] = self.brow();
+        let veil = self.veil();
+        let rim = open(veil, 8);
+        let stripe = open(veil >> 8, 4);
         let front = brim - center;
         let up = crown - center;
         let dye = |r, g, b| Color::new(tint.r * r, tint.g * g, tint.b * b, tint.a);
@@ -1056,16 +1078,31 @@ impl Imprint {
         let gold = dye(1., 0.71, 0.26);
         let lit = dye(1., 0.94, 0.68);
         let line = |a: Vec2, b: Vec2, w, c| draw_line(a.x, a.y, b.x, b.y, w, c);
-        line(center, crown, 2.6, dye(0.72, 0.13, 0.065));
-        line(
-            center + up * 0.48 - front * 0.16,
-            center + up * 0.48 + front * 0.16,
-            1.2,
-            ink,
-        );
-        line(center, brim, 3.6, ink);
-        line(center, brim, 2., gold);
-        line(center + up * 0.12, brim + up * 0.12, 1., lit);
+        for (a, b) in stripe {
+            line(
+                center + up * a,
+                center + up * b,
+                2.6,
+                dye(0.72, 0.13, 0.065),
+            );
+        }
+        if veil & 0b110 << 8 == 0 {
+            line(
+                center + up * 0.48 - front * 0.16,
+                center + up * 0.48 + front * 0.16,
+                1.2,
+                ink,
+            );
+        }
+        for (lift, wide, c) in [(0., 3.6, ink), (0., 2., gold), (0.12, 1., lit)] {
+            for &(a, b) in &rim {
+                let at = |k: f32| center + front * k + up * lift;
+                line(at(a), at(b), wide, c);
+            }
+        }
+        if veil >> 12 & 1 == 1 {
+            return;
+        }
         let ear = center - front * 0.31;
         for (radius, c) in [(4.2, ink), (3.2, gold), (2.2, ink), (1., lit)] {
             draw_circle(ear.x, ear.y, radius, c);
@@ -1529,11 +1566,23 @@ mod tests {
             }
         }
     }
+    /// 올려 벨 때 얼굴 앞을 지나는 팔 위에는 챙을 그리지 않고, 가려지지 않은 토막만 그린다.
+    #[test]
+    fn an_arm_across_the_face_covers_the_brim() {
+        assert_eq!(open(0, 8), [(0., 1.)]);
+        assert_eq!(open(0xff, 8), []);
+        assert_eq!(open(0b0001_1100, 8), [(0., 0.25), (0.625, 1.)]);
+        let raised = (5..=11).map(|age| arc_cell(true, -1., age));
+        assert!(raised.filter(|c| cel_map::CUTVEIL[*c] != 0).count() >= 4);
+        // 서고 달리는 동안에는 가리는 것이 없다.
+        assert!(cel_map::VEIL[..32].iter().all(|v| *v == 0));
+    }
     /// 칸을 새로 더하면 챙의 자리도 함께 잰다. 끌려가는 네 장에서도 챙은 머리에 붙어 앞을 본다.
     #[test]
     fn every_painted_cell_knows_where_the_brim_sits() {
         assert_eq!(cel_map::BROW.len(), cel_map::GRIP.len());
         assert_eq!(cel_map::BROW.len(), cel_map::NECK.len());
+        assert_eq!(cel_map::BROW.len(), cel_map::VEIL.len());
         let seat = |cell: usize| {
             // 챙은 1m의 백분의 일로, 목은 화면의 크기로 재어 있다.
             let [x, y, a, b, ..] = cel_map::BROW[cell].map(|n| f32::from(n) * 0.42 * 1.2);

@@ -81,6 +81,9 @@ for name in ("neck", "cutneck", "comboneck"):
 for name in ("brow", "cutbrow", "combobrow"):
     value = json.dumps(cloth[name])
     rs += f"#[rustfmt::skip]\npub(super) const {name.upper()}: [[i16; 6]; {len(cloth[name])}] = {value};\n"
+for name in ("veil", "cutveil", "comboveil"):
+    value = json.dumps(cloth[name])
+    rs += f"#[rustfmt::skip]\npub(super) const {name.upper()}: [u16; {len(cloth[name])}] = {value};\n"
 for name in ("grip", "cutgrip", "combogrip"):
     value = json.dumps(cloth[name])
     rs += f"#[rustfmt::skip]\npub(super) const {name.upper()}: [[i16; 4]; {len(cloth[name])}] = {value};\n"
