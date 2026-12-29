@@ -1057,7 +1057,7 @@ impl Frame {
             sheet: Sheet::Moves,
             cell,
             size: Vec2::splat(192.),
-            cols: 10,
+            cols: 11,
             base: 41.,
             scale: pose.size * 1.2 * pose.stretch,
             swing,
@@ -1123,7 +1123,7 @@ pub(super) fn wielded(s: &Stage, pose: &Pose) -> (f32, Option<usize>) {
 fn front(cell: usize) -> bool {
     matches!(
         cell,
-        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191
+        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191 | 218
     )
 }
 
@@ -1132,9 +1132,9 @@ fn kind(cell: usize) -> u8 {
     match cell {
         0..=7 | 117..=140 => 0,
         8..=23 => 1,
-        24..=29 | 187..=191 | 197..=198 => 2,
+        24..=29 | 187..=191 | 197..=198 | 218..=219 => 2,
         30 | 31 => 3,
-        32..=37 => 4,
+        32..=37 | 214..=217 => 4,
         38..=53 => 5,
         54..=61 => 6,
         62..=69 => 7,
@@ -1147,18 +1147,16 @@ fn kind(cell: usize) -> u8 {
         159..=171 => 14,
         172..=174 => 15,
         175..=182 => 16,
+        STOWED..=213 => 18,
         _ => 17,
     }
 }
 
-/// 고리를 든 손.
-pub(super) struct Spot {
-    pub at: Vec2,
-    /// 줄을 쥔 손이 아니라 검을 쥔 손인가.
-    pub other: bool,
-}
+/// 매달린 채 검을 등에 메는 칸. 다음 여덟 칸은 빈 오른손으로 고리를 내민 몸이고, 바로 위에서
+/// 앞으로 40도씩 돈다.
+pub(super) const STOWED: usize = 205;
 /// 이 자세에서 고리를 들 손과, 남은 줄이 걸린 허리. 고리를 들 칸이 아니면 손은 없다.
-pub(super) fn lead(s: &Stage, pose: &Pose) -> (Option<Spot>, Vec2) {
+pub(super) fn lead(s: &Stage, pose: &Pose) -> (Option<Vec2>, Vec2) {
     let f = Frame::of(s, pose);
     let place = |at: Vec2| {
         let at = pose.foot + at * vec2(pose.face, 1.) * pose.stretch;
@@ -1172,15 +1170,10 @@ pub(super) fn lead(s: &Stage, pose: &Pose) -> (Option<Spot>, Vec2) {
         // 공중에서 돌아서는 동안에도 고리를 놓지 않는다.
         197 => Some(ABOUT[0]),
         198 => Some(ABOUT[1]),
+        206..=213 => Some(Vec2::from(cel_map::GLOVE[f.cell - STOWED])),
         _ => None,
     };
-    let spot = match fist {
-        Some(at) => Some((place(at), false)),
-        None => (f.sheet == Sheet::Moves && f.cell == 150)
-            .then(|| (Imprint::new(s, pose).anchors().0, true)),
-    };
-    let spot = spot.map(|(at, other)| Spot { at, other });
-    (spot, place(BELT))
+    (fist.map(place), place(BELT))
 }
 
 /// 목도리가 매달린 자리와 윗몸의 기울기.
@@ -1330,7 +1323,7 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 205),
+            (Sheet::Moves, 220),
             (Sheet::Arc, 51),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),
@@ -1714,7 +1707,7 @@ mod tests {
         frames.dedup();
         assert_eq!(frames, (101..117).collect::<Vec<_>>());
         let sheet = include_bytes!("../../../assets/hook/cels.png");
-        assert_eq!(&sheet[16..20], &1920u32.to_be_bytes());
+        assert_eq!(&sheet[16..20], &2112u32.to_be_bytes());
         assert!(frames.last().copied().unwrap() < painted_cell(8, 0));
     }
     #[test]

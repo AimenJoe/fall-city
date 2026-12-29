@@ -301,8 +301,8 @@ function render(k, f) {
     c.scale(2.4, 2.4);
     c.drawImage(
       sheets.cels,
-      (cell % 10) * 192,
-      Math.floor(cell / 10) * 192,
+      (cell % 11) * 192,
+      Math.floor(cell / 11) * 192,
       192,
       192,
       -96,

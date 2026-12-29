@@ -1,14 +1,14 @@
 //! 갈고리를 눌러 겨누는 동안의 몸짓. 고리를 꺼내 겨눈 쪽으로 들고, 떼면 그 자세에서 바로 던진다.
 //! 겨눈 쪽은 규칙의 답(`Stage::aim`)을 읽기만 한다. 규칙이 바뀌면 몸도 따라 바뀐다.
-use super::cel::{self, Spot};
+use super::cel::{self, STOWED};
 use crate::hook::{Rope, Stage};
 use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
 
 /// 꺼내는 데와 거두는 데 드는 틱.
 const DRAWN: u8 = 3;
-/// 줄을 쥔 채 겨눌 때, 다른 손에서 고리까지 늘어진 끈.
-const CORD: f32 = 12.;
+/// 매달려 겨누고 나서 등의 검을 다시 쥐는 칸. 자루를 잡고, 뒤로 뽑아, 아래로 내린다.
+const DRAW: [usize; 3] = [STOWED, 157, 158];
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Ready {
@@ -20,6 +20,13 @@ pub(super) struct Ready {
     turn: f32,
     was: f32,
     time: f32,
+    /// 매달린 채 고리를 내민 팔. 바로 위에서 앞으로 40도씩 돌고, 매달리지 않았으면 0이다.
+    arm: u8,
+    /// 검을 다시 쥐기까지 남은 틱.
+    draw: u8,
+    /// 앞 틱에 고리를 들었던 손과, 매달린 채 던진 틱에 바늘이 떠나는 손. 몸에서 잰 자리다.
+    hand: Option<Vec2>,
+    loosed: Option<Vec2>,
 }
 /// 고리를 그릴 자리.
 pub(super) struct Held {
@@ -33,15 +40,18 @@ pub(super) struct Held {
     pub belt: Vec2,
     /// 손과 허리 사이에 늘어진 줄이 처진 만큼.
     pub sag: f32,
-    /// 손에서 고리까지의 끈. 없으면 고리를 바로 쥐고 있다.
-    pub cord: bool,
+    /// 손에서 허리로 남은 줄이 이어지는가. 매달렸을 때는 다른 손이 줄을 쥐고 있어 없다.
+    pub coil: bool,
     /// 거두는 중이라 몸 뒤로 들어가는가.
     pub stowed: bool,
 }
 impl Ready {
     /// `free`는 두 손이 고리를 들 틈이 있는가다. 톡 치는 동안에는 자세를 바꾸지 않는다.
-    pub(super) fn step(&mut self, s: &Stage, free: bool) {
+    /// `hung`은 줄에 매달려 있으면 그 몸의 기울기다.
+    pub(super) fn step(&mut self, s: &Stage, free: bool, hung: Option<f32>) {
         self.time += 1.;
+        self.loosed = None;
+        self.draw = if free { self.draw.saturating_sub(1) } else { 0 };
         let rope = matches!(s.rope, Rope::Idle | Rope::Stuck { .. });
         if !(free && rope && s.focus.steady()) {
             let fired = matches!(s.rope, Rope::Fly { .. } | Rope::Yank { .. });
@@ -50,7 +60,11 @@ impl Ready {
                 _ if fired => 0,
                 _ => DRAWN,
             };
-            self.age = 0;
+            if self.arm > 0 {
+                self.draw = if free { DRAW.len() as u8 } else { 0 };
+                self.loosed = self.hand.filter(|_| fired);
+            }
+            (self.age, self.arm) = (0, 0);
             return;
         }
         let d = s.aim().at - s.hero.chest();
@@ -63,6 +77,25 @@ impl Ready {
         self.turn += near(goal - self.turn) * 0.5;
         self.age = self.age.saturating_add(1);
         self.back = 0;
+        self.arm = hung.map_or(0, |lean| self.point(s.hero.face, lean));
+    }
+    /// 고리를 내밀 팔. 두 칸의 사이에서 몸이 흔들려도 팔이 오가지 않는다.
+    fn point(&self, face: f32, lean: f32) -> u8 {
+        let d = Vec2::from_angle(self.turn) * vec2(face, 1.);
+        let a = (d.x.atan2(-d.y) - lean * face).to_degrees();
+        let near = |n: u8| ((a - f32::from(n) * 40. + 180.).rem_euclid(360.) - 180.).abs();
+        if self.arm > 0 && near(self.arm) < 27. {
+            return self.arm;
+        }
+        (1..=8).fold(1, |b, n| if near(n) < near(b) { n } else { b })
+    }
+    /// 이번 틱에 고리를 든 손을 적어 둔다.
+    pub(super) fn keep(&mut self, hand: Option<Vec2>) {
+        self.hand = hand;
+    }
+    /// 매달린 채 던진 틱에 바늘이 떠나는 손.
+    pub(super) fn loosed(&self) -> Option<Vec2> {
+        self.loosed
     }
     pub(super) fn on(&self) -> bool {
         self.age > 0
@@ -87,9 +120,14 @@ impl Ready {
             }
         })
     }
-    /// 줄에 매달린 채 겨누면 줄을 쥔 손은 그대로 두고, 검을 쥔 손을 앞으로 가져온다.
+    /// 줄에 매달린 채 겨누면 줄을 쥔 손은 그대로 두고, 검은 등에 메고 오른손으로 고리를 내민다.
     pub(super) fn hung(&self) -> Option<usize> {
-        self.on().then_some(150)
+        match (self.arm, self.age, self.draw) {
+            (0, _, 0) => None,
+            (0, _, left) => Some(DRAW[DRAW.len() - usize::from(left)]),
+            (_, 1, _) => Some(STOWED),
+            (arm, ..) => Some(STOWED + usize::from(arm)),
+        }
     }
     /// 땅에 서서 겨누는 동안에도 숨을 쉰다.
     pub(super) fn breath(&self, ground: bool, alpha: f32) -> f32 {
@@ -99,8 +137,8 @@ impl Ready {
             1.
         }
     }
-    /// 손에 든 고리. `spot`은 그 칸에서 고리를 든 손이다.
-    pub(super) fn held(&self, spot: Option<Spot>, belt: Vec2, alpha: f32) -> Option<Held> {
+    /// 손에 든 고리. `hand`는 그 칸에서 고리를 든 손이다.
+    pub(super) fn held(&self, hand: Option<Vec2>, belt: Vec2, alpha: f32) -> Option<Held> {
         let t = self.time + alpha;
         if !self.on() {
             // 거둔 고리는 허리로 돌아간다.
@@ -112,19 +150,19 @@ impl Ready {
                 size: left,
                 belt,
                 sag: 0.,
-                cord: false,
+                coil: false,
                 stowed: true,
             });
         }
-        let Spot { at: hand, other } = spot?;
+        let hand = hand?;
         let k = ((f32::from(self.age) - 1. + alpha) / f32::from(DRAWN)).min(1.);
         let k = k * k * (3. - 2. * k);
-        // 고리가 손에서 천천히 까딱인다. 끈에 달린 고리는 조금 더 크게 흔들린다.
-        let sway = if other { 0.17 } else { 0.08 } * (t * 0.21).sin();
+        // 고리가 손에서 천천히 까딱인다.
+        let sway = 0.08 * (t * 0.21).sin();
         let turn = self.was + near(self.turn - self.was) * alpha + sway;
         // 손에서 자라듯 나온다. 고리는 처음부터 쥔 손에 있다.
         let size = 0.45 + 0.55 * k;
-        let far = if other { CORD * k } else { 0. } + 33. * size;
+        let far = 33. * size;
         Some(Held {
             hand,
             tip: hand + Vec2::from_angle(turn) * far,
@@ -132,7 +170,7 @@ impl Ready {
             size,
             belt,
             sag: 13. + 3. * (t * 0.13).sin(),
-            cord: other,
+            coil: self.arm == 0,
             stowed: false,
         })
     }
@@ -171,7 +209,7 @@ mod tests {
         let mut r = Ready::default();
         for t in 0..3 {
             press(&mut s, Vec2::X, t);
-            r.step(&s, true);
+            r.step(&s, true, None);
             assert!(!r.on() && r.cell(&s, 0, None).is_none());
         }
     }
@@ -179,36 +217,31 @@ mod tests {
     fn the_hand_follows_the_rule_and_puts_the_hook_away() {
         let (mut s, mut r) = aiming(Vec2::X);
         for _ in 0..12 {
-            r.step(&s, true);
+            r.step(&s, true, None);
         }
         let d = s.aim().at - s.hero.chest();
         assert!(near(r.turn - d.y.atan2(d.x)).abs() < 0.02);
         assert_eq!(r.cell(&s, 0, None), Some(100));
         // 겨누는 동안에도 고리는 조금씩 흔들린다.
-        let spot = || {
-            Some(Spot {
-                at: Vec2::ZERO,
-                other: false,
-            })
-        };
+        let spot = || Some(Vec2::ZERO);
         let a = r.held(spot(), Vec2::ZERO, 0.).unwrap().turn;
         let b = r.held(spot(), Vec2::ZERO, 1.).unwrap().turn;
         assert!(a != b && (a - b).abs() < 0.05);
         // 다른 몸짓이 끼어들면 고리는 몸 뒤로 들어간다.
-        r.step(&s, false);
+        r.step(&s, false, None);
         assert!(!r.on() && r.held(None, Vec2::ZERO, 0.).unwrap().stowed);
         for _ in 0..DRAWN {
-            r.step(&s, false);
+            r.step(&s, false, None);
         }
         assert!(r.held(None, Vec2::ZERO, 0.).is_none());
         // 던지면 거두지 않는다.
-        r.step(&s, true);
+        r.step(&s, true, None);
         let aim = s.aim();
         s.rope = Rope::Fly {
             tip: s.hero.chest(),
             aim,
         };
-        r.step(&s, true);
+        r.step(&s, true, None);
         assert!(r.held(None, Vec2::ZERO, 0.).is_none());
     }
 }

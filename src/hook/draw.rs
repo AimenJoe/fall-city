@@ -1265,9 +1265,13 @@ impl Show {
         }
         let free = h.holding.is_none() && h.swing.is_none() && h.thrown == 0 && h.down == 0;
         let hurt = h.hurt > 40 || self.recoil > 0 || self.tossed > 0;
-        self.aims.step(s, free && !hurt && self.dash.1 == 0);
+        let hung = cel::hangs(s, &self.footing).then_some(self.sway);
+        self.aims.step(s, free && !hurt && self.dash.1 == 0, hung);
         let cell = cel::wielded(s, &self.bare(s, 1.)).1;
-        if let wield::Way::Stride(c) = self.wield.step(&s.rope, cell.filter(|_| free && !hurt)) {
+        if let wield::Way::Stride(c) =
+            self.wield
+                .step(&s.rope, cell.filter(|_| free && !hurt), h.face)
+        {
             self.travel = HAUL * ((c - 101) as f32 * 2. + 0.5) / 32.;
         }
         let body = cel::Body::of(s, &self.bare(s, 1.));
@@ -1281,7 +1285,9 @@ impl Show {
         self.bridge(s);
         let pose = self.stance(s, 1.);
         let (turn, cell) = cel::wielded(s, &pose);
-        self.wield.keep(turn, matches!(cell, Some(8..=23)));
+        self.wield.keep(turn, matches!(cell, Some(8..=23)), h.face);
+        let glove = cel::lead(s, &pose).0;
+        self.aims.keep(glove.map(|p| p - h.at));
         self.clasp *= 0.6;
         if let (Some(at), Some(_)) = (self.yanked, h.holding) {
             self.clasp = (at - cel::grasp(s, &pose)).clamp_length_max(70.) * 0.7;
@@ -1765,8 +1771,8 @@ impl Show {
         let held = self.held(s, alpha);
         match &held {
             Some(h) if h.stowed => self.hook(h),
-            Some(h) => self.coil(h),
-            None => {}
+            Some(h) if h.coil => self.coil(h),
+            _ => {}
         }
         self.hero(s, alpha);
         if over {
@@ -2269,12 +2275,6 @@ impl Show {
     }
     /// 손에 든 바늘. 몸 앞에 그린다.
     fn hook(&self, h: &ready::Held) {
-        if h.cord {
-            let ring = h.tip + Vec2::from_angle(h.turn).rotate(RING * h.size);
-            for (w, c) in [(6.5, INK), (3.4, THREAD)] {
-                draw_line(h.hand.x, h.hand.y, ring.x, ring.y, w, c);
-            }
-        }
         self.part(
             sheet::NEEDLE,
             h.tip,
@@ -2322,8 +2322,14 @@ impl Show {
             Rope::Fly { tip, aim } => {
                 // 규칙의 바늘은 가슴에서 나간다. 첫 틱에 아직 손보다 뒤에 있으면 손끝에 겨눈 쪽으로 놓는다.
                 let d = (aim.at - from).normalize_or_zero();
-                let short = 34. - (tip - from).dot(d);
-                (if short > 0. { from + d * 34. } else { tip }, 0.)
+                let at = mix(s.hero.was, s.hero.at, alpha);
+                let tip = match self.aims.loosed() {
+                    // 매달린 채 던지면 바늘은 줄을 쥔 손이 아니라 내밀던 손에서 떠난다.
+                    Some(hand) => at + hand + (aim.at - at - hand).normalize_or_zero() * 34.,
+                    None if (tip - from).dot(d) < 34. => from + d * 34.,
+                    None => tip,
+                };
+                (tip, 0.)
             }
             Rope::Back { tip } => (tip, 0.),
             Rope::Yank { foe, .. } => {
@@ -2775,11 +2781,13 @@ impl Show {
             legs: self.legs.frame,
             turn: None,
             hold: cel::hold(s, &self.footing),
-            held: cel::held_cell(&self.footing).or(self
-                .aims
-                .hung()
-                .or(passing.filter(|c| *c > 146))
-                .filter(|_| cel::hangs(s, &self.footing))),
+            held: cel::held_cell(&self.footing)
+                .map(|c| self.wield.arm(c))
+                .or(self.aims.hung().or(passing).filter(|c| match c {
+                    101..=116 => false,
+                    214..=217 => cel::hold(s, &self.footing) == cel::Hold::Reach,
+                    _ => cel::hangs(s, &self.footing),
+                })),
             stride,
             face: fall.map_or(h.face, |f| f.face),
             own,

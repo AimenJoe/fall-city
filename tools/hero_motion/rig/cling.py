@@ -8,6 +8,9 @@ SWINGS = 6
 CUTS = 12
 # Tick of each cut cell. The arm crosses the front on the first live tick.
 AGES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 16]
+# The sword waits on the back while the right hand holds the next hook out. The glove on
+# the hilt comes first, then the arm round the clock from straight up, forwards first.
+READY = [None] + [40 * n for n in range(1, 9)]
 
 
 def foot(hip, swing, reach, point):
@@ -17,9 +20,10 @@ def foot(hip, swing, reach, point):
 
 
 def cling(i):
-    cut = AGES[i - SWINGS] if i >= SWINGS else None
+    ready = i - SWINGS - CUTS if i >= SWINGS + CUTS else None
+    cut = AGES[i - SWINGS] if ready is None and i >= SWINGS else None
     # 0 swings backwards with the boots thrown ahead, 1 rushes forward.
-    u = 0.46 if cut is not None else i / (SWINGS - 1)
+    u = i / (SWINGS - 1) if i < SWINGS else 0.46
     kick = 0
     arm = 214 + 10 * u
     twist = 0
@@ -31,6 +35,11 @@ def cling(i):
         )
         twist = herm(cut, [(0, 0), (2, -26), (4, 34), (7, 21), (16, 0)])
         kick = herm(cut, [(0, 0), (2, -13), (4, 24), (8, 11), (16, 0)])
+    look = 0
+    if ready:
+        arm = READY[ready]
+        twist = 30 * sin(rad(arm))
+        look = -9 * cos(rad(arm))
     root = V((-0.02, 0, 0.86))
     lean = -9 + 24 * u + 0.3 * kick
     C = (
@@ -42,7 +51,7 @@ def cling(i):
     B = {
         "Chest": C,
         "Pelvis": T(root) @ Y(lean) @ Z(-12 + 0.4 * twist),
-        "Helm": at(C @ V((0.038, 0, 0.583)), -14 + 0.2 * twist, lean * 0.35 - 7),
+        "Helm": at(C @ V((0.038, 0, 0.583)), -14 + 0.2 * twist, lean * 0.35 - 7 + look),
     }
     trail = 31 - 69 * u - kick
     for j, swing, reach, point in [
@@ -56,13 +65,18 @@ def cling(i):
             target = V((0.07, 0.05, 1.95))
             pole = V((0.8, 1, -0.2))
             turn = (0, -90, 0)
+        elif ready == 0:
+            # On the hilt behind the shoulder, where a throw also draws it from.
+            target = shoulder + V((-0.2, 0.05, 0.13))
+            pole = V((-0.5, -0.8, 0.5))
+            turn = (0, 200, 24)
         else:
             a = rad(arm)
             way = V((sin(a), 0, cos(a)))
-            target = shoulder + way * (0.69 if cut is not None else 0.56)
+            target = shoulder + way * (0.56 if i < SWINGS else 0.69)
             target.y -= 0.07
             pole = V((-0.5, -0.8, -0.6))
-            turn = (0, arm - 90 - (0 if cut is not None else 26), 90 if cut is None else 24)
+            turn = (0, arm - 90 - (26 if i < SWINGS else 0), 90 if i < SWINGS else 24)
         elbow, wrist = bend(shoulder, target, pole, 0.319, 0.398)
         if j > 0:
             assert (target - wrist).length < 0.001, (i, (target - shoulder).length)
