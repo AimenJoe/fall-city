@@ -102,6 +102,8 @@ pub const SPRING: u8 = 6;
 pub const FALL: u8 = 36;
 /// 다 누운 이 틱부터 공격이나 점프를 새로 누르면 바로 거점에서 선다. 그 누름은 일어나는 데 쓰고 버린다.
 pub const LAID: u8 = 25;
+/// 공중에서 쓰러지면 떨어지는 만큼 늦게 눕는다. 바닥까지 이 높이마다 한 틱씩 늦춘다.
+pub const SINK: f32 = 24.;
 
 /// 갈고리 구간의 수치. 길이는 화면 단위(한 칸 40), 시간은 틱(1/60초)이다.
 #[derive(Clone, Copy, Debug, PartialEq)]
