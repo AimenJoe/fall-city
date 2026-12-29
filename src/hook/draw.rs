@@ -1803,7 +1803,10 @@ impl Show {
                     Tile::Slab => {
                         self.cell(sheet::STONE, c, at, color_u8!(255, 244, 214, 255));
                     }
-                    Tile::Stone => self.cell(sheet::STONE, c, at, color_u8!(196, 206, 216, 255)),
+                    Tile::Stone => {
+                        let (off, tone) = self.worn(s, c);
+                        self.cell(sheet::STONE, c, at + off, tone);
+                    }
                     Tile::Brick => self.cell(sheet::BRICK, c, at, color_u8!(214, 206, 206, 255)),
                 }
                 if !t.blocks() {

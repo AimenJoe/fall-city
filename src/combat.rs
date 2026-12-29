@@ -220,6 +220,7 @@ impl World {
                 }
             }
         }
+        let mut burst = vec![];
         for i in 0..self.enemies.len() {
             let e = &self.enemies[i];
             if e.hp == 0 || !e.flung() {
@@ -271,6 +272,16 @@ impl World {
             );
             self.events.push(Event::Hit);
             self.freeze = self.freeze.max(4);
+            burst.push(vec2(b.mid(), b.y + b.h / 2.));
+        }
+        // 도시의 벽돌은 던진 적에 터진다.
+        if self.line.ruin.is_none() {
+            return;
+        }
+        for at in burst {
+            for bell in self.line.blast(at, 78.) {
+                self.line.toll(bell);
+            }
         }
     }
     pub fn resolve_combat(&mut self, t: Tuning) {

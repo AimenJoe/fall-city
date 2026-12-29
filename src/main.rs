@@ -235,6 +235,8 @@ async fn main() {
 mod motion_tests;
 
 #[cfg(test)]
+mod crumble_tests;
+#[cfg(test)]
 mod golden;
 #[cfg(test)]
 mod open_tests;

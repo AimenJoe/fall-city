@@ -9,7 +9,7 @@
 | 층 | 어디 | 하는 일 |
 |---|---|---|
 | 표 | `scene.rs`, `route.rs`의 `Room::spec`, `enemy.rs`의 `Kind::spec`·`Pattern::timing`, `tuning.rs` | 장면, 방, 적, 수치 |
-| 규칙 | `world.rs`, `route.rs`, `combat.rs`, `player.rs`, `enemy.rs`, `echo.rs`, `collision.rs`, `ground.rs`, `hook/`의 `mod`·`city`·`focus`·`foe`·`map` | 고정 틱 하나를 계산하고 사건을 낸다 |
+| 규칙 | `world.rs`, `route.rs`, `combat.rs`, `player.rs`, `enemy.rs`, `echo.rs`, `collision.rs`, `ground.rs`, `hook/`의 `mod`·`city`·`crumble`·`debris`·`focus`·`foe`·`map` | 고정 틱 하나를 계산하고 사건을 낸다 |
 | 입력 | `input.rs`, `interface.rs`의 터치 | 장치를 `Actions`로 바꾼다 |
 | 앱 | `main.rs`, `save.rs`, `sfx.rs`, `hook/play.rs`, `hook/sound.rs` | 틱을 돌리고, 저장하고, 사건을 듣는다 |
 | 그리기 | `view.rs`, `art.rs`, `interface.rs`, `hook/draw/` | 월드를 읽어 그린다 |

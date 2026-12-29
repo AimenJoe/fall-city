@@ -393,7 +393,7 @@
 420 City 134.43 1001.52 -4.22 -4.59 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt32 0 0 9 | Patrol/Approach/Free/Swipe hp4 599.10 2112.00 | 790531
 480 City 331.00 833.61 0.00 -15.49 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt36 0 0 10 | Patrol/Approach/Free/Swipe hp4 650.70 2112.00 | 868229
 540 City 631.88 814.45 2.50 -7.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt43 0 0 12 | Patrol/Approach/Free/Swipe hp4 702.30 2112.00, Leaper/Approach/Free/Swipe hp4 1514.16 2118.00 | 946215
-600 City 474.12 733.00 1.94 6.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt46 0 0 13 | Patrol/Approach/Free/Swipe hp4 753.89 2112.00 | 1024976
+600 City 531.37 872.00 0.00 0.00 hp6 chain1 atCity | [0, 0, 0, 0, 0, 0] felt50 0 0 13 | Patrol/Approach/Free/Swipe hp4 753.89 2112.00 | 1030822
 # room A Roam Sword
 60 A 376.10 432.00 2.92 0.00 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 |  | 37820
 120 A 728.97 393.20 4.50 9.50 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 |  | 90919

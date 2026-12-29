@@ -2,6 +2,8 @@
 //! 규칙만 있고 그리지 않는다. 그리기는 draw.rs, 소리는 sound.rs.
 mod cel_map;
 mod city;
+pub mod crumble;
+mod debris;
 mod draw;
 pub(crate) use draw::{air, Imprint, Show};
 #[cfg(test)]
@@ -214,15 +216,12 @@ pub const HP: u8 = 5;
 #[derive(Clone, Debug)]
 pub struct Slab {
     pub at: Vec2,
-    #[cfg(test)]
     pub was: Vec2,
     pub size: Vec2,
-    #[cfg(test)]
     pub v: f32,
     pub falling: bool,
     pub landed: bool,
     cells: Vec<Cell>,
-    #[cfg(test)]
     hit: bool,
 }
 #[derive(Clone, Debug)]
@@ -241,6 +240,8 @@ pub struct Stage {
     pub foes: Vec<Foe>,
     pub slabs: Vec<Slab>,
     pub bells: Vec<Bell>,
+    /// 도시에서만 있다. 떠 있는 돌이 어디까지 금이 갔는가.
+    pub ruin: Option<crumble::Ruin>,
     pub events: Vec<Event>,
     pub ticks: u64,
     /// 첫 움직임부터 세 종을 울릴 때까지.
@@ -291,15 +292,12 @@ impl Stage {
                 let at = vec2(x as f32, y as f32) * TILE;
                 slabs.push(Slab {
                     at,
-                    #[cfg(test)]
                     was: at,
                     size: vec2((x1 - x + 1) as f32, (y1 - y + 1) as f32) * TILE,
-                    #[cfg(test)]
                     v: 0.,
                     falling: false,
                     landed: false,
                     cells,
-                    #[cfg(test)]
                     hit: false,
                 });
             }
@@ -318,6 +316,7 @@ impl Stage {
             foes,
             slabs,
             bells: bells.collect(),
+            ruin: None,
             events: vec![],
             ticks: 0,
             #[cfg(test)]

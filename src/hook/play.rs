@@ -44,6 +44,7 @@ impl Play {
             }
         }
         self.show.tick(s);
+        self.show.crumbs(s);
         w.echo.paint(self.show.imprint(s));
     }
     #[cfg(target_arch = "wasm32")]

@@ -54,6 +54,14 @@ impl Echo {
     pub fn ready(&self) -> bool {
         self.history.len() == DELAY && self.replay.is_empty()
     }
+    /// 남긴 자취나 되짚는 길이 이 네모(왼쪽 위, 오른쪽 아래)를 지나는가.
+    pub fn passes(&self, low: macroquad::math::Vec2, high: macroquad::math::Vec2) -> bool {
+        // 그림의 키만큼 머리 위까지 본다.
+        let area = Aabb::new(low.x, low.y, high.x - low.x, high.y - low.y + 14.);
+        let back = self.rewind.iter().flat_map(|r| &r.poses);
+        let mut all = self.history.iter().chain(back);
+        all.any(|p| p.body.overlaps(area))
+    }
     pub fn rewind(&self) -> Option<&Rewind> {
         self.rewind.as_ref()
     }

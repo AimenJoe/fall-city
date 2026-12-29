@@ -414,19 +414,7 @@ impl Stage {
         let rush = self.hero.v.length() > T.rush;
         let id = self.hero.swing_id;
         let mid = self.hero.at + BODY * 0.5;
-        // 벽돌은 겨눈 쪽만 판다. 빠르게 날면 지나는 쪽을 뚫는다.
-        let dir = if rush {
-            self.hero.v.normalize()
-        } else {
-            self.hero.swing_dir
-        };
-        let dig = if dir.y.abs() > dir.x.abs() {
-            vec2(BODY.x + 14., 56.)
-        } else {
-            vec2(56., BODY.y + 6.)
-        };
-        let reach = if rush { 40. } else { 34. };
-        self.dig(mid + dir * reach - dig * 0.5, dig, 9.);
+        self.carve();
         let overlap = |p: Vec2, s: Vec2| {
             at.x < p.x + s.x && at.x + size.x > p.x && at.y < p.y + s.y && at.y + size.y > p.y
         };
@@ -518,146 +506,6 @@ impl Stage {
             self.events.push(Event::Win);
         }
     }
-    /// 네모에 `edge`보다 깊이 걸친 벽돌을 부순다.
-    pub(super) fn dig(&mut self, at: Vec2, size: Vec2, edge: f32) -> bool {
-        let e = Vec2::splat(edge);
-        let mut any = false;
-        for c in Map::cover(at + e, size - e * 2.) {
-            if self.map.get(c) == Tile::Brick {
-                self.map.set(c, Tile::Air);
-                self.events.push(Event::Brick(c.mid()));
-                any = true;
-            }
-        }
-        any
-    }
-    pub(super) fn blast(&mut self, at: Vec2, r: f32) {
-        for c in Map::cover(at - Vec2::splat(r), Vec2::splat(r * 2.)) {
-            if (c.mid() - at).length() > r {
-                continue;
-            }
-            match self.map.get(c) {
-                Tile::Brick => {
-                    self.map.set(c, Tile::Air);
-                    self.events.push(Event::Brick(c.mid()));
-                }
-                Tile::Crack => self.collapse(c),
-                _ => {}
-            }
-        }
-        for i in 0..self.bells.len() {
-            if (self.bells[i].at - at).length() < r + 20. {
-                self.ring(i);
-            }
-        }
-    }
-    pub(super) fn slabs_tick(&mut self) {
-        for k in 0..self.slabs.len() {
-            if !self.slabs[k].falling {
-                continue;
-            }
-            let (at, size) = (self.slabs[k].at, self.slabs[k].size);
-            let v = (self.slabs[k].v + 0.75).min(18.);
-            self.slabs[k].v = v;
-            let next = at + vec2(0., v);
-            let inside = |p: Vec2, s: Vec2| {
-                p.x < next.x + size.x
-                    && p.x + s.x > next.x
-                    && p.y < next.y + size.y
-                    && p.y + s.y > at.y
-            };
-            for i in 0..self.foes.len() {
-                if self.foes[i].solid() && inside(self.foes[i].at, self.foes[i].size()) {
-                    self.freeze = self.freeze.max(4);
-                    self.burst(i);
-                }
-            }
-            for i in 0..self.bells.len() {
-                if inside(self.bells[i].at - Vec2::splat(20.), Vec2::splat(40.)) {
-                    self.ring(i);
-                }
-            }
-            if self.hero.down == 0 && !self.slabs[k].hit && inside(self.hero.at, BODY) {
-                self.slabs[k].hit = true;
-                self.hurt(next + size * 0.5);
-            }
-            // 벽돌은 뚫고, 돌에 닿으면 멈춰 파이는 돌무더기가 된다.
-            let (mut stone, mut brick) = (false, vec![]);
-            for c in Map::cover(vec2(next.x, at.y), size + vec2(0., v)) {
-                match self.map.get(c) {
-                    Tile::Brick => brick.push(c),
-                    Tile::Stone | Tile::Slab => stone = true,
-                    _ => {}
-                }
-            }
-            if !brick.is_empty() {
-                for c in brick {
-                    self.map.set(c, Tile::Air);
-                    self.events.push(Event::Brick(c.mid()));
-                }
-                self.slabs[k].v *= 0.86;
-                self.events.push(Event::Crash(next + size * 0.5, 0.4));
-            }
-            if next.y > self.map.size().y + 300. {
-                self.slabs[k].falling = false;
-                self.slabs[k].landed = true;
-                continue;
-            }
-            if !stone {
-                self.slabs[k].at = next;
-                continue;
-            }
-            let row = (at.y / TILE).round();
-            let y = [row + 1., row, row - 1.]
-                .into_iter()
-                .find(|y| {
-                    Map::cover(vec2(at.x, y * TILE), size)
-                        .all(|c| !matches!(self.map.get(c), Tile::Stone | Tile::Slab))
-                })
-                .unwrap_or(row);
-            let rest = vec2(at.x, y * TILE);
-            self.slabs[k].at = rest;
-            self.slabs[k].falling = false;
-            self.slabs[k].landed = true;
-            for c in Map::cover(rest, size) {
-                if self.map.get(c) == Tile::Air {
-                    self.map.set(c, Tile::Brick);
-                }
-            }
-            self.events
-                .push(Event::Crash(rest + size * vec2(0.5, 1.), 1.));
-            for i in 0..self.foes.len() {
-                let p = self.foes[i].at;
-                if self.foes[i].solid() && !self.map.free(p, self.foes[i].size()) {
-                    self.burst(i);
-                }
-            }
-            self.unstick();
-        }
-    }
-    /// 돌무더기에 묻히면 가장 가까운 빈자리로 꺼낸다.
-    pub(super) fn unstick(&mut self) {
-        if self.map.free(self.hero.at, BODY) {
-            return;
-        }
-        for r in 1..60 {
-            for (x, y) in [
-                (0., -1.),
-                (1., 0.),
-                (-1., 0.),
-                (1., -1.),
-                (-1., -1.),
-                (0., 1.),
-            ] {
-                let p = self.hero.at + vec2(x, y) * r as f32 * 8.;
-                if self.map.free(p, BODY) {
-                    self.hero.at = p;
-                    self.hero.was = p;
-                    return;
-                }
-            }
-        }
-    }
     /// 적이 부서진다. 던진 적이면 둘레의 벽돌도 함께 터진다.
     pub(super) fn burst(&mut self, i: usize) {
         let f = &mut self.foes[i];
@@ -669,7 +517,21 @@ impl Stage {
         }
         self.events.push(Event::Burst(p, big));
         if flung {
-            self.blast(p, 78.);
+            for b in self.blast(p, 78.) {
+                self.ring(b);
+            }
+        }
+    }
+    pub(super) fn slabs_tick(&mut self) {
+        let blow = self.slabs_fall();
+        for i in blow.crushed {
+            self.burst(i);
+        }
+        for i in blow.rung {
+            self.ring(i);
+        }
+        if let Some(from) = blow.hurt {
+            self.hurt(from);
         }
     }
 }

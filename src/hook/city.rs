@@ -25,10 +25,10 @@ impl Stage {
         s
     }
     /// 문 없이 이어진 도시. 들어설 때 한 번 다 읽고, 안에서는 다시 읽지 않는다.
-    /// 금 간 기둥은 무너지는 규칙이 들어올 때까지 성한 돌로 선다.
     pub fn city() -> Self {
-        let mut s = Self::with(&include_str!("open.txt").replace('x', "#"));
+        let mut s = Self::with(include_str!("open.txt"));
         s.foes.clear();
+        s.ruin = Some(super::crumble::Ruin::new(&s.map));
         s
     }
     /// 발치에 가까이 온 종.
@@ -149,6 +149,64 @@ impl Stage {
     }
 }
 impl World {
+    /// 도시가 부서지고 무너지는 한 틱. 몸과 적과 줄이 모두 움직인 뒤에 부른다.
+    pub fn crumble(&mut self, t: Tuning) {
+        let s = &mut self.line;
+        let Some(mut ruin) = s.ruin.take() else {
+            return;
+        };
+        for q in &mut s.slabs {
+            q.was = q.at;
+        }
+        let away = self.echo.rewind().is_some();
+        if let Some(b) = self.player.strike(t).filter(|_| !away) {
+            s.carve();
+            let edge = Map::cover(vec2(b.x, b.y), vec2(b.w, b.h));
+            if let Some(c) = edge.into_iter().find(|&c| s.map.get(c) == Tile::Crack) {
+                s.collapse(c);
+            }
+        }
+        let echo = &self.echo;
+        let blow = ruin.tick(s, away, &|a, b| echo.passes(a, b));
+        let blow = blow.with(s.slabs_fall());
+        s.ruin = Some(ruin);
+        for i in blow.rung {
+            s.toll(i);
+        }
+        for i in blow.crushed {
+            let e = &mut self.enemies[i];
+            if e.hp > 0 {
+                e.hp = 0;
+                s.events.push(Event::Burst(s.foes[i].mid(), !e.light()));
+            }
+        }
+        let p = &mut self.player;
+        if blow.hurt.is_some_and(|at| p.hurt_by(at.x)) {
+            s.rope = Rope::Idle;
+            self.events.push(crate::world::Event::Hurt);
+            self.freeze = self.freeze.max(4);
+        } else if let Some(v) = blow.toss {
+            p.lift(v);
+        }
+        self.freeze = self.freeze.max(std::mem::take(&mut self.line.freeze));
+        self.unbury();
+    }
+    /// 돌무더기가 덮쳤거나, 되짚어 간 자리가 막혔으면 가장 가까운 빈자리로 꺼낸다.
+    pub fn unbury(&mut self) {
+        let s = &mut self.line;
+        let b = &mut self.player.body;
+        if s.ruin.is_none() {
+            return;
+        }
+        let at = vec2(b.mid() - BODY.x / 2., b.bottom() - BODY.y);
+        if s.map.free(at, BODY) {
+            return;
+        }
+        s.hero.at = at;
+        s.unstick();
+        b.x = s.hero.at.x + (BODY.x - b.w) / 2.;
+        b.y = s.hero.at.y + BODY.y - b.h;
+    }
     /// 화면 한 장만큼 갈고리의 손을 읽고, 그동안 세상이 갈 시간을 돌려준다.
     pub fn heed(&mut self, a: &Actions, dt: f32, cut: bool) -> f32 {
         if cut {

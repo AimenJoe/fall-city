@@ -131,8 +131,10 @@ impl World {
             self.line.ticks = self.ticks;
             self.line
                 .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
+            self.crumble(t);
             return;
         }
+        self.unbury();
         let mut a = self.pending;
         self.pending = Actions::default();
         // Cross only a one-way ledge, never the floor or a wall.
@@ -169,6 +171,7 @@ impl World {
         self.line
             .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
         self.line.rest(stood);
+        self.crumble(t);
         if self.route.active() {
             if self.player.hp > 0 {
                 self.travel(a, steer);
