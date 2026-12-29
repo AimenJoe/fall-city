@@ -30,6 +30,8 @@ mod open_tests;
 #[cfg(test)]
 mod pilot;
 #[cfg(test)]
+mod roam_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod wing_tests;

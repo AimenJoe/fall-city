@@ -8,8 +8,8 @@ use crate::{
     tuning::Tuning,
     world::World,
 };
-struct Live {
-    w: World,
+pub(super) struct Live {
+    pub(super) w: World,
     latch: Latch,
     acc: f32,
     left: u32,
@@ -17,8 +17,11 @@ struct Live {
 }
 impl Live {
     fn new(scenario: usize) -> Self {
+        Self::of(Scene::ALL[scenario])
+    }
+    pub(super) fn of(scene: Scene) -> Self {
         Self {
-            w: World::new(Scene::ALL[scenario]),
+            w: World::new(scene),
             latch: Latch::default(),
             acc: 0.,
             left: 0,
@@ -46,7 +49,7 @@ impl Live {
         self.w.ticks - from
     }
     /// `press`를 주면 그만큼 누르고 있기 시작한다.
-    fn go(&mut self, stick: Vec2, press: Option<u32>, more: Actions) -> u64 {
+    pub(super) fn go(&mut self, stick: Vec2, press: Option<u32>, more: Actions) -> u64 {
         self.left = press.unwrap_or(self.left);
         let held = self.left > 0;
         self.left = self.left.saturating_sub(1);

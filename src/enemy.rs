@@ -185,6 +185,7 @@ impl Enemy {
         e.body.x -= e.body.w * 0.5;
         e.body.y = foot.y - e.body.h;
         e.floor = foot.y;
+        e.roost = e.body.y;
         e
     }
     pub fn squad(foes: &[(Kind, f32)]) -> Vec<Self> {
@@ -409,6 +410,7 @@ impl Enemy {
         if self.vy > 0. && ground.stands(&self.body) && ground.brink(&self.body, self.vx.signum()) {
             self.vx = 0.;
         }
+        let (was, lift) = (self.body.y, self.vy);
         let hit = ground.carry(&mut self.body, vec2(self.vx, self.vy));
         if hit.0 {
             self.vx = 0.;
@@ -418,6 +420,10 @@ impl Enemy {
         }
         if hit.1 {
             self.vy = 0.;
+        }
+        // 제 높이로 돌아가는 길이 돌에 막히면 거기서 난다.
+        if self.kind == Kind::Flyer && lift != 0. && self.body.y == was {
+            self.roost = self.body.y;
         }
         shot
     }
