@@ -1,6 +1,7 @@
 //! 도시의 지도. 가 본 곳만 보이고, 지금 자리와 종을 모양으로 가른다.
 //! 칸을 찍지 않고 윤곽을 화면의 화소에 맞춰 그리므로 어느 화면에서나 또렷하다.
 use super::{
+    board::{Facts, Loom, Mark, Part, Tone},
     pen::{bow, Pen},
     *,
 };
@@ -23,7 +24,7 @@ const NIGHT: Color = color_u8!(5, 15, 26, 255);
 const HORIZON: f32 = STREET + 6.;
 const LINE: Color = color_u8!(226, 232, 226, 255);
 /// 동네 이름과, 이름을 놓는 칸.
-const TOWNS: [(&str, [f32; 2]); 6] = [
+pub(super) const TOWNS: [(&str, [f32; 2]); 6] = [
     ("거리", [25., 44.5]),
     ("다리", [72., 48.6]),
     ("종탑", [120.5, 52.]),
@@ -78,6 +79,69 @@ pub fn quarter(at: Vec2) -> &'static str {
         138..196 => "기둥집",
         _ => "벽돌집",
     }
+}
+/// 지도 위의 이름. 자리를 못 찾으면 번호를 찍고 풀이에 적는다.
+pub(super) enum Label {
+    Here(Pane<Part>),
+    Listed(Vec2),
+}
+/// 아는 동네의 이름을 지도 `frame` 안에, 종과 서로를 비켜 놓는다. `near`는 크게 볼 때의 배율과 가운데 칸이다.
+/// 가장자리에 걸린 이름은 안으로 당겨 잘리지 않게 한다.
+pub(super) fn labels(
+    f: &Facts,
+    m: &Loom,
+    frame: Rect,
+    near: Option<(f32, Vec2)>,
+) -> Vec<(usize, Label)> {
+    let (zoom, mid) = near.unwrap_or((1., f.town * 0.5));
+    let s = frame.w / f.town.x * zoom;
+    let at = |p: Vec2| frame.center() + (p - mid) * s;
+    let size = if near.is_some() { 24 } else { 18 };
+    let known = TOWNS.iter().enumerate().filter(|(i, _)| f.news.towns[*i]);
+    let known = known.filter(|(_, t)| frame.contains(at(t.1.into())));
+    let all: Vec<_> = known
+        .map(|(i, (name, p))| {
+            let node = m.text(name, Type::serif(size), Part::Say(Tone::Cream));
+            let node = Node::Cell {
+                least: Vec2::ZERO,
+                pad: Pad::even(16., 0.),
+                side: Side::Middle,
+                tag: Part::Blank,
+                body: Box::new(node),
+            };
+            let wide = node.natural(m.ruler).min(frame.w);
+            let pane = Pane::whole(&node, Vec2::ZERO, wide, m.ruler);
+            (i, at((*p).into()), pane)
+        })
+        .collect();
+    let wishes: Vec<_> = all
+        .iter()
+        .map(|(_, p, pane)| {
+            let half = pane.size() * 0.5;
+            let (lo, hi) = (frame.point() + half, frame.point() + frame.size() - half);
+            (p.max(lo).min(hi.max(lo)), pane.size())
+        })
+        .collect();
+    let r = if near.is_some() { 13. } else { 9. };
+    let bells: Vec<Rect> = f
+        .news
+        .bells
+        .iter()
+        .map(|&b| at(b))
+        .filter(|&b| frame.contains(b))
+        .map(|b| Rect::new(b.x - r, b.y - r, 2. * r, 2. * r))
+        .collect();
+    let spots = scatter(&wishes, frame, &bells, 60.);
+    let spots = all.into_iter().zip(spots);
+    spots
+        .map(|((i, p, pane), spot)| {
+            let label = match spot {
+                Place::Here(r) => Label::Here(pane.moved(r.point())),
+                Place::Listed => Label::Listed(p),
+            };
+            (i, label)
+        })
+        .collect()
 }
 /// 칸을 화면으로 옮기는 자.
 #[derive(Copy, Clone)]
@@ -223,8 +287,15 @@ impl Town {
                 .set(Some((zoom, within(at + by, self.plan.size, zoom))));
         }
     }
+    pub(super) fn size(&self) -> Vec2 {
+        self.plan.size
+    }
+    /// 가 볼 수 있는 칸의 수와, 이름을 아는 동네.
+    pub(super) fn known(&self) -> (u32, [bool; 6]) {
+        (self.plan.reach, self.names.get())
+    }
     /// 가 본 곳의 가장자리를 번지게 해서 안개로 만든다. 새로 간 곳이 있을 때만 다시 한다.
-    fn drift(&self, trail: &Trail) {
+    pub(super) fn drift(&self, trail: &Trail) {
         if self.seen.replace(Some(*trail)) == Some(*trail) {
             return;
         }
@@ -267,16 +338,14 @@ impl Town {
     }
 }
 impl Panel {
-    pub(super) fn town(&self, w: &World, k: f32) {
+    /// 지도의 자리는 풀이가 정해 준다. 풀이가 길어지면 지도가 조금 준다.
+    pub(super) fn town(&self, w: &World, board: &Board, k: f32) {
         let town = &self.town;
         let near = town.near;
         let r = &w.route;
-        town.drift(&r.trail);
         let whole = town.plan.size;
-        let wide = self.right() - self.left();
-        let s = (wide / whole.x).min(308. / whole.y);
-        let size = whole * s;
-        let frame = Rect::new(self.width * 0.5 - size.x * 0.5, 92., size.x, size.y);
+        let frame = board.map;
+        let s = frame.w / whole.x;
         let body = &w.player.body;
         let me = vec2(body.mid(), body.y + body.h * 0.5) / TILE;
         if near && town.view.get().is_none() {
@@ -312,7 +381,7 @@ impl Panel {
             },
         );
         self.ghost(&lens);
-        self.names(&lens, near);
+        self.names(&lens, board, near.then_some((zoom, at)));
         let mut pen = Pen::new();
         let home = r.bell.map(usize::from);
         let r2 = if near { 13. } else { 9.5 };
@@ -337,12 +406,9 @@ impl Panel {
         }
         self.clip(None);
         self.border(frame, k);
-        let rung = r.rang.count_ones() as usize;
-        let share = r.trail.count() as f32 / town.plan.reach as f32;
-        self.legend(share, rung, w.line.bells.len(), k);
     }
     /// 네모 밖을 그리지 않는다.
-    fn clip(&self, r: Option<Rect>) {
+    pub(super) fn clip(&self, r: Option<Rect>) {
         // 태블릿은 위아래로 더 보이고, 가운데가 270이다.
         let k = screen_width() * screen_dpi_scale() / self.width;
         let top = (screen_height() * screen_dpi_scale() / k - 540.) * 0.5;
@@ -542,34 +608,41 @@ impl Panel {
             pen.stroke(&l.all(r), false, FAINT.0, l.tone(LINE, FAINT.1));
         }
     }
-    fn names(&self, l: &Lens, near: bool) {
-        for (i, (name, [x, y])) in TOWNS.into_iter().enumerate() {
-            let p = l.at(vec2(x, y));
-            if !self.town.names.get()[i] || !l.sees(&[vec2(x, y), vec2(x, y) + 0.1]) {
-                continue;
-            }
-            let size = if near { 24 } else { 17 };
-            let m = self.measure(name, size, true);
+    fn names(&self, l: &Lens, board: &Board, near: Option<(f32, Vec2)>) {
+        let cream = l.tone(color_u8!(255, 244, 220, 255), 1.);
+        let still = Scroll::default();
+        for (i, label) in labels(&self.facts(), &self.loom(), l.frame, near) {
+            let (pane, pointed) = match label {
+                Label::Here(pane) => (pane, true),
+                // 크게 볼 때는 풀이가 바뀌지 않는다. 거기에 적힌 동네만 번호를 찍는다.
+                Label::Listed(p) => {
+                    let Some(n) = board.listed.iter().position(|j| *j == i) else {
+                        continue;
+                    };
+                    let node = numbered(n);
+                    let pane = Pane::whole(&node, p, 26., &self.letters);
+                    let half = pane.size() * 0.5;
+                    (pane.moved(-half), false)
+                }
+            };
+            let (p, r) = (pane.window().center(), pane.window());
             let mut pen = Pen::new();
-            let half = vec2(m.width * 0.5 + 9., size as f32 * 0.66);
+            let tip = if pointed { 6. } else { 0. };
+            let half = vec2(r.w * 0.5 - 1. - tip, r.h * 0.485);
             let tag = [
-                p + vec2(-half.x - 6., 0.),
+                p + vec2(-half.x - tip, 0.),
                 p - half,
                 p + vec2(half.x, -half.y),
-                p + vec2(half.x + 6., 0.),
+                p + vec2(half.x + tip, 0.),
                 p + half,
                 p + vec2(-half.x, half.y),
             ];
             pen.shape(&tag, l.tone(NIGHT, 0.82));
             pen.stroke(&tag, true, 0.9, l.tone(BRASS, 0.7));
             drop(pen);
-            self.label(
-                name,
-                p,
-                size,
-                l.tone(color_u8!(255, 244, 220, 255), 1.),
-                true,
-            );
+            for (line, _) in pane.lines(still) {
+                self.letters.write(&line, cream, true);
+            }
         }
     }
     /// 네 귀만 세운 테두리.
@@ -600,42 +673,30 @@ impl Panel {
             pen.stroke(&path, false, 2.2, c);
         }
     }
-    /// 지도 밑의 풀이. 그림과 같은 모양을 앞에 놓는다.
-    fn legend(&self, share: f32, rung: usize, bells: usize, k: f32) {
-        let c = Color { a: k, ..WHITE };
-        let y = 424.;
-        let mut x = self.right();
-        let mut put = |s: &str, mark: &dyn Fn(&mut Pen, Vec2)| {
-            let wide = self.measure(s, 23, false).width;
-            x -= wide;
-            self.label(s, vec2(x + wide * 0.5, y), 23, c, false);
-            x -= 21.;
-            mark(&mut Pen::new(), vec2(x, y));
-            x -= 27.;
-        };
-        put(&format!("가 본 곳  {:.0}%", share * 100.), &|pen, p| {
-            let r = [
-                p + vec2(-9., -8.),
-                p + vec2(9., -8.),
-                p + vec2(9., 8.),
-                p + vec2(-9., 8.),
-            ];
-            pen.fill(
-                &r,
-                Color {
-                    a: k,
-                    ..color_u8!(40, 82, 102, 255)
-                },
-            );
-            pen.stroke(&r, true, 1.4, Color { a: k, ..LINE });
-        });
-        put("회랑 문", &|pen, p| gate(pen, p, 9.5, k));
-        put("거점", &|pen, p| chime(pen, p, 9., true, true, k));
-        put("남은 종", &|pen, p| chime(pen, p, 9., false, false, k));
-        put(&format!("울린 종  {rung} / {bells}"), &|pen, p| {
-            chime(pen, p, 9., true, false, k)
-        });
-        put("지금 자리", &|pen, p| here(pen, p, 7., k));
+    /// 지도 밑의 풀이에 놓는 표시. 지도의 그림과 같은 모양이다.
+    pub(super) fn token(&self, mark: Mark, r: Rect, k: f32) {
+        let (pen, p) = (&mut Pen::new(), r.center());
+        let line = Color { a: k, ..LINE };
+        match mark {
+            Mark::Here => here(pen, p, 7., k),
+            Mark::Rung => chime(pen, p, 9., true, false, k),
+            Mark::Left => chime(pen, p, 9., false, false, k),
+            Mark::Home => chime(pen, p, 9., true, true, k),
+            Mark::Gate => gate(pen, p, 9.5, k),
+            Mark::Been => {
+                let r = [vec2(-9., -8.), vec2(9., -8.), vec2(9., 8.), vec2(-9., 8.)];
+                let r = r.map(|q| p + q);
+                let blue = color_u8!(40, 82, 102, 255);
+                pen.fill(&r, Color { a: k, ..blue });
+                pen.stroke(&r, true, 1.4, line);
+            }
+            Mark::Number => {
+                let q = r.point() + r.size();
+                let r = [r.point(), vec2(q.x, r.y), q, vec2(r.x, q.y)];
+                pen.fill(&r, Color { a: k, ..NIGHT });
+                pen.stroke(&r, true, 1.4, line);
+            }
+        }
     }
 }
 /// 그림을 `n`분의 1로 고르게 줄인다. 그냥 줄여 그리면 줄눈이 자글거린다.
