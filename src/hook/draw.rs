@@ -2408,7 +2408,23 @@ impl Show {
         };
         let d = to - from;
         let far = d.length().max(1.);
-        // 벤 빛이 떠 있는 몇 틱은 그 안의 표시가 비쳐 계단처럼 보이지 않게 감춘다.
+        let beat = 0.5 + 0.5 * (self.time as f32 * 0.16).sin();
+        let both = |a: Vec2, b: Vec2, w: f32, c: Color| {
+            draw_line(a.x, a.y, b.x, b.y, w + 4., INK);
+            draw_line(a.x, a.y, b.x, b.y, w, c);
+        };
+        // 새로 겨눈 자리에서 표시가 짧게 조여든다.
+        let wide = self.focus.wide(alpha) + self.nip(alpha);
+        // 적을 두른 꺾쇠. 이어 베는 동안에도 깜빡이지 않게 늘 그린다.
+        if let Mark::Crab(i) | Mark::Guard(i) = aim.mark {
+            let half = s.foes[i].size() * 0.5 + Vec2::splat(11. + 4. * beat + wide);
+            for (x, y) in [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.)] {
+                let c = to + half * vec2(x, y);
+                both(c, c - vec2(x * 15., 0.), 4., HOT);
+                both(c, c - vec2(0., y * 15.), 4., HOT);
+            }
+        }
+        // 벤 빛이 떠 있는 몇 틱은 그 안의 길과 화살표가 비쳐 계단처럼 보이지 않게 감춘다.
         if far < GLARE && self.shines(s) {
             return;
         }
@@ -2450,13 +2466,6 @@ impl Show {
                 next += 24.;
             }
         }
-        let beat = 0.5 + 0.5 * (self.time as f32 * 0.16).sin();
-        let both = |a: Vec2, b: Vec2, w: f32, c: Color| {
-            draw_line(a.x, a.y, b.x, b.y, w + 4., INK);
-            draw_line(a.x, a.y, b.x, b.y, w, c);
-        };
-        // 새로 겨눈 자리에서 표시가 짧게 조여든다.
-        let wide = self.focus.wide(alpha) + self.nip(alpha);
         match aim.mark {
             Mark::Wall => {
                 draw_circle_lines(to.x, to.y, 11. + wide, 7., INK);
@@ -2473,13 +2482,7 @@ impl Show {
                     both(to + v * k, to + Vec2::from_angle(a + TAU / 8.) * r, 4., HOT);
                 }
             }
-            Mark::Crab(i) | Mark::Guard(i) => {
-                let half = s.foes[i].size() * 0.5 + Vec2::splat(11. + 4. * beat + wide);
-                for (x, y) in [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.)] {
-                    let c = to + half * vec2(x, y);
-                    both(c, c - vec2(x * 15., 0.), 4., HOT);
-                    both(c, c - vec2(0., y * 15.), 4., HOT);
-                }
+            Mark::Crab(_) | Mark::Guard(_) => {
                 // 끌려오는 쪽을 화살표로: 작은 적은 나에게, 큰 적은 내가 간다.
                 if s.hero.holding.is_none() {
                     let k = if matches!(aim.mark, Mark::Crab(_)) {
