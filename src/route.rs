@@ -932,7 +932,7 @@ mod tests {
             hook_held: true,
             ..Default::default()
         };
-        assert_eq!(revive(&mut w, press), crate::tuning::FALL);
+        assert_eq!(revive(&mut w, press), crate::tuning::LAID);
         assert!(w.route.ability);
         assert_eq!(w.route.room, D);
         assert_eq!(w.player.hp, 6);
@@ -950,6 +950,53 @@ mod tests {
         assert!(w.player.grounded && !w.line.focus.aiming());
         assert_eq!(w.line.rope, crate::hook::Rope::Idle);
         assert!(!World::new(Scene::Explore).route.ability);
+    }
+    /// 다 누운 뒤에 새로 누른 공격이나 점프에만 바로 일어난다. 그 전에 누른 것과 쥐고 있던 것,
+    /// 다른 버튼은 치지 않는다. 일으킨 누름은 거점에서 베거나 뛰지 않는다.
+    #[test]
+    fn a_fresh_press_stands_the_laid_body_up_and_goes_no_further() {
+        use crate::tuning::{FALL, LAID};
+        let held = Actions {
+            jump_held: true,
+            hook_held: true,
+            ..Default::default()
+        };
+        let (cut, jump) = (
+            Actions {
+                attack: true,
+                ..held
+            },
+            Actions { jump: true, ..held },
+        );
+        let rest = Actions {
+            dodge: true,
+            echo: true,
+            hook: true,
+            ..held
+        };
+        for (press, wakes) in [(cut, true), (jump, true), (rest, false), (held, false)] {
+            for at in 0..FALL {
+                let mut w = World::new(Scene::Explore);
+                w.enter(B, 480.);
+                w.route.checkpoint = B;
+                w.player.hp = 0;
+                let mut n = 0;
+                while w.player.hp == 0 {
+                    w.step(if n == at { press } else { held }, Tuning::default());
+                    n += 1;
+                }
+                let due = if wakes && at >= LAID { at } else { FALL };
+                assert_eq!((n - 1, w.route.deaths), (due, 1), "{at}");
+                let floor = w.player.body.y;
+                for _ in 0..30 {
+                    w.step(held, Tuning::default());
+                    let p = &w.player;
+                    assert_eq!((p.attack_age, p.dash, p.hp), (None, 0, 6), "{at}");
+                    assert!(p.grounded && p.body.y == floor && !w.line.focus.aiming());
+                    assert_eq!(w.line.rope, crate::hook::Rope::Idle);
+                }
+            }
+        }
     }
     #[test]
     fn deterministic_route_trace() {
