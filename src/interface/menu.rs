@@ -983,8 +983,8 @@ impl Panel {
         };
         let across = side && !self.touch && self.page != Map;
         for (on, y, d) in [
-            (more[0], r.y - 5., -1.),
-            (more[1], (r.bottom() + 5.).min(532.), 1.),
+            (more[0], r.y - 10., -1.),
+            (more[1], r.bottom() + board::HEM, 1.),
         ] {
             if !on {
                 continue;

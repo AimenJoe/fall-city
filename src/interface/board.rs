@@ -426,8 +426,22 @@ pub(super) fn compose(f: &Facts, m: &Loom) -> Board {
         End => out.body = center(f, m, &results(f, m), 46.8),
         Play => {}
     }
+    out.body = hem(out.body);
+    if f.page == Armory {
+        out.side = out.side.map(hem);
+    }
     out
 }
+/// 굴러가는 창은 밑을 조금 비운다. 더 있다는 꺾쇠가 글을 가리지 않고 거기에 선다.
+fn hem(pane: Pane<Part>) -> Pane<Part> {
+    let tall = pane.window().h;
+    if pane.rolls() && tall > HEM {
+        pane.cut(tall - HEM)
+    } else {
+        pane
+    }
+}
+pub(super) const HEM: f32 = 10.;
 /// 가운데에 모은 화면. 길어지면 위로 자라고, 화면을 넘으면 굴러간다.
 fn center(f: &Facts, m: &Loom, node: &Knot, top: f32) -> Pane<Part> {
     let all = cell(
