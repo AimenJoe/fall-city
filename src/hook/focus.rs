@@ -212,6 +212,10 @@ impl Stage {
     pub(super) fn resting(&self) -> bool {
         self.focus.steady() || self.focus.aiming() && self.hanging()
     }
+    /// 조준 표시가 보이는가. 갈고리를 누른 틱부터 떼거나 거둘 때까지다.
+    pub fn sighted(&self) -> bool {
+        self.focus.aiming() && self.hero.down == 0 && !matches!(self.rope, Rope::Yank { .. })
+    }
     /// 이번 틱에 쏘는가. 멈춘 틱에도 누름과 뗌은 받는다.
     pub(super) fn trigger(&mut self, input: &Input) -> bool {
         let real = 1. / self.pace();
