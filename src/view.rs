@@ -180,9 +180,10 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
 }
 /// 화면 밖의 가장 가까운 새 종을 가장자리에서 가리킨다. 종이 보이면 사라진다.
 fn pointer(f: &Frame, seen: (Vec2, Vec2)) {
-    let Some(bell) = f.show.goal else {
+    let Some(goal) = f.show.goal else {
         return;
     };
+    let bell = goal.bell;
     let screen = vec2(f.panel.width, 540.);
     let body = f.world.seen_body(f.alpha);
     let me = on_panel(f, seen, vec2(body.mid(), body.y));
@@ -200,12 +201,14 @@ fn pointer(f: &Frame, seen: (Vec2, Vec2)) {
     let shown = (to - half).abs().cmplt(half - vec2(24., 30.)).all();
     // 위의 안내 글 바로 밑. 거점 알림이 뜬 동안에는 그 밑으로 내린다.
     let top = if f.world.route.notice > 0 { 140. } else { 112. };
-    let p = edge(me, to, screen, wall, top);
+    // 종이 아니라 거기로 가는 길모퉁이 쪽을 가리킨다.
+    let ahead = me + Vec2::from_angle(f.show.point) * 2000.;
+    let p = edge(me, ahead, screen, wall, top);
     // 버튼에 가린 종은 안 보이는 것으로 치되, 화살표 바로 곁이면 겹치므로 거둔다.
     if shown && (!f.panel.covers(to) || (to - p).length() < 190.) {
         return;
     }
-    let d = (to - me).normalize_or_zero();
+    let d = Vec2::from_angle(f.show.point);
     let side = d.perp();
     let at = |q: Vec2| left + q * k;
     let beat = (f.world.ticks as f32 * 0.09).sin() * 3.;

@@ -266,6 +266,8 @@ pub(super) enum Go {
     Near,
     Sound,
     Tips,
+    /// 첫 거리의 안내를 모두 아는 것으로 친다.
+    Skip,
     Side,
     Size,
     Arm(crate::combat::Weapon),
@@ -347,6 +349,11 @@ fn items(page: Page, saved: bool, touch: bool) -> Vec<Item> {
     }
     all
 }
+/// 배우는 동안의 멈춘 화면에는 안내를 마치는 칸이 첫 화면 곁에 선다.
+fn skippable(all: &mut Vec<Item>) {
+    let i = all.iter().take_while(|i| i.0 != Go::To(Title)).count();
+    all.insert(i + 1, (Go::Skip, "안내 마치기", true));
+}
 impl Panel {
     pub(super) fn items(&self) -> Vec<Item> {
         let mut all = items(self.page, self.resume.is_some(), self.touch);
@@ -357,6 +364,9 @@ impl Panel {
                 "크게 보기"
             };
             all.insert(0, (Go::Near, name, false));
+        }
+        if self.page == Pause && self.teaching && !self.hide_tips {
+            skippable(&mut all);
         }
         all
     }
@@ -831,13 +841,13 @@ impl Panel {
             return match self.resume {
                 _ if self.practice => "연습은 탐험 기록을 바꾸지 않습니다",
                 Some(_) => "마지막 거점까지 저장되어 있습니다",
-                None => "시장에 도착하면 자동 저장됩니다",
+                None => "종을 울리면 자동 저장됩니다",
             };
         }
         match self.go(self.focus) {
             Some(Go::On) if self.resume.is_some() => "마지막 거점에서 시작합니다",
             Some(Go::On) if self.hide_tips => "설정에서 플레이 안내를 켤 수 있습니다",
-            Some(Go::On) => "시장에 도착하면 자동 저장됩니다",
+            Some(Go::On) => "종을 울리면 자동 저장됩니다",
             Some(Go::To(Settings)) => "설정은 이 기기에 자동으로 저장됩니다",
             Some(Go::To(Confirm)) => "이 기기의 탐험 기록이 지워집니다",
             _ => "연습은 탐험 기록을 바꾸지 않습니다",
@@ -1278,7 +1288,7 @@ impl Panel {
         }
     }
     /// 버튼 그림을 안내의 작은 원에 맞춘다.
-    fn small(&self, act: usize, at: Vec2, c: Color) {
+    pub(super) fn small(&self, act: usize, at: Vec2, c: Color) {
         let gl = unsafe { get_internal_gl() }.quad_gl;
         let s = 0.62;
         gl.push_model_matrix(
@@ -1376,6 +1386,9 @@ mod tests {
                 all.push((page, items(page, saved, touch)));
             }
         }
+        let mut learning = items(Pause, true, true);
+        skippable(&mut learning);
+        all.push((Pause, learning));
         all
     }
     /// 브라우저 시험은 칸을 이름으로 누른다. 한 화면에 같은 이름이 둘이면 뒤의 것이 앞의 것을 말없이 덮는다.

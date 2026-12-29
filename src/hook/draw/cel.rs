@@ -640,7 +640,9 @@ impl Fall {
         // 꼭대기를 지나면 무겁게 떨어져, 높은 데서 맞아도 옅어지기 전에 눕는다.
         let heavy = if f.v.y < 0. { T.gravity_down } else { 1.1 };
         f.v.y = (f.v.y + heavy).min(24.);
-        let (hx, hy, mut ground) = s.map.slide(&mut f.at, BODY, f.v, false);
+        // 도시의 널빤지는 딛는 땅이다. 방의 가로줄은 머리 위를 지날 뿐이다.
+        let planks = s.ruin.is_some();
+        let (hx, hy, mut ground) = s.map.slide(&mut f.at, BODY, f.v, planks);
         if let Some(b) = s.ledge {
             let (was, now) = (f.was.y + BODY.y, f.at.y + BODY.y);
             if f.v.y >= 0. && was <= b.y && now >= b.y && over(b, f.at.x) {
@@ -2045,6 +2047,31 @@ mod tests {
                 }
                 assert_eq!(foot.y == b.y, x >= b.x, "{room:?} {x} {foot}");
             }
+        }
+    }
+    /// 도시의 널빤지 위에서 쓰러지면 그 위에 눕는다.
+    #[test]
+    fn a_body_lies_on_the_planks_of_the_city() {
+        let mut s = Stage::city();
+        let plank = |c: &Cell| {
+            let row = |y: i32| (-3..=3).map(move |x| Cell(c.0 + x, c.1 + y));
+            row(0).all(|c| s.map.get(c) == crate::hook::Tile::Plank)
+                && (1..4).all(|y| row(-y).all(|c| !s.map.get(c).blocks()))
+        };
+        let all = (0..s.map.w * s.map.h).map(|i| Cell(i % s.map.w, i / s.map.w));
+        let all: Vec<Cell> = all.filter(plank).collect();
+        assert!(all.len() > 10);
+        for c in all {
+            let top = c.1 as f32 * crate::hook::TILE;
+            s.hero.at = vec2(c.mid().x - BODY.x * 0.5, top - BODY.y - 20.);
+            s.hero.v = vec2(3., -4.);
+            let mut fall = None;
+            for left in (1..=crate::tuning::FALL).rev() {
+                s.hero.down = left;
+                Fall::step(&mut fall, &s);
+            }
+            let foot = fall.unwrap().at.y + BODY.y;
+            assert!((foot - top).abs() < 0.1, "{c:?} {foot} {top}");
         }
     }
     #[test]

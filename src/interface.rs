@@ -82,6 +82,8 @@ pub struct Panel {
     focus: usize,
     parent_focus: usize,
     pub town: town::Town,
+    /// 첫 거리에서 배우는 중인가. 멈춤 메뉴에 안내를 마치는 칸이 선다.
+    pub teaching: bool,
     pub touch: bool,
     pad: bool,
     pub swapped: bool,
@@ -312,6 +314,7 @@ impl Panel {
             menu: Default::default(),
             scene: title::Scene::new(),
             town: town::Town::new(&sky),
+            teaching: false,
             chime: Default::default(),
         }
     }
@@ -321,6 +324,7 @@ impl Panel {
             large: self.large,
             quiet: self.quiet,
             hide_tips: self.hide_tips,
+            learned: self.guide.learned,
             weapon: self.weapon,
         }
     }
@@ -329,6 +333,7 @@ impl Panel {
         self.large = s.large;
         self.quiet = s.quiet;
         self.hide_tips = s.hide_tips;
+        self.guide.learned = s.learned;
         self.weapon = s.weapon;
     }
     pub fn clear(&mut self) {
@@ -368,7 +373,17 @@ impl Panel {
             Back => self.open(self.parent),
             Sound => self.quiet = !self.quiet,
             Near => self.town.near = !self.town.near,
-            Tips => self.hide_tips = !self.hide_tips,
+            Tips => {
+                self.hide_tips = !self.hide_tips;
+                if !self.hide_tips {
+                    // 다시 켠 사람은 다시 보고 싶은 사람이다.
+                    self.guide.learned = 0;
+                }
+            }
+            Skip => {
+                self.guide.learned = crate::guide::skill::ALL;
+                self.open(Play);
+            }
             Side => self.swapped = !self.swapped,
             Size => self.large = !self.large,
             Arm(weapon) => self.weapon = weapon,
@@ -762,12 +777,14 @@ impl Panel {
         use Room::*;
         let r = &w.route;
         match r.room {
-            A if r.at_gate(w.player.body.mid()) => "위를 누르고 있으면 도시로 나갑니다",
+            A if r.at_gate(&w.player.body, &w.line) => "위를 누르고 있으면 도시로 나갑니다",
             // 막 들어선 사람에게는 돌아가는 법보다 종이 먼저다.
-            City if r.bell.is_some() && r.at_gate(w.player.body.mid()) => {
+            City if r.bell.is_some() && r.at_gate(&w.player.body, &w.line) => {
                 "위를 누르고 있으면 회랑으로 돌아갑니다"
             }
-            City => "종을 울리면 거점이 됩니다",
+            City if r.rang == 0 => "종을 울리면 거점이 됩니다",
+            City if r.rang.count_ones() as usize == w.line.bells.len() => "종을 모두 울렸습니다",
+            City => "화살표를 따라 다음 종으로",
             A if r.shortcut && w.player.body.y < 260. => "윗길을 따라 왼쪽 전망대로",
             A if r.shortcut => "금빛 바닥에 착지해 왼쪽 윗길로",
             A if w.player.body.x < 56. => "잠긴 지름길입니다. 오른쪽 시장으로",
@@ -884,7 +901,8 @@ impl Panel {
         if self.guide.step(w) == Return {
             return BACK;
         }
-        if w.route.room == Room::A && w.line.hooks < 3 && w.line.focus.steady() {
+        let first = w.route.room == Room::A || w.route.room.open();
+        if first && w.line.hooks < 3 && w.line.focus.steady() {
             // 처음 몇 번 겨누는 동안에는 쏘지 않고 거두는 법도 함께 보인다.
             return (
                 self.device(
@@ -905,7 +923,7 @@ impl Panel {
                 Some(4),
             );
         }
-        if w.route.room == Room::A && w.route.at_gate(w.player.body.mid()) {
+        if w.route.room == Room::A && w.route.at_gate(&w.player.body, &w.line) {
             return (Self::goal(w), Some(5));
         }
         // 세 번 맞힌 바로 그때 한 번 알려 준다. 써 보면 더 띄우지 않는다.
@@ -922,7 +940,11 @@ impl Panel {
                 Some(3),
             );
         }
-        if let Some((tip, key)) = Self::tip(w, self.guide.gleams()) {
+        // 첫 거리에서 배우는 동안에는 쳐내기나 못 막는 공격의 안내가 끼어들지 않는다. 회피는 누르는 버튼이 같다.
+        let step = self.guide.step(w);
+        let lesson = w.route.room.open() && !matches!(step, Route | Return);
+        let tip = Self::tip(w, self.guide.gleams());
+        if let Some((tip, key)) = tip.filter(|_| !lesson) {
             return (tip, Some(key));
         }
         if w.route.room == Room::F
@@ -956,7 +978,7 @@ impl Panel {
             ),
             Jump => (
                 self.device(
-                    "위쪽 화살표를 길게 눌러 점프",
+                    "길게 눌러 점프",
                     "A를 길게 눌러 높이 점프",
                     "Space를 길게 눌러 높이 점프",
                 ),
@@ -964,29 +986,43 @@ impl Panel {
             ),
             Attack => (
                 self.device(
-                    "검을 눌러 앞을 베세요",
+                    "눌러서 앞을 베세요",
                     "X를 눌러 앞을 베세요",
                     "J를 눌러 앞을 베세요",
                 ),
                 Some(0),
             ),
             Dodge => (
-                self.device(
-                    "겹친 꺾쇠를 눌러 뒤로 회피",
-                    "B를 눌러 뒤로 회피",
-                    "K를 눌러 뒤로 회피",
-                ),
+                self.device("눌러서 회피", "B를 눌러 회피", "K를 눌러 회피"),
                 Some(2),
             ),
             Echo => (
                 self.device(
-                    "겹친 고리를 눌러 잔상으로 복귀",
+                    "눌러서 잔상으로 복귀",
                     "RT로 잔상 위치로 돌아가세요",
                     "L로 잔상 위치로 돌아가세요",
                 ),
                 Some(3),
             ),
+            Hook => (
+                self.device(
+                    "짧게 누르면 앞에 걸립니다",
+                    "Y를 짧게 누르면 앞에 걸립니다",
+                    "I를 짧게 누르면 앞에 걸립니다",
+                ),
+                Some(4),
+            ),
+            Aim => (
+                self.device(
+                    "누른 채 왼쪽 원을 위로, 떼면 걸립니다",
+                    "Y를 누른 채 스틱을 위로, 떼면 걸립니다",
+                    "I를 누른 채 위쪽 방향키, 떼면 걸립니다",
+                ),
+                Some(4),
+            ),
             Return => BACK,
+            // 첫 종을 울린 뒤로는 화살표만으로 충분하다. 할 일은 멈춘 화면에 있다.
+            Route if w.route.room.open() && w.route.rang != 0 => ("", None),
             Route => (Self::goal(w), None),
         }
     }
@@ -1124,6 +1160,34 @@ impl Panel {
         draw_rectangle(p.x - half, p.y - r, 2. * half, 2. * r, INK);
         self.label(s, p, size, c, false);
     }
+    /// 안내가 말하는 버튼의 그림. 터치에서는 화면의 그 버튼도 함께 빛난다.
+    fn keycap(&self, act: usize, p: Vec2, ticks: u64) {
+        let glow = 2. + (ticks as f32 * 0.1).sin();
+        circle(p, 24., INK);
+        if act == 5 {
+            // 방향은 어느 쪽인지 글이 말한다.
+            for d in [vec2(1., 0.), vec2(0., 1.), vec2(-1., 0.), vec2(0., -1.)] {
+                let tip = p + d * 16.;
+                draw_triangle(
+                    tip,
+                    tip - d * 7. + d.perp() * 6.,
+                    tip - d * 7. - d.perp() * 6.,
+                    ICE,
+                );
+            }
+            ring(p, 23., glow, ICE);
+            return;
+        }
+        let pad = ["X", "A", "B", "RT", "Y"];
+        let keys = ["J", "Space", "K", "L", "I"];
+        let name = if self.pad { pad[act] } else { keys[act] };
+        ring(p, 23., glow, WHITE);
+        if self.touch {
+            self.small(act, p, WHITE);
+            return;
+        }
+        self.label(name, p, if name.len() > 2 { 14 } else { 22 }, WHITE, true);
+    }
     /// 거점에 닿았거나 거점에서 다시 선 직후인가.
     fn arrived(w: &World) -> bool {
         w.route.notice > 0 && w.route.room == w.route.checkpoint
@@ -1181,9 +1245,10 @@ impl Panel {
             last => SKILLS[last as usize - 1],
         };
         let (hint, key) = self.hint(w);
-        let show = !self.hide_tips && !hint.is_empty();
+        let tips = !self.hide_tips;
+        let show = tips && !hint.is_empty();
         // 거점 알림은 처마에 거는 조준점과 같은 자리다. 겨누는 동안에는 비켜 준다.
-        let arrived = show && !self.practice && Self::arrived(w) && !w.line.focus.steady();
+        let arrived = tips && !self.practice && Self::arrived(w) && !w.line.focus.steady();
         if w.fight.timer > 0 && !skill.is_empty() {
             draw_rectangle(BADGE.x, BADGE.y, BADGE.w, BADGE.h, INK);
             self.label(
@@ -1196,6 +1261,10 @@ impl Panel {
         }
         if show {
             self.caption(hint, x, 52.);
+            if let Some(act) = key {
+                let wide = self.measure(hint, 22, false).width;
+                self.keycap(act, vec2(x + wide * 0.5 + 50., 52.), w.ticks);
+            }
         }
         if arrived {
             self.pill(

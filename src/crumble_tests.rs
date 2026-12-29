@@ -44,8 +44,8 @@ const SECS: usize = 120;
 /// `lazy`는 몸이 뜨거나 금이 절반 넘게 갔을 때만 한 번 거는 쉬는 손이다.
 fn live(seed: u32, lazy: bool, ruined: bool) -> Life {
     let mut w = city(ruined);
-    // 쉼터 밖에서 시작한다.
-    put(&mut w, vec2(17.5, 54.) * TILE);
+    // 쉼터와 배우는 거리의 밖에서 시작한다.
+    put(&mut w, vec2(86., 54.) * TILE);
     let (mut hand, mut dice) = (Hand::new(seed), Dice(seed * 7919 + 77));
     let (mut o, mut woke, mut face, mut tilt) = (Life::default(), 0, 1f32, 40f32);
     let (mut spot, mut since) = (Vec2::ZERO, 0);
@@ -387,7 +387,7 @@ fn a_trying_hand_is_seldom_tossed() {
 fn the_ground_warns_a_second_before_it_shakes() {
     let mut w = city(true);
     // 거리 한가운데. 종에서 멀고 단단하다.
-    put(&mut w, vec2(36., 54.) * TILE);
+    put(&mut w, vec2(86., 54.) * TILE);
     let mut warned = 0;
     for _ in 0..600 {
         w.enemies.iter_mut().for_each(|e| e.hp = 0);
@@ -403,15 +403,22 @@ fn the_ground_warns_a_second_before_it_shakes() {
     }
     assert!((55..=60).contains(&warned) && w.player.vy < -5., "{warned}");
 }
-/// 첫 문을 덮은 벽은 처음 거는 사람 위로 떨어지지 않는다.
+/// 배우는 거리의 돌은 하나도 무너지지 않고, 오래 서 있어도 땅이 울리지 않는다.
 #[test]
-fn the_wall_over_the_first_gate_is_firm() {
+fn the_first_street_is_firm() {
     let w = city(true);
-    assert_eq!(w.line.map.get(Cell(9, 49)), Tile::Stone);
-    assert!(!ruin(&w)
-        .pieces
-        .iter()
-        .any(|p| p.cells.contains(&Cell(9, 49))));
+    assert!(w.line.map.nursery(w.line.map.start));
+    for c in ruin(&w).pieces.iter().flat_map(|p| &p.cells) {
+        assert!(!w.line.map.nursery(c.mid()), "{} {}", c.0, c.1);
+    }
+    for x in [5., 24., 40., 52.] {
+        let mut w = city(true);
+        put(&mut w, vec2(x, 54.) * TILE);
+        for _ in 0..900 {
+            run(&mut w, STILL, 1);
+            assert!(ruin(&w).alarm.is_none() && w.player.vy >= 0., "{x}");
+        }
+    }
 }
 /// 예고가 뜬 채로 쓰러지면 떨림은 그치고, 떨어지던 돌은 마저 떨어진다.
 #[test]
@@ -419,7 +426,7 @@ fn falling_down_ends_the_warning_but_not_the_stones() {
     let mut w = city(true);
     w.enemies.clear();
     w.route.wins = u16::MAX;
-    put(&mut w, vec2(36., 54.) * TILE);
+    put(&mut w, vec2(86., 54.) * TILE);
     for _ in 0..400 {
         run(&mut w, STILL, 1);
         if ruin(&w).alarm.is_some() {

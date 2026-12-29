@@ -29,6 +29,7 @@ mod shade;
 mod telemetry;
 mod tuning;
 mod view;
+mod way;
 mod world;
 use input::{Begin, Input, Latch};
 use macroquad::prelude::*;
@@ -77,6 +78,7 @@ async fn main() {
         let old = panel.page;
         panel.resume = saves.resume_room();
         panel.town.here = world.route.room.open();
+        panel.teaching = panel.guide.teaching(&world);
         panel.poll(&mut a, &mut ui);
         // 손가락이 끊기거나 화면을 벗어나면 갈고리를 쏘지 않고 거둔다.
         let cut = std::mem::take(&mut panel.cut);
@@ -93,7 +95,7 @@ async fn main() {
             }
             Some(_) => {
                 stored &= saves.restart();
-                Some(World::new(Scene::Explore))
+                Some(World::fresh())
             }
             None => None,
         };
@@ -130,14 +132,14 @@ async fn main() {
             // 메뉴에서부터 누르던 방향이다. 방에 내릴 때처럼 곁의 문은 뗄 때까지 받지 않는다.
             a.axis = steer;
             world.land(steer);
-            panel.guide = Default::default();
+            panel.guide.restart();
             real = true;
             panel.practice = false;
             latch = Latch::default();
             acc = 0.;
         } else if ui.reset || scene != prev {
             world = World::new(scene);
-            panel.guide = Default::default();
+            panel.guide.restart();
             real = false;
             panel.practice = panel.page != Page::Title;
             if panel.page != Page::Title {
@@ -249,6 +251,8 @@ mod motion_tests;
 
 #[cfg(test)]
 mod crumble_tests;
+#[cfg(test)]
+mod first_tests;
 #[cfg(test)]
 mod golden;
 #[cfg(test)]

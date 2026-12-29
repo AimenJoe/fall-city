@@ -289,7 +289,7 @@ fn nobody_hunts_you_at_a_shelter() {
         }
     }
 }
-/// 처음 하는 손. 1~4초마다 한 번, 걷거나 뛰거나 아무 위쪽으로 걸어 본다.
+/// 처음 하는 손. 1~4초마다 한 번, 걸으며 베거나 뛰거나 아무 위쪽으로 걸어 본다.
 fn first_hand(seed: u32) -> f32 {
     let mut w = World::new(Scene::City);
     let mut d = Dice(seed * 7919 + 13);
@@ -311,6 +311,7 @@ fn first_hand(seed: u32) -> f32 {
         let n = i - begun;
         let a = Actions {
             axis: if act < 2 && n < 70 { face } else { 0. },
+            attack: act == 0 && n % 30 == 20,
             jump: act == 1 && n == 20,
             jump_held: act == 1,
             lean: if act == 2 { lean } else { Vec2::ZERO },
@@ -328,7 +329,7 @@ fn first_hand(seed: u32) -> f32 {
     }
     120.
 }
-/// 처음 서는 곳은 걸어서도 나갈 수 있다. 위로 거는 길은 골라서 간다.
+/// 안내를 읽지 않는 손도 뛰는 돌과 벽돌 벽을 곧 넘는다. 읽는 손은 first_tests.rs에서 잰다.
 #[test]
 fn a_first_hand_leaves_the_gate_soon() {
     let mut all: Vec<f32> = (0..100).map(first_hand).collect();
@@ -337,7 +338,7 @@ fn a_first_hand_leaves_the_gate_soon() {
         "첫 자리에서 나간 초: 50% {:.1}, 90% {:.1}",
         all[50], all[90]
     );
-    assert!(all[50] < 12. && all[90] < 30.);
+    assert!(all[50] < 12. && all[90] < 50.);
 }
 /// 종 곁에 돌아오면 다시 체력이 차지만, 곁에 서 있는 동안 계속 차지는 않는다.
 #[test]
@@ -363,12 +364,12 @@ fn the_pointer_leads_to_a_bell_you_can_reach() {
     let mut w = World::new(Scene::City);
     let bells: Vec<Vec2> = w.line.bells.iter().map(|b| b.at).collect();
     // 첫 자리의 바로 밑에도 종이 있지만, 바닥에 막혀 멀리 돌아야 한다.
-    assert!(w.next_bell(None).unwrap().y < w.line.map.start.y);
+    assert!(w.way(None).unwrap().bell.y < w.line.map.start.y);
     for _ in 0..bells.len() {
-        let next = w.next_bell(None).unwrap();
+        let next = w.way(None).unwrap().bell;
         w.route.rang |= 1 << bells.iter().position(|b| *b == next).unwrap();
     }
-    assert_eq!((w.next_bell(None), w.route.rang), (None, 0xffff));
+    assert_eq!((w.way(None), w.route.rang), (None, 0xffff));
 }
 /// 가까운 종이 엇비슷할 때 화살표가 이쪽저쪽으로 뒤집히지 않는다.
 #[test]
@@ -387,7 +388,7 @@ fn the_pointer_does_not_flip_between_two_bells() {
                 if i % 20 != 0 {
                     continue;
                 }
-                let now = w.next_bell(goal.filter(|_| keep));
+                let now = w.way(goal.filter(|_| keep)).map(|g| g.bell);
                 if w.route.rang == rang && now != goal {
                     n += 1;
                     back += i32::from(last == now);

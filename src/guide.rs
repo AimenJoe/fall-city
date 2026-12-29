@@ -1,15 +1,45 @@
 //! Observe successful actions on simulation ticks. Hints never consume input or block travel.
-use crate::{combat::Move, enemy::Enemy, route::Room, world::World};
+use crate::{
+    combat::Move,
+    enemy::{Enemy, Phase},
+    hook::TILE,
+    route::Room,
+    world::World,
+};
+use macroquad::math::{vec2, Vec2};
+
+/// 해 본 조작. 기기의 설정에 비트로 남으므로 번호를 바꾸지 않는다.
+pub mod skill {
+    pub const MOVE: u8 = 1;
+    pub const JUMP: u8 = 2;
+    pub const CUT: u8 = 4;
+    pub const HOOK: u8 = 8;
+    /// 위로 겨누어 걸기.
+    pub const AIM: u8 = 16;
+    pub const EVADE: u8 = 32;
+    pub const ALL: u8 = 63;
+}
+use skill::*;
+/// 첫 거리에서 그 조작이 있어야 지나가는 자리(칸). 땅이 묻는 차례와 같다.
+const SPOTS: [(u8, Step, f32, f32); 5] = [
+    (MOVE, Step::Move, 0., 10.),
+    (JUMP, Step::Jump, 7., 13.),
+    (CUT, Step::Attack, 12., 17.),
+    (HOOK, Step::Hook, 16.5, 34.),
+    (AIM, Step::Aim, 45., 55.),
+];
+
+/// 이만큼을 벗어나지 못한 채 이 틱이 지나면 길을 못 찾는 것으로 본다.
+const ROAM: f32 = 160.;
+const LOST: u32 = 480;
+/// 적이 치려 할 때 뜬 회피 안내를 읽을 만큼 남기는 틱.
+const HEED: u16 = 120;
 
 #[derive(Default)]
 pub struct Guide {
-    moved: bool,
-    jumped: bool,
-    attacked: bool,
-    dodged: bool,
+    /// 해 본 조작의 비트. 이 비트가 있으면 그 안내는 다시 나오지 않는다.
+    pub learned: u8,
     echoed: bool,
-    /// 위에 걸어 매달려 봤다.
-    raised: bool,
     /// 빈손으로 끝난 뒤 높은 곳으로 가는 법을 보일 남은 틱.
     missed: u16,
     /// 별을 보고 쳐내라는 안내가 뜬 뒤 남은 틱. 앞쪽에만 보이고 나머지는 쉰다.
@@ -18,6 +48,13 @@ pub struct Guide {
     deaths: u32,
     returning: bool,
     elapsed: u32,
+    /// 도시에서 맴돌기 시작한 자리와, 그 둘레에 머문 틱.
+    spot: Vec2,
+    stay: u32,
+    /// 곁의 적이 칠 때 뜬 회피 안내가 남은 틱.
+    threat: u16,
+    /// 이번에 치는 것을 회피로 넘겼는가.
+    slipped: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -30,13 +67,40 @@ pub enum Step {
     Dodge,
     Echo,
     Return,
+    Hook,
+    Aim,
 }
 
 /// 쳐내기 안내를 보이는 틱과, 다른 안내에 자리를 내주고 쉬는 틱.
 const GLEAM: u16 = 120;
 const REST: u16 = 180;
 
+/// 곁에 보이는 적이 치려 하거나 치는 중인가.
+fn strikes(w: &World, e: &Enemy) -> bool {
+    let b = &w.player.body;
+    let (x, y) = (e.body.mid() - b.mid(), e.body.bottom() - b.bottom());
+    let to = vec2(e.body.mid(), e.body.y + 8.);
+    e.hp > 0
+        && matches!(e.phase, Phase::Tell | Phase::Attack)
+        && x.abs() < 200.
+        && y.abs() < 90.
+        && w.line.map.sees(vec2(b.mid(), b.y + 8.), to)
+}
 impl Guide {
+    /// 배운 것은 두고 나머지를 처음으로 돌린다. 새 탐험을 열거나 이어 할 때 부른다.
+    pub fn restart(&mut self) {
+        *self = Self {
+            learned: self.learned,
+            ..Default::default()
+        };
+    }
+    fn knows(&self, bit: u8) -> bool {
+        self.learned & bit != 0
+    }
+    /// 첫 거리에서 아직 배울 것이 남았는가. 그동안만 한꺼번에 건너뛰는 칸을 보인다.
+    pub fn teaching(&self, w: &World) -> bool {
+        w.route.room.open() && w.route.rang == 0 && self.learned != ALL
+    }
     pub fn observe(&mut self, w: &World) {
         if self.room != Some(w.route.room) || self.deaths != w.route.deaths {
             self.elapsed = 0;
@@ -46,12 +110,27 @@ impl Guide {
         }
         self.elapsed = self.elapsed.saturating_add(1);
         let p = &w.player;
-        self.moved |= p.vx.abs() > 0.1 && p.hurt == 0 && p.dash == 0;
-        self.jumped |= p.jumping;
-        self.attacked |= p.attack_age.is_some();
-        self.dodged |= p.dash > 0;
+        // 도시에서는 앞으로 톡 친 갈고리도 조금 위에 걸린다. 머리 두 칸 위부터 겨눈 것으로 본다.
+        let far = if w.route.room.open() { 80. } else { 10. };
+        let up = w.line.anchor().is_some_and(|at| at.y < p.body.y - far);
+        for (bit, done) in [
+            (MOVE, p.vx.abs() > 0.1 && p.hurt == 0 && p.dash == 0),
+            (JUMP, p.jumping),
+            (CUT, p.attack_age.is_some()),
+            (HOOK, w.line.hooks > 0),
+            (AIM, up),
+            (EVADE, self.evaded(w)),
+        ] {
+            if done {
+                self.learned |= bit;
+            }
+        }
         self.echoed |= w.echo.uses > 0;
-        self.raised |= w.line.anchor().is_some_and(|at| at.y < p.body.y);
+        let at = vec2(p.body.x, p.body.y);
+        self.stay += 1;
+        if (at - self.spot).length() > ROAM {
+            (self.spot, self.stay) = (at, 0);
+        }
         self.missed = if w.line.missed() {
             200
         } else {
@@ -79,12 +158,55 @@ impl Guide {
     }
 
     /// 위로 걸어 보기 전까지 높은 곳으로 가는 법을 보인다. 첫 방에서는 다른 안내와 번갈아,
-    /// 도시의 첫 자리에서는 줄곧, 어디서나 헛쏜 바로 뒤에.
+    /// 어디서나 헛쏜 바로 뒤에. 첫 거리의 안내가 떠 있으면 그것이 먼저다.
     pub fn high(&self, w: &World) -> bool {
         let turn = w.ticks.checked_sub(100).is_some_and(|t| t % 480 < 240);
         let first = turn || w.ticks >= 100 && self.step(w) == Step::Route;
-        let new = w.route.fresh(&w.line) || w.route.room == Room::A && first;
-        !self.raised && !self.returning && (self.missed > 0 || new)
+        let new = w.route.room == Room::A && first;
+        let busy = w.route.room.open() && self.step(w) != Step::Route;
+        !self.knows(AIM) && !self.returning && !busy && (self.missed > 0 || new)
+    }
+    /// 회피를 해 봤는가. 도시에서는 적이 칠 때 피해 맞지 않아야 배운 것이다. 아무 때나 누른 것은 치지 않는다.
+    fn evaded(&mut self, w: &World) -> bool {
+        let p = &w.player;
+        if !w.route.room.open() {
+            return p.dash > 0;
+        }
+        let struck = w.enemies.iter().any(|e| strikes(w, e));
+        self.threat = if struck {
+            HEED
+        } else {
+            self.threat.saturating_sub(1)
+        };
+        if struck {
+            self.slipped = (self.slipped || p.dash > 0) && p.hurt == 0;
+            return false;
+        }
+        std::mem::take(&mut self.slipped) && p.hurt == 0
+    }
+    /// 이어진 도시의 안내. 적이 칠 때는 피하는 법이 먼저고, 나머지는 그 조작이 쓰이는 자리에서만 나온다.
+    fn street(&self, w: &World) -> Step {
+        let b = &w.player.body;
+        if !self.knows(EVADE) && self.threat > 0 {
+            return Step::Dodge;
+        }
+        let (x, y) = (b.mid() / TILE, b.bottom() / TILE);
+        // 틈에 빠졌으면 거는 법보다 올라오는 법이 먼저다.
+        let pit = (55.5..61.).contains(&y) && (25. ..36.).contains(&x);
+        if self.learned != ALL && w.route.rang == 0 && pit {
+            return Step::Jump;
+        }
+        // 어디서든 한참 맴돌면 위로 거는 법을 알려 준다. 도시의 길은 위로 열려 있다.
+        if self.stay > LOST && !self.knows(AIM) && self.knows(HOOK) {
+            return Step::Aim;
+        }
+        if !(44. ..=61.).contains(&y) {
+            return Step::Route;
+        }
+        SPOTS
+            .into_iter()
+            .find(|s| !self.knows(s.0) && (s.2..s.3).contains(&x))
+            .map_or(Step::Route, |s| s.1)
     }
     pub fn step(&self, w: &World) -> Step {
         use Step::*;
@@ -93,26 +215,27 @@ impl Guide {
             return Return;
         }
         match r.room {
+            Room::City => self.street(w),
             Room::A
                 if !r.ability
                     && w.player.body.x < 820.
                     && w.player.body.x > 56.
-                    && w.visited == 1 << (Room::A as u8) =>
+                    && w.visited & !(1 << Room::City as u8) == 1 << (Room::A as u8) =>
             {
-                if !self.moved {
+                if !self.knows(MOVE) {
                     Move
-                } else if !self.jumped && w.player.body.x < 650. {
+                } else if !self.knows(JUMP) && w.player.body.x < 650. {
                     Jump
-                } else if !self.attacked {
+                } else if !self.knows(CUT) {
                     Attack
                 } else {
                     Route
                 }
             }
             Room::B if w.enemies.iter().any(|e| e.hp > 0) => {
-                if !self.attacked {
+                if !self.knows(CUT) {
                     Attack
-                } else if !self.dodged && self.elapsed < 300 {
+                } else if !self.knows(EVADE) && self.elapsed < 300 {
                     Dodge
                 } else if !self.echoed && w.echo.ready() {
                     Echo
