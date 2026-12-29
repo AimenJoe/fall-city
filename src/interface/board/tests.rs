@@ -22,6 +22,8 @@ pub const SCREENS: [(f32, f32, f32); 5] = [
     (1260., 120., 1206.),
     (1300., 54., 1246.),
 ];
+/// 양쪽 노치가 큰 좁은 화면. 흔한 폰에는 없지만 여기서도 끝을 넘지 않는다.
+const NARROW: (f32, f32, f32) = (960., 120., 840.);
 /// 터치, 패드, 글쇠.
 pub const HANDS: [(bool, bool); 3] = [(true, false), (false, true), (false, false)];
 
@@ -140,12 +142,33 @@ pub fn facts(
         },
     }
 }
+/// 글이 있는 다음 화면. 화면을 새로 만들고 여기에 잇지 않으면 빌드되지 않거나 아래의 시험이 막는다.
+fn next(page: Page) -> Option<Page> {
+    Some(match page {
+        Play => Title,
+        Title => Pause,
+        Pause => Map,
+        Map => Settings,
+        Settings => Lab,
+        Lab => Confirm,
+        Confirm => End,
+        End => Armory,
+        Armory => Guide,
+        Guide => return None,
+    })
+}
+fn pages() -> impl Iterator<Item = Page> {
+    std::iter::successors(next(Play), |p| next(*p))
+}
+/// 번호가 빈틈없이 이어지면 빠뜨린 화면이 없다.
+#[test]
+fn every_page_is_looked_at() {
+    assert!(pages().map(|p| p as u32).eq(1..=pages().count() as u32));
+}
 /// 실제로 뜰 수 있는 화면을 모두 만든다.
 pub fn every(screen: (f32, f32, f32), words: &'static Words) -> Vec<Facts> {
     let mut all = vec![];
-    for page in [
-        Title, Pause, Map, Settings, Lab, Confirm, End, Armory, Guide,
-    ] {
+    for page in pages() {
         for (touch, pad) in HANDS {
             for much in [false, true] {
                 let mut list = items(page, much, touch, words);
@@ -335,7 +358,7 @@ fn check_board(f: &Facts, board: &Board, what: &str) {
 fn run(tongue: Tongue, fat: f32) {
     let mut bench = Bench::new(tongue);
     bench.real.fat = fat;
-    for screen in SCREENS {
+    for screen in SCREENS.into_iter().chain([NARROW]) {
         for f in every(screen, bench.words) {
             let what = format!(
                 "{tongue:?} {fat} {screen:?} {:?} {:?}",
@@ -389,6 +412,61 @@ fn every_letter_on_a_screen_is_in_the_font() {
         }
     }
     assert!(bench.said.borrow().len() > 100);
+}
+/// 표의 모든 글이, 화면에 아직 뜨지 않은 것까지, 모든 언어에서 글꼴에 있다.
+/// 언어마다 다른 글꼴을 쓰게 되면 `Real`이 그 글꼴을 읽게 한다.
+#[test]
+fn every_letter_of_every_language_is_in_the_font() {
+    let real = Real::new(PLAIN);
+    for (code, words) in crate::words::ALL {
+        words.every(&mut |name, s| {
+            for t in [Type::body(18), Type::serif(18)] {
+                let lost: String = s.chars().filter(|c| !real.has(*c, t)).collect();
+                assert!(lost.is_empty(), "{code} {name}: {lost}");
+            }
+        });
+    }
+}
+/// 옛 방의 지도에서 윗줄과 첫 방을 잇는 선은 두 칸에 닿는다.
+#[test]
+fn the_lines_of_the_old_map_touch_both_rooms() {
+    for tongue in [Tongue::Plain, Tongue::Long(1.4)] {
+        let bench = Bench::new(tongue);
+        for screen in SCREENS {
+            for f in every(screen, bench.words) {
+                let board = bench.with(|m| compose(&f, m));
+                let spots: Vec<_> = board.body.spots(Scroll::default()).collect();
+                let find = |i| spots.iter().find(|s| *s.1 == Part::Place(i)).map(|s| s.0);
+                let Some(first) = find(0) else { continue };
+                for r in [5, 6].into_iter().filter_map(find) {
+                    let (a, b) = drop(r, first);
+                    assert!(r.x < a.x && a.x < r.right() && a.y == r.bottom());
+                    assert!(first.x < b.x && b.x < first.right() && b.y == first.y);
+                    assert!(a.y < b.y, "{screen:?} {r:?} {first:?}");
+                }
+            }
+        }
+    }
+}
+/// 설정의 버튼 그림에서 이름은 제 동그라미 안에 있다. 넘치면 이름 대신 그림이 나온다.
+#[test]
+fn a_button_name_stays_in_its_ring() {
+    for tongue in TONGUES {
+        let bench = Bench::new(tongue);
+        let mut named = 0;
+        for screen in SCREENS {
+            for f in every(screen, bench.words) {
+                let board = bench.with(|m| compose(&f, m));
+                let names = board.sketch.and_then(|s| s.names);
+                for (pane, key) in names.iter().flatten().zip(&f.keys) {
+                    named += 1;
+                    assert!(pane.window().w <= key.1, "{tongue:?} {:?}", pane.window());
+                }
+            }
+        }
+        // 한국어는 지금처럼 이름으로 보인다.
+        assert!(tongue != Tongue::Plain || named >= 50, "{named}");
+    }
 }
 /// 배치를 옮기기 전의 자리. 한국어는 넘치지 않으므로 칸들이 그 자리에 그대로 있어야 한다.
 #[test]

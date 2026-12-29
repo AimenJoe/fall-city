@@ -373,7 +373,7 @@ pub(super) fn compose(f: &Facts, m: &Loom) -> Board {
                 wide = column;
                 let x = f.left + column + 62.;
                 let window = Rect::new(x, top, f.right - x, LOW - top);
-                out.side = Some(Pane::new(&lesson(f, m), window, m.ruler));
+                out.side = Some(Pane::new(&lesson(f, m, window.w), window, m.ruler));
             }
             let window = Rect::new(f.left, top, wide, LOW - top);
             out.body = Pane::new(&node, window, m.ruler);
@@ -411,8 +411,11 @@ pub(super) fn compose(f: &Facts, m: &Loom) -> Board {
         Map => {
             let foot = footing(f, m);
             let top = from(96.);
-            let window = Rect::new(f.width * 0.5 - 405., top, 810., foot.window().y - 6. - top);
-            out.body = Pane::new(&chart(f, m), window, m.ruler);
+            let wide = f.wide().min(810.);
+            // 좁으면 양 끝의 안쪽으로 들어온다.
+            let x = (f.width * 0.5 - wide * 0.5).min(f.right - wide).max(f.left);
+            let window = Rect::new(x, top, wide, foot.window().y - 6. - top);
+            out.body = Pane::new(&chart(f, m, wide), window, m.ruler);
             out.foot = Some(foot);
         }
         Lab => {
@@ -630,8 +633,10 @@ fn sketch(f: &Facts, m: &Loom, column: f32, top: f32) -> Option<Sketch> {
     let all: Vec<Rect> = names.iter().chain([&title]).map(|p| p.window()).collect();
     let fits = |i: usize| {
         let r = all[i];
+        // 동그라미 밖으로 나온 이름은 어느 버튼의 것인지 헷갈린다.
+        let ring = r.w <= 2. * f.keys[i].1 * SMALL;
         let inside = r.x > frame.x + 4. && r.right() < frame.right() - 4.;
-        inside && all[..i].iter().all(|q| !r.overlaps(q))
+        ring && inside && all[..i].iter().all(|q| !r.overlaps(q))
     };
     let fits = title.window().w < frame.w - 12. && (0..names.len()).all(fits);
     let free = names.iter().all(|n| !n.window().overlaps(&title.window()));
@@ -651,7 +656,7 @@ pub(super) fn small_at(width: f32, frame: Rect, p: Vec2) -> Vec2 {
     )
 }
 /// 고른 무기의 쓰임.
-fn lesson(f: &Facts, m: &Loom) -> Knot {
+fn lesson(f: &Facts, m: &Loom, wide: f32) -> Knot {
     let pick = match f.go() {
         Some(Go::Arm(w)) => w,
         _ => f.weapon,
@@ -701,13 +706,13 @@ fn lesson(f: &Facts, m: &Loom) -> Knot {
             gap(3.),
             m.body(text, 20, Tone::White),
             gap(10.),
-            spot(400., 1.6, Part::Rule(Tone::Brass)),
+            spot(wide.min(400.), 1.6, Part::Rule(Tone::Brass)),
             gap(8.),
             m.body(t.first, 18, Tone::Brass),
             launch,
             parry,
             gap(6.),
-            spot(400., 1.2, Part::Rule(Tone::Pale)),
+            spot(wide.min(400.), 1.2, Part::Rule(Tone::Pale)),
             gap(8.),
             column(Side::Left, 2., small.into()),
         ],
@@ -814,8 +819,14 @@ pub(super) fn numbered(i: usize) -> Knot {
     let part = Part::Mark(Mark::Number);
     cell(vec2(26., 26.), Pad::even(3., 0.), Side::Middle, part, n)
 }
+/// 윗줄의 방에서 첫 방으로 내려오는 선. 두 칸의 가장자리에 닿는다.
+pub(super) fn drop(from: Rect, to: Rect) -> (Vec2, Vec2) {
+    let mid = to.center().x;
+    let x = mid.clamp(from.x + 8., from.right() - 8.);
+    (vec2(x, from.bottom()), vec2(mid, to.y))
+}
 /// 옛 방의 지도. 방의 차례는 `PLACES`와 같고, 전망대와 도시가 윗줄이다.
-fn chart(f: &Facts, m: &Loom) -> Knot {
+fn chart(f: &Facts, m: &Loom, wide: f32) -> Knot {
     let t = f.words;
     let n = &f.news;
     if !n.charted {
@@ -824,7 +835,7 @@ fn chart(f: &Facts, m: &Loom) -> Knot {
             Side::Middle,
             0.,
             vec![
-                spot(810., 137., Part::Blank),
+                spot(wide, 137., Part::Blank),
                 m.middle(s, Type::body(23), Tone::White),
             ],
         );

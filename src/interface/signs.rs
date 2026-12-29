@@ -186,8 +186,8 @@ pub(super) fn turned(width: f32, m: &Loom) -> Pane<bool> {
     let y = 230.5 - pane.size().y * 0.5;
     pane.moved(vec2(0., y))
 }
-/// 지금 읽히고 있는 안내. 한 장짜리는 상황이 바뀌는 대로 바뀐다. 여러 장짜리는 상황이 끝나도
-/// 마지막 장까지 남고, 다른 안내에 밀려나면 다음에 뜰 때 읽던 장부터 보인다.
+/// 지금 읽히고 있는 안내. 상황이 바뀌는 대로 바뀐다. 이미 한 일을 하라는 말이 남으면 안 되므로
+/// 여러 장짜리도 상황과 함께 사라지고, 같은 상황이 오면 읽던 장부터 보인다.
 #[derive(Default)]
 pub(super) struct Reader {
     pub hint: (&'static str, Option<usize>),
@@ -200,10 +200,8 @@ impl Reader {
     pub fn hear(&mut self, now: (&'static str, Option<usize>), many: usize, dt: f32) {
         self.age += dt;
         let unread = many > 1 && self.age < many as f32 * EACH;
-        if now.0 == self.hint.0 || (now.0.is_empty() && unread) {
-            if !now.0.is_empty() {
-                self.hint = now;
-            }
+        if now.0 == self.hint.0 {
+            self.hint = now;
             return;
         }
         if unread {

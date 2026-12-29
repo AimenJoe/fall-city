@@ -316,6 +316,13 @@ pub(super) fn skippable(all: &mut Vec<Item>, t: &Words) {
     let i = all.iter().take_while(|i| i.0 != Go::To(Title)).count();
     all.insert(i + 1, (Go::Skip, t.skip, true));
 }
+/// 휠이 한 장에 굴리는 칸. 트랙패드는 조금씩 여러 번 보내므로 온 만큼만 굴린다.
+/// 휠 한 칸이 웹과 다른 창에서는 100쯤의 점이고, 리눅스의 창에서는 1이다(`notched`).
+fn rolled(turn: f32, notched: bool) -> f32 {
+    const MOST: f32 = 48.;
+    let turn = if notched { turn * MOST } else { turn };
+    -turn.clamp(-MOST, MOST)
+}
 impl Panel {
     pub(super) fn items(&self) -> Vec<Item> {
         let t = self.words();
@@ -762,7 +769,7 @@ impl Panel {
     pub(super) fn wheel(&mut self, p: Vec2, turn: f32) {
         if turn != 0. {
             if let Some(well) = self.well_at(p) {
-                self.roll(well, -turn.signum() * 48.);
+                self.roll(well, rolled(turn, cfg!(target_os = "linux")));
             }
         }
     }
@@ -972,24 +979,24 @@ impl Panel {
         let beat = if self.menu.calm {
             0.
         } else {
-            (self.menu.clock * 3.).sin() * 1.5
+            (self.menu.clock * 3.).sin() * 2.5
         };
         let across = side && !self.touch && self.page != Map;
         for (on, y, d) in [
             (more[0], r.y - 5., -1.),
-            (more[1], (r.bottom() + 5.).min(533.), 1.),
+            (more[1], (r.bottom() + 5.).min(532.), 1.),
         ] {
             if !on {
                 continue;
             }
             let p = vec2(x, y + beat * d);
-            for (w, c) in [(6., thin(NIGHT, k)), (2.6, thin(BRASS, k))] {
+            for (w, c) in [(9., thin(NIGHT, k)), (4., thin(BRASS, k))] {
                 for s in [-1., 1.] {
-                    line(p + vec2(s * 11., -5. * d), p, w, c);
+                    line(p + vec2(s * 16., -8. * d), p, w, c);
                     if across {
                         // 위로는 왼쪽, 아래로는 오른쪽.
-                        let q = p + vec2(d * 34., -2. * d);
-                        line(q + vec2(-d * 6., s * 7.), q, w, c);
+                        let q = p + vec2(d * 40., -4. * d);
+                        line(q + vec2(-d * 8., s * 8.), q, w, c);
                     }
                 }
             }
@@ -1253,8 +1260,8 @@ impl Panel {
         let Some(first) = node(0) else { return };
         for i in [5, 6] {
             if let Some(r) = node(i).filter(|r| r.y < first.y) {
-                let a = vec2(r.center().x.min(first.right() - 8.), r.bottom());
-                line(a, vec2(first.center().x, first.y), 3., brass);
+                let (a, b) = board::drop(r, first);
+                line(a, b, 3., brass);
             }
         }
         // 지름길은 아래로 돌아 수직로에 닿는다.
@@ -1513,6 +1520,13 @@ mod tests {
         }
         let v = dusk(Play, Pause, false, 54., 960.);
         assert_eq!((v.near, v.far), (0., 0.));
+    }
+    #[test]
+    fn a_trackpad_rolls_as_far_as_it_was_pushed() {
+        assert_eq!(rolled(-3., false), 3.);
+        assert_eq!(rolled(-120., false), 48.);
+        assert_eq!(rolled(100., false), -48.);
+        assert_eq!(rolled(1., true), -48.);
     }
     #[test]
     fn a_double_tap_never_reaches_the_next_screen() {

@@ -236,6 +236,27 @@ fn a_middle_text_never_leaves_one_word_alone() {
     assert!(even[1].rect().w >= 6., "{even:?}");
 }
 
+/// 억지로 끊은 낱말은 앞뒤에 세 글자씩 남긴다. 문장 부호는 글자로 세지 않는다.
+#[test]
+fn a_broken_word_keeps_three_letters_on_each_side() {
+    let each = |_: char, _: Type| 1.;
+    let word = "Trainingsraum";
+    for s in [
+        word.into(),
+        format!("„{word}“"),
+        format!("«{word}»."),
+        format!("{word}?!"),
+    ] {
+        for room in 8..s.chars().count() {
+            let lines = wrap(&each, &s, BODY, room as f32);
+            for l in &lines {
+                let n = l.text().chars().filter(|c| c.is_alphabetic()).count();
+                assert!(n >= 3, "{room}: {lines:?}");
+            }
+        }
+    }
+}
+
 /// 시험 묶음의 꼬리표. 번호와, 다른 것을 품는 칸인지.
 type Tag = (usize, bool);
 /// 아무렇게나 엮은 묶음과, 거기 넣은 글.

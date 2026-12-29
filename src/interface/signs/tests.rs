@@ -195,22 +195,23 @@ fn turning_the_phone_is_asked_in_any_tongue() {
         );
     }
 }
-/// 여러 장짜리 안내는 상황이 끝나도 마지막 장까지 남고, 장마다 3.5초씩 보인다.
+/// 여러 장짜리 안내도 상황이 끝나면 바로 사라진다. 이미 한 일을 하라는 말이 남지 않는다.
+/// 상황이 1초씩만 이어져도 되풀이되면 모든 장이 3.5초씩 보인다.
 #[test]
-fn a_long_hint_stays_until_its_last_page_was_read() {
+fn a_long_hint_leaves_with_its_moment_and_comes_back_to_its_page() {
     let mut r = Reader::default();
     let (long, dt) = (("긴 안내", Some(1)), 0.1);
     let mut shown = [0.; 3];
     r.hear(long, 1, dt);
-    for i in 0..200 {
-        // 상황은 1초 만에 끝난다.
-        r.hear(if i < 10 { long } else { ("", None) }, 3, dt);
+    for i in 0..208 {
+        let now = if i % 20 < 10 { long } else { ("", None) };
+        r.hear(now, 3, dt);
+        assert_eq!(r.hint.0, now.0);
         if r.hint == long {
             shown[r.page(3)] += dt;
         }
     }
-    assert_eq!(r.hint.0, "");
-    assert!(shown.iter().all(|t| (t - EACH).abs() < 0.25), "{shown:?}");
+    assert!(shown.iter().all(|t| (t - EACH).abs() < 0.6), "{shown:?}");
 }
 /// 싸우다 다른 안내가 급하면 바로 바뀐다. 밀려난 안내는 다음에 읽던 장부터 이어진다.
 #[test]
