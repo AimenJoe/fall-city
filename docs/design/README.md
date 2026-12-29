@@ -2,6 +2,12 @@
 
 [첫 도시 설정집](district/README.md) · [현재 게임의 CEL 시트](../../assets/hook/) · [리그와 동작 제작법](../../tools/hero_motion/README.md)
 
+## 08　물길 아래
+
+[![집수장의 두 가지 공격 예고 비교](underworks/review/tells.webp)](underworks/README.md)
+
+[주민과 적, 상점과 수로](underworks/README.md) · [주민 여섯 명](underworks/original/people.webp) · [집수장 전경](underworks/original/cistern.webp)
+
 ## 07　구름길의 하루
 
 [![하역장의 승강기와 균형추](skyworks/review/dock.webp)](skyworks/README.md)
