@@ -3,7 +3,10 @@
 //! 형식은 `키=값` 줄이다. 모르는 키와 모르는 방은 지우지 않고 그대로 다시 쓰고, 깨진 줄은 건너뛴다.
 //! 웹은 localStorage(web/save.js), 앱은 앱 전용 폴더의 파일에 둔다. 진행은 이어지는 탐험 하나뿐이라 칸도 하나다.
 use crate::{
-    route::Room::{self, *},
+    route::{
+        Room::{self, *},
+        Trail,
+    },
     scene::Scene,
     world::World,
 };
@@ -20,6 +23,9 @@ const ROOMS: [(char, Room); 7] = [
 ];
 /// 지금 형식. 뒤에 키를 더하는 것으로는 올리지 않고, 있던 키의 뜻이 바뀔 때만 올린다.
 const FORMAT: u32 = 1;
+
+/// 지도에서 한 화면만큼의 네모.
+const PAGE: u32 = 16;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Cell {
@@ -51,6 +57,17 @@ impl Record {
     fn set(&mut self, k: &str, v: impl ToString) {
         self.0.insert(k.into(), v.to_string());
     }
+    /// 가 본 곳. 한 줄이 16진수 하나이고 쉼표로 나눈다. 없거나 깨진 줄은 안 가 본 곳이다.
+    fn trail(&self) -> Trail {
+        let mut t = Trail::default();
+        for (row, text) in t.0.iter_mut().zip(self.get("been").split(',')) {
+            *row = u64::from_str_radix(text, 16).unwrap_or(0) & Trail::ALL;
+        }
+        t
+    }
+    fn set_trail(&mut self, t: Trail) {
+        self.set("been", t.0.map(|r| format!("{r:x}")).join(","));
+    }
     /// 방 글자 묶음을 `Room` 비트로 읽는다.
     fn rooms(&self, k: &str) -> u16 {
         ROOMS
@@ -79,6 +96,7 @@ pub struct Progress {
     pub checkpoint: Room,
     bell: Option<u8>,
     rang: u32,
+    trail: Trail,
     ability: bool,
     shortcut: bool,
     reward: bool,
@@ -95,6 +113,7 @@ impl Progress {
             checkpoint: r.checkpoint,
             bell: r.bell,
             rang: r.rang,
+            trail: r.trail,
             ability: r.ability,
             shortcut: r.shortcut,
             reward: r.reward,
@@ -127,6 +146,7 @@ impl Progress {
             bell,
             // 이 키가 없던 저장에서는 마지막 종 하나만 안다.
             rang: r.get("bells").parse().unwrap_or(0) | bell.map_or(0, |b| 1 << (b % 32)),
+            trail: r.trail(),
             ability: r.on("ability"),
             shortcut: r.on("shortcut"),
             reward: r.on("beacon"),
@@ -152,6 +172,9 @@ impl Progress {
             r.set("bell", bell);
             r.set("bells", self.rang);
         }
+        if self.trail != Trail::default() {
+            r.set_trail(self.trail);
+        }
         if self.moves != 0 {
             r.set("moves", self.moves);
         }
@@ -171,6 +194,7 @@ impl Progress {
         r.checkpoint = self.checkpoint;
         r.bell = self.bell;
         r.rang = self.rang;
+        r.trail = self.trail;
         w.wake();
         w
     }
@@ -268,7 +292,17 @@ impl<T: Disk> Saves<T> {
     }
     /// 달라진 것이 있을 때만 쓴다. 저장에 실패하기 시작한 순간에만 거짓을 돌려준다.
     pub fn keep(&mut self, w: &World) -> bool {
-        let now = Progress::of(w);
+        let mut now = Progress::of(w);
+        // 날아다니는 동안 지도만 넓어진 것은 한 화면만큼 모였을 때 쓴다. 다른 것이 달라지면 함께 쓴다.
+        if let Some(old) = self
+            .known
+            .filter(|k| now.trail.count() < k.trail.count() + PAGE)
+        {
+            let trail = std::mem::replace(&mut now.trail, old.trail);
+            if now != old {
+                now.trail = trail;
+            }
+        }
         // 첫 방만 본 새 탐험은 이어 할 것이 없다.
         if self.known != Some(now) && (self.known.is_some() || now != Progress::fresh()) {
             now.write(&mut self.progress);
@@ -556,6 +590,7 @@ mod tests {
                 checkpoint,
                 bell: Some(3),
                 rang: 0b1000_0000_0000_1011,
+                trail: Trail(std::array::from_fn(|i| Trail::ALL >> (i * 3))),
                 ability: true,
                 shortcut: true,
                 reward: true,
@@ -580,6 +615,43 @@ mod tests {
         let w = Shared::with("v=1\nat=g\nbell=5\n").open().resume().unwrap();
         assert_eq!((w.route.bell, w.route.rang), (Some(5), 1 << 5));
         assert!(w.line.bells[5].rung);
+    }
+    /// 가 본 곳을 적지 않던 저장은 빈 지도로 열리고, 깨진 줄은 그 줄만 잃는다.
+    #[test]
+    fn an_old_or_torn_map_still_opens() {
+        let trail = |text: &str| {
+            let w = Shared::with(text).open().resume().unwrap();
+            (w.route.room, w.route.rang, w.route.trail)
+        };
+        let old = trail("v=1\nat=g\nbell=5\nbells=33\n");
+        assert_eq!(old, (City, 33, Trail::default()));
+        let mut torn = Trail::default();
+        (torn.0[0], torn.0[2]) = (0xf0, Trail::ALL);
+        let text = "v=1\nat=g\nbell=5\nbells=33\nbeen=f0,??,ffffffffffffffff\n";
+        assert_eq!(trail(text), (City, 33, torn));
+    }
+    /// 날아다니며 지도만 넓어지는 동안에는 드문드문 쓰고, 종이 울리면 그때까지의 지도를 함께 쓴다.
+    #[test]
+    fn the_map_is_written_a_screen_at_a_time() {
+        let disk = Shared::with("v=1\nat=g\nbell=5\nbells=32\n");
+        let mut s = disk.open();
+        let mut w = s.resume().unwrap();
+        let mut left = 0;
+        for x in 0..240 {
+            w.route.trail.walk(crate::hook::Cell(x, 30));
+            assert!(s.keep(&w));
+            let saved = disk.open().resume().unwrap().route.trail.count();
+            left = left.max(w.route.trail.count() - saved);
+        }
+        assert!(
+            left < PAGE && disk.writes() < 16,
+            "{left} {}",
+            disk.writes()
+        );
+        w.route.trail.walk(crate::hook::Cell(10, 60));
+        w.route.rang |= 1;
+        assert!(s.keep(&w));
+        assert_eq!(disk.open().resume().unwrap().route.trail, w.route.trail);
     }
     #[test]
     fn restart_forgets_the_old_run_at_once() {

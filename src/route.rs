@@ -35,6 +35,33 @@ pub enum Room {
     City,
 }
 use Room::*;
+/// 도시에서 가 본 곳. 네 칸 네모 하나가 한 비트다.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub struct Trail(pub [u64; Trail::ROWS]);
+impl Trail {
+    pub const STEP: i32 = 4;
+    pub const COLS: i32 = 60;
+    pub const ROWS: usize = 20;
+    /// 한 줄에 쓰는 비트 모두.
+    pub const ALL: u64 = (1 << Self::COLS) - 1;
+    pub fn been(&self, c: Cell) -> bool {
+        let (x, y) = (c.0.max(0) / Self::STEP, c.1.max(0) / Self::STEP);
+        self.0.get(y as usize).is_some_and(|r| r & (1 << x) != 0)
+    }
+    /// 이 칸에 섰을 때 화면에 보이는 만큼을 가 본 곳으로 적는다.
+    pub fn walk(&mut self, c: Cell) {
+        let near = |v: i32, d: i32, most: i32| {
+            (v - d).max(0) / Self::STEP..=((v + d) / Self::STEP).min(most - 1)
+        };
+        let row = near(c.0, 11, Self::COLS).fold(0, |r, x| r | 1u64 << x);
+        for y in near(c.1, 6, Self::ROWS as i32) {
+            self.0[y as usize] |= row;
+        }
+    }
+    pub fn count(&self) -> u32 {
+        self.0.iter().map(|r| r.count_ones()).sum()
+    }
+}
 #[derive(Default, Clone, Debug)]
 pub struct Route {
     pub room: Room,
@@ -65,6 +92,8 @@ pub struct Route {
     pub bell: Option<u8>,
     /// 한 번이라도 울린 종의 비트. 아직 안 간 종을 가리키는 화살표와 지도가 읽는다.
     pub rang: u32,
+    /// 도시에서 가 본 곳. 지도가 읽는다.
+    pub trail: Trail,
     /// 지금 종 곁에 있다. 떠났다가 다시 와야 체력이 또 찬다.
     at_bell: bool,
     /// 위로 난 문을 막 지나왔다. 위를 놓을 때까지 그 문을 다시 받지 않는다.
@@ -469,6 +498,8 @@ impl World {
     }
     /// 도시의 종. 닿으면 울리고, 체력이 차고, 쓰러졌을 때 다시 서는 자리가 된다.
     fn refuge(&mut self) {
+        let at = Cell::at(vec2(self.player.body.mid(), self.player.body.y));
+        self.route.trail.walk(at);
         let near = self.line.bell_near(self.player.body);
         let r = &mut self.route;
         let came = !std::mem::replace(&mut r.at_bell, near.is_some());

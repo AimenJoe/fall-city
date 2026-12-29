@@ -246,7 +246,10 @@ fn layout(page: Page, n: usize, foot: usize, left: f32, width: f32) -> Vec<Rect>
                 Rect::new(cx - 312. + x * 208., 112. + y * 74., 200., 62.)
             })
             .collect(),
-        Map | Guide => vec![Rect::new(left, 452., 330., 62.)],
+        // 지도를 키우는 칸은 돌아가기의 오른쪽에 나란히 선다.
+        Map | Guide => (0..n)
+            .map(|i| Rect::new(left + (n - 1 - i) as f32 * 380., 452., 330., 62.))
+            .collect(),
         End => abreast(276., 300., 64.),
         Confirm => abreast(316., 250., 66.),
         Play => vec![],
@@ -259,6 +262,8 @@ pub(super) enum Go {
     On,
     To(Page),
     Back,
+    /// 도시 지도를 지금 자리 둘레로 키우거나 도로 줄인다.
+    Near,
     Sound,
     Tips,
     Side,
@@ -344,7 +349,16 @@ fn items(page: Page, saved: bool, touch: bool) -> Vec<Item> {
 }
 impl Panel {
     pub(super) fn items(&self) -> Vec<Item> {
-        items(self.page, self.resume.is_some(), self.touch)
+        let mut all = items(self.page, self.resume.is_some(), self.touch);
+        if self.page == Map && self.town.here {
+            let name = if self.town.near {
+                "작게 보기"
+            } else {
+                "크게 보기"
+            };
+            all.insert(0, (Go::Near, name, false));
+        }
+        all
     }
     /// 고른 칸이 하는 일.
     fn go(&self, i: usize) -> Option<Go> {
@@ -371,10 +385,10 @@ impl Panel {
         true
     }
     /// 메뉴가 시작하는 왼쪽 끝. 노치를 비킨다.
-    fn left(&self) -> f32 {
+    pub(super) fn left(&self) -> f32 {
         (self.menu.inset[0] + 26.).max(54.)
     }
-    fn right(&self) -> f32 {
+    pub(super) fn right(&self) -> f32 {
         self.width - (self.menu.inset[1] + 26.).max(54.)
     }
     /// 오른쪽에서 노치가 가리는 너비.
@@ -444,7 +458,7 @@ impl Panel {
         self.focus = i;
         let note = match self.go(i) {
             None => return,
-            Some(Go::Sound | Go::Tips | Go::Side | Go::Size | Go::Arm(_)) => Note::Turn,
+            Some(Go::Near | Go::Sound | Go::Tips | Go::Side | Go::Size | Go::Arm(_)) => Note::Turn,
             Some(Go::Back) => Note::Back,
             Some(Go::On) if self.page == Pause => Note::Back,
             Some(_) => Note::Pick,
@@ -745,6 +759,7 @@ impl Panel {
             Settings => self.sketch(k),
             Armory => self.lesson(k),
             Guide => self.guidebook(k),
+            Map if w.route.room.open() => self.town(w, k),
             Map => self.chart(w),
             Confirm => self.warn(k),
             End => self.results(w),

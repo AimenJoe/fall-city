@@ -8,7 +8,9 @@ use macroquad::prelude::*;
 use std::{cell::RefCell, collections::HashSet};
 mod chime;
 mod menu;
+mod pen;
 mod title;
+pub mod town;
 pub use chime::Chime;
 const INK: Color = color_u8!(7, 20, 34, 224);
 const BRASS: Color = color_u8!(250, 211, 146, 255);
@@ -71,6 +73,7 @@ pub struct Panel {
     parent: Page,
     focus: usize,
     parent_focus: usize,
+    pub town: town::Town,
     pub touch: bool,
     pad: bool,
     pub swapped: bool,
@@ -107,6 +110,11 @@ pub struct Panel {
 extern "C" {
     fn pointer_sample(k: u32) -> f32;
     fn has_touch() -> u32;
+}
+/// 글자를 화면에 나오는 크기로 뜬다. 큰 창에서 작은 글자를 늘리면 번진다.
+fn grain(size: u16) -> (u16, f32) {
+    let real = (size as f32 * (screen_height() / 540.).min(screen_width() / 960.).max(1.)).round();
+    (real as u16, size as f32 / real)
 }
 fn diamond(x: f32, y: f32, r: f32, c: Color) {
     draw_poly(x, y, 4, r, 0., c)
@@ -253,6 +261,11 @@ fn cover(view: Vec2, art: Vec2) -> Rect {
 }
 impl Panel {
     pub fn new() -> Self {
+        let sky = Image::from_file_with_format(
+            include_bytes!("../assets/descent.png"),
+            Some(ImageFormat::Png),
+        )
+        .unwrap();
         #[cfg(target_arch = "wasm32")]
         let touch = unsafe { has_touch() != 0 };
         #[cfg(not(target_arch = "wasm32"))]
@@ -282,15 +295,13 @@ impl Panel {
             nav: [false; 2],
             width: 960.,
             district: crate::district::Scene::new(),
-            sky: Texture2D::from_file_with_format(
-                include_bytes!("../assets/descent.png"),
-                Some(ImageFormat::Png),
-            ),
+            sky: Texture2D::from_image(&sky),
             serif: load_ttf_font_from_bytes(include_bytes!("../assets/type/serif.ttf")).unwrap(),
             body: load_ttf_font_from_bytes(include_bytes!("../assets/type/body.ttf")).unwrap(),
             inked: Default::default(),
             menu: Default::default(),
             scene: title::Scene::new(),
+            town: town::Town::new(&sky),
             chime: Default::default(),
         }
     }
@@ -346,6 +357,7 @@ impl Panel {
             To(page) => self.open(page),
             Back => self.open(self.parent),
             Sound => self.quiet = !self.quiet,
+            Near => self.town.near = !self.town.near,
             Tips => self.hide_tips = !self.hide_tips,
             Side => self.swapped = !self.swapped,
             Size => self.large = !self.large,
@@ -648,6 +660,7 @@ impl Panel {
     /// 글자의 크기를 재고 글꼴 판에 올린다. 판이 가득 차면 macroquad는 앞의 판을 지우고
     /// 두 배로 다시 만든다. 그 전에 그린 글자가 지운 판을 찾지 않게 먼저 화면에 내보낸다.
     fn measure(&self, s: &str, size: u16, ornate: bool) -> TextDimensions {
+        let (size, scale) = grain(size);
         let px = (size as f32 * screen_dpi_scale()).ceil() as u16;
         let mut inked = self.inked.borrow_mut();
         let old = inked.len();
@@ -656,13 +669,14 @@ impl Panel {
             unsafe { get_internal_gl() }.flush();
         }
         let font = if ornate { &self.serif } else { &self.body };
-        measure_text(s, Some(font), size, 1.)
+        measure_text(s, Some(font), size, scale)
     }
     fn label(&self, s: &str, p: Vec2, size: u16, c: Color, ornate: bool) {
         let m = self.measure(s, size, ornate);
         let font = if ornate { &self.serif } else { &self.body };
         let x = p.x - m.width * 0.5;
         let y = p.y + m.offset_y - m.height * 0.5;
+        let (size, scale) = grain(size);
         for (dy, col) in [(2., Color::new(0., 0., 0., 0.55 * c.a)), (0., c)] {
             draw_text_ex(
                 s,
@@ -671,6 +685,7 @@ impl Panel {
                 TextParams {
                     font: Some(font),
                     font_size: size,
+                    font_scale: scale,
                     color: col,
                     ..Default::default()
                 },

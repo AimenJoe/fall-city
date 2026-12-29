@@ -5,6 +5,12 @@ use crate::hook::crumble::{Piece, State};
 const KEEP: Vec2 = vec2(150., 96.);
 /// 화면 밖이라도 이만큼까지는 그린다. 종틀과 적의 그림이 자리보다 크다.
 const MARGIN: f32 = 220.;
+/// 거리의 높이. 이 아래 빈 칸은 하늘이 아니라 땅속이다.
+const STREET: i32 = 54;
+/// 이 칸에 햇빛도 풀도 닿지 않는가.
+pub(super) fn buried(s: &Stage, c: Cell) -> bool {
+    s.ruin.is_some() && c.1 > STREET + 2
+}
 impl Show {
     /// 종 곁에서 다시 서면 화면이 먼 길을 훑지 않고 바로 거기서 시작한다.
     pub fn follow(&mut self, s: &Stage) {
@@ -52,6 +58,7 @@ impl Show {
     /// 보이는 만큼의 땅과 종.
     pub fn land(&self, s: &Stage, (left, size): (Vec2, Vec2), alpha: f32) {
         let a = Cell::at(left - vec2(0., 20.));
+        self.under(s, a, Cell::at(left + size));
         self.tiles(s, a, Cell::at(left + size), alpha);
         let end = left.y + size.y;
         let deep = s.map.size().y;
@@ -88,6 +95,47 @@ impl Show {
             self.wreck(w, alpha);
         }
         self.waves(s);
+    }
+    /// 땅 밑. 하늘이 보이던 자리에 가라앉힌 돌벽을 세운다. 거리에서 내려갈수록 고르게 어두워지고,
+    /// 딛는 돌과 헷갈리지 않게 벽돌 무늬는 흐리다.
+    fn under(&self, s: &Stage, a: Cell, b: Cell) {
+        let solid = |x: i32, y: i32| s.map.get(Cell(x, y)).blocks();
+        let (art, k) = self.sheet();
+        let whole = art.size();
+        for y in a.1.max(STREET)..=b.1.min(s.map.h - 1) {
+            let (mut wall, mut stone) = (vec![], vec![]);
+            let mut indices = vec![];
+            for x in (a.0..=b.0).filter(|&x| !solid(x, y)) {
+                let n = wall.len() as u16;
+                indices.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
+                for (dx, dy) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
+                    let (cx, cy) = (x + dx, y + dy);
+                    let at = vec2(cx as f32, cy as f32) * TILE;
+                    let t = ((cy - STREET) as f32 / 5.).min(1.);
+                    let deep = t * t * (3. - 2. * t);
+                    // 모서리를 낀 네 칸 가운데 돌이 많을수록 어둡다.
+                    let hug = [(-1, -1), (0, -1), (-1, 0), (0, 0)]
+                        .iter()
+                        .filter(|d| solid(cx + d.0, cy + d.1))
+                        .count() as f32;
+                    let dark = 1. - 0.16 * hug;
+                    let tone = Color::new(0.045 * dark, 0.085 * dark, 0.135 * dark, deep);
+                    wall.push(Vertex::new2(at.extend(0.), Vec2::ZERO, tone));
+                    let u = (x.rem_euclid(4) * 96) as f32 + 0.5 + 95. * dx as f32;
+                    let v = (y.rem_euclid(4) * 96) as f32 + 0.5 + 95. * dy as f32;
+                    let uv = vec2(sheet::STONE.x + u, sheet::STONE.y + v) * k / whole;
+                    let tone = Color::new(0.30 * dark, 0.38 * dark, 0.5 * dark, deep * 0.28);
+                    stone.push(Vertex::new2(at.extend(0.), uv, tone));
+                }
+            }
+            for (vertices, texture) in [(wall, None), (stone, Some(art.clone()))] {
+                draw_mesh(&Mesh {
+                    vertices,
+                    indices: indices.clone(),
+                    texture,
+                });
+            }
+        }
     }
     /// 금이 갔거나 떨어지는, 화면 가까이의 조각.
     fn worked<'a>(
