@@ -429,7 +429,8 @@ impl Footing {
         };
         self.cuts = cuts.then_some(hung);
         let free = !s.hero.ground && s.hero.swing.is_none();
-        let now = (live && !cuts && !trails(s, self)).then(|| hold(s, self));
+        let back = live && !cuts && trails(s, self);
+        let now = (live && !cuts && !back).then(|| hold(s, self));
         self.arm = match (old, now) {
             _ if self.near > 0 => None,
             (Some((Hold::Hang, _)), Some(Hold::Reach | Hold::Tow)) => Some(0),
@@ -448,7 +449,8 @@ impl Footing {
             (_, Some(Hold::Reach)) => self.flip.saturating_sub(1),
             _ => 0,
         };
-        self.last = now.map(|h| (h, s.hero.face));
+        // 등 뒤로 끌던 줄도 쥐고 있던 줄이다. 다음에 매달릴 때 팔이 이어진다.
+        self.last = now.or(back.then_some(Hold::Tow)).map(|h| (h, s.hero.face));
         let goal = if trails(s, self) { 1. } else { 0. };
         self.drag += f32::clamp(goal - self.drag, -0.34, 0.34);
         let goal = if cuts && s.hero.ground { 1. } else { 0. };
@@ -727,6 +729,25 @@ pub(super) fn skid(s: &Stage) -> Option<usize> {
         b if b > 1.9 => 173,
         _ => 174,
     })
+}
+/// 피하는 몸. 땅에서는 낮게 미끄러지고, 공중에서는 앞으로 길게 눕는다.
+/// `age`는 피하기 시작하고 지난 틱, `left`는 남은 틱이다. 끝난 뒤 두 틱은 몸을 일으킨다.
+pub(super) fn dodge(ground: bool, age: u8, left: u8) -> Option<usize> {
+    let cell = match (ground, age, left) {
+        (_, 0, _) => return None,
+        (true, 1, _) => 71,
+        (true, 2, _) => 72,
+        (true, _, 5..) => 73,
+        (true, _, 3..) => 74,
+        (true, _, 2) => 75,
+        (true, _, 1) => 76,
+        (true, ..) => 77,
+        (false, 1, _) => 201,
+        (false, _, 3..) => 202,
+        (false, _, 1..) => 203,
+        (false, ..) => 204,
+    };
+    Some(cell)
 }
 /// 공중에서 던지는 여덟 장. 땅의 던지기와 같은 틱에 넘어간다.
 pub(super) fn hurl(s: &Stage, index: usize) -> Option<usize> {
@@ -1612,6 +1633,19 @@ mod tests {
         assert!(cells.windows(2).all(|w| w[1] - w[0] <= 1));
         assert_eq!((cells[0], cells[14]), (183, 186));
         assert_eq!((halt(0), halt(29)), (None, None));
+    }
+    /// 피하는 몸은 한 칸씩만 넘어가고, 땅과 공중의 칸이 섞이지 않는다.
+    #[test]
+    fn a_dodge_never_skips_or_repeats_backwards() {
+        for (ground, row) in [(true, 71..=77), (false, 201..=204)] {
+            assert_eq!(dodge(ground, 0, 0), None);
+            let cells: Vec<_> = (1..=11)
+                .filter_map(|age| dodge(ground, age, 9_u8.saturating_sub(age)))
+                .collect();
+            assert!(cells.iter().all(|c| row.contains(c)), "{cells:?}");
+            assert!(cells.windows(2).all(|w| w[1] - w[0] <= 1), "{cells:?}");
+            assert_eq!((cells[0], cells[10]), (*row.start(), *row.end()));
+        }
     }
     #[test]
     fn towing_uses_only_the_grounded_rows() {

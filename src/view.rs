@@ -136,6 +136,10 @@ pub fn frame(f: Frame) {
 fn foes(world: &World, show: &Show, alpha: f32) {
     for (i, e) in world.seen_enemies(alpha).iter().enumerate() {
         if e.hp == 0 {
+            // 쓰러지는 몸은 규칙이 지운 뒤에도 마저 쓰러진다.
+            if e.kind == Kind::Boss {
+                show.city_foe(&world.line, i, alpha);
+            }
             continue;
         }
         if let Some(r) = e.telegraph() {
@@ -194,10 +198,16 @@ fn foes(world: &World, show: &Show, alpha: f32) {
         if e.motion == combat::Motion::Held {
             continue;
         }
-        draw_rectangle(e.body.x, e.body.y - 12., e.body.w, 4., DARKGRAY);
+        // 문지기는 몸이 커서 머리 위에 띄운다.
+        let bar = if e.kind == Kind::Boss {
+            e.body.y - 62.
+        } else {
+            e.body.y - 12.
+        };
+        draw_rectangle(e.body.x, bar, e.body.w, 4., DARKGRAY);
         draw_rectangle(
             e.body.x,
-            e.body.y - 12.,
+            bar,
             e.body.w * e.hp as f32 / e.max_hp as f32,
             4.,
             SKYBLUE,
