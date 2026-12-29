@@ -147,7 +147,7 @@ impl Guide {
             );
             e.hp > 0 && e.parries() && x.abs() < 320. && y.abs() < 120.
         };
-        self.gleam = if w.fight.seen & (1 << Move::Parry as u32) != 0 {
+        self.gleam = if w.fight.knows(Move::Parry) {
             0
         } else if self.gleam == 0 && w.enemies.iter().any(near) {
             GLEAM + REST

@@ -18,7 +18,7 @@ impl Dice {
     pub fn below(&mut self, n: usize) -> usize {
         (self.roll() >> 16) as usize % n
     }
-    fn range(&mut self, a: f32, b: f32) -> f32 {
+    pub fn range(&mut self, a: f32, b: f32) -> f32 {
         a + (b - a) * (self.below(10_000) as f32 / 10_000.)
     }
     fn pick(&mut self, s: &str) -> char {

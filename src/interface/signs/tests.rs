@@ -10,7 +10,7 @@ use crate::text::{
 use crate::words::Words;
 
 /// 놀이 중에 나올 수 있는 모든 안내. 표에서 "할 일"부터 끝까지라 새 안내도 빠지지 않는다.
-fn hints(words: &'static Words) -> Vec<Say> {
+pub fn hints(words: &'static Words) -> Vec<Say> {
     let (mut all, mut on) = (vec![], false);
     words.every(&mut |name, s| {
         on = (on || name == "to_city") && !matches!(name, "train" | "scenes" | "longer");
@@ -21,7 +21,7 @@ fn hints(words: &'static Words) -> Vec<Say> {
     assert!(all.len() > 75, "{}", all.len());
     all
 }
-fn cues(width: f32) -> Cues {
+pub fn cues(width: f32) -> Cues {
     Cues {
         width,
         grain: super::super::letters::tests::PLAIN,
@@ -34,6 +34,7 @@ fn cues(width: f32) -> Cues {
         skill: "",
         arrived: None,
         warning: false,
+        taken: vec![],
     }
 }
 /// 안내, 기술 이름, 거점 알림, 저장 알림이 한꺼번에 떠도 서로와 체력과 버튼을 가리지 않는다.
@@ -201,14 +202,14 @@ fn turning_the_phone_is_asked_in_any_tongue() {
 #[test]
 fn a_long_hint_leaves_with_its_moment_and_comes_back_to_its_page() {
     let mut r = Reader::default();
-    let (long, dt) = (("긴 안내", Some(1)), 0.1);
+    let (long, dt) = ((Tell::LetGo, "긴 안내"), 0.1);
     let mut shown = [0.; 3];
-    r.hear(long, 1, dt);
+    r.take(Some(long), true, 1, dt);
     for i in 0..208 {
-        let now = if i % 20 < 10 { long } else { ("", None) };
-        r.hear(now, 3, dt);
-        assert_eq!(r.hint.0, now.0);
-        if r.hint == long {
+        let now = (i % 20 < 10).then_some(long);
+        r.take(now, true, 3, dt);
+        assert_eq!(r.hint.0, now.map_or("", |n| n.1));
+        if now.is_some() {
             shown[r.page(3)] += dt;
         }
     }
@@ -218,16 +219,73 @@ fn a_long_hint_leaves_with_its_moment_and_comes_back_to_its_page() {
 #[test]
 fn a_hint_pushed_away_goes_on_from_its_page() {
     let mut r = Reader::default();
-    let (long, cut) = (("긴 안내", Some(1)), ("지금 공격하세요", Some(0)));
-    r.hear(long, 1, 0.);
-    r.hear(long, 2, EACH + 0.2);
+    let (long, cut) = ((Tell::Throw, "긴 안내"), (Tell::Strike, "지금 공격하세요"));
+    r.take(Some(long), true, 1, 0.);
+    r.take(Some(long), true, 2, EACH + 0.2);
     assert_eq!(r.page(2), 1);
-    r.hear(cut, 2, 0.1);
-    assert_eq!((r.hint, r.page(1)), (cut, 0));
-    r.hear(long, 1, 0.1);
-    assert_eq!((r.hint, r.page(2)), (long, 1));
+    r.take(Some(cut), true, 2, 0.1);
+    assert_eq!((r.hint, r.page(1)), ((cut.1, Some(0)), 0));
+    r.take(Some(long), true, 1, 0.1);
+    assert_eq!((r.hint.0, r.page(2)), (long.1, 1));
     // 한 장짜리는 상황과 함께 사라진다.
-    r.hear(cut, 2, 0.1);
-    r.hear(("", None), 1, 0.1);
+    r.take(Some(cut), true, 2, 0.1);
+    r.take(None, true, 1, 0.1);
+    assert_eq!(r.hint.0, "");
+}
+/// 0.2초 만에 끝나는 상황의 안내도 1.5초는 남는다. 앞서는 안내가 오거나 해 본 뒤에는 바로 비킨다.
+#[test]
+fn a_moment_too_short_to_read_leaves_its_words_behind() {
+    let dt = 1. / 60.;
+    let tow = (Tell::TowIn, "닿는 순간 공격");
+    let lasts = |after: Option<(Tell, Say)>, wanted: bool| {
+        let mut r = Reader::default();
+        for _ in 0..11 {
+            r.take(Some(tow), true, 1, dt);
+        }
+        let mut n = 11;
+        while r.hint.0 == tow.1 {
+            r.take(after, wanted, 1, dt);
+            n += 1;
+        }
+        n as f32 * dt
+    };
+    let read = |t: f32| (1.45..1.6).contains(&t);
+    assert!(read(lasts(None, true)));
+    assert!(read(lasts(Some((Tell::Strike, "지금 공격하세요")), true)));
+    assert!(lasts(Some((Tell::Aiming, "떼면 걸립니다")), true) < 0.21);
+    assert!(lasts(None, false) < 0.21);
+}
+/// 급하지 않은 안내는 스치기만 할 때 뜨지 않는다. 뜬 뒤에는 상황과 함께 사라진다.
+#[test]
+fn a_calm_hint_never_flickers() {
+    let dt = 1. / 60.;
+    let mut r = Reader::default();
+    let (go, way) = ((Tell::LetGo, "줄 놓기"), (Tell::Way, "오른쪽으로"));
+    for _ in 0..5 {
+        for _ in 0..30 {
+            r.take(Some(go), true, 1, dt);
+            assert_eq!(r.hint.0, go.1);
+        }
+        for _ in 0..12 {
+            r.take(Some(way), true, 1, dt);
+            assert_eq!(r.hint.0, "");
+        }
+    }
+    for i in 0..60 {
+        r.take(Some(way), true, 1, dt);
+        assert_eq!(r.hint.0 == way.1, i > 14 || r.hint.0 == way.1);
+    }
+    assert_eq!(r.hint.0, way.1);
+    // 차분한 말끼리는 사이를 비우지 않는다.
+    let next = (Tell::Gate, "위를 누르고");
+    for _ in 0..10 {
+        r.take(Some(next), true, 1, dt);
+        assert_eq!(r.hint.0, way.1);
+    }
+    for _ in 0..10 {
+        r.take(Some(next), true, 1, dt);
+    }
+    assert_eq!(r.hint.0, next.1);
+    r.take(None, true, 1, dt);
     assert_eq!(r.hint.0, "");
 }
