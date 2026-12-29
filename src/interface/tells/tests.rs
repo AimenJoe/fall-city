@@ -145,11 +145,13 @@ fn scene(t: Tell) -> Case {
         TowIn => Case::facing(Kind::Patrol, 260.)
             .with(|w| w.line.hooks = 3)
             .hand(aimed),
-        // 톡 쏘아 끌려간 뒤 물러난다.
-        Retry => Case::facing(Kind::Boss, 260.).hand(|_, i| Actions {
-            axis: if i > 40 { -1. } else { 0. },
-            ..tap(Vec2::ZERO, i)
-        }),
+        // 톡 쏘아 손에 잡힌 적을 던지면, 저만치 떨어진 적에게 다시 해 보라고 한다.
+        Retry => Case::facing(Kind::Patrol, 260.)
+            .with(|w| w.enemies[0].hp = 9)
+            .hand(|w, i| Actions {
+                attack: w.holding() && i % 30 == 0,
+                ..tap(Vec2::ZERO, i)
+            }),
         Strike => Case::at(Scene::Flyer)
             .did(&[Move::Swat])
             .x(400.)
@@ -391,6 +393,14 @@ fn no_words_outlive_their_moment_or_argue_with_the_star() {
                         assert!(
                             !ours,
                             "별이 떴는데 치라고 한다: {kind:?} {gap} {wait} {hold} {i}"
+                        );
+                    }
+                    let winds = |e: &Enemy| e.parries() || dread(e).is_some();
+                    let near = |e: &Enemy| (e.body.mid() - w.player.body.mid()).abs() < 320.;
+                    if w.enemies.iter().any(|e| winds(e) && near(e)) {
+                        assert!(
+                            !ours,
+                            "치려 드는데 권한다: {kind:?} {gap} {wait} {hold} {i}"
                         );
                     }
                     if w.player.hurt > 0 {

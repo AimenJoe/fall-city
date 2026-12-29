@@ -235,7 +235,7 @@ table!(Tell(Sit) {
     Gleam: EVADE, Now, |_, t, _| t.gleam => |s| !s.lesson && s.guide.parries(s.w);
     /// 톡 쏘아 글을 못 본 사람에게, 놓치고 난 뒤 곁에 적이 남아 있으면 다시 권한다.
     Retry: ROPE, Calm, |_, t, _| t.try_tow
-        => |s| s.fresh() && s.guide.missed_ride().is_some_and(|m| s.within_line(m));
+        => |s| s.fresh() && !s.menaced() && s.guide.missed_ride().is_some_and(|m| s.within_line(m));
     TryLaunch: CUT, Calm, |_, t, _| t.try_launch => |s| s.spars(Move::Launch);
     TryGrip: CUT, Calm, |_, t, _| t.try_grip => |s| s.spars(Move::Grip);
     TryThrow: CUT, Calm, |_, t, _| t.try_throw => |s| s.spars(Move::Crash);
