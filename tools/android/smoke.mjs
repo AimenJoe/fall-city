@@ -36,21 +36,28 @@ function install(file) {
  adb('install', '-g', file);
 }
 async function leaveAndReturn() {
+ const before = pid();
  sh('input keyevent 3');
  await sleep(3000);
  launch();
  await sleep(4000);
  alive('내려갔다 돌아온 뒤');
+ assert.equal(pid(), before, '아이콘으로 돌아오니 앱이 새로 켜졌다');
 }
 
 // 켜 둔 채 기기의 설정이 바뀌어도 앱이 그대로 남아야 한다. 매니페스트의 configChanges에서 빠지면 화면이 다시 만들어진다.
 async function settings() {
+ const sdk = +sh('getprop ro.build.version.sdk');
+ const paint = JSON.stringify({'android.theme.customization.system_palette': 'B52755', 'android.theme.customization.accent_color': 'B52755', 'android.theme.customization.color_source': 'preset'});
  const before = pid(), front = () => sh('dumpsys activity activities').split('\n').some(l => /ResumedActivity/.test(l) && l.includes(pkg));
  for (const [name, on, off] of [
   ['어두운 테마', 'cmd uimode night yes', 'cmd uimode night no'],
   ['글자 크기', 'settings put system font_scale 1.3', 'settings put system font_scale 1.0'],
   ['글자 굵기', 'settings put secure font_weight_adjustment 300', 'settings delete secure font_weight_adjustment'],
   ['화면 배율', 'wm density 280', 'wm density reset'],
+  // 배경 화면을 바꾸면 Android 12부터 시스템이 그 색으로 꾸밈을 갈아 끼운다.
+  ['배경 화면의 색', `settings put secure theme_customization_overlay_packages '${paint}'`, 'settings delete secure theme_customization_overlay_packages'],
+  ...sdk >= 33 ? [['언어', `cmd locale set-app-locales ${pkg} --user 0 --locales ko-KR`, `cmd locale set-app-locales ${pkg} --user 0 --locales en-US`]] : [],
  ]) for (const line of [on, off]) {
   sh(line);
   await sleep(2500);
@@ -68,7 +75,8 @@ function bars(when) {
 
 async function native() {
  install(apk);
- launch();
+ // 설치 화면의 "열기"처럼 켠다. 나중에 아이콘으로 다시 들어와도 겹쳐 켜지지 않아야 한다.
+ sh(`am start -n ${pkg}/.MainActivity`);
  // 빈 화면은 PNG로 아주 작다. 첫 화면에는 도시 그림이 있다.
  await until('첫 화면', () => pid() && shot('native-1-title') > 300_000, 90);
  await sleep(3000);
@@ -161,8 +169,12 @@ const says = (what, text) => until(what, () => words().includes(text), 40);
 async function first() {
  install(apk);
  launch();
- await says('망이 없다는 안내', '인터넷에 연결되지 않아');
+ await says('망이 없다는 안내', '게임을 받지 못했어요');
  shot('web-0-offline');
+ // 누른 뒤의 글은 0.6초만 보여 그림으로만 남긴다.
+ sh(`input tap ${W / 2} ${Math.round(H * .575)}; screencap -p /sdcard/again.png`);
+ writeFileSync(`${out}/web-0-again.png`, adb('exec-out', 'cat', '/sdcard/again.png'));
+ await says('다시 알리기', '게임을 받지 못했어요');
  sh('input keyevent 4');
  await until('뒤로 닫기', () => !sh('dumpsys activity activities').split('\n').some(l => /ResumedActivity/.test(l) && l.includes(pkg)), 10);
  // adb를 기다리는 동안 이 프로세스는 답하지 못하므로 따로 띄운다.
@@ -172,6 +184,15 @@ async function first() {
  await says('서버가 고장 났다는 안내', '개발판이 열리지 않아요');
  shot('web-0-broken');
  broken.kill();
+ // 답이 늦는 서버: 빈 화면 대신 받는 중이라고 알린다.
+ const late = spawn(process.execPath, ['-e', "require('http').createServer(() => {}).listen(8384, '127.0.0.1')"]);
+ adb('reverse', 'tcp:8382', 'tcp:8384');
+ sh(`am force-stop ${pkg}`);
+ launch();
+ await says('받는 중이라는 안내', '게임을 받는 중이에요');
+ shot('web-0-slow');
+ late.kill();
+ sh(`am force-stop ${pkg}`);
  console.log('notice OK');
 }
 
