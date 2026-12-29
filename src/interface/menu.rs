@@ -597,15 +597,12 @@ impl Panel {
     /// 하던 곳을 남겨 두는 어둠. 글이 놓이는 왼쪽만 짙다.
     fn dim(&self, k: f32) {
         let (w, h) = (self.width, 1400.);
-        let mid = self.left() + 300.;
-        let (a, b, c) = (
-            thin(NIGHT, 0.93 * k),
-            thin(NIGHT, 0.82 * k),
-            thin(NIGHT, 0.34 * k),
-        );
-        across(Rect::new(-20., -400., mid + 20., h), a, b);
-        across(Rect::new(mid, -400., 260., h), b, c);
-        across(Rect::new(mid + 260., -400., w - mid - 240., h), c, c);
+        // 글이 끝나는 자리까지는 방의 밝은 표시가 메뉴의 표시처럼 비치지 않게 고르게 짙다.
+        let mid = self.left() + 190.;
+        let (a, b) = (thin(NIGHT, 0.96 * k), thin(NIGHT, 0.34 * k));
+        across(Rect::new(-20., -400., mid + 20., h), a, a);
+        across(Rect::new(mid, -400., 370., h), a, b);
+        across(Rect::new(mid + 370., -400., w - mid - 350., h), b, b);
     }
     pub(super) fn menu(&self, w: &World) {
         let m = &self.menu;
