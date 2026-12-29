@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import Thread
 from zipfile import ZipFile
 
+from picture import picture
 from playwright.sync_api import sync_playwright
 
 root = Path(tempfile.mkdtemp())
@@ -23,9 +24,15 @@ for line in (root / '_headers').read_text().splitlines():
 
 class Handler(SimpleHTTPRequestHandler):
     slow = True
+    broken = False
 
     def log_message(self, *_):
         pass
+
+    def do_GET(self):
+        if Handler.broken:
+            return self.send_error(500)
+        super().do_GET()
 
     def end_headers(self):
         for path in ('/*', self.path.split('?')[0]):
@@ -46,9 +53,9 @@ class Handler(SimpleHTTPRequestHandler):
 server = ThreadingHTTPServer(('127.0.0.1', 0), lambda *a: Handler(*a, directory=root))
 Thread(target=server.serve_forever, daemon=True).start()
 url = f'http://127.0.0.1:{server.server_port}{play}'
-with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path=shutil.which('chromium') or pw.chromium.executable_path,
-                                 args=['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+with sync_playwright() as pw, picture('pwa-' + (play.strip('/') or 'dev')) as watch:
+    browser = watch(pw.chromium.launch(executable_path=shutil.which('chromium') or pw.chromium.executable_path,
+                                       args=['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']))
     context = browser.new_context(viewport=dict(width=844, height=390), has_touch=True, is_mobile=True)
     page = context.new_page()
     errors = []
@@ -107,6 +114,28 @@ with sync_playwright() as pw:
     ready()
     assert page.evaluate("()=>localStorage.getItem('kept')") == '1'
     context.set_offline(False)
+    # A broken server opens the kept game too, and the next good answer brings the new version at once.
+    Handler.broken = True
+    page.reload()
+    ready()
+    Handler.broken = False
+    html = root / play.strip('/') / 'index.html'
+    text = html.read_text()
+    html.write_text(text.replace('<title>', '<title>next '))
+    page.goto(url + '?from=home')
+    ready()
+    assert page.title().startswith('next '), page.title()
+    # An address with a query is the same page, so it leaves no older first page behind.
+    Handler.broken = True
+    page.goto(url)
+    ready()
+    assert page.title().startswith('next '), page.title()
+    copies = page.evaluate("p=>caches.open('fall-city').then(c=>c.keys()).then(k=>k.map(r=>r.url).filter(u=>new URL(u).pathname===p))", play)
+    assert copies == [url], copies
+    Handler.broken = False
+    html.write_text(text)
+    assert page.evaluate("()=>localStorage.getItem('kept')") == '1'
+    print('broken server OK')
     assert not errors, errors
     print('offline start OK')
 

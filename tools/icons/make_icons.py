@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""앱 아이콘과 로딩 화면의 하늘을 그려 web/icons에 쓴다. 제목 글자는 tools/menu_art/name.py가 굽는다. Pillow가 필요하다. 결과를 커밋하고 CI에서는 돌리지 않는다."""
+"""앱 아이콘과 로딩 화면의 하늘을 그려 web/icons에, 개발판 APK의 아이콘을 android/res에 쓴다. 제목 글자는 tools/menu_art/name.py가 굽는다. Pillow가 필요하다. 결과를 커밋하고 CI에서는 돌리지 않는다."""
 from pathlib import Path
 import math
 import random
+import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
@@ -207,9 +208,22 @@ def rounded(im, size):
     return out
 
 
+def android(art):
+    """적응형 아이콘 한 장. 108 가운데 72만 보이고 기기마다 다르게 깎인다. 보이는 곳을 그림이 조금 넘치게 덮고 바깥은 흐린 그림으로 채운다."""
+    cell, size = 432, 316
+    out = sized(art, cell).filter(ImageFilter.GaussianBlur(24))
+    out.paste(sized(art, size), ((cell - size) // 2,) * 2)
+    res = ROOT / "android/res"
+    (res / "mipmap-xxxhdpi").mkdir(parents=True, exist_ok=True)
+    out.save(res / "mipmap-xxxhdpi/ic_launcher_art.png", optimize=True)
+
+
 def main():
-    OUT.mkdir(exist_ok=True)
     art = icon()
+    if sys.argv[1:] == ["android"]:
+        return android(art)
+    android(art)
+    OUT.mkdir(exist_ok=True)
     rounded(art, 192).save(OUT / "icon-192.png", optimize=True)
     rounded(art, 512).save(OUT / "icon-512.png", optimize=True)
     sized(art, 512).save(OUT / "maskable-512.png", optimize=True)

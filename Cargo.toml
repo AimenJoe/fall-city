@@ -1,6 +1,6 @@
 [package]
 name = "fall_city"
-version = "0.1.9"
+version = "0.2.0"
 edition = "2021"
 publish = false
 
@@ -13,6 +13,10 @@ macroquad = { version = "=0.4.16", features = ["audio"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 gamepads = { version = "=0.1.7", default-features = false }
+
+# 글의 배치를 게임이 쓰는 글꼴로 시험한다. 엔진이 안에서 쓰는 것과 같은 판이다.
+[dev-dependencies]
+fontdue = "=0.9.5"
 
 # 규칙 시험은 몇 만 틱씩 돈다. 조금만 최적화해도 몇 배 빨리 끝난다.
 [profile.test]
@@ -31,9 +35,11 @@ target_sdk_version = 36
 min_sdk_version = 26
 build_targets = ["aarch64-linux-android"]
 fullscreen = true
-version_code = 2
+version_code = 3
 [package.metadata.android.activity_attributes]
 "android:screenOrientation" = "sensorLandscape"
 "android:exported" = "true"
+# 설치 화면의 "열기"로 켠 뒤 아이콘을 눌러도 겹쳐 켜지지 않는다. miniquad는 한 프로세스에서 두 번 시작하지 못한다.
+"android:launchMode" = "singleTask"
 [patch.crates-io]
 miniquad = { path = "third_party/miniquad" }
