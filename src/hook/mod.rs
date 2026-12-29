@@ -15,8 +15,10 @@ mod foe;
 mod map;
 mod play;
 mod sheet;
+mod shot;
 mod sound;
 pub use play::Play;
+pub(crate) use sound::{wav, Noise};
 #[cfg(test)]
 mod city_tests;
 #[cfg(test)]
@@ -32,6 +34,7 @@ use focus::Focus;
 use foe::{Foe, Kind, Mood};
 use macroquad::math::{vec2, Vec2};
 pub use map::{Cell, Map, Tile, TILE};
+use shot::Shot;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Input {
     /// 스틱. 오른쪽과 아래가 양수.
@@ -90,6 +93,9 @@ pub enum Mark {
 pub struct Aim {
     pub at: Vec2,
     pub mark: Mark,
+    /// 거기까지 날아가는 길과 걸리는 틱.
+    pub shot: Shot,
+    pub time: f32,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Rope {
@@ -98,6 +104,7 @@ pub enum Rope {
     Fly {
         tip: Vec2,
         aim: Aim,
+        age: u8,
     },
     /// 걸렸다. `len`은 줄이 쉬는 길이, `foe`는 걸린 적.
     Stuck {
@@ -241,6 +248,8 @@ pub struct Stage {
     pub foes: Vec<Foe>,
     pub slabs: Vec<Slab>,
     pub bells: Vec<Bell>,
+    /// 방에 떠 있는 발판. 칸에 맞지 않아 지형과 따로 둔다.
+    pub ledge: Option<crate::collision::Aabb>,
     pub events: Vec<Event>,
     pub ticks: u64,
     /// 첫 움직임부터 세 종을 울릴 때까지.
@@ -318,6 +327,7 @@ impl Stage {
             foes,
             slabs,
             bells: bells.collect(),
+            ledge: None,
             events: vec![],
             ticks: 0,
             #[cfg(test)]
@@ -342,163 +352,180 @@ impl Stage {
     pub fn rung(&self) -> usize {
         self.bells.iter().filter(|b| b.rung).count()
     }
+    /// 빈손으로 끝난 줄이 돌아오는 중인가.
+    pub fn missed(&self) -> bool {
+        matches!(self.rope, Rope::Back { .. })
+    }
+    /// 줄이 걸린 자리.
+    pub fn anchor(&self) -> Option<Vec2> {
+        match self.rope {
+            Rope::Stuck { at, .. } => Some(at),
+            _ => None,
+        }
+    }
     pub fn hanging(&self) -> bool {
         matches!(self.rope, Rope::Stuck { .. })
     }
-    /// 스틱이 가리키는 쪽. 스틱을 놓았거나, 땅에서 옆으로 밀면 앞 위 대각선이다.
-    /// 둘째 값은 정확히 겨눈 것이 아니라는 뜻이라, 앞의 적을 더 너그럽게 잡는다.
+    /// 스틱이 가리키는 쪽. 스틱을 놓거나 땅에서 옆으로 밀면 손 높이에서 수평이다. 톡 치든 누르고 있든 같다.
+    /// 둘째 값은 앞으로 수평하게 쏜다는 뜻이다. 걸 데를 찾아 기울이지 않고, 길 가까이의 적은 너그럽게 잡는다.
     fn heading(&self) -> (Vec2, bool) {
         let s = self.stick;
-        let n = s.length();
-        let front = |x: f32| (vec2(x * 0.72, -0.69), true);
-        if n < 0.35 {
-            return front(self.hero.face);
-        }
-        // 땅에서는 옆으로 달리며 누르는 일이 많고 발밑을 겨눌 일은 없어서, 엄지가 조금 처지거나 들려도 봐준다.
-        // 공중에서는 옆도 아래도 겨눈 그대로 나간다.
-        let tilt = (s.y / s.x.abs().max(1e-4)).atan().to_degrees();
-        if self.hero.ground && (-T.flat_up..=T.flat_down).contains(&tilt) {
-            front(s.x.signum())
+        if s.length() < 0.35 {
+            (vec2(self.hero.face, 0.), true)
+        } else if self.sideways() {
+            // 엄지가 조금 처지거나 들려도 앞이다.
+            (vec2(s.x.signum(), 0.), true)
         } else {
-            (s / n, false)
+            (s.normalize(), false)
         }
     }
-    /// 지금 누르면 어디에 걸리는가. 화면의 표시와 실제 갈고리가 같은 답을 쓴다.
+    /// 땅에서 스틱을 옆으로 밀고 있는가. 달리며 누르는 일이 많고 발밑을 겨눌 일은 없어서, 엄지가 조금 처지거나 들려도 봐준다.
+    /// 공중에서는 옆도 아래도 겨눈 그대로 나간다.
+    fn sideways(&self) -> bool {
+        let s = self.stick;
+        let tilt = (s.y / s.x.abs().max(1e-4)).atan().to_degrees();
+        let more = self.leeway();
+        self.hero.ground
+            && s.length() >= 0.35
+            && (-T.flat_up - more..=T.flat_down + more).contains(&tilt)
+    }
     pub fn aim(&self) -> Aim {
         self.aim_at(self.hero.chest())
     }
     /// 가슴이 `from`에 있다면 어디에 걸리는가. 그릴 때 틱 사이의 자리에서 다시 물을 수 있다.
     fn aim_at(&self, from: Vec2) -> Aim {
-        let (dir, loose) = self.heading();
-        let hold = self.hero.holding;
-        let mut best: Option<(f32, Aim)> = None;
-        let mut offer = |at: Vec2, mark: Mark, flat: Vec2, cone: f32, reach: f32| {
-            let d = at - from;
-            let far = d.length();
-            if !(1. ..=reach).contains(&far) {
-                return;
-            }
-            let angle = flat.angle_between(d).abs();
-            let score = angle * 300. + far * 0.35;
-            if angle < cone && best.is_none_or(|b| score < b.0) && self.map.sees(from, at) {
-                best = Some((score, Aim { at, mark }));
-            }
+        let (dir, wide) = self.heading();
+        // 몸에 닿은 벽에 막혔는가. 위로 쏜 것이 되떨어져 발밑에 닿은 것은 막힌 것이 아니다.
+        let blocked = |a: &Aim| {
+            a.mark == Mark::Empty
+                && (a.at - from).length() < T.climb
+                && a.time * T.shot < T.climb * 1.5
         };
-        // 느슨하게 겨눌 때 적은 옆으로 찾는다.
-        let flat = if loose { vec2(dir.x.signum(), 0.) } else { dir };
-        let cone = match (loose, hold.is_some()) {
-            (_, true) => 0.6,
-            (true, _) => 0.5,
-            _ => NEAR,
-        };
-        for (i, f) in self.foes.iter().enumerate() {
-            if !f.alive() || hold == Some(i) {
-                continue;
-            }
-            let mark = match f.kind {
-                Kind::Crab if f.mood == Mood::Flung => continue,
-                Kind::Crab => Mark::Crab(i),
-                Kind::Guard => Mark::Guard(i),
-            };
-            // 문지기는 던질 곳으로는 늘 잡지만, 줄은 정확히 겨눌 때만 건다.
-            let guard = f.kind == Kind::Guard && hold.is_none();
-            if guard && loose {
-                continue;
-            }
-            let reach = if loose && hold.is_none() {
-                330.
-            } else {
-                T.range
-            };
-            offer(f.mid(), mark, flat, cone, reach);
+        if self.hero.holding.is_some() {
+            return self.throw_at(from, dir, wide);
         }
-        if hold.is_some() {
-            for (i, b) in self.bells.iter().enumerate() {
-                if !b.rung {
-                    offer(b.at, Mark::Bell(i), flat, 0.4, T.range);
-                }
+        if wide {
+            // 앞으로 쏠 때는 걸 데를 찾아 줄을 기울이지 않는다. 바닥에는 떨어져 닿을 때만 걸린다.
+            // 벽에 붙어 스틱을 그쪽으로 밀고 있을 때만 벽 위를 찾는다. 그러지 않으면 밀고 가는 손이 벽에서 막힌다.
+            let ahead = self.fly(Shot::ahead(from, dir));
+            if self.stick.length() < 0.35 || !blocked(&ahead) {
+                return ahead;
             }
-            return best.map_or(
-                Aim {
-                    at: from
-                        + (if loose {
-                            vec2(dir.x.signum(), -0.12)
-                        } else {
-                            dir
-                        }) * 230.,
-                    mark: Mark::Empty,
-                },
-                |b| b.1,
-            );
+        }
+        let direct = self.fly(Shot::new(from, dir));
+        if matches!(direct.mark, Mark::Crab(_) | Mark::Guard(_)) {
+            return direct;
+        }
+        // 조금 빗나가게 겨눈 적은 길을 굽혀 맞힌다. 그 길에 다른 것이 먼저 닿으면 잡지 않는다.
+        let mut best: Option<(f32, Aim)> = None;
+        for f in self
+            .foes
+            .iter()
+            .filter(|f| f.alive() && f.mood != Mood::Flung)
+        {
+            let d = f.mid() - from;
+            let (far, angle) = (d.length(), dir.angle_between(d).abs());
+            if !(1. ..=T.range).contains(&far) || angle >= NEAR {
+                continue;
+            }
+            let score = angle * 300. + far * 0.35;
+            if best.is_some_and(|b| score >= b.0) {
+                continue;
+            }
+            let Some(aim) = Shot::toward(from, f.mid()).map(|shot| self.fly(shot)) else {
+                continue;
+            };
+            if matches!(aim.mark, Mark::Crab(_) | Mark::Guard(_)) && aim.at == f.mid() {
+                best = Some((score, aim));
+            }
         }
         if let Some((_, aim)) = best {
             return aim;
         }
         // 겨눈 쪽부터 조금씩 벌려 가며 걸릴 데를 찾는다. 정확히 겨눈 자리에 걸리면 늘 그 자리다.
-        // 느슨하게 겨눌 때는 코앞의 벽보다 멀찍이 위에 거는 쪽이 낫다.
         // 금 간 기둥은 가늘어서, 거의 맞게 겨누면 옆의 돌보다 먼저 잡는다.
+        let toward = |a: f32| self.fly(Shot::new(from, Vec2::from_angle(a).rotate(dir)));
         for k in 0..=3 {
             for side in [-1., 1.] {
-                let d = Vec2::from_angle(k as f32 * 0.06 * side).rotate(dir);
-                if let Some((at, c)) = self.map.ray(from, d, T.range) {
-                    if self.map.get(c) == Tile::Crack {
-                        let at = at + d * 12.;
-                        let mark = Mark::Crack;
-                        return Aim { at, mark };
-                    }
+                let aim = toward(k as f32 * 0.06 * side);
+                if aim.mark == Mark::Crack {
+                    return aim;
                 }
             }
         }
         // 몸에 닿은 벽을 겨누면 걸려도 제자리다. 그때는 위로 더 벌려, 벽 저 위나 벽 너머를 찾는다.
-        let good = |at: Vec2, near: f32| {
-            let d = at - from;
-            let side = (at.x / TILE - (at.x / TILE).round()).abs() < 0.01;
-            let hug = side && d.x.abs() < T.hug;
-            d.length() >= if hug { near.max(T.climb) } else { near }
-        };
-        let blocked = self
-            .map
-            .ray(from, dir, T.range)
-            .is_some_and(|(at, _)| !good(at, 50.));
-        for near in if loose { [150., 50.] } else { [50., 50.] } {
-            for k in 0..=if blocked { 36 } else { 13 } {
-                for side in [-1., 1.] {
-                    let a = k as f32 * 0.07 * side * dir.x.signum();
-                    let d = Vec2::from_angle(a).rotate(dir);
-                    // 막혔을 때만 위로 더 벌리되, 등 뒤까지는 돌리지 않는다.
-                    if k > 13 && (side > 0. || d.x * dir.x.signum() < -0.35) {
-                        continue;
-                    }
-                    let Some((at, c)) = self.map.ray(from, d, T.range) else {
-                        continue;
-                    };
-                    if !good(at, near) {
-                        continue;
-                    }
-                    let crack = self.map.get(c) == Tile::Crack;
-                    let (at, mark) = if crack {
-                        (at + d * 12., Mark::Crack)
-                    } else {
-                        (at, Mark::Wall)
-                    };
-                    // 바로 가리킨 곳이 아니라 옆에서 찾은 자리면, 앞 화면에서 고른 자리를 먼저 지킨다.
-                    // 새 자리가 스틱에 뚜렷이 더 가까울 때만 옮긴다.
-                    let off = |p: Vec2| dir.angle_between(p - from).abs();
-                    return self
-                        .kept(from)
-                        .filter(|a| k > 0 && good(a.at, 50.) && off(a.at) < off(at) + T.cling)
-                        .unwrap_or(Aim { at, mark });
+        let blocked = blocked(&direct);
+        for k in 0..=if blocked { 36 } else { 13 } {
+            for side in [-1., 1.] {
+                let a = k as f32 * 0.07 * side * dir.x.signum();
+                // 막혔을 때만 위로 더 벌리되, 등 뒤까지는 돌리지 않는다.
+                let x = Vec2::from_angle(a).rotate(dir).x * dir.x.signum();
+                if k > 13 && (side > 0. || x < -0.35) {
+                    continue;
                 }
+                let aim = toward(a);
+                // 높이 던진 것이 떨어져 엉뚱한 쪽의 바닥에 걸리는 길은 고르지 않는다.
+                let astray = dir.dot((aim.at - from).normalize_or_zero()) < 0.5;
+                if aim.mark == Mark::Empty || !blocked && k > 0 && astray {
+                    continue;
+                }
+                // 바로 가리킨 곳이 아니라 옆에서 찾은 자리면, 앞 화면에서 고른 자리를 먼저 지킨다.
+                // 새 자리가 스틱에 뚜렷이 더 가까울 때만 옮긴다.
+                let off = |a: &Aim| dir.angle_between(a.shot.v).abs();
+                return self
+                    .kept(from)
+                    .filter(|a| k > 0 && off(a) < off(&aim) + T.cling)
+                    .unwrap_or(aim);
             }
         }
-        let empty = Aim {
-            at: from + dir * T.range * 0.8,
-            mark: Mark::Empty,
-        };
         let wide = 14. * 0.07;
         self.kept(from)
-            .filter(|a| good(a.at, 50.) && dir.angle_between(a.at - from).abs() < wide)
-            .unwrap_or(empty)
+            .filter(|a| dir.angle_between(a.shot.v).abs() < wide)
+            .unwrap_or(direct)
+    }
+    /// 든 적을 던질 곳. 적과 종을 넉넉히 찾고, 없으면 앞이다.
+    fn throw_at(&self, from: Vec2, dir: Vec2, wide: bool) -> Aim {
+        let mut best: Option<(f32, Vec2, Mark)> = None;
+        let mut offer = |at: Vec2, mark: Mark, cone: f32| {
+            let d = at - from;
+            let far = d.length();
+            let angle = dir.angle_between(d).abs();
+            let score = angle * 300. + far * 0.35;
+            if (1. ..=T.range).contains(&far)
+                && angle < cone
+                && best.is_none_or(|b| score < b.0)
+                && self.map.sees(from, at)
+            {
+                best = Some((score, at, mark));
+            }
+        };
+        for (i, f) in self.foes.iter().enumerate() {
+            if !f.alive() || self.hero.holding == Some(i) {
+                continue;
+            }
+            match f.kind {
+                Kind::Crab if f.mood == Mood::Flung => {}
+                Kind::Crab => offer(f.mid(), Mark::Crab(i), 0.6),
+                Kind::Guard => offer(f.mid(), Mark::Guard(i), 0.6),
+            }
+        }
+        for (i, b) in self.bells.iter().enumerate() {
+            if !b.rung {
+                offer(b.at, Mark::Bell(i), 0.4);
+            }
+        }
+        let ahead = if wide {
+            vec2(dir.x.signum(), -0.12)
+        } else {
+            dir
+        };
+        let (at, mark) = best.map_or((from + ahead * 230., Mark::Empty), |b| (b.1, b.2));
+        Aim {
+            at,
+            mark,
+            shot: Shot::straight(from, at),
+            time: (at - from).length() / T.shot,
+        }
     }
     fn hooks_tick(&mut self, stick: Vec2) {
         let from = self.hero.chest();
@@ -508,8 +535,15 @@ impl Stage {
             self.hero.hook_buffer = 0;
             if let Some(i) = self.hero.holding.take() {
                 self.throw(i, aim);
+            } else if self.hanging() && self.heading().1 && aim.mark == Mark::Empty {
+                // 매달린 채 앞으로 톡 쳤는데 걸 데가 없으면 쥔 줄을 지킨다. 줄은 점프로만 놓는다.
+                self.events.push(Event::Miss(aim.shot.at(1.)));
             } else {
-                self.rope = Rope::Fly { tip: from, aim };
+                self.rope = Rope::Fly {
+                    tip: from,
+                    aim,
+                    age: 0,
+                };
                 self.events.push(Event::Shoot);
                 let dx = aim.at.x - from.x;
                 if dx.abs() > 12. {
@@ -519,22 +553,7 @@ impl Stage {
         }
         match self.rope {
             Rope::Idle => {}
-            Rope::Fly { tip, aim } => {
-                // 움직이는 적은 날아가는 동안에도 따라간다.
-                let at = match aim.mark {
-                    Mark::Crab(i) | Mark::Guard(i) if self.foes[i].alive() => self.foes[i].mid(),
-                    _ => aim.at,
-                };
-                let d = at - tip;
-                if d.length() > T.shot {
-                    self.rope = Rope::Fly {
-                        tip: tip + d.normalize() * T.shot,
-                        aim,
-                    };
-                    return;
-                }
-                self.bite(at, aim.mark);
-            }
+            Rope::Fly { tip, aim, age } => self.soar(tip, aim, age),
             Rope::Stuck {
                 at,
                 len,
@@ -552,6 +571,14 @@ impl Stage {
                 if crack && age >= T.strain as u16 {
                     self.release(false);
                     self.collapse(Cell::at(at));
+                    return;
+                }
+                if !crack && self.arrived(at, foe) {
+                    // 큰 적은 지나치지 않고 앞에 선다. 바로 벨 수 있다.
+                    if foe.is_some() {
+                        self.hero.v.x *= 0.25;
+                    }
+                    self.release(false);
                     return;
                 }
                 let len = len + T.reel * self.tug(stick, at, len);
@@ -596,6 +623,18 @@ impl Stage {
                 };
             }
         }
+    }
+    /// 끌려가던 끝에 닿았는가. 닿으면 줄을 놓는다.
+    /// 큰 적에게는 몸이 닿을 때고, 땅에서는 매달릴 높이가 아닌 자리에 닿을 때다.
+    /// 쥐고 있으면 적의 칼 앞에 묶이거나, 지나쳤다가 땅에서 되끌려온다.
+    /// 땅에서는 줄이 가팔라지기 조금 앞에서 놓아, 끝까지 수평으로 미끄러져 나간다.
+    fn arrived(&self, at: Vec2, foe: Option<usize>) -> bool {
+        let d = (at - self.hero.chest()).abs();
+        if let Some(i) = foe {
+            let reach = (self.foes[i].size() + BODY) * 0.5;
+            return d.x < reach.x + 4. && d.y < reach.y;
+        }
+        self.hero.ground && at.y > self.hero.at.y && d.x < T.shed
     }
     /// 걸린 자리에 아직 무엇이 있는가. 벽돌이 부서지면 줄도 풀린다.
     fn near_solid(&self, at: Vec2) -> bool {

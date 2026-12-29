@@ -187,10 +187,12 @@ mod tests {
         let aim = Aim {
             at: tip,
             mark: Mark::Wall,
+            shot: Default::default(),
+            time: 9.,
         };
         for _ in 0..4 {
             l.tick(
-                &Rope::Fly { tip, aim },
+                &Rope::Fly { tip, aim, age: 0 },
                 (hand, tip, 0., 0.),
                 hand,
                 false,

@@ -1,0 +1,14 @@
+{
+  "sha256": "377aeea665375d0d25493dac6a801ac8968b12c2f6d8d7dac654fd39fc8ea505",
+  "size": [
+    1536,
+    1024
+  ],
+  "bytes": 1713826,
+  "chunks": [
+    "caBX"
+  ],
+  "made_with": "ChatGPT Image Generation (image_gen)",
+  "converter": "AimenJoe/fall-city@1429e42b2999c6d0d9120f18f18d4a623d43d820:tools/painted/paint.py",
+  "reference_sha256": "d1da4487ad00c936bd38eb66bd8b08f9544596648be9a5558ef0abb4da762875"
+}

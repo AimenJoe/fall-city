@@ -62,6 +62,17 @@ pub const REWIND: u8 = 20;
 /// 돌아온 뒤에도 이 틱 동안은 맞지 않는다. 적 한가운데로 돌아와도 한 번은 피할 수 있다.
 pub const RETURN_GUARD: u8 = 18;
 
+/// 띄운 적은 공중에서 이만큼 벤다. 마지막 한 대가 날려 버린다.
+pub const AIR_HITS: u8 = 3;
+/// 공중에서 벨 때마다 나와 적이 함께 이만큼 떠오른다. 둘의 중력이 같아서 높이가 어긋나지 않는다.
+pub const AIR_POP: f32 = 4.5;
+/// 띄우기를 기다렸다가 나가는 점프는 짧게 톡 쳤어도 이만큼 누른 것으로 친다. 보통 점프의 짧은 톡은 그대로 낮다.
+pub const SPRING: u8 = 6;
+
+/// 탐험에서 체력이 다하면 이 틱 동안 쓰러져 있다가 거점에서 다시 선다. 그동안 누른 것은 버린다.
+/// 땅에서 맞으면 14틱에 떨어져 25틱에 다 눕고, 마지막 10틱에 옅어진다. 이보다 짧으면 다 눕기 전에 사라진다.
+pub const FALL: u8 = 36;
+
 /// 갈고리 구간의 수치. 길이는 화면 단위(한 칸 40), 시간은 틱(1/60초)이다.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hook {
@@ -78,7 +89,8 @@ pub struct Hook {
     pub fall: f32,
     pub coyote: u8,
     pub buffer: u8,
-    /// 땅에서 스틱이 수평보다 이만큼(도) 위나 아래까지면 옆이 아니라 앞 위로 쏜다. 공중에서는 겨눈 그대로다.
+    /// 땅에서 스틱이 수평보다 이만큼(도) 위나 아래까지면 앞으로 수평하게 쏜다.
+    /// 공중에서는 겨눈 그대로다.
     pub flat_up: f32,
     pub flat_down: f32,
     /// 옆으로 `hug` 안의 벽은 몸에 닿은 것으로 보고, `climb`보다 먼 자리에만 건다.
@@ -87,6 +99,11 @@ pub struct Hook {
     /// 갈고리가 닿는 거리와 날아가는 빠르기.
     pub range: f32,
     pub shot: f32,
+    /// 날아가는 갈고리가 틱마다 떨어지는 세기와, 아무 데도 안 닿을 때 거두는 틱.
+    pub weight: f32,
+    pub flight: u8,
+    pub grab: f32,
+    pub shed: f32,
     /// 걸리는 순간 몸이 튀어 나가는 속도.
     pub kick: f32,
     /// 줄이 쉬는 길이보다 멀 때 당기는 힘.
@@ -118,6 +135,8 @@ pub struct Hook {
     pub early: u8,
     /// 겨누는 동안 고른 자리를 붙드는 각도. 새 자리가 스틱에 이만큼 더 가까우면 옮긴다.
     pub cling: f32,
+    /// 땅에서 옆으로 겨누던 것을 더 벗어나야 푸는 각도(도).
+    pub level: f32,
     /// 점프로 끊을 때 적어도 이만큼은 위로 난다.
     pub hop: f32,
     /// 금 간 기둥이 버티는 시간.
@@ -148,6 +167,12 @@ pub const HOOK: Hook = Hook {
     climb: 130.,
     range: 470.,
     shot: 42.,
+    weight: 0.8,
+    flight: 34,
+    // 앞으로 쏜 길의 위아래로 이만큼 가까운 적까지 잡는다.
+    grab: 30.,
+    // 땅에서 끌려가다 걸린 자리에 이만큼 다가가면 놓는다.
+    shed: 80.,
     kick: 4.5,
     pull: 1.45,
     slack: 0.45,
@@ -165,6 +190,7 @@ pub const HOOK: Hook = Hook {
     steep: 0.47,
     early: 15,
     cling: 0.2,
+    level: 3.,
     hop: 9.5,
     strain: 24,
     throw: 20.,

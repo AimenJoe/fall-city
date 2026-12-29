@@ -15,7 +15,7 @@ const UP: Actions = Actions {
     vertical: -1,
     ..STILL
 };
-const STILL: Actions = Actions {
+pub(crate) const STILL: Actions = Actions {
     axis: 0.,
     vertical: 0,
     drop: false,
@@ -29,12 +29,12 @@ const STILL: Actions = Actions {
     hook_held: false,
     lean: Vec2::ZERO,
 };
-fn run(w: &mut World, a: Actions, n: usize) {
+pub(crate) fn run(w: &mut World, a: Actions, n: usize) {
     for _ in 0..n {
         w.step(a, Tuning::default());
     }
 }
-struct Dice(u32);
+pub(crate) struct Dice(pub u32);
 impl Dice {
     fn unit(&mut self) -> f32 {
         self.0 ^= self.0 << 13;
@@ -90,7 +90,7 @@ impl Hand {
         }
     }
 }
-fn hull(w: &World) -> Aabb {
+pub(crate) fn hull(w: &World) -> Aabb {
     let b = w.player.body;
     Aabb::new(b.mid() - BODY.x * 0.5, b.bottom() - BODY.y, BODY.x, BODY.y)
 }
@@ -135,7 +135,7 @@ fn a_careless_hand_roams_for_minutes_without_a_seam() {
     seen.sort_by(f32::total_cmp);
     let speed = all.iter().map(|t| t.1).sum::<f32>() / all.len() as f32;
     let deaths: u32 = all.iter().map(|t| t.2).sum();
-    println!("3분에 본 화면 {seen:.0?}, 속도 {speed:.1}, 쓰러짐 {deaths}");
+    println!("180초에 본 화면 {seen:.0?}, 속도 {speed:.1}, 되돌아감 {deaths}");
     assert!(seen[seen.len() / 2] >= 15. && speed > Tuning::default().speed);
 }
 fn roam(seed: u32) -> (f32, f32, u32) {
@@ -221,7 +221,8 @@ fn a_bell_is_where_you_stand_up_again() {
         assert_eq!((w.route.bell, w.player.hp), (Some(i as u8), 6));
         assert!(w.line.bells[i].rung);
         w.player.hp = 0;
-        run(&mut w, STILL, 30);
+        // 쓰러지는 몸짓이 다 끝나야 선다.
+        run(&mut w, STILL, usize::from(crate::tuning::FALL) + 30);
         assert_eq!((w.player.hp, w.route.checkpoint), (6, Room::City));
         assert!((w.player.body.mid() - foot.x).abs() < 1., "{i}");
         assert!(w.line.map.clear(&hull(&w)) && w.player.grounded, "{i}");
@@ -254,7 +255,7 @@ fn nobody_hunts_you_at_a_shelter() {
         }
         for k in 0..60 * 60 {
             run(&mut w, STILL, 1);
-            assert_eq!(w.player.hp, 6, "쉼터 {i}, {k}틱");
+            assert_eq!(w.player.hp, 6, "거점 {i}, {k}");
         }
     }
 }
@@ -303,7 +304,7 @@ fn a_first_hand_leaves_the_gate_soon() {
     let mut all: Vec<f32> = (0..100).map(first_hand).collect();
     all.sort_by(f32::total_cmp);
     println!(
-        "첫 자리를 떠난 때: 가운데 {:.1}초, 열에 아홉 {:.1}초",
+        "첫 자리에서 나간 초: 50% {:.1}, 90% {:.1}",
         all[50], all[90]
     );
     assert!(all[50] < 12. && all[90] < 30.);
@@ -371,6 +372,6 @@ fn the_pointer_does_not_flip_between_two_bells() {
         (n as f32 / 24., back as f32 / 24.)
     };
     let (free, held) = (flips(false), flips(true));
-    println!("1분에 화살표가 바뀐 때와 도로 바뀐 때: 붙들지 않으면 {free:.1?}, 붙들면 {held:.1?}");
+    println!("화살표가 바꾼 수와 도로 돌아간 수: 이전 {free:.1?}, 지금 {held:.1?}");
     assert!(held.0 * 2. < free.0 && held.1 * 4. < free.1);
 }

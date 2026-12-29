@@ -28,15 +28,18 @@ const LEVEL: f32 = 0.22;
 const APART: f32 = 0.5;
 /// 얼굴 앞에 남은 끝이 처지는 각.
 const DIP: f32 = 1.;
+/// 되짚어 온 뒤 돌아설 때 천이 처지는 각과, 등 뒤로 미리 넘어가 있는 각.
+const HUSH: f32 = 0.3;
+const ROUND: f32 = 1.3;
 /// 목에서 뒤로 뻗은 천의 길이.
 const REACH: f32 = 50.;
 /// 그림 한 장의 한 변. 가장 긴 자락이 어느 쪽으로 뻗어도 들어온다.
 const PAGE: usize = 136;
 const INK: Vec3 = vec3(10., 18., 36.);
 const LAMP: Vec3 = vec3(0.48, -0.38, 0.79);
-const RED: [u32; 4] = [0x661831, 0xa52032, 0xe83431, 0xff6946];
+const RED: [u32; 4] = [0x771528, 0xc92526, 0xff4825, 0xff8540];
 const FOLD: [[u32; 4]; 2] = [[0x441628, 0x831629, 0xb51627, 0xef4231]; 2];
-const HEM: [u32; 4] = [0x5e2c40, 0x9c4a52, 0xd9907c, 0xf0b09a];
+const HEM: [u32; 4] = [0x885134, 0xd39355, 0xffdc92, 0xffefc2];
 
 type Sheet = [[Vec3; 4]; ROWS];
 
@@ -57,7 +60,8 @@ pub(super) struct Pull<'a> {
 }
 
 /// 보는 쪽을 오른쪽으로 놓고 잰 천. x는 앞, y는 화면 안쪽, z는 위다.
-struct Tails {
+#[derive(Clone, Copy)]
+pub(super) struct Tails {
     was: [Sheet; 2],
     now: [Sheet; 2],
     neck: Vec2,
@@ -115,6 +119,28 @@ impl Cloth {
     }
     pub(super) fn tick(&mut self, p: &Pull) {
         self.tails.tick(p);
+    }
+    /// 이 틱의 천. 되짚어 갈 때 그때 모습 그대로 다시 입는다.
+    pub(super) fn worn(&self) -> Tails {
+        self.tails
+    }
+    /// 지난 천을 입는다. 벗은 다음 틱부터 거기서 이어 흐른다.
+    pub(super) fn wear(&mut self, old: Tails) {
+        self.tails = Tails {
+            was: old.now,
+            ..old
+        };
+    }
+    /// 되짚어 온 몸이 돌아서기 앞에 들린 천을 가라앉힌다. 얼굴 앞으로 곧게 뻗은 채 돌면 선
+    /// 하나로 보인다.
+    pub(super) fn settle(&mut self) {
+        self.tails.swing = 0.;
+        for t in &mut self.tails.trail {
+            *t = (t.0.min(PI - ROUND), t.1.max(HUSH));
+        }
+    }
+    pub(super) fn neck(&self) -> Vec2 {
+        self.tails.neck
     }
     /// 점 격자를 몸의 점과 나란히 놓는다. `neck`은 이번 장에 그리는 몸의 목이다. 몸짓은
     /// 틱 사이에서도 곧바로 바뀌므로, 지난 틱의 목과 섞으면 천이 허공에 뜬다.
@@ -469,6 +495,7 @@ impl Loom {
             let across = (lane[3].0 - lane[0].0).normalize_or_zero();
             for j in 0..3 {
                 let ramp = match j {
+                    1 if k == 0 && (6.6..7.45).contains(&s) => &HEM,
                     0 => &FOLD[k],
                     2 if s >= 6.2 => &HEM,
                     _ => &RED,
