@@ -271,10 +271,7 @@ fn boss(s: Option<Style>, seed: u32) -> (u32, u32, bool) {
                 }
             }
         }
-        if let Some(s) = s
-            && (busy == 0 || a.attack)
-            && ready(&w)
-        {
+        if let (Some(s), true) = (s, (busy == 0 || a.attack) && ready(&w)) {
             let good = good(&w, s, e.body, crate::shade::MARKS);
             if good {
                 a.echo = true;
