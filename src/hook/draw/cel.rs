@@ -1311,7 +1311,7 @@ impl Frame {
                 sheet,
                 cell,
                 size,
-                cols: 6,
+                cols: cel_map::COLS[sheet as usize],
                 base,
                 scale: pose.stretch * 0.76,
                 swing,
@@ -1329,7 +1329,7 @@ impl Frame {
             sheet: Sheet::Moves,
             cell,
             size: Vec2::splat(192.),
-            cols: 11,
+            cols: cel_map::COLS[Sheet::Moves as usize],
             base: 41.,
             scale: pose.size * 1.2 * pose.stretch,
             swing,
@@ -1657,7 +1657,7 @@ mod tests {
                         sheet,
                         cell,
                         size: Vec2::ZERO,
-                        cols: 6,
+                        cols: cel_map::COLS[sheet as usize],
                         base: 41.,
                         scale: Vec2::ONE,
                         swing: 0.,
@@ -1763,7 +1763,7 @@ mod tests {
                         sheet: Sheet::Moves,
                         cell,
                         size: vec2(192., 192.),
-                        cols: 11,
+                        cols: cel_map::COLS[Sheet::Moves as usize],
                         base: 41.,
                         scale: Vec2::splat(1.2),
                         swing: 0.,
@@ -1929,7 +1929,8 @@ mod tests {
             assert!(cells.windows(2).all(|w| w[0] != w[1]), "{cells:?}");
         }
         let sheet = include_bytes!("../../../assets/hook/arc.png");
-        assert_eq!(&sheet[20..24], &(224u32 * 17).to_be_bytes());
+        assert_eq!(&sheet[16..20], &(288u32 * 12).to_be_bytes());
+        assert_eq!(&sheet[20..24], &(224u32 * 9).to_be_bytes());
     }
     #[test]
     fn the_last_blow_lays_the_body_on_its_back() {
@@ -2118,7 +2119,7 @@ mod tests {
             assert_eq!(painted_cell(i, 0), if i < 8 { i } else { 109 + i });
         }
         let sheet = include_bytes!("../../../assets/hook/cels.png");
-        assert_eq!(&sheet[20..24], &(192u32 * 22).to_be_bytes());
+        assert_eq!(&sheet[20..24], &(192u32 * 12).to_be_bytes());
         for i in 32..304 {
             // 줄을 쥔 칸(100~186)은 줄이 있을 때만 쓴다.
             let roped = (100..187).contains(&painted_cell(i, 5));
@@ -2226,7 +2227,7 @@ mod tests {
         frames.dedup();
         assert_eq!(frames, (101..117).collect::<Vec<_>>());
         let sheet = include_bytes!("../../../assets/hook/cels.png");
-        assert_eq!(&sheet[16..20], &2112u32.to_be_bytes());
+        assert_eq!(&sheet[16..20], &(192u32 * 20).to_be_bytes());
         assert!(frames.last().copied().unwrap() < painted_cell(8, 0));
     }
     #[test]

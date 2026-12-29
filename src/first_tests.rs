@@ -296,7 +296,7 @@ fn a_first_hand_learns_on_the_first_street() {
     assert!(high > 0.4 && fell <= 15);
     assert!(all.iter().all(|f| f.low > 0));
 }
-/// 걷기만 해도 배우는 거리에서 나갈 수 있다. 떨어지는 틈 밑에서도 그렇다.
+/// 떨어지는 틈 밑에서는 걷기만 해도 나간다. 첫 자리에서는 왼쪽 샛길의 널을 아래로 내려서면 된다.
 #[test]
 fn walking_alone_leads_out() {
     for foot in [None, Some(vec2(30., 60.)), Some(vec2(20., 60.))] {
@@ -304,9 +304,15 @@ fn walking_alone_leads_out() {
         if let Some(p) = foot {
             (w.player.body.x, w.player.body.y) = (p.x * TILE - 14., p.y * TILE - 48.);
         }
-        let left = Actions { axis: -1., ..STILL };
-        let out = (0..60 * 15).position(|_| {
-            w.step(left, Tuning::default());
+        let out = (0..60 * 15).position(|i| {
+            let down = foot.is_none() && i % 60 == 59;
+            let a = Actions {
+                axis: -1.,
+                jump: down,
+                drop: down,
+                ..STILL
+            };
+            w.step(a, Tuning::default());
             !w.line
                 .map
                 .nursery(vec2(w.player.body.mid(), w.player.body.y))
@@ -505,4 +511,45 @@ fn the_arrow_leads_to_the_next_bell() {
     let (corner, bell) = (reach(true), reach(false));
     println!("다음 종까지 120초: 길 {corner}/96, 종 {bell}/96");
     assert!(corner >= 87);
+}
+/// 미리 눌러 봐서 배운 것으로 친 조작도, 그것을 묻는 자리에서 한참 막히면 다시 알려 준다. 다 배운 사람에게는 뜨지 않는다.
+#[test]
+fn a_stuck_hand_is_told_again() {
+    use crate::guide::skill::{ALL, EVADE};
+    for (x, step) in [
+        (5.5, Step::Move),
+        (10.2, Step::Jump),
+        (15.3, Step::Attack),
+        (24.5, Step::Hook),
+        (52., Step::Aim),
+    ] {
+        for learned in [ALL & !EVADE, ALL] {
+            let mut w = World::fresh();
+            let mut g = Guide::default();
+            g.learned = learned;
+            (w.player.body.x, w.player.body.y) = (x * TILE - 14., 54. * TILE - 48.);
+            let mut told = None;
+            for i in 0..60 * 12 {
+                w.step(STILL, Tuning::default());
+                g.observe(&w);
+                if g.step(&w) != Step::Route {
+                    told.get_or_insert((i / 60, g.step(&w)));
+                }
+            }
+            let want = (learned != ALL).then_some((8, step));
+            assert_eq!(told, want, "{x}");
+        }
+    }
+}
+/// 첫 거리의 안내 사이에는 다른 글이 끼어들지 않고, 넷을 배우면 종으로 가라고 한다.
+#[test]
+fn nothing_cuts_in_between_the_first_lessons() {
+    use crate::guide::skill::{CUT, HOOK, JUMP, MOVE};
+    let w = World::fresh();
+    let mut g = Guide::default();
+    for bit in [MOVE, JUMP, CUT, HOOK] {
+        assert!(g.between(&w));
+        g.learned |= bit;
+    }
+    assert!(!g.between(&w));
 }

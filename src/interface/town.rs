@@ -182,10 +182,14 @@ impl Town {
     /// 크게 보기와 작게 보기를 오간다. 크게 볼 때마다 볼 자리를 새로 잡는다.
     pub fn turn(&mut self) {
         self.near = !self.near;
-        self.settle();
+        self.center();
     }
-    /// 화면을 새로 열면 볼 자리도 새로 잡는다.
+    /// 화면을 새로 열 때마다 도시 전체부터 보이고, 볼 자리도 새로 잡는다.
     pub fn settle(&mut self) {
+        self.near = false;
+        self.center();
+    }
+    fn center(&mut self) {
         self.view.set(None);
         self.drag = None;
     }
@@ -601,9 +605,9 @@ impl Panel {
             let wide = self.measure(s, 23, false).width;
             x -= wide;
             self.label(s, vec2(x + wide * 0.5, y), 23, c, false);
-            x -= 24.;
+            x -= 21.;
             mark(&mut Pen::new(), vec2(x, y));
-            x -= 40.;
+            x -= 27.;
         };
         put(&format!("가 본 곳  {:.0}%", share * 100.), &|pen, p| {
             let r = [

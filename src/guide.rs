@@ -28,6 +28,8 @@ const SPOTS: [(u8, Step, f32, f32); 5] = [
     (HOOK, Step::Hook, 16.5, 34.),
     (AIM, Step::Aim, 45., 55.),
 ];
+/// 첫 회피에 성공한 뒤, 같은 버튼을 쓰는 쳐내기 안내가 나오기까지 쉬는 틱.
+const BREATH: u16 = 60;
 
 /// 이만큼을 벗어나지 못한 채 이 틱이 지나면 길을 못 찾는 것으로 본다.
 const ROAM: f32 = 160.;
@@ -113,6 +115,7 @@ impl Guide {
         // 도시에서는 앞으로 톡 친 갈고리도 조금 위에 걸린다. 머리 두 칸 위부터 겨눈 것으로 본다.
         let far = if w.route.room.open() { 80. } else { 10. };
         let up = w.line.anchor().is_some_and(|at| at.y < p.body.y - far);
+        let old = self.learned;
         for (bit, done) in [
             (MOVE, p.vx.abs() > 0.1 && p.hurt == 0 && p.dash == 0),
             (JUMP, p.jumping),
@@ -151,6 +154,13 @@ impl Guide {
         } else {
             self.gleam.saturating_sub(1)
         };
+        if w.route.room.open() && self.learned & !old & EVADE != 0 {
+            self.gleam = BREATH;
+        }
+    }
+    /// 첫 종 앞에서 다음에 배울 자리로 가는 중인가. 그사이에는 글을 비워 둔다.
+    pub fn between(&self, w: &World) -> bool {
+        self.teaching(w) && SPOTS[..4].iter().any(|s| !self.knows(s.0))
     }
     /// 쳐내기 안내를 보일 때인가. 한 번 뜨면 읽을 만큼 남는다.
     pub fn gleams(&self) -> bool {
@@ -196,16 +206,22 @@ impl Guide {
         if self.learned != ALL && w.route.rang == 0 && pit {
             return Step::Jump;
         }
+        let level = (44. ..=61.).contains(&y);
+        let here = |s: &(u8, Step, f32, f32)| level && (s.2..s.3).contains(&x);
+        // 미리 눌러 본 조작이라도, 그것을 묻는 자리에서 한참 맴돌면 다시 알려 준다.
+        if self.stay > LOST && self.learned != ALL {
+            // 자리가 겹치면 앞에 있는 것을 묻는 쪽이다.
+            if let Some(s) = SPOTS.iter().rev().find(|s| here(s)) {
+                return s.1;
+            }
+        }
         // 어디서든 한참 맴돌면 위로 거는 법을 알려 준다. 도시의 길은 위로 열려 있다.
         if self.stay > LOST && !self.knows(AIM) && self.knows(HOOK) {
             return Step::Aim;
         }
-        if !(44. ..=61.).contains(&y) {
-            return Step::Route;
-        }
         SPOTS
-            .into_iter()
-            .find(|s| !self.knows(s.0) && (s.2..s.3).contains(&x))
+            .iter()
+            .find(|s| !self.knows(s.0) && here(s))
             .map_or(Step::Route, |s| s.1)
     }
     pub fn step(&self, w: &World) -> Step {

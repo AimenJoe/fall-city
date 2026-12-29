@@ -7,3 +7,4 @@
 - Development only. tools/hook_art assembles the terrain, guard and hook (guard and hook sourced from the game's own study in PR 13) and draws the clamp creature. tools/hero_motion/rig renders the CEL hero.
 - district.png is the indexed runtime atlas of the original scenery in docs/design/sky-district/plates.png.
 - painted/flyer.png is cut by tools/painted from the original sheet in docs/design/sail-eye, generated for this game with ChatGPT Image Generation. Its C2PA record stays in that original.
+- painted/kit.png holds the bells, bell frame and bolts packed by tools/painted/kit.py from the sheet in docs/design/rigging, generated for this game with ChatGPT Image Generation from the Sail Eye reference. The originals stay in that folder.

@@ -139,7 +139,12 @@ fn surroundings() -> [f32; 3] {
         }
         [0, 1, 2].map(|k| unsafe { surroundings(k) })
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(target_os = "android")]
+    {
+        let [left, _, right, _] = macroquad::miniquad::native::android::safe_insets();
+        [0., left as f32, right as f32].map(|v| v / screen_width())
+    }
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
     [0.; 3]
 }
 fn ease(k: f32) -> f32 {

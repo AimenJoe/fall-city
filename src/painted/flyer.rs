@@ -153,10 +153,8 @@ pub fn draw(e: &Enemy, wing: Wing, tint: Color, time: f32, target: f32) {
     }
 }
 fn painted(sheet: &Sheet, art: &Texture2D, e: &Enemy, wing: Wing, time: f32, target: f32) {
-    let (age, tell) = (f32::from(e.age) + time.fract(), f32::from(e.tell_ticks()));
-    let mid = vec2(e.body.mid(), e.body.y + e.body.h * 0.5);
-    let sign = |x: f32| if x < 0. { -1. } else { 1. };
     if e.hp == 0 {
+        let mid = vec2(e.body.mid(), e.body.y + e.body.h * 0.5);
         let face = sign(e.face);
         let (off, turn, solid) = fall(f32::from(wing.gone.saturating_sub(1)) + time.fract());
         sheet.draw(
@@ -172,10 +170,7 @@ fn painted(sheet: &Sheet, art: &Texture2D, e: &Enemy, wing: Wing, time: f32, tar
         );
         return;
     }
-    let (pose, off, turn, mut scale) = stance(e.phase, wing.was, age, tell, time);
-    let (face, wide) = facing(e.phase, wing.was, age, sign(e.face), sign(target - mid.x));
-    scale.x *= wide;
-    let at = mid + vec2(off.x * face, off.y);
+    let (pose, at, face, turn, scale) = posed(e, wing, time, target);
     sheet.draw(
         art,
         Stance {
@@ -195,17 +190,39 @@ fn painted(sheet: &Sheet, art: &Texture2D, e: &Enemy, wing: Wing, time: f32, tar
         draw_ellipse(eye.x, eye.y, 3.8, 5.4, tilt, color_u8!(74, 30, 34, 255));
         draw_ellipse(eye.x, eye.y, 1.6, 2.4, tilt, color_u8!(24, 20, 34, 255));
     }
-    if e.phase == Phase::Tell {
-        let left = (1. - age / tell).clamp(0., 1.);
-        let eye = at + vec2(sheet.eye.0 * sheet.faces * face, sheet.eye.1) * scale;
-        for (grow, c) in [
-            (2.2, color_u8!(8, 18, 30, 235)),
-            (0., color_u8!(255, 246, 214, 255)),
-        ] {
-            for i in 0..4 {
-                let [tip, l, r] = shutter(left, i, grow).map(|p| eye + p);
-                draw_triangle(tip, l, r, c);
-            }
+}
+fn sign(x: f32) -> f32 {
+    if x < 0. {
+        -1.
+    } else {
+        1.
+    }
+}
+/// 서 있는 몸의 자세, 자리, 보는 쪽, 기울기, 가로세로 늘임.
+fn posed(e: &Enemy, wing: Wing, time: f32, target: f32) -> (usize, Vec2, f32, f32, Vec2) {
+    let (age, tell) = (f32::from(e.age) + time.fract(), f32::from(e.tell_ticks()));
+    let mid = vec2(e.body.mid(), e.body.y + e.body.h * 0.5);
+    let (pose, off, turn, mut scale) = stance(e.phase, wing.was, age, tell, time);
+    let (face, wide) = facing(e.phase, wing.was, age, sign(e.face), sign(target - mid.x));
+    scale.x *= wide;
+    (pose, mid + vec2(off.x * face, off.y), face, turn, scale)
+}
+/// 쏘기 직전의 쐐기 넷. 갈고리의 조준점이 덮지 않게 몸과 따로, 조준점을 그린 뒤에 그린다.
+pub fn warn(e: &Enemy, wing: Wing, time: f32, target: f32) {
+    let Some(sheet) = sheet::FLYER.filter(|_| e.hp > 0 && e.phase == Phase::Tell) else {
+        return;
+    };
+    let (_, at, face, _, scale) = posed(e, wing, time, target);
+    let age = f32::from(e.age) + time.fract();
+    let left = (1. - age / f32::from(e.tell_ticks())).clamp(0., 1.);
+    let eye = at + vec2(sheet.eye.0 * sheet.faces * face, sheet.eye.1) * scale;
+    for (grow, c) in [
+        (2.2, color_u8!(8, 18, 30, 235)),
+        (0., color_u8!(255, 246, 214, 255)),
+    ] {
+        for i in 0..4 {
+            let [tip, l, r] = shutter(left, i, grow).map(|p| eye + p);
+            draw_triangle(tip, l, r, c);
         }
     }
 }

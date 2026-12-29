@@ -323,13 +323,13 @@ fn first_hand(seed: u32) -> f32 {
         w.line.events.clear();
         w.events.clear();
         w.enemies.iter_mut().for_each(|e| e.hp = 0);
-        if (w.player.body.x - home).abs() > 400. || w.player.body.y > 62. * TILE {
+        if (w.player.body.x - home).abs() > 400. {
             return i as f32 / 60.;
         }
     }
     120.
 }
-/// 안내를 읽지 않는 손도 첫 자리에서 곧 나간다. 오른쪽의 벽돌 벽이나, 왼쪽 샛길로. 읽는 손은 first_tests.rs에서 잰다.
+/// 안내를 읽지 않는 손도 뛰는 돌과 벽돌 벽을 곧 넘는다. 돌 하나 없는 맨땅에서도 90%는 20초쯤 걸리는 손이다. 읽는 손은 first_tests.rs에서 잰다.
 #[test]
 fn a_first_hand_leaves_the_gate_soon() {
     let mut all: Vec<f32> = (0..100).map(first_hand).collect();
@@ -338,7 +338,7 @@ fn a_first_hand_leaves_the_gate_soon() {
         "첫 자리에서 나간 초: 50% {:.1}, 90% {:.1}",
         all[50], all[90]
     );
-    assert!(all[50] < 12. && all[90] < 30.);
+    assert!(all[50] < 8. && all[90] < 40.);
 }
 /// 종 곁에 돌아오면 다시 체력이 차지만, 곁에 서 있는 동안 계속 차지는 않는다.
 #[test]
