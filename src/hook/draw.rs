@@ -854,7 +854,9 @@ impl Show {
                     self.spray(q, (9. * k) as usize, 8., 15., stone, Look::Chunk, 50.);
                     self.spray(q, (9. * k) as usize, 7., 30., stone, Look::Dust, 44.);
                 }
-                self.jolt(k);
+                // 층마다는 작게, 마지막 한 번은 크게 떤다. 멀리서 무너지면 약하게만 전해진다.
+                let near = (1. - ((p - self.mid).length() - 300.) / 800.).clamp(0.25, 1.);
+                self.lens.rumble(if k < 1. { k * 0.6 } else { k } * near);
             }
             Event::Bell(p) => {
                 self.struck = Some(p);
@@ -1063,6 +1065,7 @@ impl Show {
         self.footing.step(s);
         self.sway = cel::sway(s, &self.footing, self.sway, kick);
         let roped = cel::hangs(s, &self.footing);
+        self.footing.duck(s, self.sway);
         self.soar = if roped || h.ground || h.swing.is_some() || h.hurt > 40 || h.holding.is_some()
         {
             None
@@ -1982,7 +1985,9 @@ impl Show {
         };
         let s = pop;
         let at = at - vec2(0., 5. * last);
-        let hot = if last > 0.3 && age as u32 % 4 < 2 {
+        // 남은 틱으로 세어, 치기 바로 앞의 두 틱은 늘 희다.
+        let left = (tell - age).max(1.) as u32 - 1;
+        let hot = if last > 0.3 && left % 4 < 2 {
             WHITE
         } else {
             HOT
@@ -2437,6 +2442,9 @@ impl Show {
             foot.y += self.props.sag(foot, alpha).max(0.);
         }
         let index = self.pose(s, alpha);
+        if !h.ground && matches!(index, 64..=95 | 128..=159) {
+            foot += self.footing.settle();
+        }
         let tint = if self.flinch.press(0.) >= 1. {
             // 맞은 순간의 몸짓은 옅어지지 않고 또렷이 보인다.
             color_u8!(255, 170, 150, 255)
@@ -2494,7 +2502,8 @@ impl Show {
             .or(skid)
             .or(cel::hurl(s, index))
             .or(cel::flung(self.tossed, self.righting, index))
-            .or(soar.map(|f| f.cell()));
+            .or(soar.map(|f| f.cell()))
+            .or(cel::letting_go(&self.footing).filter(|_| (64..96).contains(&index)));
         let swing = if skid.is_some() { 0. } else { swing };
         let swing = soar.map_or(swing, |f| swing + f.tilt * h.face);
         // 누운 몸은 잠깐 남았다가 실이 풀리듯 옅어진다.
@@ -2508,7 +2517,7 @@ impl Show {
             legs: self.legs.frame,
             turn: None,
             hold: cel::hold(s, &self.footing),
-            wall: cel::wall_cell(&self.footing),
+            held: cel::held_cell(&self.footing),
             stride,
             face: fall.map_or(h.face, |f| f.face),
             own,

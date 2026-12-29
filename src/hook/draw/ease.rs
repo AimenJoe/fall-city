@@ -93,7 +93,7 @@ impl Ease {
     /// 공중에서 돌아설 때는 비껴선 몸, 앞을 보는 몸, 반대로 비껴선 몸을 거친다.
     fn about(&self, pose: &mut Pose, air: bool) {
         let first = match self.last {
-            Some((2, ..)) => 197,
+            Some((2 | 4, ..)) => 197,
             Some((12, ..)) => 199,
             _ => {
                 pose.stretch.x *= [1., 0.94, 0.88, 0.82][usize::from(self.flip.min(3))];

@@ -26,6 +26,8 @@ const LEVEL: f32 = 0.22;
 /// 등 뒤를 도는 동안 두 자락이 서로 벌어지는 각. 하나가 몸에 가릴 때 다른 하나는 옆에
 /// 보여, 목도리가 통째로 사라지는 틱이 없다.
 const APART: f32 = 0.5;
+/// 얼굴 앞에 남은 끝이 처지는 각.
+const DIP: f32 = 1.;
 /// 목에서 뒤로 뻗은 천의 길이.
 const REACH: f32 = 50.;
 /// 그림 한 장의 한 변. 가장 긴 자락이 어느 쪽으로 뻗어도 들어온다.
@@ -72,6 +74,8 @@ struct Tails {
     room: f32,
     /// 등 뒤가 막혀 아래로 늘어진 만큼.
     droop: f32,
+    /// 막 돌아선 정도. 첫 틱에 1이고 곧 준다.
+    horn: f32,
 }
 
 impl Default for Tails {
@@ -90,6 +94,7 @@ impl Default for Tails {
             wave: 0.,
             room: 1.,
             droop: 0.,
+            horn: 0.,
         }
     }
 }
@@ -162,9 +167,11 @@ impl Tails {
             return;
         }
         self.neck = p.neck;
+        self.horn *= 0.4;
         if p.face != self.face {
             // 몸이 돌면 천은 첫 틱부터 얼굴 앞을 떠나, 목 뒤를 돌아 등으로 간다.
             self.face = p.face;
+            self.horn = 1.;
             for t in &mut self.trail {
                 t.0 = (PI - t.0).max(WHIP);
             }
@@ -234,6 +241,8 @@ impl Tails {
                 let pitch = past(u * LATE as f32).1;
                 let deep = yaw.sin().max(0.);
                 let pitch = pitch + (LEVEL - pitch) * 0.95 * deep;
+                // 막 돌아선 첫 틱에 얼굴 앞에 남은 끝은 곧게 뻗지 않고 처진다.
+                let pitch = pitch + DIP * u * self.horn * yaw.cos().max(0.);
                 // 화면 안쪽을 지나는 마디는 굽이도 죽여, 끝이 직각으로 꺾여 보이지 않는다.
                 let flat = 1. - 0.9 * deep;
                 let down = (PI * 0.5 - pitch + PI).rem_euclid(TAU) - PI;
