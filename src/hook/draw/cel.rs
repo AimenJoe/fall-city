@@ -919,7 +919,7 @@ pub(super) fn trick_cell(s: &Stage) -> Option<usize> {
         };
     };
     let cells: &[usize] = match f.trick {
-        Trick::Return => &[3, 4, 5, 5, 6, 6, 7, 7, 7, 8, 8, 9, 10, 11],
+        Trick::Swat => &[3, 4, 5, 5, 6, 6, 7, 7, 7, 8, 8, 9, 10, 11],
         Trick::Pierce => &[23, 23, 23, 24, 24, 24, 25, 25, 26, 27, 28, 29, 30, 31],
         Trick::Bounce => &[4, 5, 6, 6, 7, 7, 8, 8, 9, 10, 11],
     };

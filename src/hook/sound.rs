@@ -68,7 +68,7 @@ const TELL: usize = 14;
 const MISS: usize = 15;
 const GLINT: usize = 16;
 const DREAD: usize = 17;
-const RETURN: usize = 18;
+const SWAT: usize = 18;
 const PIERCE: usize = 19;
 const CLEAN: usize = 20;
 fn make(i: usize) -> Vec<u8> {
@@ -156,7 +156,7 @@ fn make(i: usize) -> Vec<u8> {
                 + n.soft(0.08) * (-t * 30.).exp()
         }),
         // 방망이로 받아친 듯 딱 끊기는 나무 소리에 낮은 울림.
-        RETURN => wav(0.26, |t, _| {
+        SWAT => wav(0.26, |t, _| {
             (t * TAU * 620.).sin() * (-t * 70.).exp() * 0.7
                 + sweep(t, 210., 55., 0.14) * (-t * 15.).exp() * 0.9
                 + n.soft(0.8) * (-t * 90.).exp() * 0.6
@@ -189,7 +189,7 @@ impl Sounds {
         if let Event::Feat(_, trick, clean) = e {
             use crate::tow::Trick;
             let first = match trick {
-                Trick::Return => (RETURN, 1.),
+                Trick::Swat => (SWAT, 1.),
                 Trick::Pierce => (PIERCE, 1.),
                 Trick::Bounce => (CLANG, 0.9),
             };

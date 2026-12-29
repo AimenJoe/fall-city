@@ -195,7 +195,7 @@ fn a_reeled_foe_flies_back_and_bowls_the_next() {
                     assert!(w.ticks < 60, "{tag}");
                 }
                 let f = w.tow.feat.unwrap();
-                assert_eq!((f.trick, f.clean), (Trick::Return, !early), "{tag}");
+                assert_eq!((f.trick, f.clean), (Trick::Swat, !early), "{tag}");
                 assert!(f.dir.x * side > 0.8 && w.player.face == side, "{tag}");
                 assert_eq!(w.enemies[0].motion, Motion::Thrown, "{tag}");
                 let hp = w.enemies[1].hp;

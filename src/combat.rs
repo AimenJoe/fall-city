@@ -61,7 +61,7 @@ pub enum Move {
     Wall = 9,
     Slam = 10,
     Shade = 11,
-    Return = 12,
+    Swat = 12,
     Pierce = 13,
 }
 #[derive(Default)]

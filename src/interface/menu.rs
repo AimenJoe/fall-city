@@ -1345,12 +1345,17 @@ impl Panel {
         self.label("이번에 해 본 기술", vec2(x, 392.), 20, BRASS, true);
         for (j, n) in SKILLS.iter().enumerate() {
             let done = w.fight.seen & (1 << (j + 1)) != 0;
-            // 같은 너비의 칸 다섯씩 왼쪽을 맞춰 놓아, 이름의 길이가 달라도 줄이 가지런하다.
-            let p = vec2(
-                x + (j % 5) as f32 * 160. - 380.,
-                424. + (j / 5) as f32 * 31.,
+            // 이름의 길이와 상관없이 같은 너비의 칸에 다섯씩 놓는다.
+            let cell = Rect::new(
+                x + (j % 5) as f32 * 172. - 427.,
+                411. + (j / 5) as f32 * 33.,
+                166.,
+                28.,
             );
             let c = if done { ICE } else { GRAY };
+            draw_rectangle(cell.x, cell.y, cell.w, cell.h, thin(NIGHT, 0.8));
+            draw_rectangle_lines(cell.x, cell.y, cell.w, cell.h, 2., thin(c, 0.45));
+            let p = vec2(cell.x + 15., cell.y + 14.);
             // 해 본 것은 색뿐 아니라 찬 마름모로도 알린다.
             draw_poly_lines(p.x, p.y, 4, 6., 0., 1.6, c);
             if done {
@@ -1404,7 +1409,7 @@ mod tests {
             Move::Wall => "벽 충돌",
             Move::Slam => "내리꽂기",
             Move::Shade => "잔상 추격",
-            Move::Return => "맞받아치기",
+            Move::Swat => "후려치기",
             Move::Pierce => "꿰뚫기",
         };
         let all = [
@@ -1419,7 +1424,7 @@ mod tests {
             Move::Wall,
             Move::Slam,
             Move::Shade,
-            Move::Return,
+            Move::Swat,
             Move::Pierce,
         ];
         assert_eq!(all.len(), SKILLS.len());

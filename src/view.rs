@@ -309,10 +309,7 @@ fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
         show.ghost(ghost, true);
     }
     // 줄을 탄 공격은 제 빛이 있다.
-    let own = matches!(
-        world.fight.last,
-        combat::Move::Return | combat::Move::Pierce
-    );
+    let own = matches!(world.fight.last, combat::Move::Swat | combat::Move::Pierce);
     if world.fight.timer > 30 && !own {
         let fight = &world.fight;
         let col = if matches!(fight.last, combat::Move::Parry | combat::Move::Reflect) {

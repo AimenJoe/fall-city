@@ -16,8 +16,9 @@ const INK: Color = color_u8!(7, 20, 34, 224);
 const BRASS: Color = color_u8!(250, 211, 146, 255);
 const ICE: Color = color_u8!(127, 250, 223, 255);
 const LILAC: Color = color_u8!(207, 175, 255, 255);
-/// 방금 쓴 기술의 이름 칸. 체력 위에 두어 터치 화면에서 왼쪽 문 표지를 비킨다.
-const BADGE: Rect = Rect::new(114., 5., 154., 28.);
+/// 방금 쓴 기술의 이름 칸. 카메라 구멍과 둥근 모서리에 가리지 않게 화면 끝이 아니라 체력 아래에 둔다.
+/// 터치 화면에서 왼쪽 문 표지도 비킨다.
+const BADGE: Rect = Rect::new(120., 65., 154., 22.);
 /// 거점에 닿은 순간 안내 아래에 잠깐 띄우는 말.
 const ARRIVED: &str = "거점 도착";
 /// 지도에 놓는 차례. 전망대와 도시는 윗줄이다.
@@ -43,7 +44,7 @@ const SKILLS: [&str; 13] = [
     "벽 충돌",
     "내리꽂기",
     "잔상 추격",
-    "맞받아치기",
+    "후려치기",
     "꿰뚫기",
 ];
 fn place_name(room: Room) -> &'static str {
@@ -807,7 +808,7 @@ impl Panel {
         }
         // 줄이 적에게 걸려 있는 동안에는 줄을 탄 공격을 알린다.
         match w.line.rope {
-            crate::hook::Rope::Yank { .. } if !learned(Move::Return) => {
+            crate::hook::Rope::Yank { .. } if !learned(Move::Swat) => {
                 return Some(("끌려오는 적이 닿는 순간 공격", 0));
             }
             crate::hook::Rope::Stuck { foe: Some(_), .. } if !learned(Move::Pierce) => {
@@ -851,7 +852,7 @@ impl Panel {
                 if !learned(Move::Crash) {
                     return Some(("적을 다른 적 쪽으로 던져 보세요", 0));
                 }
-                if !learned(Move::Return) {
+                if !learned(Move::Swat) {
                     return Some(("적에게 갈고리를 걸고 닿는 순간 공격", 4));
                 }
             } else if w.training {
@@ -1495,8 +1496,8 @@ mod tests {
         for lift in [0., 84.] {
             assert!(bottom <= 195. - 24. - lift);
         }
-        // 이름 아래의 체력도 비킨다.
-        assert!(top >= 0. && bottom <= 51. - 14.);
+        // 이름 위의 체력도 비킨다.
+        assert!(top >= 51. + 14.);
     }
     /// 새 거점에 닿은 직후에만 알리고 곧 거둔다. 거기서 다시 설 때도 알린다.
     #[test]

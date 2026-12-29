@@ -1,4 +1,4 @@
-//! 줄을 탄 공격 둘. 끌려오는 적은 맞받아 온 쪽으로 되날리고, 끌려가는 몸은 적을 꿰뚫고 지나간다.
+//! 줄을 탄 공격 둘. 끌려오는 적은 후려쳐 온 쪽으로 되날리고, 끌려가는 몸은 적을 꿰뚫고 지나간다.
 //! 누름은 일찍 받아 두었다가 닿는 틱에 쓴다. 딱 맞추면 더 세다. docs/decisions/0020-tow-strikes.md
 use crate::{
     collision::Aabb,
@@ -13,8 +13,8 @@ use macroquad::math::{vec2, Vec2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trick {
-    /// 끌려온 적을 맞받아 되날린다.
-    Return,
+    /// 끌려온 적을 후려쳐 되날린다.
+    Swat,
     /// 줄의 속도로 꿰뚫고 지나간다.
     Pierce,
     /// 휘두르는 문지기의 앞에 막혀 튕겨 난다.
@@ -205,7 +205,7 @@ impl World {
             _ => None,
         };
     }
-    /// 줄이 움직인 뒤. 다 끌려온 적을 맞받아치고, 꿰뚫는 몸을 곧게 나른다.
+    /// 줄이 움직인 뒤. 다 끌려온 적을 후려치고, 꿰뚫는 몸을 곧게 나른다.
     pub(crate) fn meet(&mut self, t: Tuning) {
         match self.line.rope {
             Rope::Yank { foe, .. } => {
@@ -303,7 +303,7 @@ impl World {
         }
         let n = self.heft(clean);
         let at = mid(self.enemies[i].body);
-        self.feat(Trick::Return, clean, dir, at, t);
+        self.feat(Trick::Swat, clean, dir, at, t);
         self.line.hero.holding = None;
         let p = &mut self.player;
         let e = &mut self.enemies[i];
@@ -320,7 +320,7 @@ impl World {
             p.jumping = false;
         }
         self.events.push(Event::Hit);
-        self.fight.show(Move::Return, e.body);
+        self.fight.show(Move::Swat, e.body);
     }
     /// `v`로 끌려가던 몸이 적을 꿰뚫고 뒤로 나간다. 휘두르는 문지기의 앞은 빠르거나 딱 맞춰야 뚫린다.
     fn run_through(&mut self, i: usize, v: Vec2, clean: bool, t: Tuning) {
