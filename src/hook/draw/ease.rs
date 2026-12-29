@@ -313,6 +313,7 @@ mod tests {
                 foot: Vec2::ZERO,
                 pivot: Vec2::ZERO,
                 size: Vec2::ONE,
+                coast: None,
                 rewind: None,
                 lift: 0,
                 clasp: Vec2::ZERO,

@@ -71,7 +71,7 @@ fn line(s: &Stage) -> Option<Vec2> {
 }
 
 pub(super) fn hold(s: &Stage, footing: &Footing) -> Hold {
-    if !s.hero.ground && footing.cut.is_some_and(|c| c.0) {
+    if !s.hero.ground && footing.cut.or(footing.coast).is_some_and(|c| c.0) {
         return Hold::Hang;
     }
     footing.kept.map_or_else(|| reach(s, footing), |k| k.0)
@@ -137,7 +137,7 @@ fn reach(s: &Stage, footing: &Footing) -> Hold {
 /// 줄에 매달려 있는가. 줄이 없으면 어떤 자세로도 쥐지 않는다.
 pub(super) fn hangs(s: &Stage, footing: &Footing) -> bool {
     let hung = || !matches!(s.rope, Rope::Idle) && hold(s, footing) == Hold::Hang;
-    match footing.cut {
+    match footing.cut.or(footing.coast) {
         Some((true, _)) => !s.hero.ground || hung(),
         Some((false, _)) => false,
         None => hung(),
@@ -172,6 +172,9 @@ pub(super) fn trails(s: &Stage, footing: &Footing) -> bool {
 
 /// 줄을 쥔 자세의 표에 없는 칸. 벽을 짚거나 팔을 옮긴다.
 pub(super) fn held_cell(footing: &Footing) -> Option<usize> {
+    if footing.wound {
+        return Some(152);
+    }
     let arm = footing.elbow().map(|a| match footing.on {
         0 => LOWER[a].0,
         _ => PLANT[a],
@@ -210,7 +213,7 @@ pub(super) fn crosses(s: &Stage, footing: &Footing) -> bool {
     if s.hero.ground || hangs(s, footing) {
         return false;
     }
-    if s.hero.swing.is_some() {
+    if footing.cuts(s).is_some() {
         // 도는 몸에 가린 손을 줄이 대신 보여 준다. 뒤에 그리면 다리 사이에서 솟는다.
         return !matches!(s.rope, Rope::Idle);
     }
@@ -303,7 +306,7 @@ pub(super) fn sink(s: &Stage, footing: &Footing) -> Vec2 {
 pub(super) fn hand(s: &Stage, footing: &Footing, sway: f32) -> Vec2 {
     let turn = Vec2::from_angle(sway);
     let side = vec2(s.hero.face, 1.);
-    if let Some(age) = s.hero.swing.filter(|_| !hangs(s, footing)) {
+    if let Some(age) = footing.cuts(s).filter(|_| !hangs(s, footing)) {
         // 공중제비 중에는 빈손이 줄을 쥔다. 땅의 베기에서는 줄이 허리에 걸린다.
         return if s.hero.ground {
             footing.from.lerp(CORE, footing.belt) * side
@@ -374,6 +377,11 @@ pub(super) struct Footing {
     /// 공중에서 베기 시작할 때 매달려 있었는가, 그리고 그 베기의 나이. 도중에 줄을
     /// 걸거나 놓아도 휘두르던 검은 그 몸짓으로 끝난다.
     cut: Option<(bool, u8)>,
+    /// 규칙이 도중에 그만둔 베기. 매달려 벤 것인가와 틱. 줄을 놓거나 던져도 돌던 몸은
+    /// 마저 돌아 선다. 거꾸로 선 채 다른 몸짓으로 바꾸지 않는다.
+    coast: Option<(bool, u8)>,
+    /// 마저 돈 몸이 막 줄에 매달렸는가. 치켜든 검은 등 뒤를 지나 내려온다.
+    wound: bool,
     /// 벽을 짚었는가. 놓은 줄이 돌아오는 동안에도 다시 매달리지 않는다.
     brace: bool,
     /// 짚은 자세로 그린 틱. 처음 세 틱은 무릎을 접으며 다가간다.
@@ -453,6 +461,16 @@ impl Footing {
                 .or_else(|| (!s.hero.ground).then(|| hangs(s, self)))?;
             Some((hung, age))
         });
+        let wheels = self.coast.is_some_and(|(hung, age)| !hung && age == 7);
+        self.coast = self
+            .coast
+            .map(|(hung, age)| (hung, age + u8::from(s.freeze == 0)))
+            .or(last
+                .filter(|(hung, age)| if *hung { 2..=3 } else { 3..=6 }.contains(age))
+                .map(|(hung, age)| (hung, age + 1)))
+            .filter(|(hung, age)| *age < if *hung { 5 } else { 8 } && self.coasts(s, *hung));
+        let hangs = !s.hero.ground && s.hero.swing.is_none() && self.coast.is_none();
+        self.wound = wheels && hangs && matches!(self.kept, Some((Hold::Hang, _)));
         self.near = if self.brace && matches!(self.kept, Some((Hold::Reach, _))) {
             self.near.saturating_add(1)
         } else {
@@ -466,6 +484,29 @@ impl Footing {
         if s.freeze == 0 {
             self.pass(s);
         }
+    }
+    /// 그만둔 베기를 마저 그려도 되는가. 새 몸짓이 있으면 그것이 먼저다.
+    fn coasts(&self, s: &Stage, hung: bool) -> bool {
+        let h = &s.hero;
+        let busy = h.swing.is_some() || h.holding.is_some() || h.thrown > 0 || h.down > 0;
+        let rope = match s.rope {
+            Rope::Idle | Rope::Back { .. } => true,
+            Rope::Fly { .. } | Rope::Stuck { .. } => !hung,
+            Rope::Yank { .. } => false,
+        };
+        let plain = h.flurry == 0 && h.hurt <= 40;
+        self.off > 1 && !busy && rope && plain
+    }
+    /// 피하는 몸은 돌던 것을 곧바로 그만둔다.
+    pub(super) fn drops(&mut self) {
+        self.coast = None;
+    }
+    pub(super) fn coast(&self) -> Option<u8> {
+        self.coast.map(|c| c.1)
+    }
+    /// 그림에서 베는 중인 틱.
+    pub(super) fn cuts(&self, s: &Stage) -> Option<u8> {
+        s.hero.swing.or(self.coast.map(|c| c.1))
     }
     /// 이 틱에 바닥을 떠났는가.
     pub(super) fn lifts(&self) -> bool {
@@ -486,8 +527,9 @@ impl Footing {
     /// 두 자세 사이를 잇는다. 규칙의 움직임은 첫 틱부터 그대로고 그림만 두 틱 뒤따른다.
     fn pass(&mut self, s: &Stage) {
         let old = self.last.take();
-        let live = !matches!(s.rope, Rope::Idle);
-        let cuts = live && s.hero.swing.is_some();
+        let spun = matches!(self.coast, Some((true, _)));
+        let live = spun || !matches!(s.rope, Rope::Idle);
+        let cuts = live && self.cuts(s).is_some();
         // 베고 난 손은 앞에서 다시 줄을 쥔다.
         let old = old.or(self.cuts.map(|h| (h, s.hero.face)));
         let hung = if hangs(s, self) {
@@ -496,7 +538,7 @@ impl Footing {
             Hold::Reach
         };
         self.cuts = cuts.then_some(hung);
-        let free = !s.hero.ground && s.hero.swing.is_none();
+        let free = !s.hero.ground && self.cuts(s).is_none();
         let back = live && !cuts && trails(s, self);
         let now = (live && !cuts && !back).then(|| hold(s, self));
         // 줄이 등 뒤로 넘어가도 머리 위의 팔은 앞으로 내려온 뒤에 놓는다.
@@ -593,7 +635,7 @@ impl Footing {
     }
     /// 표에 없는 팔의 칸.
     fn elbow(&self) -> Option<usize> {
-        self.arm.or(self.bent.then_some(0))
+        self.arm.or(self.bent.then_some(0)).filter(|_| !self.wound)
     }
     fn planted(&self, s: &Stage) -> bool {
         self.set && !matches!(s.rope, Rope::Idle)
@@ -1000,6 +1042,8 @@ pub(super) struct Pose {
     pub foot: Vec2,
     pub pivot: Vec2,
     pub size: Vec2,
+    /// 규칙이 그만둔 뒤에도 마저 도는 베기의 틱.
+    pub coast: Option<u8>,
     /// 앞 타의 거두는 칸으로 되감는 중이면 그 칸.
     pub rewind: Option<usize>,
     /// 잡은 적이 머리 위로 올라간 만큼. 0에서 7까지.
@@ -1304,9 +1348,8 @@ impl Frame {
         let index = pose.index;
         // 무기가 지나는 칸은 베기 첫 틱에도 먼저 보인다.
         let pass = pose.pass.filter(|_| pose.turn.is_none());
-        let cut = h
-            .swing
-            .filter(|_| (128..160).contains(&index) && pass.is_none());
+        let now = h.swing.or(pose.coast);
+        let cut = now.filter(|_| (128..160).contains(&index) && pass.is_none());
         let level = cut.filter(|_| !h.aloft() && h.swing_dir.y == 0.);
         let roped = (96..128).contains(&index);
         let swing = if roped && pose.hold == Hold::Tow {
@@ -1341,14 +1384,14 @@ impl Frame {
         let cell = match pose.hold {
             _ if pose.turn.is_some() => pose.turn.unwrap_or_default(),
             _ if !roped => pass.or(pose.own).unwrap_or_else(|| painted_cell(index, 0)),
-            _ if pose.held.is_some() && h.swing.is_none() => pose.held.unwrap_or_default(),
+            _ if pose.held.is_some() && now.is_none() => pose.held.unwrap_or_default(),
             // 줄을 쥔 손이 같은 자리에 있는 칸만 지난다.
             Hold::Tow if pass.is_some_and(|c| matches!(c, 101..=116) || TAKES.contains(&c)) => {
                 pass.unwrap_or_default()
             }
             Hold::Tow => tow_cell(pose.stride),
             Hold::Reach => 32 + usize::from(pose.legs),
-            Hold::Hang => hang_cell(pose.legs, h.swing, h.ground),
+            Hold::Hang => hang_cell(pose.legs, now, h.ground),
         };
         Self {
             sheet: Sheet::Moves,

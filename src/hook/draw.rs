@@ -1298,6 +1298,9 @@ impl Show {
             self.footing.readied(self.aims.high(), h.face);
         }
         self.footing.step(s);
+        if self.dash.1 > 0 {
+            self.footing.drops();
+        }
         self.sway_was = self.sway;
         self.heft_was = self.heft;
         self.heft = heft(s, self.heft);
@@ -1940,6 +1943,7 @@ impl Show {
             0
         };
         if fresh {
+            self.footing.drops();
             self.retreat = back;
             let turn = self.wield.turn();
             let ahead = parry::ahead(turn);
@@ -2873,11 +2877,11 @@ impl Show {
         } else if cel::hangs(s, &self.footing)
             // 매달리지 않았으면 줄이 있어도 베는 몸짓이 먼저다.
             || !matches!(s.rope, Rope::Idle)
-                && h.swing.is_none()
+                && self.footing.cuts(s).is_none()
                 && !cel::trails(s, &self.footing)
         {
             96 + t * 32 / 40 % 32
-        } else if let Some(age) = self.cuts(s) {
+        } else if let Some(age) = self.cuts(s).or(self.footing.coast()) {
             128 + age as usize * 32 / h.duration() as usize
         } else if self.recoil > 0 {
             208 + 11_usize.saturating_sub(self.recoil.into()) * 15 / 11
@@ -3237,6 +3241,7 @@ impl Show {
             stride,
             face: fall.map_or(h.face, |f| f.face),
             own,
+            coast: self.footing.coast(),
             rewind: h.swing.and_then(|t| cel::rewind(h.chain, t, self.linked)),
             foot,
             pivot,
