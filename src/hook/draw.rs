@@ -1295,6 +1295,7 @@ impl Show {
         let pose = self.stance(s, 1.);
         let (turn, cell) = cel::wielded(s, &pose);
         self.wield.keep(turn, matches!(cell, Some(8..=23)), h.face);
+        self.footing.grasped(s, self.sway);
         let glove = cel::lead(s, &pose).0;
         self.aims.keep(glove.map(|p| p - h.at));
         self.clasp *= 0.6;

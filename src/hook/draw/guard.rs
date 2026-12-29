@@ -20,6 +20,9 @@ const DROP: f32 = 62.;
 const TOE: f32 = 16.;
 /// 무릎 꿇은 몸에서 발까지.
 const KNEEL: f32 = 40.;
+/// 밀고 달릴 때 몸을 맞는 자리보다 뒤에 그리는 거리. 어깨와 가방이 앞으로 뻗어, 그대로
+/// 그리면 덮이고 나서 한참 뒤에 맞는다.
+const BEHIND: f32 = 36.;
 /// 한 걸음에 걸리는 틱.
 const STEP: f32 = 13.;
 /// 쥐고 있을 때와 내리친 뒤의 사슬 고리 자리 높이.
@@ -178,6 +181,8 @@ pub struct Guard {
     /// 엎어질 자리가 모자라 몸을 옮길 거리와, 지금까지 옮긴 거리.
     shift: f32,
     slid: [f32; 2],
+    /// 밀고 달리느라 뒤에 그리는 만큼.
+    behind: f32,
 }
 fn ease(k: f32) -> f32 {
     let k = k.clamp(0., 1.);
@@ -208,7 +213,16 @@ impl Guard {
         self.wheel[0] = self.wheel[1];
         self.thud = None;
         let size = f.size();
-        let foot = f.at + vec2(size.x * 0.5, size.y);
+        // 무거운 몸이라 늦게 뛰쳐나가고, 규칙이 멈춘 뒤에 몇 틱 더 밀려가 제자리에 선다.
+        let charges = f.way == Way::Rush && f.mood == Mood::Strike;
+        if self.seen != Some((f.mood, f.age)) {
+            self.behind += if charges {
+                ((BEHIND - self.behind) * 0.3).min(6.)
+            } else {
+                -(self.behind * 0.22).max(0.4).min(self.behind)
+            };
+        }
+        let foot = f.at + vec2(size.x * 0.5 - f.face * self.behind, size.y);
         let fresh = self.seen.is_none() || (foot - self.now.foot).length() > 60.;
         if self.seen == Some((f.mood, f.age)) && !fresh {
             return;
@@ -1139,6 +1153,38 @@ mod tests {
     use super::super::super::{foe::Kind, Input, Stage};
     use super::*;
 
+    /// 밀고 달리는 동안 몸은 맞는 자리 뒤에 그려지고, 멈춘 뒤 뒷걸음 없이 제자리에 선다.
+    #[test]
+    fn a_charging_body_is_drawn_behind_its_box_and_catches_up() {
+        for face in [1., -1.] {
+            let mut f = Foe::new(Kind::Guard, vec2(600., 200.));
+            (f.face, f.way, f.mood, f.age) = (face, Way::Rush, Mood::Tell, 31);
+            let mut g = Guard::default();
+            let mut last = f32::MIN;
+            for t in 0..60u16 {
+                (f.mood, f.age) = match t {
+                    0..4 => (Mood::Tell, 28 + t),
+                    4..26 => (Mood::Strike, t - 4),
+                    _ => (Mood::Rest, t - 26),
+                };
+                if f.mood == Mood::Strike {
+                    f.at.x += 9. * face;
+                }
+                g.tick(&f, 0.);
+                let box_mid = f.at.x + f.size().x * 0.5;
+                let late = (box_mid - g.now.foot.x) * face;
+                let ahead = g.now.foot.x * face;
+                assert!(ahead >= last - 0.01, "{t} {late}");
+                last = ahead;
+                if (14..26).contains(&t) {
+                    assert!((30. ..=BEHIND).contains(&late), "{t} {late}");
+                }
+                if t == 59 {
+                    assert!(late.abs() < 0.5, "{late}");
+                }
+            }
+        }
+    }
     #[test]
     fn the_wheel_spins_fast_as_the_block_falls_and_slowly_as_it_climbs() {
         let f = Foe::new(Kind::Guard, vec2(200., 200.));

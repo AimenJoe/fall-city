@@ -267,7 +267,7 @@ pub(super) fn hand(s: &Stage, footing: &Footing, sway: f32) -> Vec2 {
     if let Some(age) = s.hero.swing.filter(|_| !hangs(s, footing)) {
         // 공중제비 중에는 빈손이 줄을 쥔다. 땅의 베기에서는 줄이 허리에 걸린다.
         return if s.hero.ground {
-            REACH.lerp(SPOOL, footing.drag).lerp(CORE, footing.belt) * side
+            footing.from.lerp(CORE, footing.belt) * side
         } else {
             footing.settle() + Vec2::from(FREE[usize::from(age).min(16)]) * side
         };
@@ -349,6 +349,9 @@ pub(super) struct Footing {
     drag: f32,
     /// 땅에서 베는 동안 줄이 허리에 걸린 몫.
     belt: f32,
+    /// 앞 틱에 줄이 나오던 자리와, 허리로 옮겨 가기 시작한 자리. 보는 쪽이 앞이다.
+    grip: Vec2,
+    from: Vec2,
     /// 줄을 쥔 채 베던 자세.
     cuts: Option<Hold>,
     /// 머리 위의 주먹이 천장에 묻히지 않게 몸을 낮춰 그리는 만큼.
@@ -400,7 +403,11 @@ impl Footing {
         self.cut = s.hero.swing.and_then(|age| {
             let same = last.filter(|(_, was)| *was <= age).map(|c| c.0);
             // 바닥을 한 틱 스치고 다시 떠도 몸짓을 새로 고르지 않는다.
-            let hung = same.or_else(|| (!s.hero.ground).then(|| hangs(s, self)))?;
+            // 땅에서 이어 베면 줄이 머리 위에 있어도 다시 매달리지 않는다.
+            let low = last.filter(|c| s.hero.ground && !c.0).map(|c| c.0);
+            let hung = same
+                .or(low)
+                .or_else(|| (!s.hero.ground).then(|| hangs(s, self)))?;
             Some((hung, age))
         });
         self.near = if self.brace && matches!(self.kept, Some((Hold::Reach, _))) {
@@ -467,8 +474,25 @@ impl Footing {
         self.last = now.or(back.then_some(Hold::Tow)).map(|h| (h, s.hero.face));
         let goal = if trails(s, self) { 1. } else { 0. };
         self.drag += f32::clamp(goal - self.drag, -0.34, 0.34);
-        let goal = if cuts && s.hero.ground { 1. } else { 0. };
+        let low = cuts && s.hero.ground && hung != Hold::Hang;
+        let goal = if low { 1. } else { 0. };
+        if self.belt == 0. {
+            // 머리 위의 줄도 손이 있던 자리에서부터 허리로 내려온다.
+            self.from = if self.grip == Vec2::ZERO {
+                REACH.lerp(SPOOL, self.drag)
+            } else {
+                self.grip
+            };
+        }
         self.belt += f32::clamp(goal - self.belt, -0.34, 0.34);
+    }
+    /// 이번 틱에 줄이 나온 자리를 적어 둔다.
+    pub(super) fn grasped(&mut self, s: &Stage, sway: f32) {
+        self.grip = if matches!(s.rope, Rope::Idle) {
+            Vec2::ZERO
+        } else {
+            hand(s, self, sway) * vec2(s.hero.face, 1.)
+        };
     }
     /// 천장까지 남은 틈에 맞춰 몸을 낮춘다. 세 틱 앞을 미리 보고 서너 틱에 걸쳐 내린다.
     pub(super) fn duck(&mut self, s: &Stage, sway: f32) {
@@ -2017,6 +2041,43 @@ mod tests {
             },
         };
         assert_eq!(hold(&s, &feet), Hold::Reach);
+    }
+    /// 줄을 쥔 채 베다 땅에 내려서면 줄은 머리 위의 손에서 허리로 몇 틱에 걸쳐 내려온다.
+    /// 땅에서 이어 베는 몸은 줄이 위에 있어도 다시 매달리지 않는다.
+    #[test]
+    fn the_rope_comes_down_to_the_waist_over_a_few_ticks() {
+        let mut s = Stage::with("#.P..#\n#....#\n#....#\n#....#\n#....#\n######");
+        s.hero.ground = false;
+        let core = s.hero.at + vec2(BODY.x * 0.5, BODY.y) + CORE;
+        s.rope = Rope::Stuck {
+            at: core + vec2(0., -160.),
+            len: 160.,
+            foe: None,
+            crack: false,
+            age: 9,
+        };
+        let mut feet = Footing::default();
+        let mut step = |s: &Stage| {
+            feet.step(s);
+            feet.grasped(s, 0.);
+            (hand(s, &feet, 0.), hangs(s, &feet))
+        };
+        for _ in 0..9 {
+            step(&s);
+        }
+        let mut last = step(&s).0;
+        s.hero.ground = true;
+        for (age, chain) in [(0..12, 1), (0..12, 2)]
+            .into_iter()
+            .flat_map(|(a, c)| a.map(move |a| (a, c)))
+        {
+            (s.hero.swing, s.hero.chain) = (Some(age), chain);
+            let (now, hung) = step(&s);
+            assert!((now - last).length() < 20., "{chain} {age} {last} {now}");
+            assert!(chain == 1 || !hung);
+            last = now;
+        }
+        assert_eq!(last, CORE);
     }
     #[test]
     fn the_hanging_cut_turns_on_the_same_tick_as_the_air_cut() {
