@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>고리 아래 공방 · 추락하는 도시</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a1524;color:#fff1cc;font:16px system-ui}main{max-width:1000px;margin:auto}header,nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px}header{justify-content:space-between}h1{font-size:18px;margin:0}small{color:#dab579}button{font:inherit;font-size:14px;border:1px solid #ab874e;border-radius:6px;background:#152a40;color:inherit;min-height:44px;padding:0 12px;touch-action:manipulation}button[aria-pressed=true]{background:#edcb85;color:#10182c}canvas{width:100%;display:block;max-height:calc(100dvh - 65px);object-fit:contain}p{margin:5px 12px;font-size:14px;line-height:1.6}@media(max-height:500px){header,p{display:none}nav{padding:6px}}
+</style>
+<main><header><h1>고리 아래 공방</h1><small>첫 도시 · 소품 동작 시안</small></header>
+<nav><button>회랑</button><button>시장</button><button>종탑</button><button>장비</button><button id="stop">멈춤</button></nav>
+<canvas width="1688" height="780" aria-label="에셋 동작 비교"></canvas><p id="caption"></p></main>
+<script>
+const canvas=document.querySelector('canvas'),c=canvas.getContext('2d'),buttons=[...document.querySelectorAll('button')],stopButton=document.querySelector('#stop')
+const captions=['회랑  ·  기운 천과 빨랫줄 감개, 문 안에 들어가는 쇠창살','시장  ·  집게의 턱과 훈련 인형의 피격, 발판과 사슬','종탑  ·  고리에 매단 종, 빛나는 마름모와 회전축','장비  ·  위는 게임 크기 추정치, 아래는 3배 확대. 왼쪽부터 창, 망치, 날아오는 탄과 반사탄']
+let scene=0,t=0,last=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,data
+const atlas=new Image(),city=new Image()
+atlas.src='atlas.png';city.src='../sky-district/plates.png'
+function sprite(id,x,y,k=1,a=0,flip=1){
+ const {rect:r,pivot:[u,v]}=data.sprites[id]
+ c.save();c.translate(x,y);c.rotate(a);c.scale(flip*k/3,k/3)
+ c.drawImage(atlas,...r,-u,-v,r[2],r[3]);c.restore()
+}
+function render(){
+ c.setTransform(2,0,0,2,0,0)
+ const sin=Math.sin,w=sin(t*3),hit=t%2>1.5
+ if(scene===3){
+  c.fillStyle='#122339';c.fillRect(0,0,844,390)
+  for(const [y,k] of [[85,1],[248,3]]){
+   c.fillStyle='#243950';c.fillRect(0,y-1,844,2)
+   sprite('spear',100,y,k,.10*w);sprite('hammer',390,y,k,.22*w)
+   sprite('bolt',604+12*w,y,k);sprite('return',693-12*w,y,k);sprite('compass',779,y,k,.07*w)
+  }
+  return
+ }
+ c.drawImage(city,12,scene*512+22,1000,462,0,0,844,390)
+ c.fillStyle='rgba(13,25,45,.17)';c.fillRect(0,0,844,390)
+ const s=390/540
+ c.translate(0,309);c.scale(s,s)
+ c.fillStyle='#0e2032';c.fillRect(0,0,1180,115);c.fillStyle='#41536a';c.fillRect(0,0,1180,7)
+ for(let x=15;x<1200;x+=39) sprite('stone',x,2)
+ c.fillStyle='rgba(8,19,34,.63)';c.fillRect(0,6,1180,110)
+ if(scene===0){
+  sprite('arch',170,0);sprite('gate',170,-2,1)
+  sprite('reel',290,-26);sprite('spring',551,0)
+  sprite('arch',991,0);sprite('flag',352,-385,1.8,.13*w);sprite('flag',767,-383,1.8,.12*w)
+  sprite('compass',554,-81+4*w)
+  sprite('stone',830,-36);sprite('stone',870,-36)
+ }else if(scene===1){
+  for(const x of [400,513])for(let i=0;i<6;i++)sprite('chain',x,-183-54*i)
+  sprite('deck',456,-160)
+  for(const x of [315,825])sprite('lamp',x,-425,1.6,.1*w)
+  sprite('stone',212,-36);sprite('stone',252,-36)
+  for(const dx of [-12,10])sprite('leg',494+dx,-18,1,.1*w)
+  sprite(hit?'bite':'rest',494,-27+w)
+  sprite('held',673,-69+6*w,1,.1*w)
+  sprite(hit?'hit':'dummy',902,0)
+  sprite('bolt',840-(t%2)*160,-114);sprite('return',330+(t%2)*145,-83)
+ }else{
+  for(const x of [255,903])sprite('gear',x,-90,2,x===255?t*.27:-t*.27)
+  sprite('frame',581,-73)
+  sprite(t%3<1.5?'bell':'lit',581,-73,1,.22*sin(t*5))
+  sprite('lamp',481,-422,1.55,.12*w);sprite('lamp',688,-422,1.55,.12*w)
+ }
+}
+function update(){
+ buttons.slice(0,4).forEach((b,i)=>b.setAttribute('aria-pressed',String(scene===i)))
+ stopButton.textContent=paused?'재생':'멈춤'
+ document.querySelector('#caption').textContent=captions[scene]
+ render()
+}
+function loop(now){if(!paused){t+=Math.min((now-last)/1000,.05);render()}last=now;requestAnimationFrame(loop)}
+Promise.all([atlas.decode(),city.decode(),fetch('atlas.json').then(r=>r.json())]).then(([,,d])=>{
+ data=d;buttons.forEach((b,i)=>b.onclick=()=>{if(i===4)paused=!paused;else scene=i;update()})
+ update();requestAnimationFrame(loop)
+})
+</script></html>
