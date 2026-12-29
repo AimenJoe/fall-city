@@ -42,7 +42,7 @@ struct Look {
     springs: bool,
     /// 뛰려고 웅크린 정도. 몸이 낮아져도 무릎은 높이 남는다.
     coil: f32,
-    /// 디딘 바닥. 기운 몸의 발도 이 밑으로 내려가지 않는다. 떠 있으면 없다.
+    /// 딛거나 막 뛰어오른 바닥. 기운 몸의 발도 이 밑으로 내려가지 않는다. 높이 뜨면 없다.
     floor: Option<f32>,
 }
 #[derive(Clone, Debug, Default)]
@@ -201,7 +201,12 @@ impl Crab {
         );
         n.pace = self.pace;
         n.springs = f.springs;
-        n.floor = f.ground.then_some(foot.y);
+        // 막 뛰어오른 몸이 고개를 들어도 뒷발이 떠난 바닥 밑으로 들어가지 않는다.
+        n.floor = match f.mood {
+            _ if f.ground => Some(foot.y),
+            Mood::Strike => n.floor.filter(|y| (0. ..60.).contains(&(y - foot.y))),
+            _ => None,
+        };
         toward(&mut n.coil, f32::from(u8::from(f.mood == Mood::Tell)), 0.12);
         n.rise = -lift.y;
         let flat = self.flat.clamp(-0.3, 0.3);
@@ -463,6 +468,21 @@ mod tests {
             .iter()
             .find(|(f, _)| f.mood == Mood::Rest && f.age == 3);
         assert!(shut.unwrap().1.now.jaw < 0.05);
+    }
+    /// 막 뛰어오른 두 장에는 떠난 바닥을 기억해 뒷발이 그 밑으로 뻗지 않고, 높이 뜨면 잊는다.
+    #[test]
+    fn a_leap_pushes_off_the_floor_it_leaves() {
+        let seen = watch(120., 140, Mood::Walk);
+        let air: Vec<_> = seen
+            .iter()
+            .filter(|(f, _)| f.mood == Mood::Strike && !f.ground)
+            .collect();
+        let floor = air[0].1.now.floor.expect("떠난 바닥");
+        assert!(air[..2].iter().all(|(_, c)| c.now.floor == Some(floor)));
+        for (f, c) in air {
+            let high = floor - (f.at.y + f.size().y);
+            assert!(high < 60. || c.now.floor.is_none(), "{high}");
+        }
     }
     /// 뛰는 집게는 무릎이 등의 고리보다 높고, 웅크리면 더 솟는다. 뛰면 다리가 뒤로 펴진다.
     #[test]

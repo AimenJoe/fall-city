@@ -2,9 +2,9 @@
 //! 색보다 모양과 밝기, 움직임이 먼저다. 색을 못 가려도, 흑백이어도 둘이 갈린다.
 use crate::{
     collision::Aabb,
-    enemy::{Enemy, Kind, Pattern, Phase, FLINCH},
+    enemy::{Enemy, Kind, Pattern, Phase, Projectile, FLINCH},
     ground::Ground,
-    tuning::GLINT,
+    tuning::{DEFLECT, GLINT},
 };
 use macroquad::prelude::*;
 use std::f32::consts::TAU;
@@ -26,6 +26,27 @@ pub fn glint(e: &Enemy, me: Aabb, ground: &dyn Ground) -> Option<u8> {
         return None;
     }
     e.due(reach(me), GLINT, ground).map(|due| GLINT - due)
+}
+/// 앞의 공격이 피하는 동안 닿는가. 그림이 검을 앞에 겨눌지 정한다. 몸이 파고드는 만큼 앞까지 본다.
+pub fn nears(e: &Enemy, me: Aabb, face: f32, ground: &dyn Ground) -> bool {
+    const RUSH: f32 = 200.;
+    let ahead = (e.body.mid() - me.mid()) * face > 0.;
+    let path = Aabb::new(
+        me.x - if face < 0. { RUSH } else { 0. },
+        me.y,
+        me.w + RUSH,
+        me.h,
+    );
+    ahead && e.parries() && e.due(path, DEFLECT, ground).is_some()
+}
+/// 앞에서 오는 탄이 피하는 동안 닿는가.
+pub fn flies_at(b: &Projectile, me: Aabb, face: f32) -> bool {
+    let gap = (b.body.mid() - me.mid()) * face;
+    let level = b.body.y < me.bottom() && b.body.bottom() > me.y;
+    !b.reflected
+        && level
+        && b.vx * face < 0.
+        && (0. ..b.vx.abs() * f32::from(DEFLECT) + 160.).contains(&gap)
 }
 /// 피해야만 하는 공격을 준비한 지 몇 틱인가. 닿는 순간까지 센다.
 pub fn dread(e: &Enemy) -> Option<u8> {
