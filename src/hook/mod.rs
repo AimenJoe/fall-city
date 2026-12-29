@@ -27,7 +27,9 @@ mod focus_tests;
 mod pilot;
 #[cfg(test)]
 mod tests;
-use crate::tuning::HOOK as T;
+#[cfg(test)]
+mod wing_tests;
+use crate::tuning::{AIR_POP, HOOK as T};
 use focus::Focus;
 use foe::{Foe, Kind, Mood};
 use macroquad::math::{vec2, Vec2};
@@ -622,8 +624,13 @@ impl Stage {
                 };
             }
             Rope::Yank { foe, age } => {
-                let up = self.hero.at + vec2(BODY.x * 0.5, -16.);
                 let f = &mut self.foes[foe];
+                let up = self.hero.at
+                    + if f.wings {
+                        BODY * 0.5 + vec2(self.hero.face * T.serve, -4.)
+                    } else {
+                        vec2(BODY.x * 0.5, -16.)
+                    };
                 if !f.alive() {
                     self.rope = Rope::Idle;
                     return;
@@ -633,7 +640,19 @@ impl Stage {
                 f.at += to * k.min(1.);
                 f.v = Vec2::ZERO;
                 f.mood = Mood::Pulled;
-                if age >= 11 || to.length() < 14. {
+                let here = age >= 11 || to.length() < 14.;
+                if here && f.wings {
+                    // 검이 닿는 앞에서 함께 살짝 떠오른다. 벤 뒤에 함께 떠 있는 것과 같은 세기라 바로 이어 벨 수 있다.
+                    // 땅에 서 있으면 검이 지나는 높이를 벗어나지 않게 조금만 뜬다.
+                    if self.hero.ground {
+                        f.v.y = -AIR_POP * 0.5;
+                    } else {
+                        f.v.y = -AIR_POP;
+                        self.hero.v.y = -AIR_POP;
+                    }
+                    self.rope = Rope::Idle;
+                    self.events.push(Event::Grab(up));
+                } else if here {
                     f.mood = Mood::Held;
                     f.age = 0;
                     self.hero.holding = Some(foe);

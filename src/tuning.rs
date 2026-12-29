@@ -66,6 +66,8 @@ pub const RETURN_GUARD: u8 = 18;
 pub const AIR_HITS: u8 = 3;
 /// 공중에서 벨 때마다 나와 적이 함께 이만큼 떠오른다. 둘의 중력이 같아서 높이가 어긋나지 않는다.
 pub const AIR_POP: f32 = 4.5;
+/// 떨어지던 나는 적이 다시 날갯짓하기까지.
+pub const FLAP: u8 = 40;
 /// 띄우기를 기다렸다가 나가는 점프는 짧게 톡 쳤어도 이만큼 누른 것으로 친다. 보통 점프의 짧은 톡은 그대로 낮다.
 pub const SPRING: u8 = 6;
 
@@ -141,6 +143,8 @@ pub struct Hook {
     pub level: f32,
     /// 겨누는 동안 잡고 있던 적을 더 벗어나야 놓는 각도.
     pub clutch: f32,
+    /// 끌어온 나는 적을 띄워 두는 앞쪽 거리. 검이 닿는다.
+    pub serve: f32,
     /// 땅에 내려서지 않고 둘째 갈고리부터 `regain`에 더 차는 집중.
     pub bonus: f32,
     /// 점프로 끊을 때 적어도 이만큼은 위로 난다.
@@ -198,6 +202,7 @@ pub const HOOK: Hook = Hook {
     cling: 0.2,
     level: 3.,
     clutch: 0.08,
+    serve: 48.,
     bonus: 0.25,
     hop: 9.5,
     strain: 24,

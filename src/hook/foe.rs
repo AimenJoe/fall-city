@@ -54,6 +54,8 @@ pub struct Foe {
     /// 알림의 길이. 0이면 제 종류의 길이다.
     pub notice: u16,
     pub ground: bool,
+    /// 나는 적인가. 끌어오면 쥐지 않고 검이 닿는 앞에 띄워 둔다.
+    pub wings: bool,
     #[cfg(test)]
     pub last_hit: u32,
     /// 돌아서기까지 남은 시간. 문지기는 굼떠서 등 뒤를 내준다.
@@ -80,6 +82,7 @@ impl Foe {
             way: Way::Smash,
             notice: 0,
             ground: true,
+            wings: false,
             #[cfg(test)]
             last_hit: 0,
             turn: 0,

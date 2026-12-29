@@ -141,6 +141,10 @@ pub struct Enemy {
     pub vx: f32,
     pub vy: f32,
     cycle: u8,
+    /// 나는 적이 머무는 높이. 끌려 내려가면 여기로 돌아온다.
+    pub roost: f32,
+    /// 제 몸을 못 가누는 중인가. 나는 적은 갈고리에 끌린 뒤 제 높이로 돌아올 때까지만 작은 적처럼 가볍다.
+    pub loose: bool,
     pub motion: crate::combat::Motion,
 }
 impl Enemy {
@@ -166,6 +170,8 @@ impl Enemy {
             vx: 0.,
             vy: 0.,
             cycle: 0,
+            roost: y,
+            loose: false,
             motion: Default::default(),
         }
     }
@@ -290,7 +296,10 @@ impl Enemy {
                 self.face = if distance >= 0. { 1. } else { -1. };
                 let spec = self.kind.spec();
                 self.vx = self.face * spec.walk;
-                if distance.abs() < spec.notice {
+                // 나는 적은 제 높이로 돌아온 뒤에 겨눈다.
+                let aloft = self.kind != Kind::Flyer || (self.roost - self.body.y).abs() < 1.;
+                self.loose &= !aloft;
+                if aloft && distance.abs() < spec.notice {
                     self.choose_pattern();
                     let limit = match self.pattern {
                         Pattern::Slam => 96.,
@@ -363,7 +372,11 @@ impl Enemy {
         if self.kind != Kind::Flyer {
             self.vy = (self.vy + 0.50).min(18.);
         } else {
-            self.vy = 0.;
+            self.vy = if self.phase == Phase::Stagger {
+                0.
+            } else {
+                (self.roost - self.body.y).clamp(-3., 3.)
+            };
         }
         let hit = move_body(&mut self.body, self.vx, self.vy, terrain);
         if hit.0 {

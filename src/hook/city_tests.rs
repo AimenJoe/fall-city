@@ -1118,7 +1118,7 @@ fn a_foe_at_the_edge_does_not_flicker() {
     for (turn, most, blink) in [
         (0., 260, 70),
         (25., 390, 50),
-        (90., 900, 80),
+        (90., 960, 80),
         (240., 1290, 240),
     ] {
         let (moves, blinks) = fickle(turn);
