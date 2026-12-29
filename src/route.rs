@@ -14,9 +14,10 @@ pub const PAD: Aabb = Aabb::new(300., 480., 180., 6.);
 /// 종탑에 들어와 종을 등지고 서는 자리.
 pub const BELFRY_DOOR: f32 = 190.;
 /// 종에서 문까지는 열린 동안 달려서 닿지 못하고, 잔상이 대신 쳐야 닿는다.
-pub const BELL: Aabb = Aabb::new(124., 404., 34., 62.);
+/// 그려진 종의 아랫입만큼 넓어, 칼빛이 닿아 보이면 울린다. 오른쪽 끝을 옮기면 `GATE`도 함께 옮긴다.
+pub const BELL: Aabb = Aabb::new(112., 404., 58., 62.);
 pub const LATCH: Aabb = Aabb::new(555., 365., 72., 18.);
-pub const GATE: Aabb = Aabb::new(674., 0., 16., 480.);
+pub const GATE: Aabb = Aabb::new(686., 0., 16., 480.);
 const GATED: [Aabb; 4] = [TERRAIN[0], TERRAIN[1], TERRAIN[2], GATE];
 #[derive(Default, Copy, Clone, PartialEq, Debug)]
 #[repr(u8)]

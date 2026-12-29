@@ -125,14 +125,11 @@ pub fn bolt(mid: Vec2, wide: f32, face: f32, returned: bool, time: f32) {
             );
         }
     } else {
-        let end = p(-30. - 3. * beat, 0.);
-        tail(p(-3., -5.), p(-3., 5.), end + vec2(-4. * face, 0.), ink);
-        tail(
-            p(-3., -3.4),
-            p(-3., 3.4),
-            end,
-            color_u8!(255, 190, 120, 235),
-        );
+        // 굵은 꼬리. 점선 위를 지날 때도 둥근 점과 섞이지 않는다.
+        let end = p(-36. - 3. * beat, 0.);
+        tail(p(-1., -7.5), p(-1., 7.5), end + vec2(-6. * face, 0.), ink);
+        tail(p(-2., -5.), p(-2., 5.), end, color_u8!(255, 190, 120, 245));
+        tail(p(-2., -2.), p(-2., 2.), end * 0.4 + mid * 0.6, WHITE);
     }
     let piece = if returned { RETURN } else { BOLT };
     let k = wide / (piece.size.0 / table::DENSE);
@@ -140,12 +137,19 @@ pub fn bolt(mid: Vec2, wide: f32, face: f32, returned: bool, time: f32) {
     let side = if returned { face } else { -face };
     piece.draw(mid, 0., vec2(k * side.signum(), k), WHITE);
     if !returned {
-        // 위험한 끝은 거의 흰 빛이다.
-        let tip = p(wide * 0.5 - 4., 0.);
-        draw_circle(
-            tip.x,
-            tip.y,
-            2.2 + 0.4 * beat,
+        // 위험한 끝은 거의 흰 쐐기다. 조준 점처럼 둥글지 않다.
+        let nose = p(wide * 0.5 + 2.5 + 0.8 * beat, 0.);
+        let root = wide * 0.5 - 7.;
+        tail(
+            p(root - 1., -6.),
+            p(root - 1., 6.),
+            nose + vec2(2.5 * face, 0.),
+            ink,
+        );
+        tail(
+            p(root, -4.),
+            p(root, 4.),
+            nose,
             color_u8!(255, 246, 226, 255),
         );
     }
@@ -169,6 +173,12 @@ mod tests {
             assert!(a.right() <= table::SIZE.0 && a.bottom() <= table::SIZE.1);
             assert!(spots[i + 1..].iter().all(|b| !a.overlaps(b)));
         }
+    }
+    /// 종탑에서 칼빛이 종에 닿아 보이면 울린다. 판정은 그려진 아랫입보다 한 단위 넘게 좁지도 넓지도 않다.
+    #[test]
+    fn the_belfry_bell_rings_where_it_is_painted() {
+        let wide = BELL.size.0 / table::DENSE;
+        assert!((crate::route::BELL.w - wide).abs() <= 1., "{wide}");
     }
     /// 울려도 종은 제자리에서 빛만 바뀐다.
     #[test]
