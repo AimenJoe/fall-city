@@ -194,7 +194,7 @@ async fn main() {
             match e {
                 Event::Hit => flash = 0.09,
                 Event::Hurt => flash = 0.12,
-                Event::Parry | Event::Win | Event::Lift | Event::Unlock => {}
+                Event::Parry | Event::Win | Event::Lift | Event::Unlock | Event::Rewind => {}
             }
             if !panel.quiet {
                 sfx.play(e);

@@ -57,6 +57,11 @@ impl Tuning {
     }
 }
 
+/// 잔상을 쓰면 지나온 자취를 이 틱 동안 거꾸로 되짚어 간다. 그동안은 맞지 않는다.
+pub const REWIND: u8 = 20;
+/// 돌아온 뒤에도 이 틱 동안은 맞지 않는다. 적 한가운데로 돌아와도 한 번은 피할 수 있다.
+pub const RETURN_GUARD: u8 = 18;
+
 /// 갈고리 구간의 수치. 길이는 화면 단위(한 칸 40), 시간은 틱(1/60초)이다.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hook {
