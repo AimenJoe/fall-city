@@ -26,8 +26,16 @@ def characters(path):
 
 
 class Glyphs(unittest.TestCase):
+    def test_every_text_comes_from_the_table(self):
+        """화면 코드에 적은 글은 번역되지 않는다. 글은 모두 src/words에 둔다."""
+        for path in [ROOT / 'src/interface.rs', ROOT / 'src/view.rs', ROOT / 'src/main.rs', *sorted((ROOT / 'src/interface').glob('*.rs'))]:
+            code = re.split(r'#\[cfg\(test\)\]\n(?:pub\(super\) )?mod tests \{', path.read_text(encoding='utf-8'))[0]
+            code = re.sub(r'//.*', '', code)
+            found = [s for s in re.findall(r'"([^"\n]*)"', code) if re.search(r'[^\x00-\x7f]', s)]
+            self.assertEqual(found, [], path.name)
+
     def test_interface_text(self):
-        files = [*sorted((ROOT / 'src').glob('*.rs')), *sorted((ROOT / 'src/interface').glob('*.rs'))]
+        files = [*sorted((ROOT / 'src').glob('*.rs')), *sorted((ROOT / 'src/interface').glob('*.rs')), *sorted((ROOT / 'src/words').glob('*.rs'))]
         source = '\n'.join(re.sub(r'//.*', '', path.read_text(encoding='utf-8')) for path in files if path.name != 'golden.rs')
         used = {c for c in ''.join(re.findall(r'"([^"\n]*)"', source)) if ord(c) > 0x7f}
         self.assertIn('저', used)

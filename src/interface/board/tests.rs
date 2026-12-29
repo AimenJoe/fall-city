@@ -11,6 +11,7 @@ use crate::text::{
     tests::{clash, inside, letters, Dice},
     Line,
 };
+use crate::words::{stretch, KO};
 use std::{cell::RefCell, collections::BTreeSet};
 
 /// 실제로 뜨는 화면들의 너비와 양쪽 끝. 16:9와 태블릿, 19.5:9, 노치가 있는 19.5:9, 21:9.
@@ -48,15 +49,7 @@ pub const TONGUES: [Tongue; 6] = [
 ];
 impl Tongue {
     pub fn say(self, s: &str) -> String {
-        let longer = |k: f32| {
-            let grow = |w: &str| {
-                let all: Vec<char> = w.chars().filter(|c| c.is_alphabetic()).collect();
-                let more = (all.len() as f32 * (k - 1.)).round() as usize;
-                let more: String = all.iter().cycle().take(more).collect();
-                format!("{w}{more}")
-            };
-            s.split(' ').map(grow).collect::<Vec<_>>().join(" ")
-        };
+        let longer = |k: f32| stretch(s, k);
         match self {
             Tongue::Plain => s.into(),
             Tongue::Long(k) => longer(k),
@@ -70,10 +63,14 @@ impl Tongue {
                 }
                 out
             }
-            Tongue::Wild if s.is_empty() => String::new(),
             Tongue::Wild => {
                 let seed = s.chars().fold(7, |a: u64, c| a * 31 % 1_000_003 + c as u64);
-                Dice(seed).text(s.chars().count() / 4 + 2)
+                let mut out = Dice(seed).text(s.chars().count() / 4 + 2);
+                // 값이 드는 자리는 어떤 말에도 있다.
+                for i in (0..4).filter(|i| s.contains(&format!("{{{i}}}"))) {
+                    out += &format!(" {{{i}}}");
+                }
+                out
             }
         }
     }
@@ -81,31 +78,33 @@ impl Tongue {
 /// 한 말로 놓아 보는 틀. 지나간 글을 모아 둔다.
 pub struct Bench {
     pub real: Real,
-    pub tongue: Tongue,
+    pub words: &'static Words,
     pub said: RefCell<BTreeSet<String>>,
 }
 impl Bench {
     pub fn new(tongue: Tongue) -> Self {
         Self {
             real: Real::new(PLAIN),
-            tongue,
+            words: Box::leak(Box::new(KO.recast(&|s| tongue.say(s)))),
             said: Default::default(),
         }
     }
     pub fn with<T>(&self, f: impl FnOnce(&Loom) -> T) -> T {
-        let say = |s: &str| {
-            let out = self.tongue.say(s);
-            self.said.borrow_mut().insert(out.clone());
-            out
-        };
         f(&Loom {
             ruler: &self.real,
-            say: &say,
+            words: self.words,
+            said: Some(&self.said),
         })
     }
 }
-pub fn facts(page: Page, items: Vec<Item>, (width, left, right): (f32, f32, f32)) -> Facts {
+pub fn facts(
+    page: Page,
+    items: Vec<Item>,
+    (width, left, right): (f32, f32, f32),
+    words: &'static Words,
+) -> Facts {
     Facts {
+        words,
         page,
         items,
         focus: 0,
@@ -129,9 +128,9 @@ pub fn facts(page: Page, items: Vec<Item>, (width, left, right): (f32, f32, f32)
             .collect(),
         build: "0.1.9   DEV",
         news: News {
-            place: "벽돌집",
-            goal: "잠긴 지름길입니다. 오른쪽 시장으로",
-            home: "전망대",
+            place: words.towns[4],
+            goal: words.a_locked,
+            home: words.places[5],
             bells: crate::hook::Stage::city()
                 .bells
                 .iter()
@@ -142,27 +141,27 @@ pub fn facts(page: Page, items: Vec<Item>, (width, left, right): (f32, f32, f32)
     }
 }
 /// 실제로 뜰 수 있는 화면을 모두 만든다.
-pub fn every(screen: (f32, f32, f32)) -> Vec<Facts> {
+pub fn every(screen: (f32, f32, f32), words: &'static Words) -> Vec<Facts> {
     let mut all = vec![];
     for page in [
         Title, Pause, Map, Settings, Lab, Confirm, End, Armory, Guide,
     ] {
         for (touch, pad) in HANDS {
             for much in [false, true] {
-                let mut list = items(page, much, touch);
+                let mut list = items(page, much, touch, words);
                 if page == Pause && much {
-                    skippable(&mut list);
+                    skippable(&mut list, words);
                 }
-                let mut f = facts(page, list, screen);
+                let mut f = facts(page, list, screen, words);
                 (f.touch, f.pad) = (touch, pad);
                 f.practice = much && matches!(page, Confirm | End);
                 f.titled = !much;
-                f.resume = much.then_some("벽돌집");
+                f.resume = much.then_some(words.towns[4]);
                 f.news.cleared = much;
                 f.news.skills = if much { 0xfff } else { 0 };
                 match page {
                     Title | Pause => {
-                        f.aside = "마지막 거점까지 저장되어 있습니다";
+                        f.aside = words.saved;
                         all.push(f.clone());
                         f.practice = true;
                     }
@@ -193,7 +192,7 @@ pub fn every(screen: (f32, f32, f32)) -> Vec<Facts> {
                         f.news.rung = 16;
                         f.news.share = 100;
                         f.news.towns = [much; 6];
-                        f.items.push((Go::Near, "크게 보기", false));
+                        f.items.push((Go::Near, words.zoom_in, false));
                     }
                     End => {
                         for (practice, cleared, reward) in [
@@ -337,7 +336,7 @@ fn run(tongue: Tongue, fat: f32) {
     let mut bench = Bench::new(tongue);
     bench.real.fat = fat;
     for screen in SCREENS {
-        for f in every(screen) {
+        for f in every(screen, bench.words) {
             let what = format!(
                 "{tongue:?} {fat} {screen:?} {:?} {:?}",
                 f.page,
@@ -379,7 +378,7 @@ fn every_screen_holds_anything_at_all() {
 #[test]
 fn every_letter_on_a_screen_is_in_the_font() {
     let bench = Bench::new(Tongue::Plain);
-    for f in every(SCREENS[0]) {
+    for f in every(SCREENS[0], bench.words) {
         let board = bench.with(|m| compose(&f, m));
         for (_, pane) in board.panes() {
             for (l, _) in open(pane) {
@@ -397,7 +396,7 @@ fn the_korean_rows_stay_where_they_were() {
     let bench = Bench::new(Tongue::Plain);
     for screen in SCREENS {
         let (width, left, _) = screen;
-        for f in every(screen) {
+        for f in every(screen, bench.words) {
             let n = f.items.len();
             let feet = f.items.iter().filter(|i| i.2).count();
             let column = |top: f32, wide: f32, first: f32, pitch: f32, gap: f32| -> Vec<Rect> {
@@ -455,7 +454,10 @@ fn every_quarter_is_named_on_the_map_or_beside_it() {
     for tongue in TONGUES {
         let bench = Bench::new(tongue);
         for screen in SCREENS {
-            let mut f = every(screen).into_iter().rfind(|f| f.news.open).unwrap();
+            let mut f = every(screen, bench.words)
+                .into_iter()
+                .rfind(|f| f.news.open)
+                .unwrap();
             f.news.towns = [true; 6];
             let board = bench.with(|m| compose(&f, m));
             let whole = f.town;
@@ -497,8 +499,9 @@ fn every_quarter_is_named_on_the_map_or_beside_it() {
 #[test]
 fn no_screen_drops_a_letter() {
     for tongue in [Tongue::Long(2.), Tongue::Joined] {
-        for f in every(SCREENS[0]) {
-            let bench = Bench::new(tongue);
+        let bench = Bench::new(tongue);
+        for f in every(SCREENS[0], bench.words) {
+            bench.said.borrow_mut().clear();
             let board = bench.with(|m| compose(&f, m));
             let mut shown = String::new();
             for (_, pane) in board.panes() {
@@ -506,9 +509,9 @@ fn no_screen_drops_a_letter() {
             }
             for s in bench.said.borrow().iter() {
                 // 지도와 버튼 그림 위의 이름은 다른 시험이 본다.
-                let drawn = BUTTONS.iter().any(|b| tongue.say(b) == *s)
-                    || town::TOWNS.iter().any(|t| tongue.say(t.0) == *s)
-                    || *s == tongue.say("터치 버튼");
+                let drawn = f.words.buttons.contains(&s.as_str())
+                    || f.words.towns.contains(&s.as_str())
+                    || s == f.words.pads;
                 assert!(drawn || shown.contains(&letters(s)), "{:?} {s}", f.page);
             }
         }

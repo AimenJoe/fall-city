@@ -2,14 +2,15 @@
 //! 글은 `src/text`의 묶음으로만 놓는다. 그리는 쪽은 여기서 나온 줄과 네모만 읽는다.
 use super::{
     letters::Grain,
-    menu::{Go, Item, BUTTONS},
+    menu::{Go, Item},
     town::{self, Label},
-    whereat, Page, Panel, PLACES, SKILLS,
+    whereat, Page, Panel, PLACES,
 };
 use crate::{
     combat::Weapon,
     hook::TILE,
     text::{Level, Node, Pad, Pane, Ruler, Scroll, Side, Type},
+    words::{fill, Hands, Say, Words},
     world::World,
 };
 use macroquad::prelude::{vec2, Rect, Vec2};
@@ -79,15 +80,15 @@ pub(super) enum Mark {
 /// 월드에서 메뉴가 읽는 것.
 #[derive(Clone, PartialEq, Default, Debug)]
 pub(super) struct News {
-    pub place: &'static str,
-    pub goal: &'static str,
+    pub place: Say,
+    pub goal: Say,
     pub open: bool,
     /// 옛 방의 지도를 볼 수 있는가.
     pub charted: bool,
     pub here: usize,
     pub seen: [bool; PLACES.len()],
     pub shortcut: bool,
-    pub home: &'static str,
+    pub home: Say,
     pub cleared: bool,
     pub reward: bool,
     pub boss: bool,
@@ -104,22 +105,22 @@ pub(super) struct News {
 }
 impl News {
     /// `reach`는 도시에서 가 볼 수 있는 칸의 수, `towns`는 이름을 아는 동네다.
-    pub fn of(w: &World, reach: u32, towns: [bool; 6]) -> Self {
+    pub fn of(w: &World, reach: u32, towns: [bool; 6], t: &Words) -> Self {
         let r = &w.route;
-        let here = PLACES.iter().position(|p| p.0 == r.room);
+        let here = PLACES.iter().position(|p| *p == r.room);
         let mut seen = [false; PLACES.len()];
         for (s, p) in seen.iter_mut().zip(PLACES) {
-            *s = w.visited & (1 << p.0 as u16) != 0;
+            *s = w.visited & (1 << p as u16) != 0;
         }
         Self {
-            place: whereat(w, r.room),
-            goal: Panel::goal(w),
+            place: whereat(w, r.room, t),
+            goal: Panel::goal(w, t),
             open: r.room.open(),
             charted: here.is_some(),
             here: here.unwrap_or(0),
             seen,
             shortcut: r.shortcut,
-            home: super::place_name(r.checkpoint),
+            home: super::place_name(r.checkpoint, t),
             cleared: w.cleared,
             reward: r.reward,
             boss: r.boss,
@@ -136,6 +137,7 @@ impl News {
 /// 화면 하나를 놓는 데 드는 모든 것. 이것이 같으면 자리도 같다.
 #[derive(Clone, PartialEq, Debug)]
 pub(super) struct Facts {
+    pub words: &'static Words,
     pub page: Page,
     pub items: Vec<Item>,
     pub focus: usize,
@@ -148,9 +150,9 @@ pub(super) struct Facts {
     pub practice: bool,
     /// 첫 화면에서 열었는가.
     pub titled: bool,
-    pub resume: Option<&'static str>,
+    pub resume: Option<Say>,
     pub weapon: Weapon,
-    pub aside: &'static str,
+    pub aside: Say,
     /// 도시 지도의 크기(칸).
     pub town: Vec2,
     /// 터치 버튼의 자리와 반지름과 하는 일.
@@ -159,11 +161,11 @@ pub(super) struct Facts {
     pub news: News,
 }
 impl Facts {
-    pub fn device<'a>(&self, touch: &'a str, pad: &'a str, keys: &'a str) -> &'a str {
+    pub fn held(&self, h: Hands) -> Say {
         match (self.touch, self.pad) {
-            (true, _) => touch,
-            (_, true) => pad,
-            _ => keys,
+            (true, _) => h[0],
+            (_, true) => h[1],
+            _ => h[2],
         }
     }
     fn wide(&self) -> f32 {
@@ -256,23 +258,29 @@ const LOW: f32 = 528.;
 /// 제목의 가운데 높이.
 const BROW: f32 = 58.;
 
-/// 화면의 말. 언어별 표가 생기면 여기서 바꾼다.
-pub(super) fn voice(s: &str) -> String {
-    s.to_string()
-}
-/// 글을 묶음으로 엮는다. 모든 글이 `say`를 지난다.
+/// 글을 묶음으로 엮는다.
 pub(super) struct Loom<'a> {
     pub ruler: &'a dyn Ruler,
-    pub say: &'a dyn Fn(&str) -> String,
+    pub words: &'static Words,
+    /// 지나간 글. 시험이 화면에서 사라진 글이 없는지 본다.
+    #[cfg(test)]
+    pub said: Option<&'a std::cell::RefCell<std::collections::BTreeSet<String>>>,
 }
 pub(super) type Knot = Node<Part>;
 impl Loom<'_> {
+    pub fn say(&self, s: &str) -> String {
+        #[cfg(test)]
+        if let Some(said) = self.said {
+            said.borrow_mut().insert(s.into());
+        }
+        s.into()
+    }
     pub fn text(&self, s: &str, ty: Type, part: Part) -> Knot {
-        Node::text((self.say)(s), ty, part)
+        Node::text(self.say(s), ty, part)
     }
     fn middle(&self, s: &str, ty: Type, tone: Tone) -> Knot {
         Node::Text {
-            say: (self.say)(s),
+            say: self.say(s),
             ty,
             side: Side::Middle,
             tag: Part::Say(tone),
@@ -432,35 +440,37 @@ fn center(f: &Facts, m: &Loom, node: &Knot, top: f32) -> Pane<Part> {
     let y = top.min(LOW - pane.size().y).max(TOP);
     pane.moved(vec2(0., y)).cut(LOW - y)
 }
-fn title(f: &Facts) -> &'static str {
+fn title(f: &Facts) -> Say {
+    let t = f.words;
     match f.page {
-        Map => "도시 지도",
-        Settings => "설정",
-        Armory => "무기와 기술",
-        Guide => "조작 안내",
-        Lab => "연습실",
-        Confirm => "처음부터 할까요?",
-        End if f.news.cleared && f.practice => "연습 완료",
-        End if f.news.cleared => "첫 도시 완료",
-        End => "쓰러졌습니다",
-        _ => "잠시 멈춤",
+        Map => t.city_map,
+        Settings => t.settings,
+        Armory => t.armory,
+        Guide => t.guide,
+        Lab => t.lab,
+        Confirm => t.sure,
+        End if f.news.cleared && f.practice => t.drilled,
+        End if f.news.cleared => t.done,
+        End => t.fallen,
+        _ => t.paused,
     }
 }
 /// 왼쪽 위의 제목과, 그 오른쪽 끝의 있는 곳과 할 일.
 fn heading(f: &Facts, m: &Loom) -> Option<Pane<Part>> {
+    let t = f.words;
     if matches!(f.page, Title | Confirm | End | Play) {
         return None;
     }
     let name = m.text(title(f), Type::serif(38), Part::Head);
     let mut told = vec![];
-    let unsaved = "연습 중에는 저장하지 않습니다";
+    let unsaved = t.unsaved;
     if f.practice && matches!(f.page, Map | Guide) {
         told.push(m.body(unsaved, 18, Tone::Lilac));
     }
     if f.page == Pause {
         // 연습에는 할 일이 없다. 그 자리에서 저장하지 않는다고 알린다.
         let (place, goal, tone) = if f.practice {
-            ("연습실", unsaved, Tone::Lilac)
+            (t.lab, unsaved, Tone::Lilac)
         } else {
             (f.news.place, f.news.goal, Tone::Ice)
         };
@@ -500,6 +510,7 @@ fn rule(f: &Facts, head: &Pane<Part>) -> Option<Rect> {
 }
 /// 줄에 매달린 칸 하나. 고르면 오른쪽으로 조금 나가므로 그만큼 비운다.
 fn rung(f: &Facts, m: &Loom, i: usize, least: Vec2, size: u16) -> Knot {
+    let t = f.words;
     let (go, name, _) = f.items[i];
     let name = m.text(name, Type::serif(size), Part::Name(i));
     let mut right = 16.;
@@ -512,17 +523,22 @@ fn rung(f: &Facts, m: &Loom, i: usize, least: Vec2, size: u16) -> Knot {
         Go::Arm(w) if w == f.weapon => {
             right = 44.;
             let mark = spot(14., 14., Part::Worn(i));
-            let worn = m.text("장착", Type::body(20), Part::Beside(i));
+            let worn = m.text(t.worn, Type::body(20), Part::Beside(i));
             split(14., name, hang(7., Level::First, mark, worn))
         }
         Go::Side | Go::Size | Go::Sound | Go::Tips => {
             right = 88.;
             let two = match go {
-                Go::Side => ["기본", "전환"],
-                Go::Size => ["보통", "크게"],
-                _ => ["끔", "켬"],
+                Go::Side => f.words.sides,
+                Go::Size => f.words.sizes,
+                _ => f.words.off_on,
             };
             split(20., name, choice(m, i, two))
+        }
+        #[cfg(feature = "dev")]
+        Go::Longer => {
+            right = 88.;
+            split(20., name, choice(m, i, f.words.off_on))
         }
         _ => name,
     };
@@ -592,6 +608,7 @@ fn stamp(f: &Facts, m: &Loom) -> Pane<Part> {
 }
 /// 버튼 자리를 바꾸는 설정은 말보다 그림이 빠르다.
 fn sketch(f: &Facts, m: &Loom, column: f32, top: f32) -> Option<Sketch> {
+    let t = f.words;
     let frame = Rect::new(f.right - 300., top, 300., 540. * SMALL);
     // 칸에서 켜고 끄는 값이 끝나는 자리.
     if frame.x < f.left + column - 70. {
@@ -604,10 +621,10 @@ fn sketch(f: &Facts, m: &Loom, column: f32, top: f32) -> Option<Sketch> {
         pane.moved(at)
     };
     let say = Part::Say(Tone::Pale);
-    let title = put("터치 버튼", say, vec2(frame.center().x, frame.y + 20.));
+    let title = put(t.pads, say, vec2(frame.center().x, frame.y + 20.));
     let names = f.keys.iter().map(|&(p, _, act)| {
         let at = small_at(f.width, frame, p);
-        put(BUTTONS[act], Part::Button(act), at)
+        put(f.words.buttons[act], Part::Button(act), at)
     });
     let names: Vec<_> = names.collect();
     let all: Vec<Rect> = names.iter().chain([&title]).map(|p| p.window()).collect();
@@ -639,47 +656,22 @@ fn lesson(f: &Facts, m: &Loom) -> Knot {
         Some(Go::Arm(w)) => w,
         _ => f.weapon,
     };
-    let (name, text) = match pick {
-        Weapon::Sword => ("검   /   빠른 연계", "빠르게 베고 점프로 추격하세요"),
-        Weapon::Spear => ("창   /   긴 사거리", "먼저 찔러 적과 거리를 유지하세요"),
-        Weapon::Hammer => (
-            "망치   /   강한 타격",
-            "두 배 피해를 주고 일반 적을 날립니다",
-        ),
-    };
+    let t = f.words;
+    let [name, text] = t.styles[pick as usize];
     // 망치는 공중 한 번에 날린다. 검과 창은 세 번 이어진다.
-    let (once, thrice) = (
-        "위 + 공격, 바로 점프해 공격",
-        "위 + 공격, 바로 점프해 세 번 공격",
-    );
-    let chase = if pick == Weapon::Hammer {
-        f.device("왼쪽 원을 위로 밀고 공격, 바로 점프해 공격", once, once)
-    } else {
-        f.device(
-            "왼쪽 원을 위로 밀고 공격, 바로 점프해 세 번 공격",
-            thrice,
-            thrice,
-        )
-    };
+    let chase = f.held(t.chases[usize::from(pick != Weapon::Hammer)]);
     // 먼저 익힐 둘만 크게 둔다. 이름은 싸울 때 화면에 뜨는 기술 이름과 같다.
-    let big = [
-        ("띄우기, 공중 추격", chase),
-        ("쳐내기", "적이 빛날 때 적 쪽으로 회피, 또는 정면으로 공격"),
-    ];
+    let big = [(t.chase, chase), (t.skills[3], t.parry)];
     let big = big.map(|(name, how)| {
         let two = vec![m.serif(name, 27, Tone::Cream), m.body(how, 21, Tone::White)];
         dotted(Tone::Brass, 6., 14., column(Side::Left, 0., two))
     });
-    let (down, air) = ("지상에서 아래 + 공격", "공중에서 아래 + 공격 적중");
     let small = [
-        ("들기", f.device("왼쪽 원을 아래로 밀고 공격", down, down)),
-        ("던지기", "들고 공격, 위는 띄우고 아래는 내리꽂기"),
-        ("연쇄 충돌", "회피 중 공격으로 적끼리"),
-        (
-            "아래 베기 도약",
-            f.device("공중에서 아래로 밀고 공격", air, air),
-        ),
-        ("회피 반격", "적의 공격이 빗나간 뒤 공격하면 돌진"),
+        (t.skills[5], f.held(t.grip)),
+        (t.skills[6], t.toss),
+        (t.skills[7], t.crash),
+        (t.skills[2], f.held(t.bounce)),
+        (t.riposte, t.riposte_how),
     ];
     // 이름의 너비를 맞춰 풀이가 한 줄로 선다.
     let label = |s: &str| m.body(s, 18, Tone::Pale);
@@ -711,7 +703,7 @@ fn lesson(f: &Facts, m: &Loom) -> Knot {
             gap(10.),
             spot(400., 1.6, Part::Rule(Tone::Brass)),
             gap(8.),
-            m.body("먼저 해 보기", 18, Tone::Brass),
+            m.body(t.first, 18, Tone::Brass),
             launch,
             parry,
             gap(6.),
@@ -731,43 +723,24 @@ fn footing(f: &Facts, m: &Loom) -> Pane<Part> {
 }
 /// 조작 안내.
 fn manual(f: &Facts, m: &Loom) -> Knot {
+    let t = f.words;
+    let button = |i: usize| (i, t.buttons[i], f.held(t.button_how[i]));
     let keys = [
-        (
-            usize::MAX,
-            "이동",
-            f.device("왼쪽 원을 밀기", "왼쪽 스틱", "A / D 또는 방향키"),
-        ),
-        (1, BUTTONS[1], f.device("위쪽 화살표", "A", "Space")),
-        (0, BUTTONS[0], f.device("검", "X", "J")),
-        (
-            2,
-            BUTTONS[2],
-            f.device(
-                "겹친 꺾쇠, 밀면 미는 쪽으로",
-                "B, 밀면 미는 쪽으로",
-                "K, 밀면 미는 쪽으로",
-            ),
-        ),
-        (
-            4,
-            BUTTONS[4],
-            f.device("고리와 화살표", "Y", "I / 오른쪽 마우스"),
-        ),
-        (3, BUTTONS[3], f.device("겹친 고리", "RT", "L")),
+        (usize::MAX, t.walk, f.held(t.walk_how)),
+        button(1),
+        button(0),
+        button(2),
+        button(4),
+        button(3),
     ];
     let keys = keys.map(|(act, name, how)| {
         let two = vec![m.serif(name, 22, Tone::Cream), m.body(how, 19, Tone::Ice)];
         let icon = spot(48., 48., Part::Key(act));
         hang(14., Level::Middle, icon, column(Side::Left, 0., two))
     });
-    let tips = [
-        "점프를 길게 누르면 더 높이 뜹니다",
-        "갈고리를 짧게 누르면 앞으로, 누르고 밀면 미는 쪽으로 나가 점점 내려갑니다",
-        "돌이나 큰 적에 걸면 끌려가고, 작은 적은 끌 수 있습니다. 점프하면 줄을 놓습니다",
-        "잔상을 쓰면 지나간 길을 되감고, 되감는 동안 다치지 않습니다",
-        "적을 공격한 뒤에 쓰면 잔상이 적을 추격해 공격을 세 번까지 반복합니다",
-    ];
-    let tips = tips.map(|s| dotted(Tone::Brass, 4., 13., m.body(s, 21, Tone::White)));
+    let tips = t
+        .manual
+        .map(|s| dotted(Tone::Brass, 4., 13., m.body(s, 21, Tone::White)));
     let half = ((f.wide() - 8.) * 0.5).min(440.);
     let grid = Node::Grid {
         wide: 300.,
@@ -796,19 +769,17 @@ fn narrow(body: Knot, wide: f32) -> Knot {
 }
 /// 도시 지도의 풀이와, 그것이 비워 준 지도의 네모.
 fn legend(f: &Facts, m: &Loom, listed: &[usize], top: f32, low: f32) -> (Pane<Part>, Rect) {
+    let t = f.words;
     let n = &f.news;
     let mut all = vec![
-        (Mark::Here, "지금 자리".to_string()),
-        (
-            Mark::Rung,
-            format!("울린 종  {} / {}", n.rung, n.bells.len()),
-        ),
-        (Mark::Left, "남은 종".into()),
-        (Mark::Home, "거점".into()),
-        (Mark::Gate, "회랑 문".into()),
-        (Mark::Been, format!("가 본 곳  {}%", n.share)),
+        (Mark::Here, t.here.to_string()),
+        (Mark::Rung, fill(t.rung, &[&n.rung, &n.bells.len()])),
+        (Mark::Left, t.left.into()),
+        (Mark::Home, t.home.into()),
+        (Mark::Gate, t.gate.into()),
+        (Mark::Been, fill(t.been, &[&n.share])),
     ];
-    let names = listed.iter().map(|&i| town::TOWNS[i].0.to_string());
+    let names = listed.iter().map(|&i| t.towns[i].to_string());
     all.extend(names.map(|s| (Mark::Number, s)));
     let first = all.len() - listed.len();
     let kids = all.into_iter().enumerate().map(|(i, (mark, s))| {
@@ -845,9 +816,10 @@ pub(super) fn numbered(i: usize) -> Knot {
 }
 /// 옛 방의 지도. 방의 차례는 `PLACES`와 같고, 전망대와 도시가 윗줄이다.
 fn chart(f: &Facts, m: &Loom) -> Knot {
+    let t = f.words;
     let n = &f.news;
     if !n.charted {
-        let s = "연습 장면에서는 지도를 사용할 수 없습니다";
+        let s = t.no_chart;
         return column(
             Side::Middle,
             0.,
@@ -858,9 +830,9 @@ fn chart(f: &Facts, m: &Loom) -> Knot {
         );
     }
     let room = |i: usize| {
-        let name = if n.seen[i] { PLACES[i].1 } else { "?" };
+        let name = if n.seen[i] { t.places[i] } else { "?" };
         let name = Node::Text {
-            say: (m.say)(name),
+            say: m.say(name),
             ty: Type::body(22),
             side: Side::Middle,
             tag: Part::PlaceName(i),
@@ -887,12 +859,10 @@ fn chart(f: &Facts, m: &Loom) -> Knot {
         })
         .collect();
     // 이름이 이어지는 말이라 하나로 적는다.
-    let told = format!(
-        "현재  {}     /     거점  {}     /     발견  {} / {}",
-        PLACES[n.here].1,
-        n.home,
-        n.seen.iter().filter(|s| **s).count(),
-        PLACES.len()
+    let count = n.seen.iter().filter(|s| **s).count();
+    let told = fill(
+        t.chart,
+        &[&t.places[n.here], &n.home, &count, &PLACES.len()],
     );
     let told = m.middle(&told, Type::body(20), Tone::Ice);
     let told = cell(
@@ -909,7 +879,7 @@ fn chart(f: &Facts, m: &Loom) -> Knot {
         hang(20., Level::Middle, rooms, told)
     };
     let short = if n.shortcut {
-        let s = m.middle("지름길 열림", Type::body(19), Tone::Brass);
+        let s = m.middle(t.shortcut, Type::body(19), Tone::Brass);
         cell(
             vec2(150., 40.),
             Pad::even(12., 6.),
@@ -944,7 +914,7 @@ const ROOMS: f32 = 40.;
 /// 네모난 단추들.
 fn plate(f: &Facts, m: &Loom, i: usize, least: Vec2, size: u16) -> Knot {
     let name = Node::Text {
-        say: (m.say)(f.items[i].1),
+        say: m.say(f.items[i].1),
         ty: Type::serif(size),
         side: Side::Middle,
         tag: Part::Name(i),
@@ -968,11 +938,12 @@ fn pair(f: &Facts, m: &Loom, least: Vec2) -> Knot {
     shelf(Side::Middle, vec2(20., 12.), kids.collect())
 }
 fn question(f: &Facts, m: &Loom) -> Knot {
+    let t = f.words;
     let practice = f.practice && !f.titled;
     let (say, tone) = if practice {
-        ("이 연습 장면만 다시 시작합니다", Tone::White)
+        (t.wipe_lab, Tone::White)
     } else {
-        ("이 기기의 탐험 기록이 지워집니다", Tone::Ember)
+        (t.erases, Tone::Ember)
     };
     column(
         Side::Middle,
@@ -982,37 +953,33 @@ fn question(f: &Facts, m: &Loom) -> Knot {
             gap(21.),
             m.middle(say, Type::body(26), tone),
             gap(10.7),
-            m.middle("조작과 소리 설정은 유지됩니다", Type::body(20), Tone::Ice),
+            m.middle(t.wipe_keeps, Type::body(20), Tone::Ice),
             gap(44.4),
             pair(f, m, vec2(250., 66.)),
         ],
     )
 }
 fn results(f: &Facts, m: &Loom) -> Knot {
+    let t = f.words;
     let n = &f.news;
     let boss = match n.boss {
         _ if f.practice => "",
-        true => "문지기 격파",
-        false => "선택 과제   /   문지기 격파 남음",
+        true => t.boss_beaten,
+        false => t.boss_left,
     };
     let note = if !n.cleared {
-        "공격 예고를 보고 회피해 보세요"
+        t.end_fallen
     } else if f.practice {
-        "무기를 바꾸고 다시 도전하세요"
+        t.end_drill
     } else if n.reward {
-        "관측등을 밝혔습니다"
+        t.end_lit
     } else {
-        "전망대 왼쪽에 관측등이 남아 있습니다"
+        t.end_unlit
     };
     let count = if f.practice {
         String::new()
     } else {
-        format!(
-            "발견한 방  {} / {}     ·     쓰러진 횟수  {}",
-            n.visited,
-            PLACES.len(),
-            n.deaths
-        )
+        fill(t.tally, &[&n.visited, &PLACES.len(), &n.deaths])
     };
     // 말할 것이 없는 줄도 자리는 남긴다.
     let line = |s: &str, size: u16, tone| match s {
@@ -1021,12 +988,12 @@ fn results(f: &Facts, m: &Loom) -> Knot {
     };
     let skill = |j: usize| {
         let mark = spot(12., 12., Part::Skill(j));
-        let name = m.text(SKILLS[j], Type::body(20), Part::SkillName(j));
+        let name = m.text(t.skills[j], Type::body(20), Part::SkillName(j));
         hang(6., Level::First, mark, name)
     };
-    let most = (0..SKILLS.len()).map(|j| skill(j).natural(m.ruler));
+    let most = (0..t.skills.len()).map(|j| skill(j).natural(m.ruler));
     let most = most.fold(138., f32::max);
-    let skills = (0..SKILLS.len()).map(|j| {
+    let skills = (0..t.skills.len()).map(|j| {
         let least = vec2(most, 0.);
         cell(least, Pad::default(), Side::Middle, Part::Blank, skill(j))
     });
@@ -1044,12 +1011,12 @@ fn results(f: &Facts, m: &Loom) -> Knot {
             gap(32.7),
             pair(f, m, vec2(300., 64.)),
             gap(38.),
-            m.middle("이번에 해 본 기술", Type::serif(20), Tone::Brass),
+            m.middle(t.tried, Type::serif(20), Tone::Brass),
             gap(12.8),
             // 두 줄로 나누고 줄마다 가운데로 모은다.
             narrow(
                 shelf(Side::Middle, vec2(0., 10.8), skills.collect()),
-                most * SKILLS.len().div_ceil(2) as f32,
+                most * t.skills.len().div_ceil(2) as f32,
             ),
         ],
     )

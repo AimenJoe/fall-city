@@ -9,14 +9,13 @@ use crate::{
     hook::{Play as Hook, Show},
     input::{Begin, Ui},
     text::{Line, Pane, Scroll},
+    words::{Say, Words},
     world::World,
 };
 use macroquad::prelude::*;
 use std::rc::Rc;
 use Page::*;
 
-/// 버튼의 이름. 설정의 그림과 조작 안내가 같은 말을 쓴다. 순서는 `Panel::action`과 같다.
-pub(super) const BUTTONS: [&str; 5] = ["공격", "점프", "회피", "잔상", "갈고리"];
 const CREAM: Color = color_u8!(255, 244, 220, 255);
 const PALE: Color = color_u8!(200, 216, 222, 255);
 const EMBER: Color = color_u8!(255, 179, 152, 255);
@@ -242,6 +241,9 @@ pub(super) enum Go {
     Skip,
     Side,
     Size,
+    /// 글을 늘려 보는 가짜 언어.
+    #[cfg(feature = "dev")]
+    Longer,
     Arm(crate::combat::Weapon),
     /// 지금의 탐험이나 연습을 처음부터 다시.
     Wipe,
@@ -251,95 +253,84 @@ pub(super) enum Go {
     Train,
 }
 /// 칸 하나: 하는 일, 이름, 맨 아래에 떼어 놓는지.
-pub(super) type Item = (Go, &'static str, bool);
+pub(super) type Item = (Go, Say, bool);
 /// 화면마다의 칸. 자주 쓰는 것이 위에 온다. 빼거나 옮길 때 여기만 고친다.
-pub(super) fn items(page: Page, saved: bool, touch: bool) -> Vec<Item> {
+pub(super) fn items(page: Page, saved: bool, touch: bool, t: &Words) -> Vec<Item> {
     use crate::combat::Weapon::*;
     use Go::*;
     let mut all = match page {
         Title if saved => vec![
-            (On, "이어하기", false),
-            (To(Settings), "설정", false),
-            (To(Confirm), "처음부터", true),
+            (On, t.resume, false),
+            (To(Settings), t.settings, false),
+            (To(Confirm), t.afresh, true),
         ],
-        Title => vec![(On, "탐험 시작", false), (To(Settings), "설정", false)],
+        Title => vec![(On, t.start, false), (To(Settings), t.settings, false)],
         Pause => vec![
-            (On, "계속하기", false),
-            (To(Map), "지도", false),
-            (To(Armory), "무기와 기술", false),
-            (To(Guide), "조작 안내", false),
-            (To(Settings), "설정", false),
-            (To(Title), "첫 화면", true),
+            (On, t.go_on, false),
+            (To(Map), t.map, false),
+            (To(Armory), t.armory, false),
+            (To(Guide), t.guide, false),
+            (To(Settings), t.settings, false),
+            (To(Title), t.title, true),
         ],
         Armory => vec![
-            (Arm(Sword), "검", false),
-            (Arm(Spear), "창", false),
-            (Arm(Hammer), "망치", false),
+            (Arm(Sword), t.weapons[0], false),
+            (Arm(Spear), t.weapons[1], false),
+            (Arm(Hammer), t.weapons[2], false),
         ],
-        Settings => vec![(Sound, "효과음", false), (Tips, "플레이 안내", false)],
-        Confirm => vec![(Back, "취소", false), (Wipe, "처음부터 시작", false)],
-        End => vec![
-            (To(Confirm), "다시 시작", false),
-            (To(Title), "첫 화면", false),
-        ],
+        Settings => vec![(Sound, t.sound, false), (Tips, t.tips, false)],
+        Confirm => vec![(Back, t.cancel, false), (Wipe, t.wipe, false)],
+        End => vec![(To(Confirm), t.again, false), (To(Title), t.title, false)],
         Lab | Map | Guide | Play => vec![],
     };
     // 터치 버튼이 화면에 있을 때만 뜻이 있다.
     if page == Settings && touch {
-        all.push((Side, "공격과 점프 위치", false));
-        all.push((Size, "터치 버튼 크기", false));
+        all.push((Side, t.side, false));
+        all.push((Size, t.size, false));
     }
     #[cfg(feature = "dev")]
     {
         if matches!(page, Title | Pause) {
-            all.push((To(Lab), "연습실", true));
+            all.push((To(Lab), t.lab, true));
+        }
+        if page == Settings {
+            all.push((Longer, t.longer, false));
         }
         if page == Lab {
-            let scenes = [
-                "훈련 인형",
-                "순찰자",
-                "도약수",
-                "감시자",
-                "문지기",
-                "혼합 전투",
-                "탄성 바닥",
-                "탐험",
-                "이동 연습",
-                "종탑",
-            ];
             all.extend(
-                scenes
+                t.scenes
                     .into_iter()
                     .enumerate()
                     .map(|(i, s)| (Scene(i), s, false)),
             );
-            all.push((Train, "연습 시작", false));
+            all.push((Train, t.train, false));
         }
     }
     if matches!(page, Armory | Settings | Lab | Map | Guide) {
-        all.push((Back, "돌아가기", false));
+        all.push((Back, t.back, false));
     }
     all
 }
 /// 배우는 동안의 멈춘 화면에는 안내를 마치는 칸이 첫 화면 곁에 선다.
-pub(super) fn skippable(all: &mut Vec<Item>) {
+pub(super) fn skippable(all: &mut Vec<Item>, t: &Words) {
     let i = all.iter().take_while(|i| i.0 != Go::To(Title)).count();
-    all.insert(i + 1, (Go::Skip, "안내 마치기", true));
+    all.insert(i + 1, (Go::Skip, t.skip, true));
 }
 impl Panel {
     pub(super) fn items(&self) -> Vec<Item> {
-        let mut all = items(self.page, self.resume.is_some(), self.touch);
+        let t = self.words();
+        let mut all = items(self.page, self.resume.is_some(), self.touch, t);
         if self.page == Map && self.town.here {
             let name = if self.town.near {
-                "작게 보기"
+                t.zoom_out
             } else {
-                "크게 보기"
+                t.zoom_in
             };
             // 돌아가기가 먼저 골라져 있어야 확인을 눌러 닫힌다.
             all.push((Go::Near, name, false));
         }
         if self.page == Pause && self.teaching && !self.hide_tips {
-            skippable(&mut all);
+            skippable(&mut all, t);
         }
         all
     }
@@ -384,7 +375,7 @@ impl Panel {
     }
     /// 칸의 이름과, 화면에 대한 비율로 적은 자리. 브라우저 시험만 읽는다.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-    pub fn shown(&self) -> Vec<(&'static str, Rect)> {
+    pub fn shown(&self) -> Vec<(Say, Rect)> {
         let tall = self.width * screen_height() / screen_width().max(1.);
         let top = (540. - tall) * 0.5;
         let part = |r: Rect| {
@@ -444,6 +435,8 @@ impl Panel {
         let note = match self.go(i) {
             None => return,
             Some(Go::Near | Go::Sound | Go::Tips | Go::Side | Go::Size | Go::Arm(_)) => Note::Turn,
+            #[cfg(feature = "dev")]
+            Some(Go::Longer) => Note::Turn,
             Some(Go::Back) => Note::Back,
             Some(Go::On) if self.page == Pause => Note::Back,
             Some(_) => Note::Pick,
@@ -689,11 +682,14 @@ impl Panel {
     pub(super) fn loom(&self) -> Loom<'_> {
         Loom {
             ruler: &self.letters,
-            say: &board::voice,
+            words: self.words(),
+            #[cfg(test)]
+            said: None,
         }
     }
     pub(super) fn facts(&self) -> Facts {
         Facts {
+            words: self.words(),
             page: self.page,
             items: self.items(),
             focus: self.focus,
@@ -705,7 +701,7 @@ impl Panel {
             pad: self.pad,
             practice: self.practice,
             titled: self.parent == Title,
-            resume: self.resume.map(place_name),
+            resume: self.resume.map(|r| place_name(r, self.words())),
             weapon: self.weapon,
             aside: self.whisper(),
             town: self.town.size(),
@@ -847,25 +843,26 @@ impl Panel {
         self.paint(board, 1. - gone, -up * 40.);
     }
     /// 고른 칸을 설명하는 한 줄. 손가락은 고르기 전에 멈추지 않으므로 터치에서는 늘 보인다.
-    fn whisper(&self) -> &'static str {
+    fn whisper(&self) -> Say {
+        let t = self.words();
         if self.page == Pause {
             return match self.resume {
                 _ if !self.touch && self.go(self.focus) != Some(Go::To(Title)) => "",
-                _ if self.practice => "연습은 탐험 기록을 바꾸지 않습니다",
-                Some(_) => "마지막 거점까지 저장되어 있습니다",
-                None => "종을 울리면 자동 저장됩니다",
+                _ if self.practice => t.lab_apart,
+                Some(_) => t.saved,
+                None => t.autosave,
             };
         }
         if self.page != Title {
             return "";
         }
         match self.go(self.focus) {
-            Some(Go::On) if self.resume.is_some() => "마지막 거점에서 시작합니다",
-            Some(Go::On) if self.hide_tips => "설정에서 플레이 안내를 켤 수 있습니다",
-            Some(Go::On) => "종을 울리면 자동 저장됩니다",
-            Some(Go::To(Settings)) => "설정은 이 기기에 자동으로 저장됩니다",
-            Some(Go::To(Confirm)) => "이 기기의 탐험 기록이 지워집니다",
-            _ => "연습은 탐험 기록을 바꾸지 않습니다",
+            Some(Go::On) if self.resume.is_some() => t.resumes,
+            Some(Go::On) if self.hide_tips => t.tips_off,
+            Some(Go::On) => t.autosave,
+            Some(Go::To(Settings)) => t.settings_kept,
+            Some(Go::To(Confirm)) => t.erases,
+            _ => t.lab_apart,
         }
     }
     /// 나란한 단추들은 줄에 매달지 않고 네모로 놓는다.
@@ -1060,6 +1057,8 @@ impl Panel {
         usize::from(match self.go(i) {
             Some(Go::Side) => self.swapped,
             Some(Go::Size) => self.large,
+            #[cfg(feature = "dev")]
+            Some(Go::Longer) => self.longer,
             Some(Go::Sound) => !self.quiet,
             _ => !self.hide_tips,
         })
@@ -1337,22 +1336,20 @@ fn tint(tone: Tone) -> Color {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{
-        board::tests::{facts, Bench, Tongue, SCREENS},
-        SKILLS,
-    };
+    use super::super::board::tests::{facts, Bench, Tongue, SCREENS};
     use super::*;
+    use crate::words::KO;
     /// 16:9에서 한국어로 놓은 칸들.
     fn rows(page: Page, items: Vec<Item>) -> Vec<Rect> {
-        let f = facts(page, items, SCREENS[0]);
         let bench = Bench::new(Tongue::Plain);
+        let f = facts(page, items, SCREENS[0], bench.words);
         bench
             .with(|m| board::compose(&f, m))
             .rows(Default::default())
     }
     /// 멈춘 화면의 칸들. 앞의 다섯과 맨 아래의 `foot`개.
     fn pause(foot: usize) -> Vec<Rect> {
-        let mut all = items(Pause, true, true);
+        let mut all = items(Pause, true, true, &KO);
         all.retain(|i| !i.2);
         let feet = [
             (Go::To(Title), "첫 화면", true),
@@ -1369,11 +1366,11 @@ mod tests {
             Title, Pause, Map, Settings, Lab, Confirm, End, Armory, Guide, Play,
         ] {
             for (saved, touch) in [(false, false), (false, true), (true, false), (true, true)] {
-                all.push((page, items(page, saved, touch)));
+                all.push((page, items(page, saved, touch, &KO)));
             }
         }
-        let mut learning = items(Pause, true, true);
-        skippable(&mut learning);
+        let mut learning = items(Pause, true, true, &KO);
+        skippable(&mut learning, &KO);
         all.push((Pause, learning));
         all
     }
@@ -1419,9 +1416,9 @@ mod tests {
             Move::Slam,
             Move::Shade,
         ];
-        assert_eq!(all.len(), SKILLS.len());
+        assert_eq!(all.len(), KO.skills.len());
         for m in all {
-            assert_eq!(SKILLS.get(m as usize - 1), Some(&name(m)), "{m:?}");
+            assert_eq!(KO.skills.get(m as usize - 1), Some(&name(m)), "{m:?}");
         }
     }
     /// 어떤 말로 바꿔도 칸은 엄지로 누를 만하고 서로 닿지 않는다.
@@ -1430,7 +1427,7 @@ mod tests {
         use super::super::board::tests::{every, Bench, SCREENS, TONGUES};
         for tongue in TONGUES {
             let bench = Bench::new(tongue);
-            for f in SCREENS.into_iter().flat_map(every) {
+            for f in SCREENS.into_iter().flat_map(|s| every(s, bench.words)) {
                 let board = bench.with(|m| board::compose(&f, m));
                 let rows = board.rows(Default::default());
                 let page = f.page;
@@ -1450,17 +1447,17 @@ mod tests {
     #[test]
     fn menus_hold_only_what_they_need() {
         let names = |page, saved, touch| -> Vec<&str> {
-            items(page, saved, touch)
+            items(page, saved, touch, &KO)
                 .into_iter()
                 .map(|i| i.1)
-                .filter(|s| *s != "연습실")
+                .filter(|s| !["연습실", "긴 이름 보기"].contains(s))
                 .collect()
         };
         assert_eq!(names(Title, false, true), ["탐험 시작", "설정"]);
         assert_eq!(names(Title, true, true), ["이어하기", "설정", "처음부터"]);
         // 하던 것을 지우는 칸은 첫 화면에만 있다.
         let wipes = |page| {
-            items(page, true, true)
+            items(page, true, true, &KO)
                 .iter()
                 .any(|i| i.0 == Go::To(Confirm))
         };
@@ -1479,7 +1476,10 @@ mod tests {
     }
     #[test]
     fn changing_hands_in_the_settings_keeps_the_same_row() {
-        let (keys, touch) = (items(Settings, true, false), items(Settings, true, true));
+        let (keys, touch) = (
+            items(Settings, true, false, &KO),
+            items(Settings, true, true, &KO),
+        );
         for (i, item) in keys.iter().enumerate() {
             let j = follow(&keys, &touch, i).unwrap();
             assert_eq!(touch[j].0, item.0);
@@ -1558,7 +1558,7 @@ mod tests {
         assert_eq!(step(&lab, 8, 0, 1), 11);
         assert_eq!(step(&lab, 10, 0, 1), 1);
         assert_eq!(step(&lab, 5, 1, 0), 3);
-        let ask = rows(Confirm, items(Confirm, true, true));
+        let ask = rows(Confirm, items(Confirm, true, true, &KO));
         assert_eq!(step(&ask, 0, 1, 0), 1);
         assert_eq!(step(&ask, 0, 0, 1), 0);
         assert_eq!(step(&[], 0, 0, 1), 0);

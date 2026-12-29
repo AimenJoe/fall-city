@@ -1,27 +1,24 @@
 use super::super::{
     board::tests::{Bench, Tongue, HANDS, SCREENS, TONGUES},
-    corner, PLACES, SKILLS,
+    corner,
 };
 use super::*;
 use crate::text::{
     tests::{clash, inside, letters, told},
     Scroll,
 };
+use crate::words::Words;
 
-/// 놀이 중에 나올 수 있는 모든 안내. 안내를 고르는 함수들에 적힌 글을 그대로 읽어, 새 안내도 빠지지 않는다.
-fn hints() -> Vec<&'static str> {
-    let source = include_str!("../../interface.rs");
-    let from = source.find("    fn goal(").unwrap();
-    let to = source.find("    pub fn tilt(").unwrap();
-    let mut all: Vec<&str> = source[from..to]
-        .lines()
-        .map(|l| l.split("//").next().unwrap())
-        .flat_map(|l| l.split('"').skip(1).step_by(2))
-        .filter(|s| s.chars().any(|c| c as u32 > 0x7f))
-        .collect();
-    all.sort_unstable();
-    all.dedup();
-    assert!(all.len() > 70, "{}", all.len());
+/// 놀이 중에 나올 수 있는 모든 안내. 표에서 "할 일"부터 끝까지라 새 안내도 빠지지 않는다.
+fn hints(words: &'static Words) -> Vec<Say> {
+    let (mut all, mut on) = (vec![], false);
+    words.every(&mut |name, s| {
+        on = (on || name == "to_city") && !matches!(name, "train" | "scenes" | "longer");
+        if on {
+            all.push(s);
+        }
+    });
+    assert!(all.len() > 75, "{}", all.len());
     all
 }
 fn cues(width: f32) -> Cues {
@@ -42,9 +39,9 @@ fn cues(width: f32) -> Cues {
 /// 안내, 기술 이름, 거점 알림, 저장 알림이 한꺼번에 떠도 서로와 체력과 버튼을 가리지 않는다.
 #[test]
 fn no_sign_covers_another_or_the_controls() {
-    let hints = hints();
     for tongue in TONGUES {
         let bench = Bench::new(tongue);
+        let (hints, t) = (hints(bench.words), bench.words);
         for (n, &hint) in hints.iter().enumerate() {
             for (k, (width, ..)) in SCREENS.into_iter().enumerate() {
                 for (touch, pad) in HANDS {
@@ -55,8 +52,8 @@ fn no_sign_covers_another_or_the_controls() {
                             large,
                             hint,
                             key: [None, Some((n + k) % 6), Some(1)][(n + k) % 3],
-                            skill: SKILLS[(n + k) % SKILLS.len()],
-                            arrived: (n % 2 == 0).then(|| PLACES[(n + k) % PLACES.len()].1),
+                            skill: t.skills[(n + k) % t.skills.len()],
+                            arrived: (n % 2 == 0).then(|| t.places[(n + k) % t.places.len()]),
                             warning: n % 3 == 0,
                             ..cues(width)
                         };
@@ -126,7 +123,7 @@ fn the_pages_of_a_hint_add_up_to_the_whole() {
     let mut split = 0;
     for tongue in TONGUES {
         let bench = Bench::new(tongue);
-        for hint in hints() {
+        for hint in hints(bench.words) {
             let c = Cues {
                 hint,
                 key: Some(4),
@@ -134,8 +131,8 @@ fn the_pages_of_a_hint_add_up_to_the_whole() {
             };
             let signs = bench.with(|m| compose(&c, m));
             // 아무 글이나 만든 것은 빈 글일 수도 있다.
-            let s = signs.hint.unwrap();
-            assert_eq!(told(s.pages.iter().flatten()), letters(&tongue.say(hint)));
+            let Some(s) = signs.hint else { continue };
+            assert_eq!(told(s.pages.iter().flatten()), letters(hint));
             split += usize::from(s.pages.len() > 1);
         }
     }
@@ -145,7 +142,7 @@ fn the_pages_of_a_hint_add_up_to_the_whole() {
 #[test]
 fn the_korean_hints_stay_where_they_were() {
     let bench = Bench::new(Tongue::Plain);
-    for hint in hints() {
+    for hint in hints(bench.words) {
         for (width, ..) in SCREENS {
             for key in [None, Some(1)] {
                 let c = Cues {
@@ -174,7 +171,7 @@ fn the_korean_hints_stay_where_they_were() {
 #[test]
 fn the_korean_skill_names_stay_above_the_hearts() {
     let bench = Bench::new(Tongue::Plain);
-    for skill in SKILLS {
+    for skill in bench.words.skills {
         let c = Cues {
             skill,
             ..cues(960.)

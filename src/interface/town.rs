@@ -23,14 +23,14 @@ const NIGHT: Color = color_u8!(5, 15, 26, 255);
 /// 하늘 그림이 덮는 높이.
 const HORIZON: f32 = STREET + 6.;
 const LINE: Color = color_u8!(226, 232, 226, 255);
-/// 동네 이름과, 이름을 놓는 칸.
-pub(super) const TOWNS: [(&str, [f32; 2]); 6] = [
-    ("거리", [23., 50.]),
-    ("다리", [72., 48.6]),
-    ("종탑", [120.5, 52.]),
-    ("기둥집", [163.5, 51.9]),
-    ("벽돌집", [187., 28.6]),
-    ("지하", [104.5, 70.5]),
+/// 동네의 이름을 놓는 칸. 이름은 `Words::towns`에 같은 차례로 있다: 거리, 다리, 종탑, 기둥집, 벽돌집, 지하.
+pub(super) const TOWNS: [[f32; 2]; 6] = [
+    [23., 50.],
+    [72., 48.6],
+    [120.5, 52.],
+    [163.5, 51.9],
+    [187., 28.6],
+    [104.5, 70.5],
 ];
 /// 크게 볼 때의 배율. 가까운 남은 종이 멀면 이 사이에서 줄인다.
 const CLOSE: (f32, f32) = (1.7, 3.1);
@@ -45,10 +45,7 @@ fn known(trail: &Trail, size: Vec2) -> [bool; 6] {
             .step_by(4)
             .filter(|&x| trail.been(Cell(x, y)))
         {
-            let name = quarter(Cell(x + 1, y + 1).mid());
-            for (k, t) in out.iter_mut().zip(TOWNS) {
-                *k |= t.0 == name;
-            }
+            out[quarter(Cell(x + 1, y + 1).mid())] = true;
         }
     }
     out
@@ -65,15 +62,15 @@ fn aim(me: Vec2, bell: Option<Vec2>, whole: Vec2) -> (f32, Vec2) {
 }
 
 /// 그 자리의 동네. 종에 닿았을 때와 멈췄을 때 어디인지 알린다.
-pub fn quarter(at: Vec2) -> &'static str {
+pub fn quarter(at: Vec2) -> usize {
     let c = Cell::at(at);
     match c.0 {
-        _ if c.1 > STREET as i32 => "지하",
-        ..46 => "거리",
-        46..96 => "다리",
-        96..138 => "종탑",
-        138..196 => "기둥집",
-        _ => "벽돌집",
+        _ if c.1 > STREET as i32 => 5,
+        ..46 => 0,
+        46..96 => 1,
+        96..138 => 2,
+        138..196 => 3,
+        _ => 4,
     }
 }
 /// 지도 위의 이름. 자리를 못 찾으면 번호를 찍고 풀이에 적는다.
@@ -94,10 +91,10 @@ pub(super) fn labels(
     let at = |p: Vec2| frame.center() + (p - mid) * s;
     let size = if near.is_some() { 24 } else { 18 };
     let known = TOWNS.iter().enumerate().filter(|(i, _)| f.news.towns[*i]);
-    let known = known.filter(|(_, t)| frame.contains(at(t.1.into())));
+    let known = known.filter(|(_, t)| frame.contains(at((**t).into())));
     let all: Vec<_> = known
-        .map(|(i, (name, p))| {
-            let node = m.text(name, Type::serif(size), Part::Say(Tone::Cream));
+        .map(|(i, p)| {
+            let node = m.text(f.words.towns[i], Type::serif(size), Part::Say(Tone::Cream));
             let node = Node::Cell {
                 least: Vec2::ZERO,
                 pad: Pad::even(16., 0.),
@@ -961,8 +958,7 @@ mod tests {
             let mut trail = Trail::default();
             trail.walk(Cell::at(b.at));
             let names = known(&trail, vec2(240., 80.));
-            let i = TOWNS.iter().position(|t| t.0 == quarter(b.at)).unwrap();
-            assert!(names[i], "{}", b.at / TILE);
+            assert!(names[quarter(b.at)], "{}", b.at / TILE);
         }
         assert_eq!(known(&Trail::default(), vec2(240., 80.)), [false; 6]);
     }
