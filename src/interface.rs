@@ -885,11 +885,11 @@ impl Panel {
                         crate::enemy::Kind::Patrol | crate::enemy::Kind::Leaper
                     )
             }) {
-                if !learned(Move::Grip) && !learned(Move::Launch) {
-                    return Some(("적 가까이서 아래 + 공격으로 들기", 0));
-                }
                 if !learned(Move::Launch) {
-                    return Some(("위 + 공격으로 적 띄우기", 0));
+                    return Some(("위 + 공격으로 띄우고 바로 점프", 0));
+                }
+                if !learned(Move::Grip) {
+                    return Some(("적 가까이서 아래 + 공격으로 들기", 0));
                 }
                 if !learned(Move::Crash) {
                     return Some(("적을 다른 적 쪽으로 던져 보세요", 0));
@@ -951,9 +951,9 @@ impl Panel {
         if w.route.room == Room::A && w.line.hooks == 0 && (100..340).contains(&w.ticks) {
             return (
                 self.device(
-                    "갈고리를 누르고 방향을 정한 뒤 떼 보세요",
-                    "Y를 누르고 방향을 정한 뒤 떼 보세요",
-                    "I를 누르고 방향을 정한 뒤 떼 보세요",
+                    "높은 곳은 스틱을 위로 밀고 갈고리",
+                    "높은 곳은 스틱을 위로 밀고 Y",
+                    "높은 곳은 위쪽을 누르고 I",
                 ),
                 Some(4),
             );

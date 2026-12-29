@@ -1,7 +1,7 @@
 //! 집게의 몸짓. 그림 한 장(`clamp.png`)의 숨쉬기 여덟 칸과 입 벌리기 여덟 칸을 쓰고,
 //! 다리는 여기서 그린다. 디딘 발이 바닥의 한 자리에 붙어 있어야 해서다.
 //! 규칙은 읽기만 한다. 언제 물고 어디가 아픈지는 `foe.rs`가 정한다.
-use super::super::foe::{Foe, Mood};
+use super::super::foe::{Foe, Mood, Way};
 use super::{ease::Flinch, mix};
 use macroquad::prelude::*;
 use std::f32::consts::PI;
@@ -52,6 +52,8 @@ pub struct Crab {
     pub flinch: Flinch,
     /// 이 틱에 돌진을 마치고 내려앉았다. 먼지를 일으킨다.
     pub thud: bool,
+    /// 덮치러 뛰어올라 아직 바닥에 닿지 않았다.
+    falls: bool,
 }
 fn toward(a: &mut f32, b: f32, step: f32) {
     *a += (b - *a).clamp(-step, step);
@@ -82,9 +84,12 @@ impl Crab {
         if f.flash == 6 {
             self.bounce += 0.24;
         }
-        if f.mood == Mood::Rest && last == Some(Mood::Strike) {
+        // 규칙이 공중에서 쉬기 시작해도 바닥에 닿은 틱에 내려앉는다.
+        self.falls |= f.mood == Mood::Strike && !f.ground;
+        if self.falls && f.ground && matches!(f.mood, Mood::Strike | Mood::Rest) {
             self.bounce += 0.34;
             self.thud = true;
+            self.falls = false;
         }
         if (f.mood == Mood::Stunned) != (last == Some(Mood::Stunned)) && !fresh {
             self.hop = 1.;
@@ -105,7 +110,8 @@ impl Crab {
         let bob = (self.pace * PI / 4.).sin().abs() * ahead.clamp(0., 1.) * 2.2;
         let busy = f.mood == Mood::Stunned || f.ground && ahead > 0.2;
         toward(&mut n.gait, f32::from(u8::from(busy)), 0.14);
-        let air = matches!(f.mood, Mood::Strike | Mood::Pulled | Mood::Flung);
+        let bites = f.way == Way::Bite;
+        let air = matches!(f.mood, Mood::Strike | Mood::Pulled | Mood::Flung) && !bites;
         toward(&mut n.tuck, f32::from(u8::from(air)), 0.22);
         let mut lift = vec2(0., 0.);
         let mut spin = None;
@@ -121,6 +127,12 @@ impl Crab {
                     low,
                     0.2,
                 )
+            }
+            Mood::Strike if bites => {
+                // 선 자리에서 몸을 던져 물고 돌아온다.
+                let k = ((age + 1.) / 8.).min(1.);
+                lift.x = s * 20. * (PI * k.sqrt()).sin();
+                (s * 0.12, vec2(1.2, 0.96), 1. - k, 0.4)
             }
             Mood::Strike => {
                 // 날아가는 쪽으로 몸을 늘이고, 떨어지며 입부터 내리꽂는다.

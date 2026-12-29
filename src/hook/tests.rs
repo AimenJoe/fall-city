@@ -332,7 +332,7 @@ fn letting_go_keeps_the_speed() {
 #[test]
 fn a_tap_keeps_hanging_and_another_tap_rehooks() {
     let mut s = Stage::with(&hall(90, 12, "........P"));
-    assert!(catch(&mut s, 1., 0.));
+    assert!(catch(&mut s, 0.72, -0.69));
     run(&mut s, 60, push(0., 0.));
     assert!(s.hanging());
     let Rope::Stuck { at, .. } = s.rope else {
@@ -349,7 +349,7 @@ fn a_tap_keeps_hanging_and_another_tap_rehooks() {
 #[test]
 fn five_hooks_in_a_row_without_touching_the_ground() {
     let mut s = Stage::with(&hall(140, 12, "...P"));
-    assert!(catch(&mut s, 1., 0.));
+    assert!(catch(&mut s, 0.72, -0.69));
     let mut last = 0;
     for i in 0..400 {
         let again = i - last > 34 && s.hero.v.y > -4.;

@@ -152,8 +152,10 @@ impl World {
         let stood = self.player.grounded;
         self.tether(&mut a);
         self.grip(&mut a);
+        self.chase(&mut a, t);
         let before = self.player.body.bottom();
         self.player.tick(a, t, self.route.solids());
+        self.turn_to_foe(t);
         if self.route.active() {
             self.surface(t, before);
         }
