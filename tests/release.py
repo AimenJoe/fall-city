@@ -47,10 +47,15 @@ with sync_playwright() as pw,picture():
   x,y,w,h=row(name)
   press(max((x+w*k for k in (.15,.5,.85)),key=lambda at:abs(at-last[0])),y+h/2)
  # A new run starts in the city. The rooms are tested from a run saved in the hall, as an old
- # save would open, on a device that has learned nothing yet.
+ # save would open, on a device that has learned nothing yet. The next page writes that itself
+ # before the game starts: the old page still runs until the reload, and a skill it learns in
+ # its last frames would put back the lessons erased here.
+ p.add_init_script('''(()=>{const seed=sessionStorage.getItem('seed');if(!seed)return;
+  sessionStorage.removeItem('seed');const [run,text]=JSON.parse(seed),kept=run.replace('save','settings');
+  localStorage.setItem(run,text);
+  localStorage.setItem(kept,(localStorage.getItem(kept)||'v=1\\n').replace(/^learned=.*\\n?/m,''))})()''')
  def start_over():
-  p.evaluate('''([run,text])=>{const kept=run.replace('save','settings');localStorage.setItem(run,text);
-   localStorage.setItem(kept,(localStorage.getItem(kept)||'v=1\\n').replace(/^learned=.*\\n?/m,''))}''',[KEY,'v=1\nat=a\n'])
+  p.evaluate("seed=>sessionStorage.setItem('seed',JSON.stringify(seed))",[KEY,'v=1\nat=a\n'])
   p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===2&&fallCityState.x===140')
  # The loading cover takes taps until the first frame is on screen.
  def menu(i):wait('document.querySelector("#cover.done")&&fallCityState.menu==='+str(i))

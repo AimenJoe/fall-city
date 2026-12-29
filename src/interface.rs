@@ -244,6 +244,11 @@ fn touch_shift(screen_x: f32, right: f32, margin: f32) -> f32 {
     }
     ease(screen_x - right + margin) - ease(216. + margin - screen_x)
 }
+/// 오른쪽 버튼들이 시작하는 자리. 몸 높이에 놓인 회피 버튼의 왼쪽 끝이다.
+pub(crate) fn thumb_edge(width: f32) -> f32 {
+    let (at, r) = button(width, true, DODGE);
+    at.x - r
+}
 /// 도시처럼 카메라가 따라가는 곳에서, 화면의 `x`에 있는 몸이 엄지를 비키는 만큼.
 pub(crate) fn hook_shift(x: f32, width: f32) -> f32 {
     thumb_shift(x + 480. - width * 0.5, width, true)
@@ -350,6 +355,7 @@ impl Panel {
             && page == self.parent
             && page != Play;
         self.page = page;
+        self.town.settle();
         self.focus = if returning {
             self.parent_focus.min(self.items().len().saturating_sub(1))
         } else {
@@ -373,7 +379,7 @@ impl Panel {
             To(page) => self.open(page),
             Back => self.open(self.parent),
             Sound => self.quiet = !self.quiet,
-            Near => self.town.near = !self.town.near,
+            Near => self.town.turn(),
             Tips => {
                 self.hide_tips = !self.hide_tips;
                 if !self.hide_tips {
@@ -455,6 +461,9 @@ impl Panel {
         }
         if self.page != Play {
             self.touch_menu(kind, id, p, ui);
+        }
+        if self.page == Map {
+            self.town.touch(kind, id, p);
         }
         if kind > 2 {
             let hook = |(k, i): &(u64, usize)| *k == id && self.action(*i) == HOOK;
@@ -617,7 +626,7 @@ impl Panel {
         }
         if !self.touch && self.page != Play {
             let p = from_screen(mouse_position().into());
-            if self.holds(u64::MAX) {
+            if self.holds(u64::MAX) || self.town.holds(u64::MAX) {
                 let up = is_mouse_button_released(MouseButton::Left);
                 self.pointer(if up { 3 } else { 2 }, u64::MAX, p, a, ui);
             } else {
@@ -633,6 +642,7 @@ impl Panel {
         if initial == self.page && self.page != Play {
             let accept = !moved && (ui.accept || a.jump || a.attack);
             let [turn, slide] = pressed(self.nav, [vertical, horizontal]);
+            let looks = self.page == Map && self.town.here && self.town.near;
             if self.falling() {
                 if accept || ui.back {
                     self.skip(ui);
@@ -647,6 +657,9 @@ impl Panel {
             } else if accept {
                 // 시작을 누르는 프레임에 미리 잡은 이동 방향으로 다른 칸을 고르지 않는다.
                 self.choose(self.focus, ui);
+            } else if looks {
+                self.town
+                    .pan(vec2(a.axis, ui.gaze), get_frame_time().min(0.1));
             } else if turn {
                 self.steer(0, if ui.up { -1 } else { 1 });
             } else if slide {
@@ -999,6 +1012,15 @@ impl Panel {
                 ),
                 Some(1),
             ),
+            // 도시에서 베기를 묻는 것은 길을 막은 벽돌이다.
+            Attack if w.route.room.open() => (
+                self.device(
+                    "눌러서 벽돌을 깨세요",
+                    "X를 눌러 벽돌을 깨세요",
+                    "J를 눌러 벽돌을 깨세요",
+                ),
+                Some(0),
+            ),
             Attack => (
                 self.device(
                     "눌러서 앞을 베세요",
@@ -1038,6 +1060,7 @@ impl Panel {
             Return => BACK,
             // 첫 종을 울린 뒤로는 화살표만으로 충분하다. 할 일은 멈춘 화면에 있다.
             Route if w.route.room.open() && w.route.rang != 0 => ("", None),
+            Route if self.guide.between(w) => ("", None),
             Route => (Self::goal(w), None),
         }
     }
@@ -1163,6 +1186,17 @@ impl Panel {
         );
         self.label(Self::goal(w), vec2(x, 394.), 24, WHITE, false);
     }
+    /// 안내의 가운데. 버튼 그림까지 더해도 체력과 지도 버튼에서 떨어져 선다.
+    fn berth(&self, wide: f32, cap: bool) -> f32 {
+        const LIFE: f32 = 292.;
+        let left = LIFE + wide * 0.5 + 27.;
+        let right = self.width - 200. - wide * 0.5 - if cap { 74. } else { 27. };
+        if left < right {
+            (self.width * 0.5).clamp(left, right)
+        } else {
+            (left + right) * 0.5
+        }
+    }
     fn caption(&self, hint: &str, x: f32, y: f32) {
         self.pill(hint, vec2(x, y), 22, WHITE);
     }
@@ -1275,9 +1309,10 @@ impl Panel {
             );
         }
         if show {
+            let wide = self.measure(hint, 22, false).width;
+            let x = self.berth(wide, key.is_some());
             self.caption(hint, x, 52.);
             if let Some(act) = key {
-                let wide = self.measure(hint, 22, false).width;
                 self.keycap(act, vec2(x + wide * 0.5 + 50., 52.), w.ticks);
             }
         }

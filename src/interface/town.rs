@@ -9,7 +9,10 @@ use crate::{
     route::{Trail, TO_HALL},
 };
 use plan::{Plan, Shape, STREET};
-use std::f32::consts::{PI, TAU};
+use std::{
+    cell::Cell as Kept,
+    f32::consts::{PI, TAU},
+};
 
 mod plan;
 #[cfg(test)]
@@ -19,15 +22,46 @@ const NIGHT: Color = color_u8!(5, 15, 26, 255);
 /// 하늘 그림이 덮는 높이.
 const HORIZON: f32 = STREET + 6.;
 const LINE: Color = color_u8!(226, 232, 226, 255);
-/// 동네 이름, 이름을 놓는 칸, 그 동네에 가 봤는지 보는 칸.
-const TOWNS: [(&str, [f32; 2], [i32; 2]); 6] = [
-    ("거리", [23., 50.], [15, 50]),
-    ("다리", [72., 48.6], [71, 26]),
-    ("종탑", [120.5, 52.], [120, 30]),
-    ("기둥집", [163.5, 51.9], [163, 14]),
-    ("벽돌집", [187., 28.6], [216, 24]),
-    ("지하", [104.5, 70.5], [104, 66]),
+/// 동네 이름과, 이름을 놓는 칸.
+const TOWNS: [(&str, [f32; 2]); 6] = [
+    ("거리", [23., 50.]),
+    ("다리", [72., 48.6]),
+    ("종탑", [120.5, 52.]),
+    ("기둥집", [163.5, 51.9]),
+    ("벽돌집", [187., 28.6]),
+    ("지하", [104.5, 70.5]),
 ];
+/// 크게 볼 때의 배율. 가까운 남은 종이 멀면 이 사이에서 줄인다.
+const CLOSE: (f32, f32) = (1.7, 3.1);
+/// 스틱이나 방향키로 한 초에 옮겨 보는 칸.
+const PACE: f32 = 60.;
+
+/// 동네의 아무 데나 가 봤으면 그 이름을 안다.
+fn known(trail: &Trail, size: Vec2) -> [bool; 6] {
+    let mut out = [false; 6];
+    for y in (0..size.y as i32).step_by(4) {
+        for x in (0..size.x as i32)
+            .step_by(4)
+            .filter(|&x| trail.been(Cell(x, y)))
+        {
+            let name = quarter(Cell(x + 1, y + 1).mid());
+            for (k, t) in out.iter_mut().zip(TOWNS) {
+                *k |= t.0 == name;
+            }
+        }
+    }
+    out
+}
+/// 크게 볼 때의 배율과 가운데. 지금 자리와 다음 종이 함께 들어오게 잡는다.
+fn aim(me: Vec2, bell: Option<Vec2>, whole: Vec2) -> (f32, Vec2) {
+    let to = bell.unwrap_or(me);
+    let gap = (to - me).abs() + vec2(18., 10.);
+    let zoom = (whole / gap).min_element().clamp(CLOSE.0, CLOSE.1);
+    let span = whole / zoom;
+    // 너무 멀어 다 못 담으면 지금 자리를 놓치지 않는 만큼만 종 쪽으로 간다.
+    let most = span * 0.5 - vec2(9., 5.);
+    (zoom, me + ((to - me) * 0.5).clamp(-most, most))
+}
 
 /// 그 자리의 동네. 종에 닿았을 때와 멈췄을 때 어디인지 알린다.
 pub fn quarter(at: Vec2) -> &'static str {
@@ -85,12 +119,19 @@ pub struct Town {
     /// 지금 도시에 있는가, 지도를 키웠는가.
     pub here: bool,
     pub near: bool,
+    /// 크게 볼 때의 배율과 가운데 칸. 아직 안 정했으면 다음 그림에서 정한다.
+    view: Kept<Option<(f32, Vec2)>>,
+    /// 마지막에 그린 네모와 한 칸의 크기.
+    drawn: Kept<(Rect, f32)>,
+    /// 지도를 끄는 손가락과 그 자리.
+    drag: Option<(u64, Vec2)>,
+    names: Kept<[bool; 6]>,
     /// 돌과 벽돌의 무늬. 멀리서 볼 것과 가까이서 볼 것.
     skins: [[Texture2D; 2]; 2],
     /// 어둡고 흐린 하늘. 또렷하면 앞의 돌과 다투고, 키우면 화소가 보인다.
     sky: [Texture2D; 2],
     fog: Texture2D,
-    seen: std::cell::Cell<Option<Trail>>,
+    seen: Kept<Option<Trail>>,
 }
 impl Town {
     pub fn new(sky: &Image) -> Self {
@@ -132,6 +173,50 @@ impl Town {
             near: false,
             fog,
             seen: Default::default(),
+            view: Default::default(),
+            drawn: Default::default(),
+            drag: None,
+            names: Default::default(),
+        }
+    }
+    /// 크게 보기와 작게 보기를 오간다. 크게 볼 때마다 볼 자리를 새로 잡는다.
+    pub fn turn(&mut self) {
+        self.near = !self.near;
+        self.center();
+    }
+    /// 화면을 새로 열 때마다 도시 전체부터 보이고, 볼 자리도 새로 잡는다.
+    pub fn settle(&mut self) {
+        self.near = false;
+        self.center();
+    }
+    fn center(&mut self) {
+        self.view.set(None);
+        self.drag = None;
+    }
+    /// 손가락이나 마우스로 끈다. 지도 위에서 누른 것만 받는다.
+    pub fn touch(&mut self, kind: u32, id: u64, p: Vec2) {
+        let (frame, s) = self.drawn.get();
+        match (kind, self.drag) {
+            (1, _) if self.near && frame.contains(p) => self.drag = Some((id, p)),
+            (2, Some((k, from))) if k == id => {
+                self.slide((from - p) / s.max(1.));
+                self.drag = Some((id, p));
+            }
+            (3.., Some((k, _))) if k == id => self.drag = None,
+            _ => {}
+        }
+    }
+    pub fn holds(&self, id: u64) -> bool {
+        self.drag.is_some_and(|d| d.0 == id)
+    }
+    /// 스틱과 방향키로 옮긴다. 크게 보는 동안에는 칸을 고르는 대신 지도가 움직인다.
+    pub fn pan(&mut self, v: Vec2, dt: f32) {
+        self.slide(v * PACE * dt);
+    }
+    fn slide(&mut self, by: Vec2) {
+        if let Some((zoom, at)) = self.view.get() {
+            self.view
+                .set(Some((zoom, within(at + by, self.plan.size, zoom))));
         }
     }
     /// 가 본 곳의 가장자리를 번지게 해서 안개로 만든다. 새로 간 곳이 있을 때만 다시 한다.
@@ -139,6 +224,7 @@ impl Town {
         if self.seen.replace(Some(*trail)) == Some(*trail) {
             return;
         }
+        self.names.set(known(trail, self.plan.size));
         let (w, h) = (self.plan.size.x as i32, self.plan.size.y as i32);
         let mut a: Vec<f32> = (0..w * h)
             .map(|i| {
@@ -189,11 +275,21 @@ impl Panel {
         let frame = Rect::new(self.width * 0.5 - size.x * 0.5, 92., size.x, size.y);
         let body = &w.player.body;
         let me = vec2(body.mid(), body.y + body.h * 0.5) / TILE;
-        let zoom = if near { 3.1 } else { 1. };
+        if near && town.view.get().is_none() {
+            let bell = w.way(None).map(|g| g.bell / TILE);
+            let (zoom, at) = aim(me, bell, whole);
+            town.view.set(Some((zoom, within(at, whole, zoom))));
+        }
+        let (zoom, at) = town
+            .view
+            .get()
+            .filter(|_| near)
+            .unwrap_or((1., whole * 0.5));
         let span = whole / zoom;
+        town.drawn.set((frame, s * zoom));
         let lens = Lens {
             frame,
-            from: (me - span * 0.5).clamp(Vec2::ZERO, whole - span),
+            from: at - span * 0.5,
             s: s * zoom,
             k,
         };
@@ -212,11 +308,16 @@ impl Panel {
             },
         );
         self.ghost(&lens);
-        self.names(&lens, &r.trail, near);
+        self.names(&lens, near);
         let mut pen = Pen::new();
         let home = r.bell.map(usize::from);
-        let door = lens.at(vec2(TO_HALL / TILE, STREET));
-        gate(&mut pen, door, if near { 1.7 } else { 1. }, k);
+        let r2 = if near { 13. } else { 9.5 };
+        gate(
+            &mut pen,
+            lens.mark(vec2(TO_HALL / TILE, STREET - 4.4), r2),
+            r2,
+            k,
+        );
         let r0 = if near { 13. } else { 9. };
         for (i, b) in w.line.bells.iter().enumerate() {
             let on = r.rang & (1 << i) != 0;
@@ -227,6 +328,9 @@ impl Panel {
         let r1 = if near { 10. } else { 8. };
         here(&mut pen, lens.mark(me, r1 * 2.5), r1, k);
         drop(pen);
+        if near {
+            more(frame, at - span * 0.5, whole - at - span * 0.5, k);
+        }
         self.clip(None);
         self.border(frame, k);
         let rung = r.rang.count_ones() as usize;
@@ -434,10 +538,10 @@ impl Panel {
             pen.stroke(&l.all(r), false, 0.9, l.tone(LINE, 0.26));
         }
     }
-    fn names(&self, l: &Lens, trail: &Trail, near: bool) {
-        for (name, [x, y], [i, j]) in TOWNS {
+    fn names(&self, l: &Lens, near: bool) {
+        for (i, (name, [x, y])) in TOWNS.into_iter().enumerate() {
             let p = l.at(vec2(x, y));
-            if !trail.been(Cell(i, j)) || !l.sees(&[vec2(x, y), vec2(x, y) + 0.1]) {
+            if !self.town.names.get()[i] || !l.sees(&[vec2(x, y), vec2(x, y) + 0.1]) {
                 continue;
             }
             let size = if near { 24 } else { 17 };
@@ -501,9 +605,9 @@ impl Panel {
             let wide = self.measure(s, 23, false).width;
             x -= wide;
             self.label(s, vec2(x + wide * 0.5, y), 23, c, false);
-            x -= 24.;
+            x -= 21.;
             mark(&mut Pen::new(), vec2(x, y));
-            x -= 40.;
+            x -= 27.;
         };
         put(&format!("가 본 곳  {:.0}%", share * 100.), &|pen, p| {
             let r = [
@@ -521,6 +625,7 @@ impl Panel {
             );
             pen.stroke(&r, true, 1.4, Color { a: k, ..LINE });
         });
+        put("회랑 문", &|pen, p| gate(pen, p, 9.5, k));
         put("거점", &|pen, p| chime(pen, p, 9., true, true, k));
         put("남은 종", &|pen, p| chime(pen, p, 9., false, false, k));
         put(&format!("울린 종  {rung} / {bells}"), &|pen, p| {
@@ -719,14 +824,85 @@ fn here(pen: &mut Pen, p: Vec2, r: f32, k: f32) {
     pen.shape(&rhomb(r + 3.), Color { a: k, ..NIGHT });
     pen.shape(&rhomb(r), Color { a: k, ..WHITE });
 }
-/// 회랑으로 가는 문.
-fn gate(pen: &mut Pen, foot: Vec2, s: f32, k: f32) {
-    let arch = |g: f32| {
-        let mut v = bow(foot - vec2(0., 9. * s), Vec2::splat(4.6 * s + g), PI, TAU);
-        v.extend([foot + vec2(4.6 * s + g, 0.), foot - vec2(4.6 * s + g, 0.)]);
-        v
+/// 회랑으로 가는 문. 게임에서 문 위에 뜨는 표와 같은 마름모와 꺾쇠라 종과 헷갈리지 않는다.
+fn gate(pen: &mut Pen, p: Vec2, r: f32, k: f32) {
+    let blue = Color {
+        a: k,
+        ..color_u8!(120, 190, 255, 255)
     };
-    pen.shape(&arch(2.), Color { a: k, ..NIGHT });
-    pen.shape(&arch(0.), Color { a: k, ..BRASS });
-    pen.shape(&arch(-2.2 * s), Color { a: k, ..NIGHT });
+    let rhomb = |r: f32| [vec2(0., -r), vec2(r, 0.), vec2(0., r), vec2(-r, 0.)].map(|q| p + q);
+    pen.shape(&rhomb(r + 2.6), Color { a: k, ..NIGHT });
+    pen.stroke(&rhomb(r), true, 1.9, blue);
+    let up = [vec2(-0.36, 0.16), vec2(0., -0.2), vec2(0.36, 0.16)].map(|q| p + q * r);
+    pen.stroke(&up, false, 2.2, blue);
+}
+/// 볼 것이 더 있는 쪽의 가장자리에 꺾쇠를 세운다.
+fn more(f: Rect, before: Vec2, after: Vec2, k: f32) {
+    let c = f.center();
+    let mut pen = Pen::new();
+    for (left, at, d) in [
+        (before.x, vec2(f.x + 14., c.y), vec2(-1., 0.)),
+        (after.x, vec2(f.right() - 14., c.y), vec2(1., 0.)),
+        (before.y, vec2(c.x, f.y + 14.), vec2(0., -1.)),
+        (after.y, vec2(c.x, f.bottom() - 14.), vec2(0., 1.)),
+    ] {
+        if left > 0.5 {
+            let arm = [d.perp() * 13. - d * 4., d * 5., -d.perp() * 13. - d * 4.].map(|q| at + q);
+            pen.stroke(
+                &arm,
+                false,
+                6.,
+                Color {
+                    a: 0.8 * k,
+                    ..NIGHT
+                },
+            );
+            pen.stroke(&arm, false, 2.6, Color { a: k, ..LINE });
+        }
+    }
+}
+/// 지도 밖이 보이지 않게 가운데를 안으로 당긴다.
+fn within(at: Vec2, whole: Vec2, zoom: f32) -> Vec2 {
+    let half = whole / zoom * 0.5;
+    at.clamp(half, whole - half)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hook::Stage;
+    /// 어디서 열어도 지금 자리는 크게 본 지도 안에 있고, 가까운 종은 함께 들어온다.
+    #[test]
+    fn a_close_look_holds_me_and_the_next_bell() {
+        let whole = vec2(240., 80.);
+        let sees = |zoom: f32, at: Vec2, p: Vec2| {
+            let half = whole / zoom * 0.5;
+            (p - within(at, whole, zoom)).abs().cmple(half).all()
+        };
+        let bells: Vec<Vec2> = Stage::city().bells.iter().map(|b| b.at / TILE).collect();
+        for x in (4..240).step_by(8) {
+            for y in (4..80).step_by(4) {
+                let me = vec2(x as f32, y as f32);
+                for bell in bells.iter().map(|b| Some(*b)).chain([None]) {
+                    let (zoom, at) = aim(me, bell, whole);
+                    assert!(sees(zoom, at, me), "{me} {bell:?}");
+                    let d = bell.map_or(Vec2::ZERO, |b| (b - me).abs());
+                    if d.x < 100. && d.y < 34. {
+                        assert!(bell.is_none_or(|b| sees(zoom, at, b)), "{me} {bell:?}");
+                    }
+                }
+            }
+        }
+    }
+    /// 종 곁에 한 번 서기만 해도 그 동네의 이름이 지도에 나온다.
+    #[test]
+    fn standing_by_a_bell_names_its_quarter() {
+        for b in Stage::city().bells {
+            let mut trail = Trail::default();
+            trail.walk(Cell::at(b.at));
+            let names = known(&trail, vec2(240., 80.));
+            let i = TOWNS.iter().position(|t| t.0 == quarter(b.at)).unwrap();
+            assert!(names[i], "{}", b.at / TILE);
+        }
+        assert_eq!(known(&Trail::default(), vec2(240., 80.)), [false; 6]);
+    }
 }

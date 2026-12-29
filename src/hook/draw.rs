@@ -508,6 +508,8 @@ pub struct Show {
     pub wings: Vec<crate::painted::flyer::Wing>,
     guard_art: guard::Art,
     pub touch: bool,
+    /// 도시에서 엄지에 가린 적을 비켜 보이려고 화면이 오른쪽으로 간 만큼. 앞 틱과 이번 틱.
+    aside: (f32, f32),
 }
 /// 네 점을 하나로 줄인다. 비치는 점의 색은 비치는 만큼만 섞는다.
 fn half(i: &Image) -> Image {
@@ -701,6 +703,7 @@ impl Show {
             wings: vec![],
             guard_art: guard::Art::new(&full),
             touch: false,
+            aside: (0., 0.),
         }
     }
     /// 규칙이 간 틱마다 나는 적을 본다.
@@ -1423,6 +1426,7 @@ impl Show {
             size.y,
             T.rush,
         );
+        self.step_aside(s);
         // 던지는 틱에는 적이 떠난 자리에서 뒤로 바람이 인다.
         for f in &s.foes {
             let known = |p: &(Vec2, Vec2)| (p.0 - f.mid()).length() < 60.;
