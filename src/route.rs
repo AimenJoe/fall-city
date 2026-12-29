@@ -51,7 +51,8 @@ pub struct Route {
     pub speed: f32,
     pub apex: f32,
     pub impact: f32,
-    spent: bool,
+    /// 바닥의 바람을 이미 탔다. 바람이 없는 땅에 서면 다시 탈 수 있다.
+    pub spent: bool,
     /// 방에 내릴 때 바로 곁의 문 쪽으로 누르고 있던 방향. 한 번 뗄 때까지 그 문을 받지 않는다.
     held: f32,
     pub checkpoint: Room,

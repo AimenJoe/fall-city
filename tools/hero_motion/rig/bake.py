@@ -47,7 +47,7 @@ def cloth():
     """Where the two tails leave the collar in every cell. World units from the soles,
     up is negative, then the lean of the chest in radians."""
     import math
-    from moves import move, alternate, COUNT
+    from moves import move, alternate, COUNT, AIMS, ROUND
 
     def spot(p):
         return [round(p.x * 42, 1), round(-p.z * 42, 1)]
@@ -72,6 +72,7 @@ def cloth():
         "neck": [neck(move(i)) for i in range(COUNT)],
         "cutneck": [neck(alternate(i)) for i in range(51)],
         "comboneck": [neck(B) for B in combo],
+        "glove": [spot(move(i)["Hand.R"].translation) for i in range(AIMS, ROUND)],
     }
 
 
@@ -314,7 +315,7 @@ if "attacks" in sys.argv:
         )
         render(B, "palm" if hit == 1 else "followups", i + (17 if hit == 3 else 0))
 def armed(i):
-    return not (38 <= i < 62 or 78 <= i < 100 or 175 <= i < 183 or 192 <= i < 197)
+    return not (38 <= i < 62 or 78 <= i < 100 or 175 <= i < 183 or 192 <= i < 197 or 205 <= i < 214)
 
 
 if "anchors" in sys.argv:

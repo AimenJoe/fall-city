@@ -6,7 +6,7 @@ use crate::{
     enemy::{Kind, Phase},
     hook::Show,
     interface::{Page, Panel},
-    route::Room,
+    route::{Room, PAD},
     tuning::Tuning,
     world::World,
 };
@@ -65,17 +65,7 @@ pub fn frame(f: Frame) {
         if world.route.active() {
             place(world, t, alpha);
         }
-        for x in (0..960).step_by(40) {
-            draw_line(
-                x as f32,
-                197.,
-                x as f32 + 40.,
-                197.,
-                4.,
-                Color::from_rgba(12, 28, 44, 220),
-            );
-            draw_circle(x as f32 + 20., 197., 3., GOLD);
-        }
+        show.cable(&world.line, alpha);
         foes(world, show, alpha);
         for p in &world.projectiles {
             let body = Aabb {
@@ -112,7 +102,7 @@ pub fn frame(f: Frame) {
         if let Some(back) = world.echo.rewind() {
             let wash = 0.2 * (back.progress() * std::f32::consts::PI).sin();
             draw_rectangle(left, -540., width, 1620., Color::new(0.2, 0.1, 0.42, wash));
-            show.rewind(back);
+            show.rewind(&world.line, back);
         } else {
             show.actor(&world.line, alpha, (camera.target - size * 0.5, size));
         }
@@ -213,6 +203,14 @@ fn foes(world: &World, show: &Show, alpha: f32) {
             SKYBLUE,
         );
     }
+}
+/// 바닥의 바람에 떠밀려 오르는 세기. 느려지며 옅어지고, 줄을 잡거나 바람을 벗어나면 없다.
+fn draft(w: &World) -> Option<f32> {
+    let p = &w.player;
+    let over = (p.body.mid() - PAD.x - PAD.w * 0.5).abs() < PAD.w * 0.5 + 40.;
+    let lifted = over && w.route.spent && p.rising && !w.line.hanging();
+    let k = ((-p.vy - 2.) / 8.).clamp(0., 1.);
+    (lifted && k > 0.).then_some(k)
 }
 #[cfg(feature = "dev")]
 fn overlay(world: &World, lab: &Lab, scene: Scene, camera: &mut Camera2D, offset: f32) {
@@ -414,10 +412,11 @@ fn place(w: &World, t: Tuning, alpha: f32) {
                 }
             }
         }
-        if w.player.rising {
-            let p = w.player.body;
+        if let Some(k) = draft(w) {
+            let p = w.seen_body(alpha);
             for x in [p.x + 4., p.right() - 4.] {
-                draw_line(x, p.bottom(), x, p.bottom() + 26., 2., GOLD);
+                let c = Color::new(GOLD.r, GOLD.g, GOLD.b, k);
+                draw_line(x, p.bottom(), x, p.bottom() + 8. + 22. * k, 2., c);
             }
         }
     }
@@ -438,5 +437,28 @@ fn place(w: &World, t: Tuning, alpha: f32) {
         if r.reward {
             draw_circle_lines(55., 420., 35., 3., GOLD);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 바람의 두 줄은 떠밀려 오르는 동안만 보인다. 바람 밖의 점프와 멈춘 끝에는 없다.
+    #[test]
+    fn the_draft_shows_only_while_the_wind_lifts() {
+        let mut w = World::new(crate::scene::Scene::Shaft);
+        w.player.body.x = PAD.x + PAD.w * 0.5 - w.player.body.w * 0.5;
+        (w.player.rising, w.player.vy) = (true, -12.);
+        assert_eq!(draft(&w), None);
+        w.route.spent = true;
+        assert_eq!(draft(&w), Some(1.));
+        w.player.vy = -6.;
+        assert!(draft(&w).is_some_and(|k| k < 0.6));
+        w.player.vy = -1.;
+        assert_eq!(draft(&w), None);
+        w.player.vy = -12.;
+        w.player.body.x += PAD.w + 60.;
+        assert_eq!(draft(&w), None);
     }
 }

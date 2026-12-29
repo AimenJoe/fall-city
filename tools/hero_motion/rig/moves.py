@@ -5,7 +5,7 @@ from __main__ import legs, boot
 from followups import *
 
 from scarf import flutter
-from cling import cling, SWINGS, CUTS
+from cling import cling, SWINGS, CUTS, READY
 from tumble import tumble, AIR, FLOOR
 from cuts import cut as alternate, tip
 
@@ -21,7 +21,20 @@ HANG = AIR + 10
 TURNS = [(27, -42), (27, -84), (CLING + 2, -42), (CLING + 2, -84)]
 # Let go of a fast rope: stretch along the flight, then draw the knees back in.
 SOAR = HANG + len(TURNS)
-COUNT = SOAR + 4
+# On the rope with the next hook held out, then the sword coming round to the back while
+# the left hand reaches for the line. Which pose it borrows, where the right glove is, and
+# the blade. The last two rise from the ground with the arm.
+AIMS = SOAR + 4
+ROUND = AIMS + len(READY)
+SWEEP = [
+    (34, (0.13, -0.17, -0.5), 72),
+    (34, (-0.08, -0.17, -0.52), 108),
+    (34, (-0.43, -0.15, -0.2), 178),
+    (34, (-0.43, -0.15, 0.13), 214),
+    (AIR + 1, (0.13, -0.17, -0.5), 66),
+    (AIR, (0.02, -0.17, -0.52), 90),
+]
+COUNT = ROUND + len(SWEEP)
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16
 
@@ -33,6 +46,17 @@ def trail(j, x, z, pitch):
 
 
 def move(i):
+    if AIMS <= i < ROUND:
+        return cling(SWINGS + CUTS + i - AIMS)
+    if i >= ROUND:
+        pose, spot, blade = SWEEP[i - ROUND]
+        B = move(pose)
+        shoulder = B["Arm.R"].translation
+        elbow, wrist = bend(shoulder, shoulder + V(spot), V((-0.69, -0.84, -1)), 0.319, 0.398)
+        B["Arm.R"] = link(shoulder, elbow)
+        B["Forearm.R"] = link(elbow, wrist)
+        B["Hand.R"] = at(wrist, -14, blade, 8)
+        return B
     soar = i - SOAR if i >= SOAR else None
     if soar is None and i >= HANG:
         pose, yaw = TURNS[i - HANG]
