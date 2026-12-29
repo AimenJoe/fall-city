@@ -181,7 +181,14 @@ impl<'a> Para<'a> {
         // 끊긴 낱말의 앞뒤에 되도록 세 글자는 남긴다. 한 글자만 넘어가면 읽던 말을 놓친다.
         let end = (a + 1..n).find(|&b| space(self.bits[b].head) || self.bits[b - 1].cut != Cut::No);
         let end = end.unwrap_or(n);
-        let kept = (a + STUB..=most.min(end.saturating_sub(STUB))).rev();
+        // 문장 부호는 세지 않는다. "um«"는 두 글자다.
+        let letters = |a: usize, b: usize| {
+            let all = self.bits[a..b].iter();
+            all.filter(|b| b.head.is_alphanumeric()).count()
+        };
+        let kept = (a + 1..=most.min(end))
+            .rev()
+            .filter(|&b| letters(a, b) >= STUB && letters(b, end) >= STUB);
         if let Some(cut) = kept
             .chain((a + 1..=most).rev())
             .filter(|&b| b < n)

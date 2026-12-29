@@ -5,7 +5,7 @@ use super::{
     Event, Stage,
 };
 use crate::{
-    combat::Motion,
+    combat::{Motion, Move},
     cue,
     enemy::{Enemy, Kind, Pattern, Phase},
     world::World,
@@ -42,6 +42,7 @@ fn cast(seen: &mut Vec<Seen>, enemies: &[Enemy], s: &mut Stage) -> Vec<Event> {
     }
     for ((e, f), old) in enemies.iter().zip(&mut s.foes).zip(seen) {
         f.notice = e.tell_ticks().into();
+        f.springs = e.kind == Kind::Leaper;
         f.way = match e.pattern {
             Pattern::Rush => Way::Rush,
             Pattern::Slam => Way::Drop,
@@ -168,7 +169,20 @@ impl Play {
         }
         let p = &w.player;
         let back = p.evade != crate::player::Evade::Lunge && p.vx * p.face < 0.;
-        self.show.dodge(s, p.dash, p.dash_invul > 0, back);
+        let ground = w.route.ground(&s.map);
+        let wary = p.dash > 0
+            && w.enemies
+                .iter()
+                .any(|e| cue::nears(e, p.body, p.face, ground))
+            || w.projectiles
+                .iter()
+                .any(|b| cue::flies_at(b, p.body, p.face));
+        self.show.dodge(s, p.dash, p.dash_invul > 0, back, wary);
+        // 검을 휘둘러 맞부딪친 것은 베는 몸짓이 있다.
+        let caught = w.fight.just(Move::Parry) || w.fight.just(Move::Reflect);
+        if caught && p.attack_age.is_none() {
+            self.show.deflect();
+        }
         self.show.recall(s, w.echo.rewind());
         self.show.tick(s);
         self.show.crumbs(s);

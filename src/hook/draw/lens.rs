@@ -13,8 +13,8 @@ const CLOSE: f32 = 18.;
 const SLIM: f32 = 12.;
 /// 조준점과 내려앉을 바닥이 화면 끝에서 떨어져 있을 만큼.
 const RIM: f32 = 44.;
-/// 누르는 동안에는 조준점이 위쪽 안내 글 밑으로 내려오게 이만큼 떼어 둔다.
-const BROW: f32 = 88.;
+/// 누르는 동안에는 조준점이 위쪽 안내 글 밑으로 내려오게 글에서 이만큼 떼어 둔다.
+const BROW: f32 = 15.;
 /// 걸 곳을 올려다볼 때에도 발밑으로 남겨 두는 만큼. 빠르게 떨어질수록 더 남기고,
 /// 걸릴 데가 없는 조준점은 덜 올려다본다.
 const FEET: f32 = 110.;
@@ -41,6 +41,8 @@ pub(super) struct Subject {
     pub mark: (f32, bool),
     /// 갈고리를 누르고 있어 조준점이 보이는가.
     pub aiming: bool,
+    /// 위쪽 안내 글이 끝나는 높이.
+    pub brow: f32,
 }
 #[derive(Clone, Copy, Default)]
 pub(super) struct Lens {
@@ -113,7 +115,7 @@ impl Lens {
                 EMPTY
             };
             let feet = s.at.y + BODY.y + room - tall * 0.5;
-            let rim = if s.aiming { BROW } else { RIM };
+            let rim = if s.aiming { s.brow + BROW } else { RIM };
             goal.y = goal.y.min((mark + tall * 0.5 - rim).max(feet));
         }
         // 곧 내려앉을 바닥은 서둘러 비춘다. 아직 멀면 조준점을 밀어내지 않는 데까지만 내려다본다.
@@ -159,6 +161,7 @@ mod tests {
             below: None,
             mark: (0., false),
             aiming: false,
+            brow: 73.,
         };
         let mut l = Lens::new(Vec2::ZERO);
         let mut seen = vec![];
@@ -188,6 +191,7 @@ mod tests {
                     below: None,
                     mark: (-high, true),
                     aiming,
+                    brow: 73.,
                 };
                 l.tick(&s, ends, 540., 9.);
             }
@@ -220,6 +224,7 @@ mod tests {
                 below: (left < 60.).then_some((floor, left)),
                 mark: (y - 200., true),
                 aiming: true,
+                brow: 73.,
             };
             l.tick(&s, ends, 540., 9.);
             if left > NEAR {

@@ -139,6 +139,10 @@ pub struct Enemy {
     pub juggled: u8,
     /// 떠 있는 동안 체력이 다했다. 부딪히거나 떨어지면 쓰러진다.
     pub doomed: bool,
+    /// 떠 있는 동안 한 번 꿰뚫렸다.
+    pub pierced: bool,
+    /// 딱 맞춰 되날린 몸. 부딪히면 이 몸도 부딪힌 적도 한 대 더 맞는다.
+    pub bowl: bool,
     pub contacted: bool,
     /// 비틀거리는 틱.
     pub daze: u8,
@@ -176,6 +180,8 @@ impl Enemy {
             last_echo: 0,
             juggled: 0,
             doomed: false,
+            pierced: false,
+            bowl: false,
             contacted: false,
             daze: FLINCH,
             slipped: false,

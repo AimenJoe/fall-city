@@ -28,9 +28,11 @@ mod shade;
 #[cfg(target_arch = "wasm32")]
 mod telemetry;
 mod text;
+mod tow;
 mod tuning;
 mod view;
 mod way;
+mod words;
 mod world;
 use input::{Begin, Input, Latch};
 use macroquad::prelude::*;
@@ -81,6 +83,7 @@ async fn main() {
         let old = panel.page;
         panel.resume = saves.resume_room();
         panel.town.here = world.route.room.open();
+        panel.town.next = hook.show.goal.map(|g| g.bell);
         panel.teaching = panel.guide.teaching(&world);
         panel.poll(&mut a, &mut ui);
         // 손가락이 끊기거나 화면을 벗어나면 갈고리를 쏘지 않고 거둔다.
@@ -202,6 +205,7 @@ async fn main() {
             acc -= 1. / 60.;
         }
         hook.show.touch = panel.touch;
+        hook.show.sign = panel.brow();
         if paused {
             hook.show.unsight();
         }

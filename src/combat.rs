@@ -61,6 +61,8 @@ pub enum Move {
     Wall = 9,
     Slam = 10,
     Shade = 11,
+    Swat = 12,
+    Pierce = 13,
 }
 #[derive(Default)]
 pub struct Fight {
@@ -70,13 +72,23 @@ pub struct Fight {
     pub x: f32,
     pub y: f32,
 }
+/// 싸움의 표시가 떠 있는 틱.
+const SHOWN: u8 = 43;
 impl Fight {
+    /// 이번 틱에 `m`을 했는가.
+    pub fn just(&self, m: Move) -> bool {
+        self.timer == SHOWN && self.last == m
+    }
     pub(crate) fn show(&mut self, m: Move, b: Aabb) {
-        self.timer = 43;
+        self.timer = SHOWN;
         self.last = m;
         self.seen |= 1 << m as u32;
         self.x = b.mid();
         self.y = b.y + b.h * 0.5;
+    }
+    /// 한 번이라도 써 본 기술인가.
+    pub fn knows(&self, m: Move) -> bool {
+        self.seen & (1 << m as u32) != 0
     }
 }
 impl Enemy {
@@ -218,6 +230,7 @@ impl World {
                 }
                 Motion::Free => {
                     e.juggled = 0;
+                    (e.pierced, e.bowl) = (false, false);
                     // 떨어지든, 부딪히든, 갈고리에서 놓이든 다시 설 힘은 없다.
                     if e.doomed {
                         e.hp = 0;
@@ -262,11 +275,12 @@ impl World {
                 continue;
             }
             let e = &mut self.enemies[i];
+            let bowl = std::mem::take(&mut e.bowl);
             e.stagger();
             e.vy = 0.;
             e.damage();
-            if slam || wall {
-                e.hp = e.hp.saturating_sub(1);
+            for extra in [slam || wall, bowl] {
+                e.hp = e.hp.saturating_sub(extra.into());
             }
             for (j, o) in self.enemies.iter_mut().enumerate() {
                 if j == i || o.hp == 0 || o.motion == Motion::Held {
@@ -278,6 +292,9 @@ impl World {
                     || Some(j) == other
                 {
                     o.damage();
+                    if bowl {
+                        o.hp = o.hp.saturating_sub(1);
+                    }
                     if o.light() {
                         o.stagger();
                     }
