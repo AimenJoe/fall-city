@@ -82,6 +82,8 @@ pub struct Panel {
     focus: usize,
     parent_focus: usize,
     pub town: town::Town,
+    /// 첫 거리에서 배우는 중인가. 멈춤 메뉴에 안내를 마치는 칸이 선다.
+    pub teaching: bool,
     pub touch: bool,
     pad: bool,
     pub swapped: bool,
@@ -313,6 +315,7 @@ impl Panel {
             menu: Default::default(),
             scene: title::Scene::new(),
             town: town::Town::new(&sky),
+            teaching: false,
             chime: Default::default(),
         }
     }
@@ -322,6 +325,7 @@ impl Panel {
             large: self.large,
             quiet: self.quiet,
             hide_tips: self.hide_tips,
+            learned: self.guide.learned,
             weapon: self.weapon,
         }
     }
@@ -330,6 +334,7 @@ impl Panel {
         self.large = s.large;
         self.quiet = s.quiet;
         self.hide_tips = s.hide_tips;
+        self.guide.learned = s.learned;
         self.weapon = s.weapon;
     }
     pub fn clear(&mut self) {
@@ -369,7 +374,17 @@ impl Panel {
             Back => self.open(self.parent),
             Sound => self.quiet = !self.quiet,
             Near => self.town.near = !self.town.near,
-            Tips => self.hide_tips = !self.hide_tips,
+            Tips => {
+                self.hide_tips = !self.hide_tips;
+                if !self.hide_tips {
+                    // 다시 켠 사람은 다시 보고 싶은 사람이다.
+                    self.guide.learned = 0;
+                }
+            }
+            Skip => {
+                self.guide.learned = crate::guide::skill::ALL;
+                self.open(Play);
+            }
             Side => self.swapped = !self.swapped,
             Size => self.large = !self.large,
             Arm(weapon) => self.weapon = weapon,
@@ -763,12 +778,14 @@ impl Panel {
         use Room::*;
         let r = &w.route;
         match r.room {
-            A if r.at_gate(w.player.body.mid()) => "위를 누르고 있으면 도시로 나갑니다",
+            A if r.at_gate(&w.player.body, &w.line) => "위를 누르고 있으면 도시로 나갑니다",
             // 막 들어선 사람에게는 돌아가는 법보다 종이 먼저다.
-            City if r.bell.is_some() && r.at_gate(w.player.body.mid()) => {
+            City if r.bell.is_some() && r.at_gate(&w.player.body, &w.line) => {
                 "위를 누르고 있으면 회랑으로 돌아갑니다"
             }
-            City => "종을 울리면 거점이 됩니다",
+            City if r.rang == 0 => "종을 울리면 거점이 됩니다",
+            City if r.rang.count_ones() as usize == w.line.bells.len() => "종을 모두 울렸습니다",
+            City => "화살표를 따라 다음 종으로",
             A if r.shortcut && w.player.body.y < 260. => "윗길을 따라 왼쪽 전망대로",
             A if r.shortcut => "금빛 바닥에 착지해 왼쪽 윗길로",
             A if w.player.body.x < 56. => "잠긴 지름길입니다. 오른쪽 시장으로",
@@ -802,6 +819,10 @@ impl Panel {
         let learned = |skill: Move| w.fight.seen & (1 << skill as u32) != 0;
         if w.holding() {
             return Some(("공격으로 던지기  /  아래 + 공격은 찍기", 0));
+        }
+        // 갈고리로 끌어온 적은 이미 검 앞에 있다. 뛰면 오히려 못 벤다.
+        if w.player.grounded && w.enemies.iter().any(|e| e.hp > 0 && e.waits(&w.player)) {
+            return Some(("지금 공격하세요", 0));
         }
         // 되감는 동안에는 그림자가 띄운 적이 아직 멀다.
         if w.echo.rewind().is_none()
@@ -866,7 +887,8 @@ impl Panel {
     }
     /// 처음 몇 번 겨누는 동안인가. 이때는 쏘지 않고 거두는 회피 버튼도 함께 빛난다.
     fn first_aims(w: &World) -> bool {
-        w.route.room == Room::A && w.line.hooks < 3 && w.line.focus.steady()
+        let first = w.route.room == Room::A || w.route.room.open();
+        first && w.line.hooks < 3 && w.line.focus.steady()
     }
     fn hint(&self, w: &World) -> (&'static str, Option<usize>) {
         use crate::guide::Step::*;
@@ -919,7 +941,11 @@ impl Panel {
                 Some(3),
             );
         }
-        if let Some((tip, key)) = Self::tip(w, self.guide.gleams()) {
+        // 첫 거리에서 배우는 동안에는 쳐내기나 못 막는 공격의 안내가 끼어들지 않는다. 회피는 누르는 버튼이 같다.
+        let step = self.guide.step(w);
+        let lesson = w.route.room.open() && !matches!(step, Route | Return);
+        let tip = Self::tip(w, self.guide.gleams());
+        if let Some((tip, key)) = tip.filter(|_| !lesson) {
             return (tip, Some(key));
         }
         // 처음 한 번만 나오는 안내를 가리지 않게, 헛쏠 때마다 나오는 이것은 그 아래에 둔다.
@@ -933,7 +959,7 @@ impl Panel {
                 Some(4),
             );
         }
-        if w.route.room == Room::A && w.route.at_gate(w.player.body.mid()) {
+        if w.route.room == Room::A && w.route.at_gate(&w.player.body, &w.line) {
             return (Self::goal(w), Some(5));
         }
         if w.route.room == Room::F
@@ -967,7 +993,7 @@ impl Panel {
             ),
             Jump => (
                 self.device(
-                    "위쪽 화살표를 길게 눌러 점프",
+                    "길게 눌러 점프",
                     "A를 길게 눌러 높이 점프",
                     "Space를 길게 눌러 높이 점프",
                 ),
@@ -975,29 +1001,43 @@ impl Panel {
             ),
             Attack => (
                 self.device(
-                    "검을 눌러 앞을 베세요",
+                    "눌러서 앞을 베세요",
                     "X를 눌러 앞을 베세요",
                     "J를 눌러 앞을 베세요",
                 ),
                 Some(0),
             ),
             Dodge => (
-                self.device(
-                    "겹친 꺾쇠를 눌러 뒤로 회피",
-                    "B를 눌러 뒤로 회피",
-                    "K를 눌러 뒤로 회피",
-                ),
+                self.device("눌러서 회피", "B를 눌러 회피", "K를 눌러 회피"),
                 Some(2),
             ),
             Echo => (
                 self.device(
-                    "겹친 고리를 눌러 잔상으로 복귀",
+                    "눌러서 잔상으로 복귀",
                     "RT로 잔상 위치로 돌아가세요",
                     "L로 잔상 위치로 돌아가세요",
                 ),
                 Some(3),
             ),
+            Hook => (
+                self.device(
+                    "짧게 누르면 앞에 걸립니다",
+                    "Y를 짧게 누르면 앞에 걸립니다",
+                    "I를 짧게 누르면 앞에 걸립니다",
+                ),
+                Some(4),
+            ),
+            Aim => (
+                self.device(
+                    "누른 채 왼쪽 원을 위로, 떼면 걸립니다",
+                    "Y를 누른 채 스틱을 위로, 떼면 걸립니다",
+                    "I를 누른 채 위쪽 방향키, 떼면 걸립니다",
+                ),
+                Some(4),
+            ),
             Return => BACK,
+            // 첫 종을 울린 뒤로는 화살표만으로 충분하다. 할 일은 멈춘 화면에 있다.
+            Route if w.route.room.open() && w.route.rang != 0 => ("", None),
             Route => (Self::goal(w), None),
         }
     }
@@ -1135,6 +1175,34 @@ impl Panel {
         draw_rectangle(p.x - half, p.y - r, 2. * half, 2. * r, INK);
         self.label(s, p, size, c, false);
     }
+    /// 안내가 말하는 버튼의 그림. 터치에서는 화면의 그 버튼도 함께 빛난다.
+    fn keycap(&self, act: usize, p: Vec2, ticks: u64) {
+        let glow = 2. + (ticks as f32 * 0.1).sin();
+        circle(p, 24., INK);
+        if act == 5 {
+            // 방향은 어느 쪽인지 글이 말한다.
+            for d in [vec2(1., 0.), vec2(0., 1.), vec2(-1., 0.), vec2(0., -1.)] {
+                let tip = p + d * 16.;
+                draw_triangle(
+                    tip,
+                    tip - d * 7. + d.perp() * 6.,
+                    tip - d * 7. - d.perp() * 6.,
+                    ICE,
+                );
+            }
+            ring(p, 23., glow, ICE);
+            return;
+        }
+        let pad = ["X", "A", "B", "RT", "Y"];
+        let keys = ["J", "Space", "K", "L", "I"];
+        let name = if self.pad { pad[act] } else { keys[act] };
+        ring(p, 23., glow, WHITE);
+        if self.touch {
+            self.small(act, p, WHITE);
+            return;
+        }
+        self.label(name, p, if name.len() > 2 { 14 } else { 22 }, WHITE, true);
+    }
     /// 거점에 닿았거나 거점에서 다시 선 직후인가.
     fn arrived(w: &World) -> bool {
         w.route.notice > 0 && w.route.room == w.route.checkpoint
@@ -1192,9 +1260,10 @@ impl Panel {
             last => SKILLS[last as usize - 1],
         };
         let (hint, key) = self.hint(w);
-        let show = !self.hide_tips && !hint.is_empty();
+        let tips = !self.hide_tips;
+        let show = tips && !hint.is_empty();
         // 거점 알림은 처마에 거는 조준점과 같은 자리다. 겨누는 동안에는 비켜 준다.
-        let arrived = show && !self.practice && Self::arrived(w) && !w.line.focus.steady();
+        let arrived = tips && !self.practice && Self::arrived(w) && !w.line.focus.steady();
         if w.fight.timer > 0 && !skill.is_empty() {
             draw_rectangle(BADGE.x, BADGE.y, BADGE.w, BADGE.h, INK);
             self.label(
@@ -1207,6 +1276,10 @@ impl Panel {
         }
         if show {
             self.caption(hint, x, 52.);
+            if let Some(act) = key {
+                let wide = self.measure(hint, 22, false).width;
+                self.keycap(act, vec2(x + wide * 0.5 + 50., 52.), w.ticks);
+            }
         }
         if arrived {
             self.pill(
@@ -1558,8 +1631,6 @@ mod tests {
     #[test]
     fn the_first_aims_say_how_to_cancel() {
         use crate::{input::Actions, tuning::Tuning, world::World};
-        let mut w = World::new(crate::scene::Scene::Explore);
-        w.player.body.x = 440.;
         let go = |w: &mut World, hook: bool, held: bool| {
             let a = Actions {
                 hook,
@@ -1570,18 +1641,90 @@ mod tests {
             w.heed(&a, 1. / 60., false);
             w.step(a, Tuning::default());
         };
-        for hang in [false, true] {
-            assert_eq!(w.line.hanging(), hang);
-            go(&mut w, true, true);
-            for _ in 0..20 {
-                go(&mut w, false, true);
+        // 회랑과, 새 탐험이 시작하는 도시.
+        for (mut w, x) in [
+            (World::new(crate::scene::Scene::Explore), 440.),
+            (World::fresh(), 24.5 * 40.),
+        ] {
+            w.player.body.x = x;
+            let room = w.route.room;
+            for hang in [false, true] {
+                assert_eq!(w.line.hanging(), hang, "{room:?}");
+                go(&mut w, true, true);
+                for _ in 0..20 {
+                    go(&mut w, false, true);
+                }
+                assert!(Panel::first_aims(&w), "{room:?} {hang}");
+                for _ in 0..60 {
+                    go(&mut w, false, false);
+                }
+                assert!(!Panel::first_aims(&w), "{room:?} {hang}");
             }
-            assert!(Panel::first_aims(&w), "{hang}");
-            for _ in 0..60 {
-                go(&mut w, false, false);
-            }
-            assert!(!Panel::first_aims(&w), "{hang}");
         }
+    }
+    /// 갈고리로 끌어온 나는 적 앞에서는 바로 베라고 하고, 그대로 하면 맞는다. 위 베기로 띄운 적은 따라 뛰라고 한다.
+    #[test]
+    fn a_reeled_foe_asks_for_the_blade_at_once() {
+        use crate::{combat::Motion, input::Actions, scene::Scene, tuning::Tuning, world::World};
+        const CUT: (&str, usize) = ("지금 공격하세요", 0);
+        const LEAP: (&str, usize) = ("점프로 따라가 공중에서 공격하세요", 1);
+        let go = |w: &mut World, n: usize, a: Actions| {
+            for i in 0..n {
+                w.step(
+                    if i == 0 { a } else { Actions::default() },
+                    Tuning::default(),
+                );
+                w.line.freeze = w.freeze;
+            }
+        };
+        let cut = |aim: i8| Actions {
+            attack: true,
+            aim,
+            ..Default::default()
+        };
+        for weapon in crate::combat::Weapon::ALL {
+            for side in [-1., 1.] {
+                for far in [90., 180., 300.] {
+                    let mut w = World::new(Scene::Flyer);
+                    w.weapon = weapon;
+                    w.player.body.x = 480.;
+                    w.enemies[0].body.x = 480. + side * far;
+                    go(&mut w, 1, Actions::default());
+                    let b = w.enemies[0].body;
+                    let to = vec2(b.mid(), b.y + b.h * 0.5) - w.line.hero.chest();
+                    let hook = Actions {
+                        hook: true,
+                        lean: to.normalize(),
+                        ..Default::default()
+                    };
+                    go(&mut w, 1, hook);
+                    let tag = format!("{weapon:?} {side} {far}");
+                    let come = (0..60).any(|_| {
+                        go(&mut w, 1, Actions::default());
+                        w.enemies[0].motion == Motion::Air
+                    });
+                    assert!(come && w.player.grounded, "{tag}");
+                    // 안내를 본 뒤 0.3초쯤에 누른 손도 맞힌다.
+                    for _ in 0..18 {
+                        assert_eq!(Panel::tip(&w, false), Some(CUT), "{tag}");
+                        go(&mut w, 1, Actions::default());
+                    }
+                    let full = w.enemies[0].hp;
+                    go(&mut w, 14, cut(0));
+                    assert!(w.enemies[0].hp < full, "{tag}");
+                }
+            }
+        }
+        let mut w = World::new(Scene::Patrol);
+        w.enemies.truncate(1);
+        w.enemies[0].body.x = w.player.body.x + 50.;
+        w.player.face = 1.;
+        let up = (0..40).any(|i| {
+            go(&mut w, 1, if i == 0 { cut(-1) } else { Actions::default() });
+            w.enemies[0].motion == Motion::Air
+        });
+        assert!(up && w.player.grounded);
+        assert_eq!(Panel::tip(&w, false), Some(LEAP));
     }
     /// 겨눈 자리가 화면 안에 있는가. 엄지를 비켜 카메라가 옆으로 가도 걸릴 곳은 보여야 한다.
     #[test]

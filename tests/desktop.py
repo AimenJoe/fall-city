@@ -29,7 +29,11 @@ with sync_playwright() as p,picture('desktop') as watch:
         page.wait_for_function("() => window.fallCityState && ("+expr+")",timeout=15000)
     def state(): return page.evaluate("window.fallCityState")
     def press(k): page.keyboard.press(k,delay=50)
-    wait("fallCityState.menu===1");press("Enter");wait("fallCityState.tick>2")
+    # A new run starts in the city. The rooms are tested from a run saved in the hall.
+    hall="v=1\nat=a\n"
+    wait("fallCityState.menu===1");page.evaluate("t=>localStorage.setItem('fallcity.dev.save',t)",hall)
+    page.reload();wait("fallCityState.menu===1");page.locator("#glcanvas").focus()
+    press("Enter");wait("fallCityState.menu===0&&fallCityState.room===2&&fallCityState.tick>2")
     for key,sign in [('ArrowUp',-1),('ArrowDown',1)]:
         page.keyboard.down(key);wait(f'fallCityState.gaze==={sign}');assert state()['grounded'];page.keyboard.up(key);wait('fallCityState.gaze===0')
     page.evaluate("padAxes[1]=-1");wait('fallCityState.gaze===-1')
@@ -119,7 +123,7 @@ with sync_playwright() as p,picture('desktop') as watch:
     print("resume with a held direction",state())
     # Damaged text falls back to a new run instead of stopping the game.
     reopen("\u0000=\nat=zz\nv=?")
-    press("Enter");wait("fallCityState.menu===0&&fallCityState.room===2&&fallCityState.flags===0")
+    press("Enter");wait("fallCityState.menu===0&&fallCityState.room===9&&fallCityState.flags===0")
     # A browser that refuses storage still lets the run go on.
     page.add_init_script("Storage.prototype.setItem=Storage.prototype.getItem=Storage.prototype.removeItem=()=>{throw new DOMException('blocked','SecurityError')}")
     page.reload();wait("fallCityState.menu===1");page.locator("#glcanvas").focus()
@@ -129,9 +133,9 @@ with sync_playwright() as p,picture('desktop') as watch:
         for (const code of ['Enter','KeyD'])
             c.dispatchEvent(new KeyboardEvent('keydown',{code,key:code==='Enter'?'Enter':'d',bubbles:true}));
     }""")
-    wait("fallCityState.menu===0 && fallCityState.room===2")
+    wait("fallCityState.menu===0 && fallCityState.room===9")
     page.keyboard.up("Enter")
-    wait("fallCityState.room===4");page.keyboard.up("d")
+    wait("fallCityState.x>300");page.keyboard.up("d")
     page.screenshot(path=str(ROOT/"tests/storage-smoke.png"))
     print("damaged and blocked storage",state())
     page.close()
@@ -139,7 +143,6 @@ with sync_playwright() as p,picture('desktop') as watch:
     page=browser.new_page(viewport={"width":960,"height":540})
     page.on("pageerror",lambda e:errors.append(str(e)))
     page.goto(f"http://127.0.0.1:{server.server_port}");wait("document.querySelector('#cover.done')&&fallCityState.menu===1")
-    before=saved()
     page.locator("#glcanvas").focus()
     # The lab is the last row, one step up from the first, and keeps the focus on return.
     def navigate(key):
@@ -152,6 +155,7 @@ with sync_playwright() as p,picture('desktop') as watch:
     navigate("Escape");wait("fallCityState.menu===1")
     navigate("Enter");wait("fallCityState.menu===5")
     navigate("Escape");wait("fallCityState.menu===1")
+    reopen(hall);wait("document.querySelector('#cover.done')");before=saved()
     page.mouse.click(150,282)
     def hook(expr):
         page.wait_for_function("() => window.fallCityHook && ("+expr+")",timeout=15000)

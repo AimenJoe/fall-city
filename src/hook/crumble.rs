@@ -23,7 +23,7 @@ const WARN: u16 = 60;
 const REACH: f32 = 40.;
 /// 이 안에 적이 있으면 싸우는 중이라 쉬는 시간을 세지 않는다.
 const FIGHT: Vec2 = vec2(240., 110.);
-/// 종과 첫 문 곁은 쉼터다. 무너지지도 울리지도 않는다.
+/// 종 곁과 배우는 거리는 쉼터다. 무너지지도 울리지도 않는다.
 const SHELTER: Vec2 = vec2(200., 160.);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum State {
@@ -110,9 +110,8 @@ impl Ruin {
             while i < all.len() {
                 let c = all[i];
                 i += 1;
-                // 첫 문을 덮은 벽이 처음 거는 사람 위로 떨어지지 않는다.
-                let gate = (c.mid() - map.start).abs();
-                firm |= gate.x < SHELTER.x && gate.y < SHELTER.y * 1.5;
+                // 배우는 거리에서는 처음 거는 사람의 돌이 떨어지지 않는다.
+                firm |= map.nursery(c.mid());
                 firm |= map.bells.iter().any(|b| {
                     let b = Cell::at(*b);
                     c.0 == b.0 && (1..=3).contains(&(c.1 - b.1))
@@ -196,7 +195,7 @@ impl Ruin {
         s.bells.iter().any(|b| {
             let d = (b.at - s.hero.at).abs();
             d.x < SHELTER.x && d.y < SHELTER.y
-        }) || (s.map.start - s.hero.at).length() < SHELTER.x
+        }) || s.map.nursery(s.hero.at + BODY * 0.5)
     }
     /// 규칙 한 틱. 몸과 줄이 움직인 뒤에 부른다. `away`는 되짚어 가는 중이라 아무것도 딛지 않는다는 뜻이고,
     /// `kept`는 되짚어 갈 자취가 지나는 네모인가를 답한다. 그 자리에는 돌이 되돌아오지 않는다.

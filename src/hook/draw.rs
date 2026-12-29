@@ -378,7 +378,9 @@ use cel::Cel;
 
 pub struct Show {
     /// 화살표가 가리킬 새 종.
-    pub goal: Option<Vec2>,
+    pub goal: Option<crate::way::Way>,
+    /// 화살표가 가리키는 각도. 모퉁이가 바뀌어도 확 돌지 않게 따라간다.
+    pub point: f32,
     clamp: Texture2D,
     cel: Cel,
     impact: Option<Star>,
@@ -615,6 +617,7 @@ impl Show {
         }
         Self {
             goal: None,
+            point: 0.,
             cel: Cel::load(),
             clamp: Texture2D::from_file_with_format(
                 include_bytes!("../../assets/hook/clamp.png"),
