@@ -382,6 +382,8 @@ fn evading_is_learned_by_getting_past_a_blow() {
             if g.learned & skill::EVADE != 0 {
                 break;
             }
+            // 버튼이 같은 쳐내기 안내가 회피 안내 앞에서 번쩍이지 않는다.
+            assert!(!g.parries(&w));
             let tells = w.enemies[0].phase == Phase::Tell;
             if tells {
                 told = told.or(Some(i));

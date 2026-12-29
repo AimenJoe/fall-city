@@ -957,7 +957,7 @@ impl Panel {
         // 첫 거리에서 배우는 동안에는 쳐내기나 못 막는 공격의 안내가 끼어들지 않는다. 회피는 누르는 버튼이 같다.
         let step = self.guide.step(w);
         let lesson = w.route.room.open() && !matches!(step, Route | Return);
-        let tip = Self::tip(w, self.guide.gleams());
+        let tip = Self::tip(w, self.guide.parries(w));
         if let Some((tip, key)) = tip.filter(|_| !lesson) {
             return (tip, Some(key));
         }
