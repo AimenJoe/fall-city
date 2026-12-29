@@ -128,6 +128,7 @@ impl Play {
         self.show.dodge(s, p.dash, p.dash_invul > 0);
         self.show.recall(s, w.echo.rewind());
         self.show.tick(s);
+        self.show.watch(&w.enemies);
         w.echo.paint(self.show.imprint(s));
     }
     /// 맞고 때린 멈춤 동안. 몸은 서 있고 불꽃과 흔들림만 흐른다.

@@ -387,6 +387,18 @@ impl Panel {
         let foot = items.iter().filter(|i| i.2).count();
         layout(self.page, items.len(), foot, self.left(), self.width)
     }
+    /// 칸의 이름과, 화면에 대한 비율로 적은 자리. 브라우저 시험만 읽는다.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub fn shown(&self) -> Vec<(&'static str, Rect)> {
+        let tall = self.width * screen_height() / screen_width().max(1.);
+        let top = (540. - tall) * 0.5;
+        let part = |r: Rect| {
+            let (x, y) = (r.x / self.width, (r.y - top) / tall);
+            Rect::new(x, y, r.w / self.width, r.h / tall)
+        };
+        let names = self.items().into_iter().map(|i| i.1);
+        names.zip(self.rows().into_iter().map(part)).collect()
+    }
     /// 첫 화면의 장면 위에 떠 있는가. 거기서 연 설정과 무기도 그렇다.
     pub fn at_title(&self) -> bool {
         match self.page {

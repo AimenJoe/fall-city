@@ -18,8 +18,12 @@ const BEAT: [(usize, f32); 4] = [(HIGH, 9.), (LEVEL, 4.), (LOW, 7.), (LEVEL, 6.)
 const CYCLE: f32 = 26.;
 /// 접고 펴는 데 드는 틱.
 const FOLD: f32 = 5.;
-/// 쏜 뒤 날개를 접은 채 밀려나 있는 틱.
-const SPENT: f32 = 8.;
+/// 쏜 뒤 날개를 접은 채 늘어져 있는 틱. 벨 틈이다. 편 날개는 맞는 자리보다 크게 나와 헛베게 한다.
+const SPENT: f32 = 24.;
+/// 몸을 돌리는 데 드는 틱. 접기 전에 끝나야 돌기와 접기가 한꺼번에 뒤집히지 않는다.
+const TURN: f32 = 6.;
+/// 쓰러져 떨어지며 사라지는 틱.
+const GONE: u8 = 16;
 
 fn beat(time: f32) -> usize {
     let mut t = time.rem_euclid(CYCLE);
@@ -32,7 +36,7 @@ fn beat(time: f32) -> usize {
     HIGH
 }
 /// 지금 자세와, 몸통 가운데에서 비킨 자리, 기울기, 가로세로 늘임. 앞이 +x다.
-fn stance(phase: Phase, age: f32, tell: f32, time: f32) -> (usize, Vec2, f32, Vec2) {
+fn stance(phase: Phase, was: Phase, age: f32, tell: f32, time: f32) -> (usize, Vec2, f32, Vec2) {
     let bob = vec2(0., (time / CYCLE * std::f32::consts::TAU).sin() * 1.6);
     match phase {
         Phase::Tell => {
@@ -47,33 +51,116 @@ fn stance(phase: Phase, age: f32, tell: f32, time: f32) -> (usize, Vec2, f32, Ve
             let k = (1. - age / 8.).clamp(0., 1.);
             (AIM, vec2(-9. * k, 0.), -0.10 * k, Vec2::ONE)
         }
-        Phase::Recover if age < SPENT => (AIM, Vec2::ZERO, 0., Vec2::ONE),
-        Phase::Recover if age < SPENT + FOLD => (LEVEL, Vec2::ZERO, 0., vec2(1., 0.8)),
+        Phase::Recover if age < SPENT => {
+            // 앞으로 숙이고 처진다. 겨누는 자세와 헷갈리지 않는다.
+            let k = (age / 8.).clamp(0., 1.);
+            (AIM, bob * k + vec2(0., 2. * k), 0.3 * k, Vec2::ONE)
+        }
+        Phase::Recover => {
+            let k = ((age - SPENT) / FOLD).clamp(0., 1.);
+            (LEVEL, bob, 0.05, vec2(1., 0.8 + 0.2 * k))
+        }
+        // 맞거나 쉰 뒤 다시 겨누기까지의 한 틱. 앞 자세를 이어 깜박이지 않는다.
+        Phase::Approach if age < 1. && was == Phase::Stagger => (HURT, Vec2::ZERO, 0., Vec2::ONE),
+        Phase::Approach if age < 1. && was == Phase::Recover => (LEVEL, bob, 0.05, Vec2::ONE),
         Phase::Stagger => {
             let k = (1. - age / 12.).clamp(0., 1.);
             (HURT, vec2(-6. * k, 0.), -0.22 * k, Vec2::ONE)
         }
-        Phase::Approach | Phase::Recover => (beat(time), bob, 0.05, Vec2::ONE),
+        Phase::Approach => (beat(time), bob, 0.05, Vec2::ONE),
+    }
+}
+/// 보는 쪽과 그때의 가로 폭. 규칙은 다음에 겨눌 때 돌아보지만, 그림은 쉬거나 맞은 끝에 미리 돈다.
+fn facing(phase: Phase, was: Phase, age: f32, face: f32, toward: f32) -> (f32, f32) {
+    let start = match phase {
+        Phase::Recover => SPENT,
+        Phase::Stagger => 12. - TURN,
+        // 규칙은 이 한 틱 뒤에야 돌아본다. 그림이 옛 쪽으로 되돌아가 보이지 않게 한다.
+        Phase::Approach if age < 1. && was != Phase::Approach => return (toward, 1.),
+        _ => return (face, 1.),
+    };
+    if face == toward || age < start {
+        return (face, 1.);
+    }
+    let k = ((age - start) / TURN).clamp(0., 1.);
+    let wide = (1. - 2. * k).abs().max(0.2);
+    (if k < 0.5 { face } else { toward }, wide)
+}
+/// 쓰러진 뒤 `t`틱의 자리, 기울기, 비치는 정도. 앞이 +x다.
+fn fall(t: f32) -> (Vec2, f32, f32) {
+    let k = (t / f32::from(GONE)).clamp(0., 1.);
+    let solid = ((1. - k) / 0.55).clamp(0., 1.);
+    (vec2(-1.2 * t, 0.16 * t * t), -0.22 - 0.9 * k, solid)
+}
+/// 규칙에는 없는, 그림만의 기억. 적마다 하나.
+#[derive(Clone, Copy)]
+pub struct Wing {
+    was: Phase,
+    now: Phase,
+    /// 쓰러진 뒤로 지난 틱.
+    gone: u8,
+}
+impl Wing {
+    /// 처음 볼 때 이미 쓰러져 있으면 다시 쓰러지지 않는다.
+    pub fn new(e: &Enemy) -> Self {
+        Self {
+            was: e.phase,
+            now: e.phase,
+            gone: if e.hp == 0 { GONE } else { 0 },
+        }
+    }
+    pub fn tick(&mut self, e: &Enemy) {
+        if e.phase != self.now {
+            (self.was, self.now) = (self.now, e.phase);
+        }
+        self.gone = if e.hp == 0 {
+            (self.gone + 1).min(GONE)
+        } else {
+            0
+        };
     }
 }
 /// `time`은 멈추면 함께 멎는 틱. 여럿이 한꺼번에 젓지 않게 부르는 쪽이 어긋나게 준다.
-pub fn draw(e: &Enemy, tint: Color, time: f32) {
+/// `target`은 바라볼 사람의 가로 자리.
+pub fn draw(e: &Enemy, wing: Wing, tint: Color, time: f32, target: f32) {
+    if e.hp == 0 && wing.gone >= GONE {
+        return;
+    }
     thread_local!(static ART: Option<(Sheet, &'static Texture2D)> = sheet::FLYER.map(|s| (s, s.load())));
     if !ART.with(|art| match art {
         Some((sheet, art)) => {
-            painted(sheet, art, e, time);
+            painted(sheet, art, e, wing, time, target);
             true
         }
         None => false,
-    }) {
+    }) && e.hp > 0
+    {
         shape(e, tint);
     }
 }
-fn painted(sheet: &Sheet, art: &Texture2D, e: &Enemy, time: f32) {
+fn painted(sheet: &Sheet, art: &Texture2D, e: &Enemy, wing: Wing, time: f32, target: f32) {
     let (age, tell) = (f32::from(e.age) + time.fract(), f32::from(e.tell_ticks()));
-    let (pose, off, turn, scale) = stance(e.phase, age, tell, time);
-    let face = if e.face < 0. { -1. } else { 1. };
     let mid = vec2(e.body.mid(), e.body.y + e.body.h * 0.5);
+    let sign = |x: f32| if x < 0. { -1. } else { 1. };
+    if e.hp == 0 {
+        let face = sign(e.face);
+        let (off, turn, solid) = fall(f32::from(wing.gone.saturating_sub(1)) + time.fract());
+        sheet.draw(
+            art,
+            Stance {
+                pose: HURT,
+                at: mid + vec2(off.x * face, off.y),
+                face,
+                turn: turn * face,
+                scale: Vec2::ONE,
+                solid,
+            },
+        );
+        return;
+    }
+    let (pose, off, turn, mut scale) = stance(e.phase, wing.was, age, tell, time);
+    let (face, wide) = facing(e.phase, wing.was, age, sign(e.face), sign(target - mid.x));
+    scale.x *= wide;
     let at = mid + vec2(off.x * face, off.y);
     sheet.draw(
         art,
@@ -83,8 +170,17 @@ fn painted(sheet: &Sheet, art: &Texture2D, e: &Enemy, time: f32) {
             face,
             turn: turn * face,
             scale,
+            solid: 1.,
         },
     );
+    if pose == AIM && e.phase == Phase::Recover {
+        // 쏘고 난 렌즈는 꺼진다. 하얀 렌즈는 겨눌 때만의 신호다.
+        let eye = vec2(sheet.eye.0 * sheet.faces * face, sheet.eye.1) * scale;
+        let eye = at + Vec2::from_angle(turn * face).rotate(eye);
+        let tilt = (turn * face).to_degrees();
+        draw_ellipse(eye.x, eye.y, 3.8, 5.4, tilt, color_u8!(74, 30, 34, 255));
+        draw_ellipse(eye.x, eye.y, 1.6, 2.4, tilt, color_u8!(24, 20, 34, 255));
+    }
     if e.phase == Phase::Tell {
         // 고리가 눈으로 조여들어 닿는 순간 쏜다.
         let left = (1. - age / tell).clamp(0., 1.);
@@ -136,11 +232,17 @@ mod tests {
     #[test]
     fn the_warning_has_a_shape_of_its_own() {
         for age in 0..36 {
-            assert_eq!(stance(Phase::Tell, age as f32, 36., 500.).0, AIM);
+            let tell = stance(Phase::Tell, Phase::Approach, age as f32, 36., 500.);
+            assert_eq!((tell.0, tell.2), (AIM, 0.));
         }
         for t in 0..200 {
-            assert_ne!(stance(Phase::Approach, 0., 36., t as f32).0, AIM);
+            assert_ne!(
+                stance(Phase::Approach, Phase::Approach, 0., 36., t as f32).0,
+                AIM
+            );
         }
+        // 쏘고 쉬는 몸도 날개를 접지만, 앞으로 숙여 겨누는 몸과 다르다.
+        assert!(stance(Phase::Recover, Phase::Attack, 10., 36., 0.).2 > 0.25);
     }
     /// 그림은 판정에서 멀어지지 않는다.
     #[test]
@@ -153,9 +255,50 @@ mod tests {
             Phase::Stagger,
         ] {
             for age in 0..60 {
-                let (_, off, turn, _) = stance(phase, age as f32, 36., age as f32);
-                assert!(off.length() < 10. && turn.abs() < 0.3);
+                let (_, off, turn, _) = stance(phase, phase, age as f32, 36., age as f32);
+                assert!(off.length() < 10. && turn.abs() <= 0.3);
             }
         }
+    }
+    /// 벨 틈의 대부분에서 날개가 접혀 있다. 편 날개는 맞는 자리 밖까지 나온다.
+    #[test]
+    fn wings_are_folded_for_most_of_the_opening() {
+        let rest = |t| stance(Phase::Recover, Phase::Attack, t as f32, 36., t as f32).0;
+        assert_eq!((0..32).filter(|&t| rest(t) == AIM).count(), 24);
+    }
+    #[test]
+    fn a_hurt_body_goes_straight_into_the_next_aim() {
+        for (was, pose) in [(Phase::Stagger, HURT), (Phase::Recover, LEVEL)] {
+            for t in 0..26 {
+                assert_eq!(stance(Phase::Approach, was, 0., 36., t as f32).0, pose);
+            }
+        }
+    }
+    /// 뒤로 돌아간 사람을 겨눌 때, 접기 전에 이미 돌아서 있다.
+    #[test]
+    fn it_has_turned_before_it_folds() {
+        let turn = |phase, was, age| facing(phase, was, age, 1., -1.);
+        let (rest, hurt) = (Phase::Recover, Phase::Stagger);
+        assert_eq!(turn(rest, Phase::Attack, 10.), (1., 1.));
+        assert!(turn(rest, Phase::Attack, SPENT + TURN * 0.5).1 < 0.3);
+        assert_eq!(turn(rest, Phase::Attack, SPENT + TURN), (-1., 1.));
+        assert_eq!(turn(hurt, rest, 12.), (-1., 1.));
+        for was in [rest, hurt] {
+            assert_eq!(turn(Phase::Approach, was, 0.), (-1., 1.));
+        }
+    }
+    #[test]
+    fn the_fallen_drop_fade_and_stay_gone() {
+        let mut e = Enemy::new(crate::enemy::Kind::Flyer, 300.);
+        let mut w = Wing::new(&e);
+        e.hp = 0;
+        w.tick(&e);
+        assert_eq!((w.gone, fall(0.).2), (1, 1.));
+        for _ in 0..40 {
+            w.tick(&e);
+        }
+        assert_eq!((w.gone, fall(f32::from(GONE)).2), (GONE, 0.));
+        assert!(fall(12.).0.y > fall(6.).0.y * 2.);
+        assert_eq!(Wing::new(&e).gone, GONE);
     }
 }
