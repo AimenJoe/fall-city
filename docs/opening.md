@@ -2,6 +2,8 @@
 
 [전반부 시나리오 · 두 칸 세탁소와 사라진 도시](story/README.md) · [인물과 사건 진행표](story/beats.md)
 
+[후반부와 결말](story/ending.md) · [복선과 사건 결산](story/payoffs.md)
+
 [월드맵 · 21곳의 경로와 재방문 설계](world/README.md)
 
 [성장 설계 원칙](decisions/0021-return-paths.md) · [개발 계획](plan.md) · [도시 생활상](design/district/README.md)
