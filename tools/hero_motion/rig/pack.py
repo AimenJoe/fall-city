@@ -117,7 +117,7 @@ def loose(cell):
 
 
 for name, n, w, h, cols in [
-    ("moves", 220, 192, 192, 11),
+    ("moves", 224, 192, 192, 11),
     ("arc", 51, 288, 224, 6),
     ("palm", 17, 288, 192, 6),
     ("followups", 41, 288, 224, 6),
@@ -134,7 +134,7 @@ for name, n, w, h, cols in [
                 if not (name == "followups" and 18 <= i <= 22)
                 else b < 2 * (h - 41) - 5
             ), (name, i, b)
-        if name == "moves" and 100 <= i < 117:
+        if name == "moves" and (100 <= i < 117 or i >= 220):
             # Pulling from the ground keeps a sole down. Two running poses hop.
             assert abs(b - 2 * (h - 41)) <= (8 if i in (108, 116) else 4), (i, b)
         if name == "moves" and 165 <= i < 172:

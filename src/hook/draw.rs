@@ -366,6 +366,8 @@ pub struct Show {
     linked: u8,
     /// 달리다 멈출 때 뒤꿈치를 박은 뒤로 지난 틱.
     halt: u8,
+    /// 땅에서 줄에 끌려 미끄러진 틱.
+    drag: u8,
     /// 앞 틱의 빠르기.
     pace: f32,
     /// 미끄러지며 돈 뒤 달려 나가기까지 웅크림을 지키는 틱.
@@ -577,6 +579,7 @@ impl Show {
             cutting: 16,
             linked: 0,
             halt: 0,
+            drag: 0,
             pace: 0.,
             skid: 0,
             dusk: 0.,
@@ -644,6 +647,7 @@ impl Show {
         self.clasp = Vec2::ZERO;
         self.threw = false;
         self.halt = 0;
+        self.drag = 0;
         self.pace = 0.;
         self.skid = 0;
         self.dusk = 0.;
@@ -1084,6 +1088,7 @@ impl Show {
             let toe = h.at + vec2(BODY.x * 0.5 + h.face * x, BODY.y - 4.);
             s.map.get(Cell::at(toe)).blocks()
         };
+        self.drag = self.wield.drag(self.drag, s);
         self.halt = if pace > self.pace
             || !h.ground
             || h.swing.is_some()
@@ -1233,6 +1238,7 @@ impl Show {
             None => self.skid.saturating_sub(1),
         };
         let heel = match self.halt {
+            _ if self.drag > 4 => Some(24.),
             1..=6 => Some(20.),
             _ => (cel::skid(s) == Some(172)).then_some(-20.),
         };
@@ -2806,8 +2812,9 @@ impl Show {
         } else {
             0.
         };
-        // 보는 쪽과 반대로 끌려가는 동안에는 뛰지 않고 버틴다.
-        let stride = (h.v.x * h.face > 0.8).then(|| self.stride_frame(s, alpha, HAUL));
+        // 보는 쪽과 반대로 끌려가거나, 달리기보다 빠르게 앞으로 끌려가는 동안에는 뛰지 않고 버틴다.
+        let runs = h.v.x * h.face > 0.8 && self.drag == 0;
+        let stride = runs.then(|| self.stride_frame(s, alpha, HAUL));
         // 던진 두 틱 동안은 무기가 돌아오는 칸을 지난다.
         let passing = self.wield.cell();
         let stride = stride.or(passing.filter(|c| *c < 117).map(|c| (c - 101) * 2));
@@ -2859,16 +2866,18 @@ impl Show {
             let foot = mix(f.was, f.at, alpha) + vec2(BODY.x * 0.5, BODY.y - f.bed());
             (foot, foot, 0., fade(WHITE, (h.down as f32 / 12.).min(1.)))
         });
+        let hold = cel::hold(s, &self.footing);
         cel::Pose {
             index,
             legs: self.legs.frame,
             turn: None,
-            hold: cel::hold(s, &self.footing),
+            hold,
             held: cel::held_cell(&self.footing)
                 .map(|c| self.wield.arm(c))
+                .or(cel::drag_cell(self.drag).filter(|_| hold == cel::Hold::Tow))
                 .or(self.aims.hung().or(passing).filter(|c| match c {
                     101..=116 => false,
-                    214..=217 => cel::hold(s, &self.footing) == cel::Hold::Reach,
+                    214..=217 => hold == cel::Hold::Reach,
                     _ => cel::hangs(s, &self.footing),
                 })),
             stride,
