@@ -20,6 +20,15 @@ base64 -w0 debug.keystore   # macOS는 base64 -i debug.keystore
 
 나온 한 줄을 Settings → Secrets and variables → Actions에 넣는다. 키 파일은 저장소에 넣지 않고 따로 보관한다.
 
+## 개발판 APK
+
+폰에서 받는 주소는 바뀌지 않는다. 까닭은 [결정 0020](decisions/0020-dev-apks.md)에 있다.
+
+- 네이티브: https://github.com/AimenJoe/fall-city/releases/download/dev/fall-city-dev.apk
+- 웹뷰: https://github.com/AimenJoe/fall-city/releases/download/dev/fall-city-dev-web.apk
+
+Android dev 워크플로가 release 갈래에서 게임이 바뀔 때 네이티브 앱을, Android web이 `android-web/`나 아이콘이 바뀔 때 웹뷰 앱을 만든다. 둘 다 에뮬레이터에서 해 보는 `tools/android/smoke.mjs`를 지나야 미리 보기 릴리스 `dev`에 올라간다. 앱을 만드는 길을 고친 PR에서는 시험만 하고 올리지 않는다. 시험한 화면은 실행의 android-dev-shots, android-web-shots 아티팩트에 남는다. 아이콘은 `python3 tools/icons/make_icons.py android`로 다시 그린다.
+
 ## 버전 올리기 = 릴리스
 
 1. release 갈래에서 Cargo.toml의 version과 version_code를 올리고 docs/releases/v버전.md를 쓴다. 이 파일이 Release 본문이 된다.

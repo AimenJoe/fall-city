@@ -1,0 +1,96 @@
+name: Android dev
+# 네이티브 개발판 APK. release 갈래에 게임이 바뀔 때마다 빌드하고, 에뮬레이터에서 켜 본 뒤 미리 보기 릴리스 dev에 갈아 끼운다.
+# 정식 APK는 native.yml이 따로 만든다. docs/decisions/0020-dev-apks.md
+on:
+  push:
+    branches: ['release/**']
+    paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'third_party/**'
+      - 'android/**'
+      - '.cargo/**'
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - 'tools/android/**'
+      - .github/workflows/android-dev.yml
+  # 갈래에서는 앱을 만드는 길이 바뀔 때만 시험하고 올리지 않는다.
+  pull_request:
+    paths:
+      - 'third_party/**'
+      - 'android/**'
+      - 'tools/android/**'
+      - .github/workflows/android-dev.yml
+permissions:
+  contents: read
+concurrency:
+  group: android-dev-${{ github.event_name == 'push' && 'publish' || github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_QUAD_APK_REV: d411c8fe1c08339e46d7dc6b40ac04ea5e3a01b6
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - name: Install signing key
+        if: github.event_name == 'push'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: bash tools/android/signing_key.sh
+      - id: quad
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/cargo-quad-apk
+          key: cargo-quad-apk-${{ runner.os }}-${{ env.CARGO_QUAD_APK_REV }}
+      - if: steps.quad.outputs.cache-hit != 'true'
+        run: cargo install --locked --git https://github.com/not-fl3/cargo-quad-apk --rev "$CARGO_QUAD_APK_REV"
+      - run: |
+          rustup target add aarch64-linux-android
+          bash tools/android/native_dev_apk.sh dev/fall-city-dev.apk
+          zip -qj dev/fall-city-dev-licenses.zip assets/LICENSES.md assets/type/*txt third_party/miniquad/LICENSE*
+      - uses: actions/upload-artifact@v7
+        with: {name: fall-city-dev, path: dev, if-no-files-found: error}
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v6
+        with: {node-version: 24}
+      - uses: actions/download-artifact@v7
+        with: {name: fall-city-dev, path: dev}
+      - run: bash tools/android/kvm.sh
+      # API 31의 x86_64 그림은 arm64 앱을 번역해 돌린다.
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 31
+          arch: x86_64
+          target: google_apis
+          profile: Galaxy Nexus
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: node tools/android/smoke.mjs native dev/fall-city-dev.apk shots
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: android-dev-shots, path: shots, if-no-files-found: ignore}
+  publish:
+    needs: smoke
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v7
+        with: {name: fall-city-dev, path: dev}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          MOVE: 1
+        run: bash tools/android/publish_dev.sh dev/*
