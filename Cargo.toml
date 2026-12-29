@@ -1,6 +1,6 @@
 [package]
 name = "fall_city"
-version = "0.1.9"
+version = "0.2.0"
 edition = "2021"
 publish = false
 
@@ -31,7 +31,7 @@ target_sdk_version = 36
 min_sdk_version = 26
 build_targets = ["aarch64-linux-android"]
 fullscreen = true
-version_code = 2
+version_code = 3
 [package.metadata.android.activity_attributes]
 "android:screenOrientation" = "sensorLandscape"
 "android:exported" = "true"
