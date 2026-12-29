@@ -89,7 +89,8 @@ pub fn frame(f: Frame) {
         }
     }
     set_camera(&screen);
-    panel.draw(world);
+    let aimed = mark.map(|seen| on_panel(&f, seen, world.line.aim().at));
+    panel.draw(world, aimed);
     if let Some(seen) = mark {
         look_at(seen);
         show.sight(&world.line, alpha, seen);

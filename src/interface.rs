@@ -1123,7 +1123,7 @@ impl Panel {
             diamond(x, p.y, 7., if k < n { WHITE } else { DARKGRAY });
         }
     }
-    fn hud(&self, w: &World) {
+    fn hud(&self, w: &World, aimed: Option<Vec2>) {
         let width = self.width;
         let v = vec2(80., 61.);
         circle(v, 36., INK);
@@ -1234,7 +1234,10 @@ impl Panel {
             if act == 3 {
                 Self::marks(w, p + vec2(0., r + 13.), 22.);
             }
-            if show && (key == Some(act) || act == DODGE && Self::first_aims(w)) {
+            // 버튼 위에 겨눈 자리의 집중 고리가 얹히면 빛을 거둔다. 고리 둘이 겹치면 둘 다 안 읽힌다.
+            let bare = aimed.is_none_or(|at| (at - p).length() > r + 14.);
+            let lit = key == Some(act) || act == DODGE && Self::first_aims(w);
+            if show && lit && bare {
                 ring(p, r - 2., 2. + pulse * 3., WHITE);
             }
             if act == 2 && w.player.cooldown > 0 {
@@ -1255,7 +1258,8 @@ impl Panel {
         let push = self.stick.map_or(0., |(_, _, d)| axis(d.x));
         w.player.way(push, Default::default()).1
     }
-    pub fn draw(&self, w: &World) {
+    /// `aimed`는 버튼 밑에 드는 조준 표시가 화면에 놓인 자리.
+    pub fn draw(&self, w: &World, aimed: Option<Vec2>) {
         if screen_height() > screen_width() {
             draw_rectangle(0., -3000., self.width, 6540., color_u8!(5, 18, 29, 243));
             let pane = signs::turned(self.width, &self.loom());
@@ -1270,7 +1274,7 @@ impl Panel {
             }
             return;
         }
-        self.screen(w);
+        self.screen(w, aimed);
         if let Some(s) = &self.signs(w).warning {
             // 메뉴에서는 제목 위에 잠깐 얹힌다. 뒤의 글이 비치지 않게 한 겹 더 어둡게.
             let r = s.plate;
@@ -1281,9 +1285,9 @@ impl Panel {
             draw_rectangle_lines(r.x, r.y, r.w, r.h, 2., LILAC);
         }
     }
-    fn screen(&self, w: &World) {
+    fn screen(&self, w: &World, aimed: Option<Vec2>) {
         if self.page == Play {
-            self.hud(w);
+            self.hud(w, aimed);
             self.after();
         } else {
             self.menu(w);
