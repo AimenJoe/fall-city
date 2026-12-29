@@ -24,6 +24,8 @@ mod city_tests;
 #[cfg(test)]
 mod focus_tests;
 #[cfg(test)]
+mod open_tests;
+#[cfg(test)]
 mod pilot;
 #[cfg(test)]
 mod tests;
@@ -31,7 +33,7 @@ use crate::tuning::HOOK as T;
 use focus::Focus;
 use foe::{Foe, Kind, Mood};
 use macroquad::math::{vec2, Vec2};
-use map::{Cell, Map, Tile, TILE};
+pub use map::{Cell, Map, Tile, TILE};
 use shot::Shot;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Input {

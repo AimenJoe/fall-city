@@ -21,6 +21,7 @@ pub enum Scene {
     Footwork,
     EchoGate,
     Training,
+    City,
 }
 pub struct Spec {
     pub room: Room,
@@ -49,7 +50,7 @@ const fn bout(foes: &'static [(Kind, f32)]) -> Spec {
 }
 impl Scene {
     #[cfg(any(test, feature = "dev"))]
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Dummy,
         Self::Patrol,
         Self::Leaper,
@@ -61,8 +62,9 @@ impl Scene {
         Self::Footwork,
         Self::EchoGate,
         Self::Training,
+        Self::City,
     ];
-    /// 연습실 목록과 Q, E로 고르는 장면 수. 마지막 연습은 첫 화면에서만 연다.
+    /// 연습실 목록과 Q, E로 고르는 장면 수. 뒤의 연습과 도시는 첫 화면과 회랑에서 연다.
     #[cfg(feature = "dev")]
     const PICKS: usize = 10;
     pub const fn spec(self) -> Spec {
@@ -92,6 +94,10 @@ impl Scene {
             Self::EchoGate => Spec {
                 room: Room::F,
                 start: Some(BELFRY_DOOR),
+                ..PLAIN
+            },
+            Self::City => Spec {
+                room: Room::City,
                 ..PLAIN
             },
             // 첫 안내를 읽는 동안은 닿지 않게 멀리서 걸어온다.
@@ -129,5 +135,6 @@ mod tests {
         }
         assert_eq!(Scene::Explore as u8, 7);
         assert_eq!(Scene::Training as u8, 10);
+        assert_eq!(Scene::City as u8, 11);
     }
 }

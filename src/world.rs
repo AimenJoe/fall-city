@@ -48,7 +48,7 @@ impl World {
         if let Some(x) = spec.start {
             player.body.x = x;
         }
-        Self {
+        let mut w = Self {
             line: crate::hook::Stage::street(),
             route: crate::route::Route::new(spec.room),
             visited: if scene == Scene::Explore {
@@ -69,7 +69,11 @@ impl World {
             weapon: Default::default(),
             fight: Default::default(),
             training: scene == Scene::Training,
+        };
+        if spec.room.open() {
+            w.enter(spec.room, 0.);
         }
+        w
     }
     /// 몸에서 그 아래 첫 바닥이나 발판까지의 높이. 가로줄은 지나 떨어진다. 바닥이 없으면 끝없이 깊다.
     fn drop(&self) -> f32 {
@@ -184,11 +188,11 @@ impl World {
             && self.player.grounded
             && self.player.dash == 0
             && !a.dodge
-            && self.route.ledge().is_some_and(|s| {
+            && (self.route.ledge().is_some_and(|s| {
                 self.player.body.bottom() == s.y
                     && self.player.body.right() > s.x
                     && self.player.body.x < s.right()
-            })
+            }) || self.route.ground(&self.line.map).thin(&self.player.body))
         {
             self.player.drop_through();
             a.jump = false;
@@ -200,7 +204,7 @@ impl World {
         self.grip(&mut a);
         self.chase(&mut a, t);
         let before = self.player.body.bottom();
-        self.player.tick(a, t, self.route.solids());
+        self.player.tick(a, t, self.route.ground(&self.line.map));
         self.turn_to_foe(t);
         if self.route.active() {
             self.surface(t, before);

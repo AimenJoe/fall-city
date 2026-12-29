@@ -1,4 +1,5 @@
-use crate::collision::{move_body, Aabb};
+use crate::{collision::Aabb, ground::Ground};
+use macroquad::math::vec2;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Dummy,
@@ -140,6 +141,8 @@ pub struct Enemy {
     pub target: f32,
     pub vx: f32,
     pub vy: f32,
+    /// 마지막으로 발을 디딘 높이. 뛰어올라 찍는 자리를 여기에 그린다.
+    pub floor: f32,
     cycle: u8,
     pub motion: crate::combat::Motion,
 }
@@ -165,9 +168,18 @@ impl Enemy {
             target: x,
             vx: 0.,
             vy: 0.,
+            floor: spec.foot,
             cycle: 0,
             motion: Default::default(),
         }
+    }
+    /// 발을 `foot`에 놓고 선다.
+    pub fn at(kind: Kind, foot: macroquad::math::Vec2) -> Self {
+        let mut e = Self::new(kind, foot.x);
+        e.body.x -= e.body.w * 0.5;
+        e.body.y = foot.y - e.body.h;
+        e.floor = foot.y;
+        e
     }
     pub fn squad(foes: &[(Kind, f32)]) -> Vec<Self> {
         foes.iter().map(|&(kind, x)| Self::new(kind, x)).collect()
@@ -238,9 +250,14 @@ impl Enemy {
             Pattern::Leap => Some(self.body),
             Pattern::Shot => None,
             Pattern::Rush => Some(self.body),
-            Pattern::Slam if self.age >= 20 && (self.body.bottom() - 480.).abs() < 0.01 => Some(
-                Aabb::new(self.body.mid() - 84., self.body.bottom() - 22., 168., 22.),
-            ),
+            Pattern::Slam if self.age >= 20 && (self.body.bottom() - self.floor).abs() < 0.01 => {
+                Some(Aabb::new(
+                    self.body.mid() - 84.,
+                    self.body.bottom() - 22.,
+                    168.,
+                    22.,
+                ))
+            }
             Pattern::Double if self.age < 7 || (self.age >= 17 && self.age < 25) => {
                 Some(self.forward(92., 57.))
             }
@@ -264,8 +281,8 @@ impl Enemy {
                 260.,
                 self.body.h,
             ),
-            Pattern::Leap => Aabb::new(self.target - 45., 448., 90., 32.),
-            Pattern::Slam => Aabb::new(self.target - 84., 458., 168., 22.),
+            Pattern::Leap => Aabb::new(self.target - 45., self.floor - 32., 90., 32.),
+            Pattern::Slam => Aabb::new(self.target - 84., self.floor - 22., 168., 22.),
             Pattern::Shot => Aabb::new(
                 if self.face > 0. {
                     self.body.mid()
@@ -278,7 +295,15 @@ impl Enemy {
             ),
         })
     }
-    pub fn tick(&mut self, player: Aabb, terrain: &[Aabb]) -> Option<Projectile> {
+    /// 사람이 보이지 않으면 제자리에서 느리게 오간다.
+    fn stroll(&mut self, ground: &dyn Ground) {
+        if self.vx == 0. && self.age > 40 || ground.brink(&self.body, self.face) {
+            self.face = -self.face;
+            self.age = 0;
+        }
+        self.vx = self.face * self.kind.spec().walk * 0.4;
+    }
+    pub fn tick(&mut self, player: Aabb, ground: &dyn Ground) -> Option<Projectile> {
         if self.hp == 0 || self.kind == Kind::Dummy {
             return None;
         }
@@ -286,6 +311,7 @@ impl Enemy {
         let mut shot = None;
         let distance = player.mid() - self.body.mid();
         match self.phase {
+            Phase::Approach if !ground.notices(&self.body, &player) => self.stroll(ground),
             Phase::Approach => {
                 self.face = if distance >= 0. { 1. } else { -1. };
                 let spec = self.kind.spec();
@@ -297,8 +323,9 @@ impl Enemy {
                         Pattern::Leap => 168.,
                         _ => 960.,
                     };
+                    let (left, right) = ground.span();
                     self.target = (self.body.mid() + distance.clamp(-limit, limit))
-                        .clamp(self.body.w * 0.5, 960. - self.body.w * 0.5);
+                        .clamp(left + self.body.w * 0.5, right - self.body.w * 0.5);
                     self.enter(Phase::Tell);
                     self.vx = 0.;
                 }
@@ -365,9 +392,16 @@ impl Enemy {
         } else {
             self.vy = 0.;
         }
-        let hit = move_body(&mut self.body, self.vx, self.vy, terrain);
+        // 걷거나 달리는 발은 벼랑 앞에서 멈춘다. 뛰어오른 몸은 떨어질 수 있다.
+        if self.vy > 0. && ground.stands(&self.body) && ground.brink(&self.body, self.vx.signum()) {
+            self.vx = 0.;
+        }
+        let hit = ground.carry(&mut self.body, vec2(self.vx, self.vy));
         if hit.0 {
             self.vx = 0.;
+        }
+        if hit.2 {
+            self.floor = self.body.bottom();
         }
         if hit.1 {
             self.vy = 0.;
