@@ -204,6 +204,9 @@ async fn main() {
             acc -= 1. / 60.;
         }
         hook.show.touch = panel.touch;
+        if paused {
+            hook.show.unsight();
+        }
         let alpha = world.alpha(acc * 60.);
         let t = world.weapon.tune(t);
         if real {
