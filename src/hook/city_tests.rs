@@ -154,7 +154,8 @@ fn a_shot_in_the_air_slows_with_everything_else() {
 #[test]
 fn no_stop_ever_leaves_the_street_slow() {
     let (mut stops, mut slowed) = (0, 0);
-    for seed in 0..240u32 {
+    // 잔상을 되감는 동안에는 맞지도 때리지도 않아 판마다 멈춤이 조금 적다. 그만큼 판을 더 돌린다.
+    for seed in 0..272u32 {
         let mut d = Dice(seed * 7919 + 13);
         let mut l = Live::new([0, 1, 2, 3, 4, 5, 7, 10][seed as usize % 8]);
         let (mut stick, mut free, mut held) = (Vec2::ZERO, 0, 0);
