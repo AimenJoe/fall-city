@@ -287,3 +287,93 @@ fn the_sky_road_goes_both_ways() {
         assert!(t[t.len() - 1] < 45.);
     }
 }
+/// 앞쪽 비스듬한 위의 가장 먼 데를 골라 거는 손이 틈 하나를 건너는 때(초).
+fn cross(base: &Stage, from: i32, to: i32, seed: u32) -> Option<f32> {
+    let face = if to > from { 1. } else { -1. };
+    let mut d = Dice(seed * 7919 + 13);
+    let mut s = base.clone();
+    s.foes.clear();
+    let c = from - (seed % 4) as i32 * face as i32;
+    let y = (1..30)
+        .find(|&y| {
+            matches!(
+                s.map.get(Cell(c, y)),
+                Tile::Stone | Tile::Plank | Tile::Brick
+            )
+        })
+        .unwrap();
+    s.hero = Hero::new(vec2(c as f32 + 0.5, y as f32) * TILE);
+    let (mut left, mut tilt) = (0, 45f32);
+    let (mut stall, mut last) = (false, s.hero.at);
+    for n in 0..60 * 15 {
+        if (s.hero.at.x - to as f32 * TILE) * face > 0. {
+            return Some(n as f32 / 60.);
+        }
+        if s.hero.at.y > 18. * TILE {
+            break;
+        }
+        // 1초 동안 제자리면 놓고 위쪽으로 다시 건다.
+        if n % 60 == 59 {
+            stall = (s.hero.at - last).length() < 60.;
+            last = s.hero.at;
+        }
+        let calm = (s.rope == Rope::Idle || stall) && s.hero.v.y > -3.;
+        let press = calm && left == 0 && n % 6 == 0 && {
+            let mut best = (40., 0.);
+            for k in 0..7 {
+                let t = 12. + 12. * k as f32 + 8. * d.unit();
+                let r = t.to_radians();
+                s.stick = vec2(face * r.cos(), -r.sin());
+                let aim = s.aim();
+                let to = aim.at - s.hero.chest();
+                let far = if stall {
+                    -to.y
+                } else if to.length() < 120. {
+                    0.
+                } else {
+                    to.x * face
+                };
+                if aim.mark != Mark::Empty && far > best.0 && aim.at.y < 15. * TILE {
+                    best = (far, t);
+                }
+            }
+            if best.1 > 0. {
+                tilt = best.1;
+            }
+            best.1 > 0.
+        };
+        if press {
+            left = 30;
+            stall = false;
+        }
+        let r = tilt.to_radians();
+        let a = Input {
+            stick: vec2(face * r.cos(), -r.sin()),
+            hook: press,
+            hook_held: left > 24,
+            jump: s.hero.ground && n % 40 == 20,
+            jump_held: true,
+            attack: false,
+        };
+        left = i32::max(left - 1, 0);
+        s.step(a);
+        s.events.clear();
+    }
+    None
+}
+/// 하늘 길의 틈마다, 앞만 보고 거는 손도 양쪽으로 건넌다.
+#[test]
+fn a_plain_hand_crosses_every_sky_gap() {
+    let base = Stage::with(CITY);
+    for (a, b) in [(79, 107), (110, 131), (134, 159)] {
+        for (from, to) in [(a, b), (b, a)] {
+            let ok: Vec<f32> = (0..60).filter_map(|k| cross(&base, from, to, k)).collect();
+            println!(
+                "가로 {from}에서 {to}까지: {}/60, {:.1}초",
+                ok.len(),
+                middle(ok.clone())
+            );
+            assert!(ok.len() >= 30);
+        }
+    }
+}
