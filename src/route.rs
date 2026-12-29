@@ -2,6 +2,8 @@ use crate::{
     collision::Aabb,
     combat::Weapon,
     enemy::{Enemy, Kind},
+    ground::Ground,
+    hook::Map,
     input::Actions,
     player::Player,
     tuning::Tuning,
@@ -183,7 +185,8 @@ impl Route {
             ..Self::default()
         }
     }
-    pub fn solids(&self) -> &'static [Aabb] {
+    /// 이 방의 땅.
+    pub fn ground<'a>(&self, _: &'a Map) -> &'a dyn Ground {
         if self.room == F && !self.gate && self.chime == 0 {
             &GATED
         } else {

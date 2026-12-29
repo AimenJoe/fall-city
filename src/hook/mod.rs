@@ -29,7 +29,8 @@ use crate::tuning::HOOK as T;
 use focus::Focus;
 use foe::{Foe, Kind, Mood};
 use macroquad::math::{vec2, Vec2};
-use map::{Cell, Map, Tile, TILE};
+pub use map::Map;
+use map::{Cell, Tile, TILE};
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Input {
     /// 스틱. 오른쪽과 아래가 양수.

@@ -1,8 +1,4 @@
-use crate::{
-    collision::{move_body, Aabb},
-    input::Actions,
-    tuning::Tuning,
-};
+use crate::{collision::Aabb, ground::Ground, input::Actions, tuning::Tuning};
 #[derive(Clone, Debug)]
 pub struct Player {
     pub chain: u8,
@@ -142,7 +138,7 @@ impl Player {
         self.dash = 0;
         true
     }
-    pub fn tick(&mut self, a: Actions, t: Tuning, terrain: &[Aabb]) {
+    pub fn tick(&mut self, a: Actions, t: Tuning, ground: &dyn Ground) {
         if a.vertical != self.look_ticks.signum() {
             self.look_ticks = 0;
         }
@@ -310,12 +306,16 @@ impl Player {
             };
             self.vy = (self.vy + g).min(18.);
         }
-        self.vy = self.vy.max(84. - self.body.y);
+        self.vy = self.vy.max(ground.top() - self.body.y);
         self.impact = self.vy;
         if self.vy >= 0. {
             self.rising = false;
         }
-        let hit = move_body(&mut self.body, self.vx, self.vy, terrain);
+        let hit = ground.walk(
+            &mut self.body,
+            macroquad::math::vec2(self.vx, self.vy),
+            self.tethered,
+        );
         if hit.0 {
             self.vx = 0.;
         }

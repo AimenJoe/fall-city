@@ -18,13 +18,16 @@ impl Play {
             self.show.reset(s);
         }
         let h = &s.hero;
+        // 앞 틱에 바닥을 딛고 있었는가.
+        let was = crate::collision::Aabb::new(h.was.x + 1., h.was.y + 14., 28., 48.);
+        let stood = w.route.ground(&s.map).stands(&was);
         let feet = h.at + macroquad::math::vec2(15., 62.);
         // 되짚어 가는 것은 뛰거나 내려앉는 것이 아니다.
         let rewinding = w.echo.rewind().is_some();
         if !rewinding && h.ground && h.was.y < h.at.y {
             s.events.push(Event::Land(feet, w.player.impact));
         }
-        if !rewinding && !h.ground && h.was.y > h.at.y && h.was.y == 418. {
+        if !rewinding && !h.ground && h.was.y > h.at.y && stood {
             s.events.push(Event::Jump(feet));
         }
         if w.player.attack_age == Some(0) {

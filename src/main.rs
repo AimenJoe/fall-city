@@ -7,6 +7,7 @@ use interface::Page;
 mod collision;
 mod echo;
 mod enemy;
+mod ground;
 mod hook;
 mod input;
 #[cfg(feature = "dev")]

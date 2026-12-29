@@ -152,7 +152,7 @@ impl World {
         self.tether(&mut a);
         self.grip(&mut a);
         let before = self.player.body.bottom();
-        self.player.tick(a, t, self.route.solids());
+        self.player.tick(a, t, self.route.ground(&self.line.map));
         if self.route.active() {
             self.surface(t, before);
         }

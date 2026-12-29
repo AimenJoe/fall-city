@@ -45,6 +45,7 @@ impl Stage {
                 },
             );
         }
+        let ground = route.ground(&self.map);
         self.foes.truncate(enemies.len());
         for (i, e) in enemies.iter().enumerate() {
             let foot = vec2(e.body.mid(), e.body.bottom());
@@ -58,7 +59,7 @@ impl Stage {
             f.at = foot - f.size() * vec2(0.5, 1.);
             f.face = e.face;
             f.v = vec2(e.vx, e.vy);
-            f.ground = e.body.bottom() >= 480.;
+            f.ground = ground.stands(&e.body);
             f.age = e.age.into();
             f.mood = if e.hp == 0
                 || matches!(
@@ -225,14 +226,17 @@ impl World {
             self.freeze = self.freeze.max(std::mem::take(&mut s.freeze));
         }
         p.tethered = s.hanging();
+        let ground = self.route.ground(&s.map);
         for (i, e) in self.enemies.iter_mut().enumerate() {
             let f = &s.foes[i];
             if matches!(s.rope, Rope::Yank { foe, .. } if foe == i) {
                 if e.motion != Motion::Pulled {
                     e.send(Motion::Pulled, 0., 0.);
                 }
-                e.body.x = (f.mid().x - e.body.w / 2.).clamp(0., 960. - e.body.w);
-                e.body.y = (f.at.y + f.size().y).min(480.) - e.body.h;
+                let (left, right) = ground.span();
+                e.body.x = (f.mid().x - e.body.w / 2.).clamp(left, right - e.body.w);
+                e.body.y = f.at.y + f.size().y - e.body.h;
+                ground.settle(&mut e.body, &p.body);
             } else if e.motion == Motion::Pulled {
                 if s.hero.holding == Some(i) {
                     e.send(Motion::Held, 0., 0.);
