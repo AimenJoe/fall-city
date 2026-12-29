@@ -261,10 +261,17 @@ mod tests {
             ..Default::default()
         }
     }
+    /// 앞 위로 겨눠 톡 친다.
+    fn fire_up() -> Actions {
+        Actions {
+            lean: vec2(0.72, -0.69),
+            ..fire()
+        }
+    }
     #[test]
     fn first_room_swing_release_and_exit() {
         let mut w = World::new(Scene::Explore);
-        tick(&mut w, fire());
+        tick(&mut w, fire_up());
         for _ in 0..25 {
             tick(&mut w, Default::default());
         }
@@ -324,7 +331,7 @@ mod tests {
     #[test]
     fn airborne_cut_and_dodge_breakout() {
         let mut w = World::new(Scene::Explore);
-        tick(&mut w, fire());
+        tick(&mut w, fire_up());
         for _ in 0..23 {
             tick(&mut w, Default::default());
         }

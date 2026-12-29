@@ -147,7 +147,7 @@ fn the_shot_follows_the_mark_even_when_both_thumbs_lift() {
         };
         assert!((aim.at - mark.at).length() < 24., "{lift} {aim:?} {mark:?}");
     }
-    // 오래 놓고 있으면 앞 위로 돌아온다.
+    // 오래 놓고 있으면 보는 쪽으로 돌아온다.
     let mut l = hung();
     l.frame(up(10., -1.), Some(60), false);
     l.wait(20, up(10., -1.));
@@ -192,21 +192,21 @@ fn a_broken_press_is_dropped_without_a_shot() {
 #[test]
 fn ground_fills_focus_and_a_new_hook_in_the_air_gives_half() {
     let mut l = Live::new(Stage::with(&hall(60, 12, "....P")));
-    l.frame(Vec2::ZERO, Some(150), false);
-    l.wait(148, Vec2::ZERO);
+    l.frame(up(45., 1.), Some(150), false);
+    l.wait(148, up(45., 1.));
     // 땅에 선 채 눌러도 끝없이 느려지지 않는다.
     assert_eq!((l.s.focus.share(1.), l.s.pace()), (0., 1.));
     // 놓으면 줄에 끌려 뜨고, 걸린 몫만 찬다.
     l.s.hero.at.y -= 60.;
     l.s.hero.ground = false;
-    l.wait(16, Vec2::ZERO);
+    l.wait(16, up(45., 1.));
     assert!(l.s.hanging() && !l.s.hero.ground);
     assert_eq!(l.s.focus.share(1.), T.regain);
     let mut s = Stage::with(&hall(60, 12, "....P"));
     s.focus = Focus::default();
     let mut l = Live::new(s);
-    l.frame(Vec2::ZERO, Some(30), false);
-    l.wait(32, Vec2::ZERO);
+    l.frame(up(45., 1.), Some(30), false);
+    l.wait(32, up(45., 1.));
     assert!(l.s.focus.share(1.) == 1. || !l.s.hero.ground);
 }
 #[test]

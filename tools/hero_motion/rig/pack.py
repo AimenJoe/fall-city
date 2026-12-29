@@ -81,6 +81,8 @@ for name in ("neck", "cutneck", "comboneck"):
 for name in ("grip", "cutgrip", "combogrip"):
     value = json.dumps(cloth[name])
     rs += f"#[rustfmt::skip]\npub(super) const {name.upper()}: [[i16; 4]; {len(cloth[name])}] = {value};\n"
+# The right glove of the cells that hold a hook out from the rope.
+rs += f"#[rustfmt::skip]\npub(super) const GLOVE: [[f32; 2]; {len(cloth['glove'])}] = {json.dumps(cloth['glove'])};\n"
 # Where the light of the three ground cuts runs.
 sweep = json.loads(measured.with_name("sweep.json").read_text())
 rs += f"#[rustfmt::skip]\npub(super) const SWEEP: [[[f32; 3]; {len(sweep[0])}]; 3] = {json.dumps(sweep)};\n"
@@ -115,7 +117,7 @@ def loose(cell):
 
 
 for name, n, w, h, cols in [
-    ("moves", 205, 192, 192, 10),
+    ("moves", 220, 192, 192, 11),
     ("arc", 51, 288, 224, 6),
     ("palm", 17, 288, 192, 6),
     ("followups", 41, 288, 224, 6),

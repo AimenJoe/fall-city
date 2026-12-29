@@ -179,6 +179,8 @@ async fn main() {
             world.step(latch.take(), t);
             if tick != world.ticks {
                 hook.tick(&mut world, panel.quiet);
+            } else {
+                hook.still(&mut world);
             }
             panel.guide.observe(&world);
             acc -= 1. / 60.;
