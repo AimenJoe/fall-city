@@ -83,6 +83,7 @@ async fn main() {
         let old = panel.page;
         panel.resume = saves.resume_room();
         panel.town.here = world.route.room.open();
+        panel.town.next = hook.show.goal.map(|g| g.bell);
         panel.teaching = panel.guide.teaching(&world);
         panel.poll(&mut a, &mut ui);
         // 손가락이 끊기거나 화면을 벗어나면 갈고리를 쏘지 않고 거둔다.

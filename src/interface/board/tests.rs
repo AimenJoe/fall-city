@@ -215,6 +215,7 @@ pub fn every(screen: (f32, f32, f32), words: &'static Words) -> Vec<Facts> {
                         f.news.rung = 16;
                         f.news.share = 100;
                         f.news.towns = [much; 6];
+                        f.news.next = much.then_some(2);
                         f.items.push((Go::Near, words.zoom_in, false));
                     }
                     End => {
