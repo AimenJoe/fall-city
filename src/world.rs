@@ -1,8 +1,9 @@
 use crate::{
     collision::Aabb,
-    enemy::{Enemy, Kind, Projectile},
+    enemy::{Enemy, Projectile},
     input::Actions,
     player::Player,
+    scene::Scene,
     tuning::Tuning,
 };
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,19 +19,6 @@ pub const TERRAIN: [Aabb; 3] = [
     Aabb::new(0., 480., 960., 60.),
     Aabb::new(-20., 0., 20., 540.),
     Aabb::new(960., 0., 20., 540.),
-];
-#[cfg(feature = "dev")]
-pub const SCENARIOS: [&str; 10] = [
-    "Dummy: attack rhythm",
-    "Patrol: read and punish",
-    "Leaper: reposition",
-    "Flyer: aerial combat",
-    "Gatekeeper: boss",
-    "Mixed encounter",
-    "Rebound / test shaft",
-    "Return loop",
-    "Footwork",
-    "Echo gate",
 ];
 pub struct World {
     pub line: crate::hook::Stage,
@@ -49,41 +37,26 @@ pub struct World {
     pub cleared: bool,
     pub weapon: crate::combat::Weapon,
     pub fight: crate::combat::Fight,
-    pub extras: bool,
     pub training: bool,
 }
 impl World {
-    pub fn new(s: usize) -> Self {
-        let kinds: &[(Kind, f32)] = match s {
-            6..=9 => &[],
-            // 첫 안내를 읽는 동안은 닿지 않게 멀리서 걸어온다.
-            10 => &[
-                (Kind::Patrol, 552.),
-                (Kind::Patrol, 770.),
-                (Kind::Flyer, 720.),
-            ],
-            0 => &[(Kind::Dummy, 310.)],
-            1 => &[(Kind::Patrol, 550.)],
-            2 => &[(Kind::Leaper, 550.)],
-            3 => &[(Kind::Flyer, 580.)],
-            4 => &[(Kind::Boss, 640.)],
-            _ => &[
-                (Kind::Patrol, 480.),
-                (Kind::Leaper, 720.),
-                (Kind::Flyer, 820.),
-            ],
-        };
+    pub fn new(scene: Scene) -> Self {
+        let spec = scene.spec();
         let mut player = Player::new();
-        if s == 9 {
-            player.body.x = crate::route::BELFRY_DOOR;
+        if let Some(x) = spec.start {
+            player.body.x = x;
         }
         Self {
             line: crate::hook::Stage::street(),
-            route: crate::route::Route::new(s),
-            visited: if s == 7 { 4 } else { 0 },
+            route: crate::route::Route::new(spec.room),
+            visited: if scene == Scene::Explore {
+                1 << spec.room as u16
+            } else {
+                0
+            },
             echo: Default::default(),
             player,
-            enemies: kinds.iter().map(|(k, x)| Enemy::new(*k, *x)).collect(),
+            enemies: Enemy::squad(spec.foes),
             projectiles: vec![],
             freeze: 0,
             halted: false,
@@ -93,8 +66,7 @@ impl World {
             cleared: false,
             weapon: Default::default(),
             fight: Default::default(),
-            extras: true,
-            training: s == 10,
+            training: scene == Scene::Training,
         }
     }
     pub fn step(&mut self, a: Actions, t: Tuning) {
@@ -193,7 +165,7 @@ mod tests {
     use crate::enemy::{Pattern, Phase};
     #[test]
     fn attack_id_hits_enemy_only_once() {
-        let mut w = World::new(0);
+        let mut w = World::new(Scene::Dummy);
         let t = Tuning::default();
         w.player.body.x = 275.;
         w.step(
@@ -212,7 +184,7 @@ mod tests {
     #[test]
     fn patrol_reaches_someone_who_stands_still() {
         for i in 0..90 {
-            let mut w = World::new(1);
+            let mut w = World::new(Scene::Patrol);
             w.player.body.x = i as f32 * 4.;
             w.enemies[0].body.x = 560. + (i % 7) as f32 * 0.37;
             for _ in 0..600 {
@@ -224,7 +196,7 @@ mod tests {
     /// 연습을 시작하고 3초는 가만히 안내를 읽어도 맞지 않는다.
     #[test]
     fn training_leaves_time_to_read() {
-        let mut w = World::new(10);
+        let mut w = World::new(Scene::Training);
         for i in 0..180 {
             w.step(Actions::default(), Tuning::default());
             assert_eq!(w.player.hp, 6, "{i}");
@@ -236,7 +208,7 @@ mod tests {
     }
     #[test]
     fn hitstop_keeps_pending_attack() {
-        let mut w = World::new(0);
+        let mut w = World::new(Scene::Dummy);
         let t = Tuning::default();
         w.freeze = 3;
         w.step(
@@ -255,7 +227,7 @@ mod tests {
     #[test]
     fn held_jump_goes_higher() {
         fn apex(held: bool) -> f32 {
-            let mut w = World::new(0);
+            let mut w = World::new(Scene::Dummy);
             let mut high = 480_f32;
             for i in 0..55 {
                 w.step(
@@ -274,7 +246,7 @@ mod tests {
     }
     #[test]
     fn dash_invulnerability_expires() {
-        let mut w = World::new(0);
+        let mut w = World::new(Scene::Dummy);
         let t = Tuning::default();
         w.step(
             Actions {
@@ -298,7 +270,7 @@ mod tests {
     }
     #[test]
     fn attacks_are_readable_and_boss_cycles() {
-        let mut w = World::new(4);
+        let mut w = World::new(Scene::Boss);
         w.player.body.x = 520.;
         w.player.hurt = 250;
         let mut seen = [false; 3];
@@ -320,17 +292,17 @@ mod tests {
     }
     #[test]
     fn reset_is_clean() {
-        let mut w = World::new(5);
+        let mut w = World::new(Scene::Mixed);
         w.player.hp = 0;
         w.freeze = 9;
-        let reset = World::new(5);
+        let reset = World::new(Scene::Mixed);
         assert_eq!(reset.player.hp, 6);
         assert_eq!(reset.freeze, 0);
         assert_eq!(reset.enemies.len(), 3);
     }
     #[test]
     fn slam_warning_matches_ground_damage() {
-        let mut w = World::new(4);
+        let mut w = World::new(Scene::Boss);
         w.player.body.x = 520.;
         let t = Tuning::default();
         let mut warned = None;
@@ -360,11 +332,11 @@ mod tests {
     }
     #[test]
     fn basic_moves_can_defeat_gatekeeper_without_upgrades() {
-        fight(World::new(4));
+        fight(World::new(Scene::Boss));
     }
     #[test]
     fn shaft_boss_without_lift() {
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         for _ in 0..800 {
             w.step(
                 Actions {

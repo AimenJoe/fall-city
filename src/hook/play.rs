@@ -195,11 +195,11 @@ impl Play {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{input::Actions, tuning::Tuning};
+    use crate::{input::Actions, scene::Scene, tuning::Tuning};
     /// 규칙이 아프게 하기 시작하는 틱에 추도 바닥에 닿는다.
     #[test]
     fn the_weight_lands_on_the_tick_that_hurts() {
-        let mut w = World::new(4);
+        let mut w = World::new(Scene::Boss);
         w.player.body.x = 520.;
         let (mut seen, mut armed, mut blows) = (vec![], false, 0);
         for _ in 0..600 {
@@ -219,7 +219,7 @@ mod tests {
     /// 규칙이 지운 적도 그림에서는 맞고, 부서지고, 마저 쓰러진다.
     #[test]
     fn a_beaten_foe_flashes_and_falls() {
-        let mut w = World::new(4);
+        let mut w = World::new(Scene::Boss);
         let t = Tuning::default();
         let mut seen = vec![];
         w.step(Actions::default(), t);

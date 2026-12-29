@@ -126,6 +126,15 @@ with sync_playwright() as pw:
  wait('fallCityState.vx<0')
  contact('up',1,50,318);wait('fallCityState.grounded&&fallCityState.vx===0')
  print('jump-first, overlapping thumbs, independent release and cancel OK',flush=True)
+ # Look left long enough to fill the echo, turn right, let go of the stick and recall.
+ # The body returns, but the way the player is looking must not flip. A dash shows it.
+ contact('down',1,50,318);wait('fallCityState.vx<0');contact('up',1,50,318)
+ tick=state()['tick'];wait(f'fallCityState.ready&&fallCityState.tick>{tick+100}')
+ contact('down',1,126,318);wait('fallCityState.vx>0');contact('up',1,126,318)
+ tap(707,146);wait('fallCityState.uses===1')
+ tap(709,260);wait('fallCityState.dash>0')
+ assert state()['vx']>0,state()
+ print('echo keeps the facing after the stick is released OK',flush=True)
  tap(792,43);menu(2);restart_menu();tap(422,274);menu(0)
  for w,h in [(390,844),(568,320),(844,390)]:
   p.set_viewport_size(dict(width=w,height=h));wait('innerWidth==='+str(w))
@@ -245,11 +254,10 @@ with sync_playwright() as pw:
  tap(318,290);menu(8)
  tap(265,150);wait('fallCityState.weapon===1')
  tap(265,194);wait('fallCityState.weapon===2')
- tap(265,237);wait('fallCityState.extras===0')
- p.reload();menu(1);wait('fallCityState.weapon===2&&fallCityState.extras===0')
- tap(318,290);menu(8);tap(265,237);tap(265,107)
- wait('fallCityState.weapon===0&&fallCityState.extras===1')
- tap(265,280);menu(0);wait('fallCityState.scenario===10')
+ p.reload();menu(1);wait('fallCityState.weapon===2')
+ tap(318,290);menu(8);tap(265,107)
+ wait('fallCityState.weapon===0')
+ tap(265,237);menu(0);wait('fallCityState.scenario===10')
  # The patrols walk in from afar. Meet the first one, lift it and throw it at the
  # second. The gap closes in real time, so a slow runner may restart and try again.
  for _ in range(6):
@@ -264,10 +272,10 @@ with sync_playwright() as pw:
  assert state()['moves']&(1<<6) and state()['moves']&256 and state()['enemy_hp']<=9,state()
  tap(792,43);menu(2);tap(276,188);menu(8)
  tap(265,150);wait('fallCityState.weapon===1')
- tap(265,280);menu(2);tap(276,108);menu(0)
+ tap(265,237);menu(2);tap(276,108);menu(0)
  wait('fallCityState.windup===7')
  tap(792,43);menu(2);tap(276,278);menu(1)
  assert saved() is None
- print('armory, optional effects, grab, throw, collision, practice isolation OK',flush=True)
+ print('armory, grab, throw, collision, practice isolation OK',flush=True)
  assert not errors,errors
  print('OK',state());b.close()
