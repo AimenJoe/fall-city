@@ -1185,8 +1185,14 @@ impl Imprint {
             ((back - hand).reject_from(axis), end, tip)
         };
         let start = hand + axis * 0.15 + raised;
-        line(start, end, 8., ink);
-        line(start, end, 4., if spear { steel } else { gold });
+        // 머리가 자루를 타고 밀려 올라간 만큼 자루 끝이 머리 앞으로 나와, 그림 속 칼끝을 덮는다.
+        let past = if spear || raised != Vec2::ZERO {
+            end
+        } else {
+            point
+        };
+        line(start, past, 8., ink);
+        line(start, past, 4., if spear { steel } else { gold });
         line(start + side, end + side, 1.4, edge);
         if spear {
             let base = end - d * 5.;
