@@ -87,7 +87,7 @@ Promise.all(['sun','rain','cels','palm'].map(async name=>{
  const im=art[name]=new Image();im.src=['sun','rain'].includes(name)?name+'.webp':'../../../assets/hook/'+name+'.png';await im.decode()
 })).then(()=>{
  window.ready=true;let last=performance.now();
- function loop(now){if(running)frame=(frame+(now-last)*.06)%49;last=now; render(Math.floor(frame));requestAnimationFrame(loop)}
+ function loop(now){if(running)frame=(frame+Math.max(0,now-last)*.06)%49;last=now; render(Math.floor(frame));requestAnimationFrame(loop)}
  requestAnimationFrame(loop)
 })
 </script></html>
