@@ -238,13 +238,15 @@ impl Trail {
                 (crate::combat::Weapon::Hammer, _) => 0.94,
                 // 공중의 빛은 칼끝보다 조금 멀리 뻗는다. 맞는 네모가 땅에서보다 넓다.
                 (_, 4) => 1.18,
+                // 긴 창은 빛의 머리도 더 멀리 있다.
+                (crate::combat::Weapon::Spear, 5) => 1.5,
                 (_, 5) => 1.15,
                 _ => 1.,
             },
             belly: match (s.weapon, chain) {
                 (crate::combat::Weapon::Hammer, 5) => 0.2,
                 (crate::combat::Weapon::Sword, 5) => 0.2,
-                (crate::combat::Weapon::Spear, 5) => 0.7,
+                (crate::combat::Weapon::Spear, 5) => 0.35,
                 _ => 0.,
             },
             dusk: false,
