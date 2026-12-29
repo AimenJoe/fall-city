@@ -274,6 +274,48 @@ impl World {
             self.freeze = self.freeze.max(4);
         }
     }
+    /// 띄우는 베기가 닿을 참이면 먼저 누른 점프를 맡아 두었다가, 닿은 다음 틱에 따라 뛴다.
+    /// 띄울 적이 없으면 점프는 늘 누른 틱에 나간다.
+    pub(crate) fn chase(&mut self, a: &mut Actions, t: Tuning) {
+        let p = &mut self.player;
+        let swinging = p.attack_age.is_some_and(|age| age < p.windup(t) + t.active);
+        let scoop = p.scoop(t);
+        let near = self.enemies.iter().any(|e| {
+            e.hp > 0
+                && e.light()
+                && e.motion == Motion::Free
+                && e.phase != Phase::Attack
+                && scoop.overlaps(e.body)
+        });
+        if swinging && near && p.aim < 0 && p.grounded && !p.link && !a.dodge {
+            p.leap |= std::mem::take(&mut a.jump);
+        } else if std::mem::take(&mut p.leap) {
+            a.jump = true;
+        }
+    }
+    /// 뜬 적이 옆에 있으면 스틱이 위여도 그쪽으로 벤다. 그림과 맞는 자리가 어긋나지 않는다.
+    pub(crate) fn turn_to_foe(&mut self, t: Tuning) {
+        let p = &mut self.player;
+        if p.attack_age != Some(0) || p.grounded || p.aim >= 0 {
+            return;
+        }
+        let around = p.around(t);
+        let side = self
+            .enemies
+            .iter()
+            .filter(|e| {
+                e.hp > 0
+                    && e.motion == Motion::Air
+                    && around.overlaps(e.body)
+                    && e.body.bottom() > p.body.y + 12.
+            })
+            .map(|e| e.body.mid() - p.body.mid())
+            .min_by(|a, b| a.abs().total_cmp(&b.abs()));
+        if let Some(side) = side.filter(|x| x.abs() > 6.) {
+            p.aim = 0;
+            p.face = side.signum();
+        }
+    }
     pub fn resolve_combat(&mut self, t: Tuning) {
         let p = &mut self.player;
         let parry =
@@ -305,19 +347,13 @@ impl World {
         }
         if let Some(hit) = p.strike(t) {
             let up = p.grounded && p.aim < 0;
-            let scoop = Aabb::new(
-                if p.face > 0. {
-                    p.body.mid()
-                } else {
-                    p.body.mid() - t.reach - 14.
-                },
-                p.body.y,
-                t.reach + 14.,
-                p.body.h,
-            );
+            let scoop = p.scoop(t);
+            let around = p.around(t);
             for e in &mut self.enemies {
                 let follow = e.motion == Motion::Air && !p.grounded;
-                if !(hit.overlaps(e.body) || up && scoop.overlaps(e.body))
+                if !(hit.overlaps(e.body)
+                    || up && scoop.overlaps(e.body)
+                    || follow && around.overlaps(e.body))
                     || matches!(e.motion, Motion::Held | Motion::Pulled)
                     || !e.take_strike(p.attack_id)
                 {
@@ -333,7 +369,8 @@ impl World {
                     e.hp = e.hp.saturating_sub(1);
                 }
                 // 띄운 적은 체력이 다해도 콤보가 끝날 때까지 남았다가, 부딪히거나 떨어지며 쓰러진다.
-                if (up || follow) && e.light() && e.hp == 0 {
+                // 때리는 중인 적은 뜨지 않으니 그 자리에서 쓰러진다.
+                if (up || follow) && e.light() && e.hp == 0 && e.phase != Phase::Attack {
                     e.hp = 1;
                     e.doomed = true;
                 }
@@ -344,6 +381,10 @@ impl World {
                     && self.weapon != Weapon::Hammer
                     && e.juggled + 1 < AIR_HITS;
                 if follow {
+                    let side = e.body.mid() - p.body.mid();
+                    if side.abs() > 6. {
+                        p.face = side.signum();
+                    }
                     self.fight.show(Move::Follow, e.body);
                 }
                 if juggle {
@@ -582,6 +623,134 @@ mod tests {
             }
             assert!(stood < 2, "{motion:?}");
             assert_eq!(w.enemies[0].hp, 0, "{motion:?}");
+        }
+    }
+    /// 스틱을 `aim`으로 둔 채 띄우고, 점프하고, 박자대로 벤다. 세 번 베고 날리면 참.
+    fn chase(weapon: Weapon, hand: Hand, seed: u32) -> bool {
+        let mut r = seed.wrapping_mul(2654435761) | 1;
+        let mut roll = |lo: u32, hi: u32| {
+            r ^= r << 13;
+            r ^= r >> 17;
+            r ^= r << 5;
+            lo + r % (hi - lo + 1)
+        };
+        let mut w = spar();
+        w.weapon = weapon;
+        w.enemies.truncate(1);
+        w.enemies[0].hp = 9;
+        w.enemies[0].body.x = 172. + roll(0, 40) as f32;
+        let jump = roll(hand.jump.0, hand.jump.1);
+        let hold = roll(6, 20);
+        let mut next = 0;
+        for n in 0..140 {
+            let a = Actions {
+                attack: n == next,
+                aim: if n == 0 { -1 } else { hand.aim },
+                axis: hand.axis,
+                jump: n == jump,
+                jump_held: (jump..jump + hold).contains(&n),
+                ..Default::default()
+            };
+            if n == next {
+                let from = n.max(jump);
+                next = from + roll(hand.gap.0, hand.gap.1);
+            }
+            let cuts = w.enemies[0].juggled;
+            step(&mut w, a);
+            if w.enemies[0].motion == Motion::Thrown {
+                return cuts + 1 == AIR_HITS;
+            }
+        }
+        false
+    }
+    #[derive(Clone, Copy)]
+    struct Hand {
+        aim: i8,
+        axis: f32,
+        jump: (u32, u32),
+        gap: (u32, u32),
+    }
+    /// 띄우느라 위로 둔 스틱을 놓지 않아도, 앞으로 밀고 있어도 세 번이 이어진다.
+    #[test]
+    fn a_stick_held_up_still_lands_the_air_combo() {
+        let (fast, usual) = (((3, 9), (6, 10)), ((8, 16), (11, 17)));
+        // (무기, 손, 스틱을 가만히 둘 때와 앞으로 밀 때 200번에 적어도 몇 번)
+        for (weapon, (jump, gap), least) in [
+            (Weapon::Sword, fast, [140, 190]),
+            (Weapon::Sword, usual, [80, 130]),
+            (Weapon::Spear, fast, [190, 190]),
+            (Weapon::Spear, usual, [190, 190]),
+        ] {
+            for aim in [-1, 0] {
+                for (axis, least) in [0., 0.7].into_iter().zip(least) {
+                    let hand = Hand {
+                        aim,
+                        axis,
+                        jump,
+                        gap,
+                    };
+                    let n = (0..200).filter(|s| chase(weapon, hand, *s)).count();
+                    assert!(n >= least, "{weapon:?} {jump:?} {aim} {axis}: {n}");
+                }
+            }
+        }
+    }
+    /// 때리는 중인 적을 위로 베어 이기면 맞지 않는다.
+    #[test]
+    fn a_foe_beaten_mid_attack_does_not_hit_back() {
+        for weapon in [Weapon::Sword, Weapon::Spear] {
+            for wait_for in 0..48 {
+                let mut w = spar();
+                w.weapon = weapon;
+                w.enemies.truncate(1);
+                w.enemies[0].body.x = 178.;
+                w.enemies[0].hp = 1;
+                let mut was = w.player.hp;
+                for n in 0..wait_for + 60 {
+                    let a = if n == wait_for {
+                        swing(-1)
+                    } else {
+                        Actions::default()
+                    };
+                    let beaten = w.enemies[0].hp == 0 || w.enemies[0].doomed;
+                    step(&mut w, a);
+                    if beaten || w.enemies[0].hp == 0 || w.enemies[0].doomed {
+                        assert_eq!(w.player.hp, was, "{weapon:?} {wait_for}");
+                    }
+                    was = w.player.hp;
+                }
+            }
+        }
+    }
+    /// 먼저 누른 점프는 띄울 적이 앞에 있을 때만 기다린다.
+    #[test]
+    fn a_jump_waits_only_for_a_launch_about_to_land() {
+        for near in [true, false] {
+            let mut w = spar();
+            w.enemies.truncate(1);
+            w.enemies[0].body.x = if near { 190. } else { 700. };
+            step(&mut w, swing(-1));
+            wait(&mut w, 1);
+            step(
+                &mut w,
+                Actions {
+                    jump: true,
+                    jump_held: true,
+                    ..Default::default()
+                },
+            );
+            assert_eq!(w.player.grounded, near);
+            for _ in 0..12 {
+                step(
+                    &mut w,
+                    Actions {
+                        jump_held: true,
+                        ..Default::default()
+                    },
+                );
+            }
+            assert!(!w.player.grounded);
+            assert_eq!(w.enemies[0].motion == Motion::Air, near);
         }
     }
     /// 이어 때리지 않으면 떨어져 처음으로 돌아간다. 공중에 가둬 둘 수 없다.

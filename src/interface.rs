@@ -883,11 +883,11 @@ impl Panel {
                         crate::enemy::Kind::Patrol | crate::enemy::Kind::Leaper
                     )
             }) {
-                if !learned(Move::Grip) && !learned(Move::Launch) {
-                    return Some(("적 가까이서 아래 + 공격으로 들기", 0));
-                }
                 if !learned(Move::Launch) {
-                    return Some(("위 + 공격으로 적 띄우기", 0));
+                    return Some(("위 + 공격으로 띄우고 바로 점프", 0));
+                }
+                if !learned(Move::Grip) {
+                    return Some(("적 가까이서 아래 + 공격으로 들기", 0));
                 }
                 if !learned(Move::Crash) {
                     return Some(("적을 다른 적 쪽으로 던져 보세요", 0));

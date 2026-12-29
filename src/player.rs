@@ -20,6 +20,8 @@ pub struct Player {
     buffered_aim: i8,
     pub dash_cut: bool,
     pub link: bool,
+    /// 띄우는 베기가 닿을 때까지 맡아 둔 점프.
+    pub(crate) leap: bool,
     pub look_ticks: i8,
     pub dash: u8,
     pub cooldown: u8,
@@ -51,6 +53,7 @@ impl Player {
             buffered_aim: 0,
             dash_cut: false,
             link: false,
+            leap: false,
             look_ticks: 0,
             dash: 0,
             cooldown: 0,
@@ -96,6 +99,23 @@ impl Player {
         self.attack_age = None;
         self.attack_buffer = 0;
         self.link = false;
+        self.leap = false;
+    }
+    /// 떠서 따라 벨 때 보는 내 둘레.
+    pub(crate) fn around(&self, t: Tuning) -> Aabb {
+        let wide = t.reach + 14.;
+        Aabb::new(
+            self.body.mid() - wide,
+            self.body.y - 16.,
+            wide * 2.,
+            self.body.h + 32.,
+        )
+    }
+    /// 띄우는 베기가 앞에서 걷어 올리는 자리.
+    pub(crate) fn scoop(&self, t: Tuning) -> Aabb {
+        let wide = t.reach + 14.;
+        let x = self.body.mid() - if self.face > 0. { 0. } else { wide };
+        Aabb::new(x, self.body.y, wide, self.body.h)
     }
     pub fn windup(&self, t: Tuning) -> u8 {
         t.windup + if self.chain == 3 { 3 } else { 0 }
