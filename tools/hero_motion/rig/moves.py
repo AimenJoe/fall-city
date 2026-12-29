@@ -7,7 +7,7 @@ from followups import *
 from scarf import flutter
 from cling import cling, SWINGS, CUTS, READY
 from tumble import tumble, AIR, FLOOR, MEET
-from cuts import cut as alternate, throwing, tip
+from cuts import cut as alternate, body, swing, throwing, tip
 
 CLING = 141
 LYING = AIR + FLOOR
@@ -63,7 +63,33 @@ TURNOVER = [
     # Landing at a run with the sword still overhead: it falls through the front.
     (31, (0.3, -0.18, -0.06), -20),
 ]
-COUNT = OVER + len(TURNOVER)
+# An attack knocked away on the way in. The blade is already hooked under it and lifting on
+# the tick the sparks fly, then it carries on over the head. Where the hand is from the
+# shoulder, the blade, then the body: forward, up, lean, chest, hips, rear heel, front boot.
+CATCH = OVER + len(TURNOVER)
+KNOCK = [
+    ((-4, 0.6, -44), (0.13, 0.7, 13, 22, 16, 34, 0.45)),
+    ((-46, 0.68, -86), (0.09, 0.79, -5, 34, 18, 40, 0.42)),
+    ((-88, 0.66, -128), (0.03, 0.8, -11, 26, 10, 28, 0.36)),
+    ((22, 0.56, -6), (0.02, 0.76, 6, -4, -2, 10, 0.31)),
+]
+# The same in the air, then a run with the blade gone over the shoulder, then the slide in
+# with the point kept low ahead. The last one starts that slide with the sword still behind.
+HOOKS = [
+    (26, (0.5, -0.12, 0.03), -44),
+    (27, (0.42, -0.14, 0.36), -84),
+    (28, (0.44, -0.15, -0.2), -6),
+    (12, (-0.36, -0.2, 0.1), 196),
+    (71, (0.27, -0.2, -0.36), 27),
+    (72, (0.26, -0.2, -0.32), 20),
+    (73, (0.24, -0.2, -0.26), 11),
+    (74, (0.24, -0.2, -0.26), 9),
+    (75, (0.25, -0.2, -0.27), 12),
+    (76, (0.27, -0.19, -0.32), 21),
+    (77, (0.29, -0.16, -0.35), 28),
+    (71, (0.12, -0.22, -0.3), 56),
+]
+COUNT = CATCH + len(KNOCK) + len(HOOKS)
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16
 
@@ -85,7 +111,23 @@ def carried(pose, spot, blade, moving=True):
     return B
 
 
+def knock(k):
+    (way, reach, blade), (x, z, lean, yaw, turn, heel, front) = KNOCK[k]
+    B = body(0, x, z, lean, yaw, turn)
+    legs(B, -1, boot(-1, -0.43, 0, heel))
+    legs(B, 1, boot(1, front))
+    # The free arm swings back as the sword goes up.
+    s = [0.75, 1, 0.8, 0.25][k]
+    swing(B, way, reach, blade, (0.395 - 0.75 * s, 0.123 + 0.16 * s, -0.18 - 0.16 * s))
+    flutter(B, 0.8 * k, [30, 38, 24, 12][k], 24)
+    return B
+
+
 def move(i):
+    if i >= CATCH + len(KNOCK):
+        return carried(*HOOKS[i - CATCH - len(KNOCK)])
+    if i >= CATCH:
+        return knock(i - CATCH)
     if i >= OVER:
         j = i - OVER
         return carried(*TURNOVER[j], moving=not 5 <= j < 8)

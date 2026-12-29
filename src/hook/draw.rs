@@ -373,6 +373,7 @@ mod ease;
 mod guard;
 mod lens;
 mod line;
+mod parry;
 mod prop;
 mod ready;
 mod wield;
@@ -473,6 +474,7 @@ pub struct Show {
     gather: u8,
     /// 머리 위로 벤 채 막 내려앉은 틱인가.
     falls: bool,
+    parry: parry::Parry,
     ember: Option<(Glow, u8)>,
     /// 맞고 뒤로 뜬 뒤로 지난 틱.
     tossed: u8,
@@ -681,6 +683,7 @@ impl Show {
             ahead: false,
             gather: 0,
             falls: false,
+            parry: parry::Parry::default(),
             tossed: 0,
             righting: 0,
             soar: None,
@@ -1166,7 +1169,7 @@ impl Show {
         // 웅크려 멈추던 몸이 다시 달리는 틱부터 앞의 검을 넘긴다.
         let rises = pace > self.pace || matches!(self.halt, 15 | 28 | 40..);
         self.gather = match self.gather {
-            _ if !runs || stops || self.halt > 0 && !rises => 0,
+            _ if !runs || stops || self.halt > 0 && !rises || self.parry.cell().is_some() => 0,
             _ if lands => LANDS + u8::from(high),
             0 => self.wield.tuck(),
             n => n.saturating_sub(u8::from(s.freeze == 0)),
@@ -1363,6 +1366,10 @@ impl Show {
         let hurt = h.hurt > 40 || self.recoil > 0 || self.tossed > 0;
         let hung = cel::dangles(s, &self.footing).then_some(self.sway);
         self.aims.step(s, free && !hurt && self.dash.1 == 0, hung);
+        let loose = matches!(s.rope, Rope::Idle) && !cel::hangs(s, &self.footing);
+        let busy = hurt || !loose || h.holding.is_some() || h.thrown > 0 || h.down > 0;
+        self.parry
+            .step(s, self.slides(s), h.v.x * h.face > 0.8, busy);
         let (goal, cell) = cel::wielded(s, &self.bare(s, 1.));
         if let wield::Way::Stride(c) = self.wield.step(
             &s.rope,
@@ -1858,9 +1865,14 @@ impl Show {
         self.rope(s, alpha);
         self.hero(s, alpha);
     }
+    /// 앞으로 피하며 쳐냈다.
+    pub fn deflect(&mut self) {
+        self.parry.catch();
+    }
     /// 방의 규칙이 센 피하기. `left`는 남은 틱, `safe`는 맞지 않는 동안인가다.
     /// `back`이면 보는 쪽은 그대로 두고 뒤로 간다.
-    pub fn dodge(&mut self, s: &Stage, left: u8, safe: bool, back: bool) {
+    /// `wary`는 앞에서 공격이 곧 닿는가다.
+    pub fn dodge(&mut self, s: &Stage, left: u8, safe: bool, back: bool, wary: bool) {
         self.wakes.retain_mut(|w| {
             w.1 += 1;
             w.1 < SHADE
@@ -1874,6 +1886,8 @@ impl Show {
         };
         if fresh {
             self.retreat = back;
+            let ahead = parry::ahead(self.wield.turn());
+            self.parry.slide(wary && !back, ahead);
         }
         if fresh && s.hero.ground {
             // 나가는 쪽의 반대로 먼지를 찬다.
@@ -2842,6 +2856,10 @@ impl Show {
         }
         let neck = cel::collar(s, &pose).0;
         self.cloth.draw(pose.foot, neck, alpha, pose.tint);
+        let chest = pose.foot - vec2(0., 46.);
+        self.parry.draw(chest, cel::point(s, &pose), h.face, |p| {
+            above(s, chest.y, p)
+        });
         self.cel.draw(s, &self.clamp, pose);
         self.near(s, foot);
         if self.wake > 0 {
@@ -2945,7 +2963,7 @@ impl Show {
     /// 앞 몸짓과 앞 틱에 이은 자세.
     fn joined(&self, s: &Stage, alpha: f32) -> cel::Pose {
         let mut pose = self.bare(s, alpha);
-        pose.pass = self.wield.pass();
+        pose.pass = self.wield.pass().or(pose.pass);
         let hung = cel::hangs(s, &self.footing) && s.hero.swing.is_none();
         self.ease
             .apply(&mut pose, cel::aloft(s, &self.footing), hung, alpha);
@@ -2985,7 +3003,7 @@ impl Show {
             None if start.is_some() && h.ground && !matches!(s.rope, Rope::Idle) => cel::PULLS,
             // 머리 위까지 벤 채 내려앉아 달리면 검이 앞의 아래를 지난다.
             Some(8..=23 | 101..=116) if h.ground && self.wield.high() => cel::LOWERS,
-            _ if !free => &[],
+            _ if !free || self.parry.cell().is_some() => &[],
             // 고리를 들었거나 줄을 놓고 내려오는 손은 제자리를 지킨다.
             Some(187 | 188) if self.aims.on() || cel::letting_go(&self.footing).is_some() => &[],
             Some(c) if h.swing.is_none() || self.lands_after(s, h.swing.unwrap_or(0)) => {
@@ -2998,6 +3016,17 @@ impl Show {
             _ => &[],
         };
         self.wield.cross(goal, cells, h.face);
+    }
+    /// 피하는 동안의 칸.
+    fn slides(&self, s: &Stage) -> Option<usize> {
+        let (age, left) = self.dash;
+        let slide = if self.retreat {
+            cel::retreat
+        } else {
+            cel::dodge
+        };
+        slide(s.hero.ground, age, left)
+            .filter(|_| s.hero.hurt <= 40 && matches!(s.rope, Rope::Idle))
     }
     /// 앞 몸짓과 잇기 전의 자세.
     fn bare(&self, s: &Stage, alpha: f32) -> cel::Pose {
@@ -3078,14 +3107,7 @@ impl Show {
             _ => None,
         };
         let soar = self.soar.filter(|_| (64..96).contains(&index));
-        let (age, left) = self.dash;
-        let slide = if self.retreat {
-            cel::retreat
-        } else {
-            cel::dodge
-        };
-        let dodge = slide(h.ground, age, left)
-            .filter(|_| index < 96 && h.hurt <= 40 && matches!(s.rope, Rope::Idle));
+        let dodge = self.slides(s).filter(|_| index < 96);
         let ready = (index < 96)
             .then(|| self.aims.cell(s, self.legs.frame, stride))
             .flatten()
@@ -3116,7 +3138,7 @@ impl Show {
             index,
             legs: self.legs.frame,
             turn: None,
-            pass: None,
+            pass: self.parry.cell(),
             hold,
             held: cel::held_cell(&self.footing)
                 .map(|c| self.wield.arm(c, hold == cel::Hold::Hang))

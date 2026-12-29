@@ -150,6 +150,10 @@ impl Wield {
     pub(super) fn pass(&self) -> Option<usize> {
         self.pass
     }
+    /// 앞 틱에 그린 무기의 각도.
+    pub(super) fn turn(&self) -> f32 {
+        self.last.map_or(0., |l| l.turn)
+    }
     /// 무기를 머리 위에 치켜들고 있는가.
     pub(super) fn high(&self) -> bool {
         self.last.is_some_and(|l| (-2.2..-0.3).contains(&l.turn))

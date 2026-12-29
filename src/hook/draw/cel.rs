@@ -1393,6 +1393,16 @@ pub(super) fn blade(cell: usize) -> f32 {
     let [x, y, u, v] = cel_map::GRIP[cell];
     f32::from(v - y).atan2(f32::from(u - x))
 }
+/// 지금 든 무기의 끝.
+pub(super) fn point(s: &Stage, pose: &Pose) -> Vec2 {
+    let i = Imprint::new(s, pose);
+    let (hand, tip) = i.anchors();
+    match s.weapon {
+        Weapon::Spear => i.spear(hand, tip)[2],
+        Weapon::Hammer => i.hammer(hand, tip)[1],
+        Weapon::Sword => tip,
+    }
+}
 /// 지금 그린 무기의 각도와 몸짓의 칸. 베는 그림이면 칸이 없다.
 pub(super) fn wielded(s: &Stage, pose: &Pose) -> (f32, Option<usize>) {
     let i = Imprint::new(s, pose);
@@ -1406,7 +1416,7 @@ pub(super) fn wielded(s: &Stage, pose: &Pose) -> (f32, Option<usize>) {
 fn front(cell: usize) -> bool {
     matches!(
         cell,
-        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191 | 218 | 220 | 226 | 229 | 232
+        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191 | 218 | 220 | 226 | 229 | 232 | 240..=246 | 248..=254
     )
 }
 
@@ -1463,6 +1473,10 @@ fn kind(cell: usize) -> u8 {
         // 공중의 두 타와 한 갈래다.
         234 => 23,
         235 | 236 => 24,
+        240..=243 => 25,
+        244..=246 => 26,
+        247 => 1,
+        248..=255 => 8,
         _ => 17,
     }
 }
@@ -1639,7 +1653,7 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 240),
+            (Sheet::Moves, 256),
             (Sheet::Arc, 102),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),
@@ -2093,7 +2107,7 @@ mod tests {
             assert_eq!(painted_cell(i, 0), if i < 8 { i } else { 109 + i });
         }
         let sheet = include_bytes!("../../../assets/hook/cels.png");
-        assert_eq!(&sheet[20..24], &(192u32 * 22).to_be_bytes());
+        assert_eq!(&sheet[20..24], &(192u32 * 24).to_be_bytes());
         for i in 32..304 {
             // 줄을 쥔 칸(100~186)은 줄이 있을 때만 쓴다.
             let roped = (100..187).contains(&painted_cell(i, 5));
