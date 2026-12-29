@@ -8,7 +8,7 @@ use crate::{
     combat::{Motion, Move},
     enemy::Kind,
     guide::{Guide, Step},
-    hook::Rope,
+    hook::{Mark, Rope},
     route::Room::{self, *},
     words::{Say, Words},
     world::World,
@@ -53,6 +53,18 @@ impl<'a> Sit<'a> {
     fn towed(&self) -> bool {
         matches!(self.w.line.rope, Rope::Stuck { foe: Some(_), .. })
     }
+    /// 눌러 겨눈 적에게 줄을 건 뒤 쓸 공격.
+    fn eyed(&self) -> Option<Move> {
+        let l = &self.w.line;
+        if !l.focus.steady() || l.hero.holding.is_some() {
+            return None;
+        }
+        match l.aim().mark {
+            Mark::Crab(_) => Some(Move::Swat),
+            Mark::Guard(_) => Some(Move::Pierce),
+            _ => None,
+        }
+    }
     /// 연습장이나 시장에서 걷는 적과 마주한 때. 아직 안 해 본 기술을 하나씩 권한다.
     /// 시장에서는 공격과 회피, 잔상을 먼저 배운다.
     fn spars(&self, next: Move) -> bool {
@@ -83,7 +95,7 @@ impl<'a> Sit<'a> {
 }
 /// 한 번이라도 써 본 기술인가.
 pub(super) fn learned(w: &World, skill: Move) -> bool {
-    w.fight.seen & (1 << skill as u32) != 0
+    w.fight.knows(skill)
 }
 /// 처음 몇 번 겨누는 동안인가. 이때는 쏘지 않고 거두는 회피 버튼도 함께 빛난다.
 pub(super) fn first_aims(w: &World) -> bool {
@@ -157,6 +169,9 @@ const WAY: Option<usize> = Some(5);
 table!(Tell(Sit) {
     /// 처음 몇 번 겨누는 동안에는 쏘지 않고 거두는 법도 함께 보인다.
     Aiming: ROPE, Now, |_, t, hand| t.aiming[hand] => |s| first_aims(s.w);
+    /// 닿는 것은 0.3초 만에 지나간다. 천천히 겨누는 동안 미리 알려야 때를 맞춰 누른다.
+    Eyed: ROPE, Calm, |_, t, _| t.try_tow
+        => |s| !s.lesson && s.eyed().is_some_and(|m| !learned(s.w, m));
     Fallen: None, Now, |_, t, _| t.reset => |s| s.w.line.hero.down > 0;
     /// 큰 적에게 끌려가는 줄은 닿으면 저절로 풀린다. 놓는 법보다 닿을 때 할 일이 먼저다.
     TowOut: CUT, Read, |_, t, _| t.tow_out

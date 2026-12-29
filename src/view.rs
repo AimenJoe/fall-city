@@ -348,8 +348,8 @@ fn foes(world: &World, show: &Show, alpha: f32) {
         if let Some(t) = dread {
             cue::draw_cross(e, t);
         }
-        let near = cue::glint(e, world.player.body, world.route.ground(&world.line.map));
-        if let Some(t) = near.filter(|_| live && e.motion == combat::Motion::Free) {
+        if let Some(t) = cue::beckons(world, i).filter(|_| live && e.motion == combat::Motion::Free)
+        {
             cue::draw_glint(e, t);
         }
         // 문지기는 몸이 커서 머리 위에 띄운다.

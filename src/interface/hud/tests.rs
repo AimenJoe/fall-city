@@ -107,7 +107,7 @@ fn nothing_on_the_screen_covers_another() {
                         let signs = bench.with(|m| write(&c, m));
                         let sheet = compose(&g, &signs);
                         let what = || format!("{tongue:?} {hand:?} {large} {c:?} {g:?}");
-                        for (a, b) in sheet.clashes() {
+                        if let Some((a, b)) = sheet.clashes().first() {
                             panic!(
                                 "{:?} {:?} / {:?} {:?}\n{}",
                                 a.item,

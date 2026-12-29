@@ -2,7 +2,7 @@
 //! `Tell`이나 `Goal`에 줄을 더하면 아래의 `scene`과 `place`에 상황을 적기 전에는 시험이 빌드되지 않는다.
 use super::*;
 use crate::{
-    enemy::Enemy,
+    enemy::{Enemy, Pattern, Phase},
     guide::skill,
     hook::TILE,
     input::Actions,
@@ -122,6 +122,12 @@ fn scene(t: Tell) -> Case {
             hook_held: true,
             ..tap(vec2(0.34, -0.94), i)
         }),
+        Eyed => Case::facing(Kind::Patrol, 260.)
+            .with(|w| w.line.hooks = 3)
+            .hand(|_, i| Actions {
+                hook_held: true,
+                ..tap(vec2(0.98, -0.2), i)
+            }),
         Fallen => Case::room(B, 440.).with(|w| w.player.hp = 1),
         TowOut => Case::facing(Kind::Boss, 260.).hand(|_, i| tap(Vec2::ZERO, i)),
         LetGo => Case::facing(Kind::Dummy, 260.).hand(|_, i| tap(vec2(0.6, -0.8), i)),
@@ -328,6 +334,50 @@ fn every_hint_stays_long_enough_to_see() {
 }
 /// 0.5초. 무슨 말인지는 몰라도 어느 버튼이 빛났는지는 보인다.
 const LEAST: usize = 30;
+/// 큰 적에게 처음 끌려가는 동안에는 공격하라는 말만 있고, 회피하라는 별은 뜨지 않는다.
+#[test]
+fn the_star_waits_while_a_first_tow_tells_to_cut() {
+    use crate::cue::{beckons, glint};
+    for known in [false, true] {
+        let mut c = Case::facing(Kind::Boss, 200.).hand(|_, i| tap(Vec2::ZERO, i));
+        if known {
+            c = c.did(&[Move::Pierce]);
+        }
+        // 휘두르기 바로 앞에 건다.
+        let e = &mut c.w.enemies[0];
+        (e.pattern, e.phase, e.age) = (Pattern::Double, Phase::Tell, 0);
+        let mut met = 0;
+        c.play(|s| {
+            let w = s.w;
+            let e = &w.enemies[0];
+            if s.towed() && glint(e, w.player.body, w.route.ground(&w.line.map)).is_some() {
+                met += 1;
+                assert_eq!(beckons(w, 0).is_some(), known);
+            }
+            w.ticks > 200
+        });
+        assert!(met > 0, "{known}");
+    }
+}
+/// 겨눈 적이 크든 작든, 아직 안 해 본 공격을 걸기 전에 알린다.
+#[test]
+fn a_foe_in_the_sight_is_told_before_the_shot() {
+    for (kind, skill) in [(Kind::Patrol, Move::Swat), (Kind::Boss, Move::Pierce)] {
+        for known in [false, true] {
+            let mut c = Case::facing(kind, 260.)
+                .with(|w| w.line.hooks = 3)
+                .hand(|_, i| Actions {
+                    hook_held: true,
+                    ..tap(vec2(1., 0.), i)
+                });
+            if known {
+                c = c.did(&[skill]);
+            }
+            let told = c.play(|s| Tell::pick(s) == Some(Tell::Eyed));
+            assert_eq!(told, !known, "{kind:?}");
+        }
+    }
+}
 /// 문 앞에 서면 어느 쪽에서든 들어가는 법을 알린다. 스쳐 지나갈 때는 띄우지 않는다.
 #[test]
 fn both_gates_say_how_to_go_through() {
