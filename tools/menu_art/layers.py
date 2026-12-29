@@ -4,7 +4,7 @@
 원화 한 장을 셋으로 나눈다. 겹마다 따로 움직여야 도시가 떨어지는 느낌이 난다.
   back.png   앞의 것을 걷어 내고 그 자리를 둘레의 색으로 메운 먼 도시와 하늘
   near.png   왼쪽의 기운 시계탑과 오른쪽의 등 걸이. 원화와 같은 자리에 놓는다
-  drift.png  하늘에 떠서 가라앉는 탑 셋. 자리는 아래 DRIFT, src/menu/scene.rs의 표와 같다
+  drift.png  하늘에 떠서 가라앉는 탑 셋. 자리는 아래 DRIFT, src/interface/title.rs의 표와 같다
 """
 from pathlib import Path
 
@@ -89,6 +89,12 @@ def main():
     fade = np.clip((730 - yy) / 90, 0, 1)
     fade = np.where(np.arange(W) > 1000, np.clip((560 - yy) / 70, 0, 1), fade)
     alpha = soft(near, 0.7) * fade
+    # 색판이 투명도를 몇 단계만 담아 띠가 진다. 여덟 단계 사이를 고르게 흩어 메운다.
+    b = np.array([[0, 2], [3, 1]])
+    for _ in range(2):
+        b = np.block([[4 * b, 4 * b + 2], [4 * b + 3, 4 * b + 1]])
+    grain = np.tile(b, (H // 8 + 1, W // 8 + 1))[:H, :W] / 64
+    alpha = np.where((fade > 0) & (fade < 1), np.floor(alpha * 8 + grain) / 8, alpha)
     rgba = np.dstack([raw, alpha * 255])
     save(Image.fromarray(rgba.astype("uint8"), "RGBA"), "near.png", 128)
 

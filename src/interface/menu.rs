@@ -923,9 +923,9 @@ impl Panel {
         }
         let wide = self.measure(goal, 20, false).width;
         across(
-            Rect::new(right - wide - 90., 79., wide + 90., 34.),
+            Rect::new(right - wide - 130., 79., wide + 130., 34.),
             thin(NIGHT, 0.),
-            thin(NIGHT, 0.8 * k),
+            thin(NIGHT, 0.94 * k),
         );
         self.say(goal, vec2(right - wide - 12., 96.), 20, thin(ICE, k), false);
         diamond(right - wide - 28., 96., 5., thin(ICE, k));

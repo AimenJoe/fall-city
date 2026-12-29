@@ -214,13 +214,16 @@ impl Scene {
         // 기운 시계탑은 눈에 겨우 보일 만큼 삐걱인다.
         let creak = ((t * 0.55).sin() + (t * 1.31).sin() * 0.35) * 0.0022 + 0.16 * drop;
         let split = 760.;
+        // 기운 만큼 왼쪽으로 밀어 화면 끝에 틈이 나지 않게 한다.
+        let foot = at(vec2(90., ART.y), close);
+        let slip = vec2(-(4. + 0.16 * drop * ART.y) * k, 0.);
         paint(
             &self.near,
             Rect::new(0., 0., split, ART.y),
-            at(Vec2::ZERO, close),
+            at(Vec2::ZERO, close) + slip,
             WHITE,
             creak,
-            at(vec2(90., ART.y), close),
+            foot + slip,
         );
         paint(
             &self.near,
@@ -231,7 +234,10 @@ impl Scene {
             Vec2::ZERO,
         );
         for (i, (x, y, r)) in LAMPS.into_iter().enumerate() {
-            let p = at(vec2(x, y), close);
+            let mut p = at(vec2(x, y), close);
+            if x < split {
+                p = foot + slip + Vec2::from_angle(creak).rotate(p - foot);
+            }
             let n = i as f32 * 1.9;
             let flame = 0.8 + 0.12 * (t * 3.1 + n).sin() + 0.08 * (t * 7.7 + n * 3.).sin();
             for (grow, a) in [(2.2, 0.26), (0.9, 0.5)] {
