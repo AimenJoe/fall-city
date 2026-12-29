@@ -2,12 +2,14 @@ package io.github.aimenjoe.dev.fallcityweb;
 
 // 개발판 웹을 전체 화면 WebView 하나로 연다. 게임, 저장, 오프라인 실행은 웹 그대로이고 여기서는 웹이 못 하는 것만 맡는다.
 //   패드: Android WebView는 Gamepad API에 패드를 넘기지 않는다. 여기서 받아 모으고 web/shell.js가 FallCityApp.pad()로 읽는다.
-//   뒤로: 게임의 Esc 한 번으로 바꾼다. 앱은 홈이나 최근 앱에서 닫는다.
+//   뒤로: 게임의 Esc 한 번으로 바꾼다. 앱은 홈이나 최근 앱에서 닫는다. 게임이 뜨기 전의 안내에서는 앱을 닫는다.
+//   안내: 게임을 받지 못했을 때 까닭을 우리말로 알리고 다시 해 본다.
 //   화면: 가로, 몰입 전체 화면, 화면 켜 둠.
 // 까닭과 한계는 docs/decisions/0020-dev-apks.md.
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.drawable.GradientDrawable;
 import android.hardware.input.InputManager;
 import android.net.Uri;
 import android.os.Build;
@@ -16,6 +18,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -29,9 +32,13 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.window.OnBackInvokedDispatcher;
 
 public class MainActivity extends Activity implements InputManager.InputDeviceListener {
@@ -42,7 +49,10 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
 
     final Handler ui = new Handler(Looper.getMainLooper());
     final Pad pad = new Pad();
+    final Runnable again = this::retry;
     WebView web;
+    LinearLayout notice;
+    TextView reason;
     InputManager inputs;
     boolean front, missed;
     long lastBack;
@@ -171,9 +181,20 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
             public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
                 Log.w(TAG, err.getDescription() + " " + req.getUrl());
                 // 한 번이라도 연 뒤에는 서비스 워커가 끊긴 망에서도 연다. 첫 실행만 여기로 온다.
-                if (!req.isForMainFrame()) return;
-                missed = true;
-                ui.postDelayed(MainActivity.this::retry, RETRY_MS);
+                if (req.isForMainFrame()) miss("인터넷에 연결되지 않아 게임을 받지 못했어요.");
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse res) {
+                Log.w(TAG, "HTTP " + res.getStatusCode() + " " + req.getUrl());
+                if (req.isForMainFrame()) miss("지금은 개발판이 열리지 않아요. 잠시 뒤에 다시 해 볼게요.");
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (missed || notice.getVisibility() != View.VISIBLE) return;
+                notice.setVisibility(View.GONE);
+                web.requestFocus();
             }
 
             @Override
@@ -196,7 +217,10 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
                 return true;
             }
         });
-        setContentView(web);
+        FrameLayout both = new FrameLayout(this);
+        both.addView(web);
+        both.addView(notice());
+        setContentView(both);
         web.requestFocus();
 
         inputs = (InputManager) getSystemService(INPUT_SERVICE);
@@ -209,10 +233,51 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         web.loadUrl(URL);
     }
 
+    /** 게임을 받지 못했다. WebView의 영어 오류 화면을 덮고 까닭을 알린 뒤, 스스로도 다시 해 본다. */
+    void miss(String why) {
+        missed = true;
+        reason.setText(why);
+        notice.setVisibility(View.VISIBLE);
+        ui.removeCallbacks(again);
+        ui.postDelayed(again, RETRY_MS);
+    }
+
     void retry() {
         if (!missed || !front) return;
+        // onPageStarted는 HTTP 오류보다 늦게 올 수 있어 여기서 지운다.
         missed = false;
         web.loadUrl(URL);
+    }
+
+    View notice() {
+        float dp = getResources().getDisplayMetrics().density;
+        reason = new TextView(this);
+        reason.setTextColor(0xffffeec8);
+        reason.setTextSize(18);
+        reason.setGravity(Gravity.CENTER);
+        TextView button = new TextView(this);
+        button.setText("다시 해 보기");
+        button.setTextColor(0xffffeec8);
+        button.setTextSize(18);
+        button.setPadding((int) (28 * dp), (int) (14 * dp), (int) (28 * dp), (int) (14 * dp));
+        GradientDrawable line = new GradientDrawable();
+        line.setStroke((int) (2 * dp), 0xffffcb52);
+        line.setCornerRadius(4 * dp);
+        button.setBackground(line);
+        button.setOnClickListener(v -> retry());
+        LinearLayout.LayoutParams below = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        below.topMargin = (int) (24 * dp);
+        notice = new LinearLayout(this);
+        notice.setOrientation(LinearLayout.VERTICAL);
+        notice.setGravity(Gravity.CENTER);
+        notice.setPadding((int) (48 * dp), 0, (int) (48 * dp), 0);
+        notice.setBackgroundColor(0xff071621);
+        notice.setClickable(true);
+        notice.addView(reason);
+        notice.addView(button, below);
+        notice.setVisibility(View.GONE);
+        return notice;
     }
 
     @Override
@@ -266,6 +331,10 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         long now = SystemClock.uptimeMillis();
         if (now - lastBack < 200) return;
         lastBack = now;
+        if (notice.getVisibility() == View.VISIBLE) {
+            finish();
+            return;
+        }
         escape("keydown");
         // 규칙은 프레임마다 키를 읽는다. 누름과 뗌이 한 프레임에 겹치지 않게 벌린다.
         ui.postDelayed(() -> escape("keyup"), 60);
@@ -288,6 +357,13 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         // 패드 키는 삼킨다. WebView가 방향 패드를 화살표 키로, 시스템이 B를 뒤로로 한 번 더 넣지 않는다.
         if (fromPad(e.getSource()) || KeyEvent.isGamepadButton(key)) {
             int b = button(key);
+            if (notice.getVisibility() == View.VISIBLE) {
+                if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                    if (b == 0) retry();
+                    if (b == 1 || b == 8) back();
+                }
+                return b >= 0 || super.dispatchKeyEvent(e);
+            }
             if (b >= 0 && e.getAction() != KeyEvent.ACTION_MULTIPLE && e.getRepeatCount() == 0) {
                 pad.key(1 << b, e.getAction() == KeyEvent.ACTION_DOWN);
             }
