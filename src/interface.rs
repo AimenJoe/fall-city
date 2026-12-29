@@ -1902,15 +1902,21 @@ mod tests {
             assert!(all[4].0.distance(all[0].0) < 150. * s);
             // 잔상은 연습장의 나는 적보다 위에 있다. 터치에서는 카메라가 84 내려간다.
             assert!(all[3].0.y + all[3].1 + 12. < 350. - 84.);
-            // 시장의 적 둘은 처음 선 자리와 다가오는 길에서 갈고리에 가리지 않는다.
-            for x in (80..=780).step_by(10) {
-                let foe = vec2(x as f32 + 19., 456. - 84.);
+            // 시장의 적 둘과 연습장의 나는 적은 처음 선 자리와 다가오는 길에서 갈고리에 가리지 않는다.
+            for (x, y, half) in (80..=780).step_by(10).flat_map(|x| {
+                let x = x as f32;
+                [
+                    (x + 19., 456., vec2(19., 24.)),
+                    (x + 21., 367., vec2(21., 17.)),
+                ]
+            }) {
+                let foe = vec2(x, y - 84.);
                 for me in [94., 200., 480.] {
                     let at = vec2(
                         foe.x - 480. - thumb_shift(me, width, large) + width * 0.5,
                         foe.y,
                     );
-                    let gap = (at - all[4].0).abs() - vec2(19., 24.);
+                    let gap = (at - all[4].0).abs() - half;
                     let near = gap.max(Vec2::ZERO).length();
                     assert!(near > all[4].1, "{large} {x} {me}");
                 }

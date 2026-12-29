@@ -314,7 +314,7 @@ fn hanging_and_aiming_moves_nothing_but_the_mark() {
             let mut b = Live::hung();
             for i in 0..40 {
                 let press = (i == 0).then_some(60);
-                a.go(up(deg, 1.), press, Default::default());
+                a.go(up(deg, face), press, Default::default());
                 b.go(Vec2::ZERO, press, Default::default());
             }
             let (p, q) = (a.w.player.body, b.w.player.body);
@@ -326,18 +326,21 @@ fn hanging_and_aiming_moves_nothing_but_the_mark() {
 /// 엄지가 버튼보다 조금 빨라도 몸이 끌려가지 않는다. 오래 밀면 줄은 그대로 감긴다.
 #[test]
 fn a_thumb_ahead_of_the_button_does_not_drag_the_body() {
-    for deg in [0., 25., 45., 70., 90.] {
+    for (deg, face) in [0., 25., 45., 70., 90.]
+        .into_iter()
+        .flat_map(|deg| [(deg, 1.), (deg, -1.)])
+    {
         for (lead, most) in [(3, 8.), (6, 14.), (9, 26.), (12, 60.)] {
             let mut a = Live::hung();
             let mut b = Live::hung();
             for i in 0..lead + 30 {
                 let press = (i == lead).then_some(30);
-                a.go(up(deg, 1.), press, Default::default());
+                a.go(up(deg, face), press, Default::default());
                 b.go(Vec2::ZERO, press, Default::default());
             }
             let (p, q) = (a.w.player.body, b.w.player.body);
             let far = vec2(p.x - q.x, p.y - q.y).length();
-            assert!(far < most, "{deg}도 {lead}장 앞섬: {far:.0}px");
+            assert!(far < most, "{face} {deg}도 {lead}장 앞섬: {far:.0}px");
         }
     }
     let mut l = Live::hung();
