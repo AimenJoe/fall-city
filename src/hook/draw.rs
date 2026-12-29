@@ -1234,7 +1234,7 @@ impl Show {
             None => self.skid.saturating_sub(1),
         };
         let heel = match self.halt {
-            _ if self.drag > 4 => Some(24.),
+            _ if self.drag > 4 => Some(32.),
             1..=6 => Some(20.),
             _ => (cel::skid(s) == Some(172)).then_some(-20.),
         };

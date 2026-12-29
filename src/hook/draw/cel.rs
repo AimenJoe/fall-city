@@ -1594,7 +1594,8 @@ mod tests {
         let (still, front) = seat(DRAG[0].1);
         for (_, cell) in DRAG {
             let (at, brim) = seat(cell);
-            assert!(at.distance(still) < 3., "{cell}: {at}");
+            // 몸통을 젖히면 목 위의 머리도 조금 뒤로 간다.
+            assert!(at.distance(still) < 6., "{cell}: {at}");
             assert!(brim.distance(front) < 3., "{cell}: {brim}");
         }
     }
