@@ -122,9 +122,17 @@ with sync_playwright() as pw, picture('pwa-' + (play.strip('/') or 'dev')) as wa
     html = root / play.strip('/') / 'index.html'
     text = html.read_text()
     html.write_text(text.replace('<title>', '<title>next '))
-    page.reload()
+    page.goto(url + '?from=home')
     ready()
     assert page.title().startswith('next '), page.title()
+    # An address with a query is the same page, so it leaves no older first page behind.
+    Handler.broken = True
+    page.goto(url)
+    ready()
+    assert page.title().startswith('next '), page.title()
+    copies = page.evaluate("p=>caches.open('fall-city').then(c=>c.keys()).then(k=>k.map(r=>r.url).filter(u=>new URL(u).pathname===p))", play)
+    assert copies == [url], copies
+    Handler.broken = False
     html.write_text(text)
     assert page.evaluate("()=>localStorage.getItem('kept')") == '1'
     print('broken server OK')

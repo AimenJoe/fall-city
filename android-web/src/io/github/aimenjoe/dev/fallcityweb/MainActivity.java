@@ -48,11 +48,14 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     static final long RETRY_MS = 3000;
     // 이만큼 지나도 첫 그림이 없으면 받는 중이라고 알린다. 빠른 망에서는 뜨지 않는다.
     static final long SLOW_MS = 1500;
+    // 서버가 답도 오류도 주지 않으면 아무것도 끝나지 않는다. 이만큼 기다린 뒤에는 다시 해 볼 단추를 준다.
+    static final long STUCK_MS = 15000;
 
     final Handler ui = new Handler(Looper.getMainLooper());
     final Pad pad = new Pad();
     final Runnable again = this::retry;
     final Runnable slow = () -> tell("게임을 받는 중이에요.", false);
+    final Runnable stuck = () -> tell("아직 게임을 받는 중이에요.\n오래 걸리면 다시 해 보세요.", true);
     WebView web;
     LinearLayout notice;
     TextView reason, button;
@@ -197,7 +200,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
             public void onPageCommitVisible(WebView view, String url) {
                 // 여기부터는 웹의 여는 화면이 얼마나 받았는지 보여 준다.
                 if (missed) return;
-                ui.removeCallbacks(slow);
+                quiet();
                 if (notice.getVisibility() != View.VISIBLE) return;
                 notice.setVisibility(View.GONE);
                 web.requestFocus();
@@ -242,6 +245,12 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     void load() {
         web.loadUrl(URL);
         ui.postDelayed(slow, SLOW_MS);
+        ui.postDelayed(stuck, STUCK_MS);
+    }
+
+    void quiet() {
+        ui.removeCallbacks(slow);
+        ui.removeCallbacks(stuck);
     }
 
     /** 웹이 아직 그리지 못하는 동안 앱이 대신 알린다. */
@@ -254,7 +263,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     /** 게임을 받지 못했다. WebView의 영어 오류 화면을 덮고 까닭을 알린 뒤, 스스로도 다시 해 본다. */
     void miss(String why) {
         missed = true;
-        ui.removeCallbacks(slow);
+        quiet();
         tell(why, true);
         ui.removeCallbacks(again);
         ui.postDelayed(again, RETRY_MS);
@@ -270,7 +279,10 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
 
     /** 눌렀다는 것이 보이도록 글을 바꾸고 잠깐 뒤에 받는다. 끊긴 망에서는 받기가 곧바로 실패한다. */
     void press() {
-        if (!missed) return;
+        if (button.getVisibility() != View.VISIBLE) return;
+        quiet();
+        web.stopLoading();
+        missed = true;
         tell("다시 해 보는 중이에요.", false);
         ui.removeCallbacks(again);
         ui.postDelayed(again, 600);
