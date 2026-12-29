@@ -1,6 +1,7 @@
 """Test a built canvas through the public touch entry point."""
 import sys,shutil,time
 from playwright.sync_api import sync_playwright
+KEY='fallcity.dev.save' if 'dev' in sys.argv else 'fallcity.save'
 with sync_playwright() as pw:
  wk='webkit' in sys.argv
  b=pw.webkit.launch() if wk else pw.chromium.launch(executable_path=shutil.which("chromium") or pw.chromium.executable_path,args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
@@ -21,9 +22,12 @@ with sync_playwright() as pw:
   a=0 if x<320 else (844 if x>620 else 422)
   return a+(x-a)*scale,y*scale
  def tap(x,y):p.touchscreen.tap(*point(x,y))
- # Menus hang from the left edge; the rare pair sits side by side at the foot.
- def restart_menu():
-  tap(200,326);menu(6)
+ # Starting over lives on the title only. Without a saved run the first row already starts afresh.
+ def start_over():
+  tap(792,43);menu(2);tap(93,326);menu(1)
+  if p.evaluate('k=>localStorage.getItem(k)',KEY) is None:tap(100,204)
+  else:tap(100,299);menu(6);tap(519,252)
+  menu(0)
  # The loading cover takes taps until the first frame is on screen.
  def menu(i):wait('document.querySelector("#cover.done")&&fallCityState.menu==='+str(i))
  menu(1)
@@ -33,13 +37,13 @@ with sync_playwright() as pw:
  tap(611,217);p.wait_for_timeout(500)
  assert state()['menu']==1 and p.evaluate('window.fallCityHook===undefined')
  tap(100,250);menu(4)
- tap(100,99);wait('fallCityState.swap===1')
- tap(100,147);wait('fallCityState.size===1')
- tap(100,242);wait('fallCityState.tips===0')
+ tap(100,194);wait('fallCityState.swap===1')
+ tap(100,242);wait('fallCityState.size===1')
+ tap(100,147);wait('fallCityState.tips===0')
  # Settings must survive a reload. The title menu has no saved run yet.
  p.reload();menu(1);wait('fallCityState.swap===1&&fallCityState.size===1&&fallCityState.tips===0');tap(100,250);menu(4)
- tap(100,99);tap(100,147);wait('fallCityState.swap===0&&fallCityState.size===0')
- tap(100,242);wait('fallCityState.tips===1')
+ tap(100,194);tap(100,242);wait('fallCityState.swap===0&&fallCityState.size===0')
+ tap(100,147);wait('fallCityState.tips===1')
  tap(100,290);menu(1);tap(100,204);menu(0)
  wait('fallCityState.lesson===1')
  tap(783,218);wait('fallCityHook.hanging===1&&!fallCityHook.ground')
@@ -50,7 +54,7 @@ with sync_playwright() as pw:
   tap(779,321);wait(f'fallCityHook.chain==={n}')
   wait('fallCityState.attack>=6')
  print('exploration grapple and CEL combo OK',flush=True)
- tap(792,43);menu(2);restart_menu();tap(519,252);menu(0)
+ start_over()
  wait('fallCityState.lesson===1')
  wait("fallCityState.ready")
  canvas=p.locator('canvas')
@@ -83,8 +87,7 @@ with sync_playwright() as pw:
  assert p.evaluate('visualViewport.scale')==1
  wait('fallCityState.attack===255')
  tap(709,260);wait('fallCityState.x>180')
- tap(792,43);menu(2)
- restart_menu();tap(519,252);menu(0)
+ start_over()
  wait('fallCityState.x===140')
  print('title, settings, map, echo, jump, attack, dodge, confirm OK',flush=True)
  # Keep jump down while steering changes hands. Use large IDs to exercise the
@@ -97,14 +100,11 @@ with sync_playwright() as pw:
  tap(778,319);wait('fallCityState.lesson===0')
  wait('fallCityState.attack===255&&fallCityState.grounded')
  tap(792,43);menu(2);tap(100,140);menu(3);tap(100,349);menu(2)
- # Starting over sits beside the title row. Sliding across or tapping the gap picks neither, and it always asks first.
- kept=state()['x']
- contact('down',4,90,326);contact('move',4,200,326);contact('up',4,200,326)
- tap(152,326);p.wait_for_timeout(300);assert state()['menu']==2
- restart_menu();tap(324,252);menu(2)
- assert state()['x']==kept and state()['lesson']==0
- restart_menu();tap(519,252);menu(0);wait('fallCityState.lesson===1')
- print('starting over asks first OK',flush=True)
+ # Pause holds nothing that erases the run, and a finger that slides off a row picks nothing.
+ contact('down',4,90,326);contact('move',4,400,326);contact('up',4,400,326)
+ tap(200,326);p.wait_for_timeout(300);assert state()['menu']==2
+ tap(100,94);menu(0)
+ start_over();wait('fallCityState.lesson===1')
  print('interactive guide, settings persistence and pause map return OK',flush=True)
  contact('down',1,87,273);wait('fallCityState.look===-1')
  tap(778,319);wait('fallCityState.attack!==255&&fallCityState.aim===-1&&fallCityState.look===0')
@@ -117,7 +117,7 @@ with sync_playwright() as pw:
  for x,y,expr in [(778,319,'fallCityState.dashCut&&fallCityState.attack!==255'),(684,335,'!fallCityState.grounded&&fallCityState.vy<0')]:
   contact('down',3,695,244);contact('move',3,x,y);wait(expr)
   contact('up',3,x,y)
-  tap(792,43);menu(2);restart_menu();tap(519,252);menu(0)
+  start_over()
   wait('fallCityState.x===140')
  print('look, rising and downward cuts, dash slides OK',flush=True)
  contact('down',0,696,335);wait('fallCityState.y<425')
@@ -143,7 +143,7 @@ with sync_playwright() as pw:
  tap(709,260);wait('fallCityState.dash>0')
  assert state()['vx']>0,state()
  print('echo keeps the facing after the stick is released OK',flush=True)
- tap(792,43);menu(2);restart_menu();tap(519,252);menu(0)
+ start_over()
  for w,h in [(390,844),(568,320),(844,390)]:
   p.set_viewport_size(dict(width=w,height=h));wait('innerWidth==='+str(w))
   # Let the canvas resize and discard the old orientation's pointer IDs
@@ -231,8 +231,7 @@ with sync_playwright() as pw:
    assert state()['room']==6,state()
   up()
  hold(126);wait('fallCityState.flags===31');up();menu(7)
- key='fallcity.dev.save' if 'dev' in sys.argv else 'fallcity.save'
- def saved():return p.evaluate('k=>localStorage.getItem(k)',key)
+ def saved():return p.evaluate('k=>localStorage.getItem(k)',KEY)
  assert 'at=e' in saved() and 'beacon=1' in saved(),saved()
  tap(340,222);menu(6);tap(325,252);menu(7);assert 'at=e' in saved()
  # Finish, reload the page and continue: the run reopens where it last revived.
@@ -252,38 +251,25 @@ with sync_playwright() as pw:
  print('beacon return, checkpoint change and revisit OK',flush=True)
  # Starting over asks first, and then the old run must not come back.
  tap(792,43);menu(2);tap(93,326);menu(1)
- tap(100,342);menu(6);tap(325,252);menu(1);assert 'at=b' in saved()
- tap(100,342);menu(6);tap(519,252);menu(0);wait('fallCityState.room===2&&fallCityState.flags===0')
+ tap(100,299);menu(6);tap(325,252);menu(1);assert 'at=b' in saved()
+ tap(100,299);menu(6);tap(519,252);menu(0);wait('fallCityState.room===2&&fallCityState.flags===0')
  assert saved() is None and state()['moves']==0,saved()
  p.reload();menu(1);tap(100,204);menu(0);wait('fallCityState.room===2&&fallCityState.flags===0')
  print('settings and run survive reload, start over clears it OK',flush=True)
- p.reload();menu(1)
- # Combat training is available in production and leaves the real run alone.
- tap(100,293);menu(8)
+ # Weapons change from pause, stay on the device and leave the run alone.
+ def armory():
+  tap(792,43);menu(2);tap(100,183);menu(8)
+ armory()
  tap(100,137);wait('fallCityState.weapon===1')
  tap(100,181);wait('fallCityState.weapon===2')
  p.reload();menu(1);wait('fallCityState.weapon===2')
- tap(100,293);menu(8);tap(100,92)
- wait('fallCityState.weapon===0')
- tap(100,226);menu(0);wait('fallCityState.scenario===10')
- # The patrols walk in from afar. Meet the first one, lift it and throw it at the
- # second. The gap closes in real time, so a slow runner may restart and try again.
- for _ in range(6):
-  contact('down',1,126,352);wait('fallCityState.x>=385')
-  tap(778,319);p.wait_for_timeout(150);held=state()['holding']
-  contact('up',1,126,352);wait('fallCityState.gaze===0')
-  if held:
-   tap(778,319);wait('!fallCityState.holding');p.wait_for_timeout(700)
-   if state()['moves']&256:break
-  tap(792,43);menu(2);restart_menu();tap(519,252);menu(0)
-  wait('fallCityState.enemy_hp===11&&fallCityState.x===140')
- assert state()['moves']&(1<<6) and state()['moves']&256 and state()['enemy_hp']<=9,state()
- tap(792,43);menu(2);tap(100,183);menu(8)
+ tap(100,204);menu(0);armory()
+ tap(100,92);wait('fallCityState.weapon===0')
  tap(100,137);wait('fallCityState.weapon===1')
  tap(100,226);menu(2);tap(100,94);menu(0)
  wait('fallCityState.windup===7')
  tap(792,43);menu(2);tap(93,326);menu(1)
  assert saved() is None
- print('armory, grab, throw, collision, practice isolation OK',flush=True)
+ print('armory from pause OK',flush=True)
  assert not errors,errors
  print('OK',state());b.close()

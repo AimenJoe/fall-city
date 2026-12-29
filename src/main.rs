@@ -94,12 +94,12 @@ async fn main() {
             world.line.focus.cancel();
         }
         let prev = scene;
-        if ui.train {
-            scene = Scene::Training;
-            ui.reset = true;
-        }
         #[cfg(feature = "dev")]
         {
+            if ui.train {
+                scene = Scene::Training;
+                ui.reset = true;
+            }
             if ui.next {
                 scene = scene.next()
             }

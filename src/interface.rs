@@ -27,6 +27,19 @@ const PLACES: [(Room, &str); 6] = [
     (Room::D, "수직로"),
     (Room::E, "전망대"),
 ];
+/// 기술의 이름. 싸울 때, 무기와 기술, 끝난 화면이 같은 말을 쓴다. 순서는 `combat::Move`와 같다.
+const SKILLS: [&str; 10] = [
+    "띄우기",
+    "공중 추격",
+    "아래 베기 도약",
+    "쳐내기",
+    "되받아치기",
+    "들기",
+    "던지기",
+    "연쇄 충돌",
+    "벽 충돌",
+    "내리꽂기",
+];
 fn place_name(room: Room) -> &'static str {
     PLACES
         .iter()
@@ -298,8 +311,7 @@ impl Panel {
             && page != Play;
         self.page = page;
         self.focus = if returning {
-            self.parent_focus
-                .min(self.choices().len().saturating_sub(1))
+            self.parent_focus.min(self.items().len().saturating_sub(1))
         } else {
             0
         };
@@ -310,56 +322,34 @@ impl Panel {
             self.parent = self.page;
             self.parent_focus = i;
         }
-        match self.page {
-            Title | Pause => match self.items().get(i).map(|item| item.0) {
-                Some(menu::Go::To(page)) => self.open(page),
-                Some(menu::Go::On) if self.page == Pause => self.open(Play),
-                Some(menu::Go::On) if self.resume.is_some() => self.embark(Begin::Resume, ui),
-                Some(menu::Go::On) => self.embark(Begin::Fresh, ui),
-                None => {}
-            },
-            Armory => match i {
-                0..=2 => self.weapon = crate::combat::Weapon::ALL[i],
-                3 if self.parent == Title => {
-                    ui.train = true;
-                    self.train()
-                }
-                _ => self.open(self.parent),
-            },
-            Settings => match i {
-                0 => self.swapped = !self.swapped,
-                1 => self.large = !self.large,
-                2 => self.quiet = !self.quiet,
-                3 => self.hide_tips = !self.hide_tips,
-                _ => self.open(self.parent),
-            },
-            Confirm => {
-                if i == 0 {
-                    self.open(self.parent)
-                } else {
-                    let how = if self.parent == Title {
-                        Begin::Fresh
-                    } else {
-                        Begin::Again
-                    };
-                    self.embark(how, ui)
-                }
+        use menu::Go::*;
+        let Some((go, ..)) = self.items().get(i).copied() else {
+            return;
+        };
+        match go {
+            On if self.page == Pause => self.open(Play),
+            On if self.resume.is_some() => self.embark(Begin::Resume, ui),
+            On => self.embark(Begin::Fresh, ui),
+            To(page) => self.open(page),
+            Back => self.open(self.parent),
+            Sound => self.quiet = !self.quiet,
+            Tips => self.hide_tips = !self.hide_tips,
+            Side => self.swapped = !self.swapped,
+            Size => self.large = !self.large,
+            Arm(weapon) => self.weapon = weapon,
+            Wipe if self.parent == Title => self.embark(Begin::Fresh, ui),
+            Wipe => self.embark(Begin::Again, ui),
+            #[cfg(feature = "dev")]
+            Scene(i) => {
+                ui.scenario = Some(crate::scene::Scene::pick(i));
+                ui.reset = true;
+                self.open(Play)
             }
-            End => self.open(if i == 0 { Confirm } else { Title }),
-            Lab =>
-            {
-                #[cfg(feature = "dev")]
-                match i {
-                    0..=9 => {
-                        ui.scenario = Some(crate::scene::Scene::pick(i));
-                        ui.reset = true;
-                        self.open(Play)
-                    }
-                    _ => self.open(self.parent),
-                }
+            #[cfg(feature = "dev")]
+            Train => {
+                ui.train = true;
+                self.train()
             }
-            Map | Guide => self.open(self.parent),
-            Play => {}
         }
     }
     fn key(&self, i: usize) -> (Vec2, f32) {
@@ -373,11 +363,12 @@ impl Panel {
         thumb_shift(x, self.width, self.large)
     }
     /// 진짜 마우스를 누르면 터치 화면을 거둔다. 다시 손가락을 대면 돌아온다.
-    fn use_mouse(&mut self) {
-        if self.touch {
-            self.touch = false;
-            self.clear();
+    fn use_mouse(&mut self) -> bool {
+        if !self.touch {
+            return false;
         }
+        self.clear();
+        self.hands(false, self.pad)
     }
     fn action(&self, i: usize) -> usize {
         if self.swapped && i < 2 {
@@ -485,8 +476,7 @@ impl Panel {
         let height = screen_height() * scale;
         let from_screen = |p: Vec2| p * scale - vec2(0., (height - 540.) / 2.);
         if ui.pad || get_last_key_pressed().is_some() {
-            self.touch = false;
-            self.pad = ui.pad;
+            self.hands(false, ui.pad);
             self.clear();
         }
         if screen_height() > screen_width() {
@@ -502,6 +492,9 @@ impl Panel {
             return;
         }
         let initial = self.page;
+        // 손에 쥔 것이 바뀌어 칸이 옮겨 갔으면 그 누름은 고르지 않는다.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        let mut moved = false;
         #[cfg(target_arch = "wasm32")]
         unsafe {
             loop {
@@ -517,12 +510,11 @@ impl Panel {
                 pointer_sample(4);
                 // 손가락 뒤에 따라오는 가짜 마우스는 touch.js가 거르므로 6은 진짜 마우스다.
                 if kind == 6 {
-                    self.use_mouse();
+                    moved |= self.use_mouse();
                     continue;
                 }
-                if kind == 1 {
-                    self.touch = true;
-                    self.pad = false
+                if kind == 1 && self.hands(true, false) {
+                    continue;
                 }
                 self.pointer(kind, id, from_screen(pos), a, ui)
             }
@@ -541,18 +533,19 @@ impl Panel {
                 _ if self.fingers.insert(t.id) => 1,
                 _ => 2,
             };
-            if k == 1 {
-                self.touch = true;
-                self.pad = false
+            if k == 1 && self.hands(true, false) {
+                continue;
             }
             self.pointer(k, t.id, from_screen(t.position / screen_dpi_scale()), a, ui);
         }
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         if is_mouse_button_pressed(MouseButton::Left) || is_mouse_button_pressed(MouseButton::Right)
         {
-            self.use_mouse();
+            moved |= self.use_mouse();
         }
-        if is_mouse_button_pressed(MouseButton::Left) && !self.touch {
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        let moved = false;
+        if is_mouse_button_pressed(MouseButton::Left) && !self.touch && !moved {
             let p = from_screen(mouse_position().into());
             if self.page != Play || self.menu_hit(p) {
                 self.pointer(1, u64::MAX, p, a, ui)
@@ -1074,17 +1067,8 @@ impl Panel {
             }
         }
         let skill = match w.fight.last {
-            crate::combat::Move::Launch => "띄우기",
-            crate::combat::Move::Follow => "공중 추격",
-            crate::combat::Move::Grip => "들기",
-            crate::combat::Move::Throw => "던지기",
-            crate::combat::Move::Slam => "내리꽂기",
-            crate::combat::Move::Crash => "연쇄 충돌",
-            crate::combat::Move::Wall => "벽 충돌",
-            crate::combat::Move::Reflect => "되받아치기",
-            crate::combat::Move::Bounce => "아래 베기 도약",
-            crate::combat::Move::Parry => "쳐내기",
-            _ => "",
+            crate::combat::Move::None => "",
+            last => SKILLS[last as usize - 1],
         };
         let (hint, key) = self.hint(w);
         let show = !self.hide_tips && !hint.is_empty();

@@ -189,6 +189,25 @@ with sync_playwright() as p:
     hook("fallCityHook.hooks===0&&fallCityHook.hp===fallCityState.hp")
     assert saved()==run, saved()
     print("unified CEL exploration and checkpoint return OK")
+    # Practice lives in the lab. Lift the nearer patrol and throw it at the second, then
+    # leave: what was learned there never reaches the saved run. The gap closes in real
+    # time, so a slow runner may start the scene again.
+    page.keyboard.press("Escape");wait("fallCityState.menu===2")
+    page.mouse.click(300,452);wait("fallCityState.menu===5")
+    page.mouse.click(476,365);wait("fallCityState.menu===0&&fallCityState.scenario===10")
+    for _ in range(6):
+        for key in "ds": page.keyboard.down(key)
+        wait("fallCityState.x>=385")
+        press("j");page.wait_for_timeout(150);held=state()["holding"]
+        for key in "ds": page.keyboard.up(key)
+        wait("fallCityState.gaze===0")
+        if held:
+            press("j");wait("!fallCityState.holding");page.wait_for_timeout(700)
+            if state()["moves"]&256: break
+        press("r");wait("fallCityState.enemy_hp===11&&fallCityState.x===140")
+    assert state()["moves"]&(1<<6) and state()["moves"]&256 and state()["enemy_hp"]<=9,state()
+    assert saved()==run,saved()
+    print("grab, throw, collision, practice isolation OK")
     page.close()
     # A laptop with a touch screen starts in the touch layout. A real mouse must still press
     # the first menu, while a tap and the emulated click after it stay one touch.
@@ -205,6 +224,15 @@ with sync_playwright() as p:
     tap(150,130);assert state()["menu"]==0 and state()["touch"]==1,state()
     page.mouse.click(888,60);wait("fallCityState.menu===2&&fallCityState.touch===0")
     print("mouse on a touch laptop",state())
+    # Touch-only settings come and go with the hand in use. The press that brings them
+    # was aimed at the old rows, so it picks nothing. Hidden values are kept.
+    page.mouse.click(150,374);wait("fallCityState.menu===4")
+    tap(150,269);assert state()["menu"]==4 and state()["touch"]==1 and state()["swap"]==0,state()
+    tap(150,269);wait("fallCityState.swap===1")
+    page.mouse.click(150,401);wait("fallCityState.touch===0");page.wait_for_timeout(400)
+    assert state()["menu"]==4 and state()["swap"]==1,state()
+    page.mouse.click(150,269);wait("fallCityState.menu===2")
+    print("settings follow the hand in use",state())
     assert not errors, errors
     print("browser smoke ok; no unexpected errors")
     browser.close()

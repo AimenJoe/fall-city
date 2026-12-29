@@ -2,7 +2,7 @@
 //! 왼쪽의 줄 하나에 칸이 매달려 있고, 고른 칸에는 갈고리가 걸린다. 까닭은 docs/decisions/0012-menus.md.
 use super::{
     chime::Note, diamond, emblem, line, place_name, ring, Page, Panel, BRASS, ICE, INK, LILAC,
-    PLACES,
+    PLACES, SKILLS,
 };
 use crate::{
     hook::{Play as Hook, Show},
@@ -142,6 +142,11 @@ fn step(rows: &[Rect], i: usize, dx: i32, dy: i32) -> usize {
         .min_by(|&a, &b| far(&rows[a]).total_cmp(&far(&rows[b])))
         .unwrap_or(i)
 }
+/// 칸이 바뀐 뒤 같은 일을 하는 칸이 어디로 갔는가.
+fn follow(old: &[Item], new: &[Item], i: usize) -> Option<usize> {
+    let go = old.get(i)?.0;
+    new.iter().position(|item| item.0 == go)
+}
 /// 화면마다의 자리. `foot`은 맨 아래에서 옆으로 나란한 드문 칸의 수다.
 /// 가장 작은 폰(높이 375pt)에서도 줄 하나가 41pt, 자주 쓰는 첫 줄은 47pt를 넘는다.
 fn layout(page: Page, n: usize, foot: usize, left: f32, width: f32) -> Vec<Rect> {
@@ -185,56 +190,71 @@ fn layout(page: Page, n: usize, foot: usize, left: f32, width: f32) -> Vec<Rect>
         Play => vec![],
     }
 }
-/// 첫 화면과 일시정지의 칸이 하는 일.
+/// 칸이 하는 일. 번호로 가리면 칸을 빼거나 옮길 때 엉뚱한 것이 열린다.
 #[derive(Copy, Clone, PartialEq, Debug)]
 pub(super) enum Go {
+    /// 탐험을 열거나 하던 곳으로 돌아간다.
     On,
     To(Page),
+    Back,
+    Sound,
+    Tips,
+    Side,
+    Size,
+    Arm(crate::combat::Weapon),
+    /// 지금의 탐험이나 연습을 처음부터 다시.
+    Wipe,
+    #[cfg(feature = "dev")]
+    Scene(usize),
+    #[cfg(feature = "dev")]
+    Train,
 }
-impl Panel {
-    /// 첫 화면과 일시정지의 칸. 하는 일, 이름, 맨 아래에 떼어 놓는지. 빼거나 옮길 때 여기만 고친다.
-    pub(super) fn items(&self) -> Vec<(Go, &'static str, bool)> {
-        use Go::*;
-        let mut all = match self.page {
-            Title if self.resume.is_some() => vec![
-                (On, "이어하기", false),
-                (To(Settings), "설정", false),
-                (To(Armory), "무기와 연습", false),
-                (To(Confirm), "처음부터", true),
-            ],
-            Title => vec![
-                (On, "탐험 시작", false),
-                (To(Settings), "설정", false),
-                (To(Armory), "무기와 연습", false),
-            ],
-            Pause => vec![
-                (On, "계속하기", false),
-                (To(Map), "지도", false),
-                (To(Armory), "무기와 기술", false),
-                (To(Guide), "조작 안내", false),
-                (To(Settings), "설정", false),
-                (To(Title), "첫 화면", true),
-                (To(Confirm), "처음부터", true),
-            ],
-            _ => return vec![],
-        };
-        if cfg!(feature = "dev") {
+/// 칸 하나: 하는 일, 이름, 맨 아래에 떼어 놓는지.
+type Item = (Go, &'static str, bool);
+/// 화면마다의 칸. 자주 쓰는 것이 위에 온다. 빼거나 옮길 때 여기만 고친다.
+fn items(page: Page, saved: bool, touch: bool) -> Vec<Item> {
+    use crate::combat::Weapon::*;
+    use Go::*;
+    let mut all = match page {
+        Title if saved => vec![
+            (On, "이어하기", false),
+            (To(Settings), "설정", false),
+            (To(Confirm), "처음부터", true),
+        ],
+        Title => vec![(On, "탐험 시작", false), (To(Settings), "설정", false)],
+        Pause => vec![
+            (On, "계속하기", false),
+            (To(Map), "지도", false),
+            (To(Armory), "무기와 기술", false),
+            (To(Guide), "조작 안내", false),
+            (To(Settings), "설정", false),
+            (To(Title), "첫 화면", true),
+        ],
+        Armory => vec![
+            (Arm(Sword), "검", false),
+            (Arm(Spear), "창", false),
+            (Arm(Hammer), "망치", false),
+        ],
+        Settings => vec![(Sound, "효과음", false), (Tips, "플레이 안내", false)],
+        Confirm => vec![(Back, "취소", false), (Wipe, "처음부터 시작", false)],
+        End => vec![
+            (To(Confirm), "다시 시작", false),
+            (To(Title), "첫 화면", false),
+        ],
+        Lab | Map | Guide | Play => vec![],
+    };
+    // 터치 버튼이 화면에 있을 때만 뜻이 있다.
+    if page == Settings && touch {
+        all.push((Side, "공격과 점프 위치", false));
+        all.push((Size, "터치 버튼 크기", false));
+    }
+    #[cfg(feature = "dev")]
+    {
+        if matches!(page, Title | Pause) {
             all.push((To(Lab), "연습실", true));
         }
-        all
-    }
-    pub(super) fn choices(&self) -> Vec<&'static str> {
-        let mut all: Vec<&'static str> = match self.page {
-            Title | Pause => self.items().into_iter().map(|i| i.1).collect(),
-            Armory => vec!["검", "창", "망치"],
-            Settings => vec![
-                "공격과 점프 위치",
-                "터치 버튼 크기",
-                "효과음",
-                "플레이 안내",
-                "돌아가기",
-            ],
-            Lab => vec![
+        if page == Lab {
+            let scenes = [
                 "훈련 인형",
                 "순찰자",
                 "도약수",
@@ -245,20 +265,45 @@ impl Panel {
                 "탐험",
                 "이동 연습",
                 "종탑",
-                "돌아가기",
-            ],
-            Confirm => vec!["취소", "처음부터 시작"],
-            Map | Guide => vec!["돌아가기"],
-            End => vec!["다시 시작", "첫 화면"],
-            Play => vec![],
-        };
-        if self.page == Armory {
-            if self.parent == Title {
-                all.push("연습 시작");
-            }
-            all.push("돌아가기");
+            ];
+            all.extend(
+                scenes
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, s)| (Scene(i), s, false)),
+            );
+            all.push((Train, "연습 시작", false));
         }
-        all
+    }
+    if matches!(page, Armory | Settings | Lab | Map | Guide) {
+        all.push((Back, "돌아가기", false));
+    }
+    all
+}
+impl Panel {
+    pub(super) fn items(&self) -> Vec<Item> {
+        items(self.page, self.resume.is_some(), self.touch)
+    }
+    /// 고른 칸이 하는 일.
+    fn go(&self, i: usize) -> Option<Go> {
+        self.items().get(i).map(|item| item.0)
+    }
+    /// 손에 쥔 것을 바꾼다. 칸이 늘거나 줄면 고르던 칸을 따라가고 참을 돌려준다.
+    /// 그때의 누름은 옛 화면을 보고 누른 것이라 부르는 쪽이 버린다.
+    pub(super) fn hands(&mut self, touch: bool, pad: bool) -> bool {
+        let old = self.items();
+        (self.touch, self.pad) = (touch, pad);
+        let new = self.items();
+        if old == new {
+            return false;
+        }
+        self.focus = follow(&old, &new, self.focus).unwrap_or(0);
+        self.menu.press = None;
+        self.menu.bite = self
+            .menu
+            .bite
+            .and_then(|(i, t)| Some((follow(&old, &new, i)?, t)));
+        true
     }
     /// 메뉴가 시작하는 왼쪽 끝. 노치를 비킨다.
     fn left(&self) -> f32 {
@@ -273,23 +318,15 @@ impl Panel {
     }
     /// 누를 수 있는 자리. 그림과 판정이 같은 네모를 쓴다.
     pub(super) fn rows(&self) -> Vec<Rect> {
-        let foot = match self.page {
-            Title | Pause => self.items().iter().filter(|i| i.2).count(),
-            _ => 0,
-        };
-        layout(
-            self.page,
-            self.choices().len(),
-            foot,
-            self.left(),
-            self.width,
-        )
+        let items = self.items();
+        let foot = items.iter().filter(|i| i.2).count();
+        layout(self.page, items.len(), foot, self.left(), self.width)
     }
     /// 첫 화면의 장면 위에 떠 있는가. 거기서 연 설정과 무기도 그렇다.
     pub fn at_title(&self) -> bool {
         match self.page {
             Title => true,
-            Settings | Lab | Confirm | Armory => self.parent == Title,
+            Settings | Lab | Confirm => self.parent == Title,
             _ => false,
         }
     }
@@ -306,7 +343,7 @@ impl Panel {
         } else {
             0.
         };
-        if self.page == Title && !matches!(from, Settings | Lab | Confirm | Armory | Title) {
+        if self.page == Title && !matches!(from, Settings | Lab | Confirm | Title) {
             self.scene.reset();
         }
         if self.page == Pause && from == Play {
@@ -325,13 +362,12 @@ impl Panel {
     pub(super) fn choose(&mut self, i: usize, ui: &mut Ui) {
         self.finish(ui);
         self.focus = i;
-        let last = i + 1 == self.choices().len();
-        let note = match (self.page, i) {
-            (Settings, 0..=3) | (Armory, 0..=2) => Note::Turn,
-            (Settings | Lab, _) if last => Note::Back,
-            (Armory, _) if last => Note::Back,
-            (Confirm, 0) | (Pause, 0) | (Map | Guide, _) => Note::Back,
-            _ => Note::Pick,
+        let note = match self.go(i) {
+            None => return,
+            Some(Go::Sound | Go::Tips | Go::Side | Go::Size | Go::Arm(_)) => Note::Turn,
+            Some(Go::Back) => Note::Back,
+            Some(Go::On) if self.page == Pause => Note::Back,
+            Some(_) => Note::Pick,
         };
         self.menu.notes.push(note);
         if note == Note::Turn {
@@ -365,6 +401,7 @@ impl Panel {
         self.menu.fresh = false;
     }
     /// 연습은 떨어지지 않고 안개만 걷고 연다.
+    #[cfg(feature = "dev")]
     pub(super) fn train(&mut self) {
         self.open(Play);
         self.menu.clear = CLEAR;
@@ -692,15 +729,12 @@ impl Panel {
     }
     /// 고른 칸을 설명하는 한 줄.
     fn whisper(&self) -> &'static str {
-        let Some(&(go, ..)) = self.items().get(self.focus) else {
-            return "";
-        };
-        match go {
-            Go::On if self.resume.is_some() => "마지막 거점에서 시작합니다",
-            Go::On if self.hide_tips => "설정에서 플레이 안내를 켤 수 있습니다",
-            Go::On => "시장에 도착하면 자동 저장됩니다",
-            Go::To(Settings) => "설정은 이 기기에 자동으로 저장됩니다",
-            Go::To(Confirm) => "이 기기의 탐험 기록이 지워집니다",
+        match self.go(self.focus) {
+            Some(Go::On) if self.resume.is_some() => "마지막 거점에서 시작합니다",
+            Some(Go::On) if self.hide_tips => "설정에서 플레이 안내를 켤 수 있습니다",
+            Some(Go::On) => "시장에 도착하면 자동 저장됩니다",
+            Some(Go::To(Settings)) => "설정은 이 기기에 자동으로 저장됩니다",
+            Some(Go::To(Confirm)) => "이 기기의 탐험 기록이 지워집니다",
             _ => "연습은 탐험 기록을 바꾸지 않습니다",
         }
     }
@@ -708,7 +742,7 @@ impl Panel {
     fn list(&self, k: f32, slide: f32) {
         let m = &self.menu;
         let rows = self.rows();
-        let names = self.choices();
+        let items = self.items();
         // 나란한 단추들은 줄에 매달지 않고 네모로 놓는다.
         let plates = matches!(self.page, Lab | Confirm | End);
         if !plates {
@@ -720,7 +754,7 @@ impl Panel {
             }
             diamond(x, top, 5., thin(BRASS, k));
         }
-        for (i, name) in names.iter().enumerate() {
+        for (i, &(go, name, _)) in items.iter().enumerate() {
             let r = rows[i];
             // 켜고 처음에는 위에서부터 하나씩 걸린다.
             let late = if m.fresh && self.page == Title {
@@ -745,7 +779,7 @@ impl Panel {
             } else {
                 0.
             };
-            let danger = name.starts_with("처음부터");
+            let danger = matches!(go, Go::Wipe) || (self.page, go) == (Title, Go::To(Confirm));
             if plates {
                 self.plate(r, name, (on, heat, danger), a);
             } else {
@@ -799,8 +833,10 @@ impl Panel {
         };
         let x = r.x + 34. + if on { 10. } else { 0. } + heat * 4.;
         let wide = self.say(name, vec2(x, mid + heat * 1.5), size, thin(ink, a), true);
-        match (self.page, i) {
-            (Title, 0) => {
+        let switch =
+            |names, on| self.toggle(names, usize::from(on), vec2(r.right() - 220., mid), a);
+        match self.go(i) {
+            Some(Go::On) if self.page == Title => {
                 if let Some(room) = self.resume {
                     self.say(
                         place_name(room),
@@ -811,35 +847,15 @@ impl Panel {
                     );
                 }
             }
-            (Armory, 0..=2) if i == self.weapon as usize => {
+            Some(Go::Arm(w)) if w == self.weapon => {
                 let at = vec2(r.right() - 84., mid);
                 diamond(at.x - 14., at.y, 7., thin(BRASS, a));
                 self.say("장착", at, 20, thin(BRASS, a), false);
             }
-            (Settings, 0) => self.toggle(
-                ["기본", "전환"],
-                usize::from(self.swapped),
-                vec2(r.right() - 220., mid),
-                a,
-            ),
-            (Settings, 1) => self.toggle(
-                ["보통", "크게"],
-                usize::from(self.large),
-                vec2(r.right() - 220., mid),
-                a,
-            ),
-            (Settings, 2) => self.toggle(
-                ["끔", "켬"],
-                usize::from(!self.quiet),
-                vec2(r.right() - 220., mid),
-                a,
-            ),
-            (Settings, 3) => self.toggle(
-                ["끔", "켬"],
-                usize::from(!self.hide_tips),
-                vec2(r.right() - 220., mid),
-                a,
-            ),
+            Some(Go::Side) => switch(["기본", "전환"], self.swapped),
+            Some(Go::Size) => switch(["보통", "크게"], self.large),
+            Some(Go::Sound) => switch(["끔", "켬"], !self.quiet),
+            Some(Go::Tips) => switch(["끔", "켬"], !self.hide_tips),
             _ => {}
         }
     }
@@ -968,9 +984,10 @@ impl Panel {
     }
     /// 버튼 자리를 바꾸는 설정은 말보다 그림이 빠르다.
     fn sketch(&self, k: f32) {
-        const S: f32 = 0.42;
-        let r = Rect::new(self.right() - 270., 132., 270., 540. * S);
-        if r.x < self.left() + 575. {
+        const S: f32 = 0.5;
+        let r = Rect::new(self.right() - 300., 112., 300., 540. * S);
+        // 칸에서 켜고 끄는 값이 끝나는 자리.
+        if !self.touch || r.x < self.left() + 490. {
             return;
         }
         draw_rectangle(r.x, r.y, r.w, r.h, thin(NIGHT, 0.75 * k));
@@ -985,7 +1002,11 @@ impl Panel {
         for i in 0..self.keys() {
             let (p, radius) = self.key(i);
             let act = self.action(i);
-            let lit = act < 2 && self.focus == 0 || self.focus == 1;
+            let lit = match self.go(self.focus) {
+                Some(Go::Side) => act < 2,
+                Some(Go::Size) => true,
+                _ => false,
+            };
             let c = if lit { BRASS } else { PALE };
             let p = at(p);
             draw_circle_lines(p.x, p.y, radius * s, if lit { 3. } else { 1.6 }, thin(c, k));
@@ -1002,11 +1023,10 @@ impl Panel {
     }
     fn lesson(&self, k: f32) {
         let x = self.left() + 392.;
-        let pick = if self.focus < 3 {
-            self.focus
-        } else {
-            self.weapon as usize
-        };
+        let pick = match self.go(self.focus) {
+            Some(Go::Arm(w)) => w,
+            _ => self.weapon,
+        } as usize;
         let (name, text) = [
             ("검   /   빠른 연계", "빠르게 베고 점프로 추격하세요"),
             ("창   /   긴 사거리", "먼저 찔러 적과 거리를 유지하세요"),
@@ -1043,16 +1063,14 @@ impl Panel {
         );
         for (j, (name, how)) in [
             ("들기", "지상에서 아래 + 공격"),
-            ("던지기", "들고 공격, 위는 띄우고 아래는 찍기"),
+            ("던지기", "들고 공격, 위는 띄우고 아래는 내리꽂기"),
             ("연쇄 충돌", "회피 중 공격으로 적끼리"),
-            ("벽 충돌", "적을 벽으로 날려 피해"),
             ("아래 베기 도약", "공중에서 아래 + 공격 적중"),
-            ("되받아치기", "날아오는 탄을 정면으로 공격"),
         ]
         .into_iter()
         .enumerate()
         {
-            let y = 369. + j as f32 * 25.;
+            let y = 374. + j as f32 * 30.;
             self.say(name, vec2(x + 26., y), 18, thin(PALE, k), false);
             self.say(how, vec2(x + 156., y), 18, thin(PALE, 0.86 * k), false);
         }
@@ -1111,8 +1129,8 @@ impl Panel {
         );
         for (i, s) in [
             "점프는 길게 누르면 더 높이   /   위 + 공격   /   공중에서 아래 + 공격",
-            "갈고리 누른 채 방향 정하고 떼기 / 회피로 취소",
-            "갈고리로 적 끌기 / 점프로 줄 놓기",
+            "갈고리는 짧게 누르면 앞쪽 위로, 길게 누르면 정한 방향으로",
+            "누른 채 회피로 취소   /   점프로 줄 놓기   /   적 끌기",
             self.device(
                 "회피에서 공격이나 점프로 밀어 연계",
                 "회피 중 공격 또는 점프로 연계",
@@ -1193,21 +1211,7 @@ impl Panel {
             self.label(&count, vec2(x, 229.), 21, ICE, false);
         }
         self.label("이번에 해 본 기술", vec2(x, 392.), 20, BRASS, true);
-        for (j, n) in [
-            "띄우기",
-            "공중 추격",
-            "재도약",
-            "쳐내기",
-            "반사",
-            "들기",
-            "던지기",
-            "충돌",
-            "벽 타격",
-            "찍기",
-        ]
-        .iter()
-        .enumerate()
-        {
+        for (j, n) in SKILLS.iter().enumerate() {
             let done = w.fight.seen & (1 << (j + 1)) != 0;
             let p = vec2(
                 x - 260. + (j % 5) as f32 * 130.,
@@ -1228,34 +1232,25 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // 칸을 덜어 내도 무너지지 않도록 지금 쓰는 수보다 적은 것도 본다.
-    const PAGES: [(Page, usize, usize); 20] = [
-        (Title, 2, 0),
-        (Title, 3, 1),
-        (Pause, 4, 0),
-        (Pause, 5, 1),
-        (Pause, 6, 1),
-        (Armory, 3, 0),
-        (Title, 3, 0),
-        (Title, 4, 1),
-        (Title, 5, 2),
-        (Pause, 7, 2),
-        (Pause, 8, 3),
-        (Armory, 4, 0),
-        (Armory, 5, 0),
-        (Settings, 5, 0),
-        (Lab, 11, 0),
-        (Map, 1, 0),
-        (Guide, 1, 0),
-        (Confirm, 2, 0),
-        (End, 2, 0),
-        (Play, 0, 0),
-    ];
+    /// 실제로 뜨는 화면마다의 칸. 저장이 있고 없음과 터치인지 아닌지를 모두 본다.
+    fn every() -> Vec<(Page, Vec<Item>)> {
+        let mut all = vec![];
+        for page in [
+            Title, Pause, Map, Settings, Lab, Confirm, End, Armory, Guide, Play,
+        ] {
+            for (saved, touch) in [(false, false), (false, true), (true, false), (true, true)] {
+                all.push((page, items(page, saved, touch)));
+            }
+        }
+        all
+    }
     #[test]
     fn every_row_is_big_enough_for_a_thumb_and_touches_no_other() {
         // 16:9, 19.5:9, 21:9. 노치가 없을 때와 왼쪽을 가릴 때.
         for (width, left) in [(960., 54.), (1170., 54.), (1170., 108.), (1260., 120.)] {
-            for (page, n, foot) in PAGES {
+            for (page, items) in every() {
+                let n = items.len();
+                let foot = items.iter().filter(|i| i.2).count();
                 let rows = layout(page, n, foot, left, width);
                 assert_eq!(rows.len(), n, "{page:?}");
                 for (i, r) in rows.iter().enumerate() {
@@ -1278,11 +1273,56 @@ mod tests {
         }
     }
     #[test]
-    fn starting_over_keeps_away_from_the_rows_used_most() {
-        let rows = layout(Pause, 7, 2, 54., 960.);
-        // 계속하기에서 가장 멀고, 바로 위 칸과도 틈이 있다.
-        assert!(rows[6].y - rows[4].bottom() >= 18.);
-        assert!(rows[6].x - rows[5].right() >= 12.);
+    fn menus_hold_only_what_they_need() {
+        let names = |page, saved, touch| -> Vec<&str> {
+            items(page, saved, touch)
+                .into_iter()
+                .map(|i| i.1)
+                .filter(|s| *s != "연습실")
+                .collect()
+        };
+        assert_eq!(names(Title, false, true), ["탐험 시작", "설정"]);
+        assert_eq!(names(Title, true, true), ["이어하기", "설정", "처음부터"]);
+        // 하던 것을 지우는 칸은 첫 화면에만 있다.
+        let wipes = |page| {
+            items(page, true, true)
+                .iter()
+                .any(|i| i.0 == Go::To(Confirm))
+        };
+        assert!(wipes(Title) && !wipes(Pause));
+        assert_eq!(
+            names(Settings, true, false),
+            ["효과음", "플레이 안내", "돌아가기"]
+        );
+        assert_eq!(names(Settings, true, true).len(), 5);
+        // 같은 일을 하는 칸이 둘이면 고르던 칸을 따라갈 수 없다.
+        for (page, items) in every() {
+            for (i, a) in items.iter().enumerate() {
+                assert!(items[i + 1..].iter().all(|b| a.0 != b.0), "{page:?} {i}");
+            }
+        }
+    }
+    #[test]
+    fn changing_hands_in_the_settings_keeps_the_same_row() {
+        let (keys, touch) = (items(Settings, true, false), items(Settings, true, true));
+        for (i, item) in keys.iter().enumerate() {
+            let j = follow(&keys, &touch, i).unwrap();
+            assert_eq!(touch[j].0, item.0);
+            assert_eq!(follow(&touch, &keys, j), Some(i));
+        }
+        // 터치에만 있는 칸을 고르고 있었다면 갈 곳이 없다.
+        for (i, item) in touch.iter().enumerate() {
+            let gone = matches!(item.0, Go::Side | Go::Size);
+            assert_eq!(follow(&touch, &keys, i).is_none(), gone);
+        }
+    }
+    #[test]
+    fn rare_rows_keep_away_from_the_rows_used_most() {
+        for foot in [1, 2] {
+            let rows = layout(Pause, 5 + foot, foot, 54., 960.);
+            assert!(rows[5].y - rows[4].bottom() >= 18.);
+            assert!(foot == 1 || rows[6].x - rows[5].right() >= 12.);
+        }
     }
     #[test]
     fn steps_follow_what_is_on_the_screen() {
@@ -1297,9 +1337,9 @@ mod tests {
         assert_eq!(step(&pause, 7, 0, 1), 0);
         // 옆에 아무것도 없으면 그 자리.
         assert_eq!(step(&pause, 2, 1, 0), 2);
-        let lab = layout(Lab, 11, 0, 54., 960.);
+        let lab = layout(Lab, 12, 0, 54., 960.);
         assert_eq!(step(&lab, 2, 0, 1), 5);
-        assert_eq!(step(&lab, 8, 0, 1), 10);
+        assert_eq!(step(&lab, 8, 0, 1), 11);
         assert_eq!(step(&lab, 10, 0, 1), 1);
         assert_eq!(step(&lab, 5, 1, 0), 3);
         let ask = layout(Confirm, 2, 0, 54., 960.);
