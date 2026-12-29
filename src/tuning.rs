@@ -153,6 +153,10 @@ pub struct Hook {
     pub early: u8,
     /// 겨누는 동안 고른 자리를 붙드는 각도. 새 자리가 스틱에 이만큼 더 가까우면 옮긴다.
     pub cling: f32,
+    /// 겨누는 동안 잡고 있던 적을 더 벗어나야 놓는 각도.
+    pub clutch: f32,
+    /// 땅에서 옆으로 겨누던 것을 더 벗어나야 푸는 각도(도).
+    pub level: f32,
     /// 점프로 끊을 때 적어도 이만큼은 위로 난다.
     pub hop: f32,
     /// 금 간 기둥이 버티는 시간.
@@ -200,6 +204,8 @@ pub const HOOK: Hook = Hook {
     steep: 0.47,
     early: 15,
     cling: 0.2,
+    clutch: 0.08,
+    level: 3.,
     hop: 9.5,
     strain: 24,
     throw: 20.,

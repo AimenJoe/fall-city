@@ -650,3 +650,70 @@ fn the_kept_mark_is_the_one_that_is_shot() {
         assert!(l.w.line.kept(l.w.line.hero.chest()).is_none());
     }
 }
+/// 적이 있는 다섯 장면에서 적의 끝 가까이를 겨눈다. 표시가 적과 벽, 적과 적 사이를 옮겨 간 장과,
+/// 그 가운데 열 장 안에 되돌아온 깜박임을 센다. 셋째는 적에게서 가장 멀리 벗어난 채 붙든 각도다.
+fn fickle(turn: f32) -> (u32, u32, f32) {
+    let foe = |m: Mark| match m {
+        Mark::Crab(i) | Mark::Guard(i) => Some(i),
+        _ => None,
+    };
+    let (mut moves, mut blinks, mut wide, mut all) = (0, 0, 0_f32, 0);
+    let mut dice = Dice(41);
+    for scenario in [1, 2, 4, 5, 10] {
+        for run in 0..120 {
+            let mut l = Live::new(scenario);
+            let at = l.w.enemies[dice.pick(0., l.w.enemies.len() as f32) as usize].body;
+            l.w.player.body.x = (at.x + dice.pick(-330., 330.)).clamp(20., 900.);
+            if run % 2 > 0 {
+                l.go(up(dice.pick(45., 135.), 1.), Some(1), Default::default());
+                l.idle(dice.pick(25., 60.) as u32);
+            }
+            l.idle(2);
+            let me = l.w.line.hero.chest();
+            let to = vec2(at.x + at.w * 0.5, at.y + at.h * 0.5) - me;
+            let mid = (-to.y).atan2(to.x).to_degrees() + dice.pick(-22., 22.);
+            let way = if dice.unit() < 0.5 { -turn } else { turn };
+            let mut seen = vec![];
+            for i in 0..58 {
+                let deg = mid + way * (i as f32 / 60. - 0.5) + dice.pick(-1.5, 1.5);
+                l.go(up(deg, 1.), (i == 0).then_some(58), Default::default());
+                if !l.w.line.focus.steady() || l.w.line.focus.depth() < 0.5 {
+                    continue;
+                }
+                let from = l.w.line.hero.chest();
+                let aim = l.w.line.aim();
+                if foe(aim.mark).is_some() && !l.w.line.heading().1 {
+                    wide = wide.max(l.w.line.heading().0.angle_between(aim.at - from).abs());
+                }
+                seen.push(foe(aim.mark));
+            }
+            all += seen.len();
+            for i in 1..seen.len() {
+                if seen[i] != seen[i - 1] {
+                    moves += 1;
+                    let back = seen[i + 1..seen.len().min(i + 10)].contains(&seen[i - 1]);
+                    blinks += u32::from(back);
+                }
+            }
+        }
+    }
+    println!(
+        "적 {turn}도/초: {all}장, 옮김 {moves}, 깜박임 {blinks}, 가장 벗어남 {:.1}도",
+        wide.to_degrees()
+    );
+    (moves, blinks, wide.to_degrees())
+}
+/// 붙들기 전에는 옮김이 472·512·991·1333장, 깜박임이 284·122·53·488번, 가장 벗어난 각도가 14.9도였다.
+#[test]
+fn a_foe_at_the_edge_does_not_flicker() {
+    for (turn, most, blink) in [
+        (0., 200, 30),
+        (25., 420, 30),
+        (90., 980, 45),
+        (240., 1340, 420),
+    ] {
+        let (moves, blinks, wide) = fickle(turn);
+        assert!(moves <= most && blinks <= blink, "{turn}: {moves} {blinks}");
+        assert!(wide < 20., "{turn}: {wide}");
+    }
+}

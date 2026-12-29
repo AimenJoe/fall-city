@@ -126,7 +126,8 @@ pub fn below_corner(at: Vec2, r: f32, width: f32) -> Vec2 {
         }
     })
 }
-/// 갈고리 버튼의 차례.
+/// 회피와 갈고리 버튼의 차례.
+const DODGE: usize = 2;
 const HOOK: usize = 4;
 /// 터치 버튼의 자리와 반지름. 차례는 공격, 점프, 회피, 잔상, 갈고리다.
 fn button(width: f32, large: bool, i: usize) -> (Vec2, f32) {
@@ -928,8 +929,23 @@ impl Panel {
         }
         None
     }
+    /// 처음 몇 번 겨누는 동안인가. 이때는 쏘지 않고 거두는 회피 버튼도 함께 빛난다.
+    fn first_aims(w: &World) -> bool {
+        w.route.room == Room::A && w.line.hooks < 3 && w.line.focus.steady()
+    }
     fn hint(&self, w: &World) -> (&'static str, Option<usize>) {
         use crate::guide::Step::*;
+        if Self::first_aims(w) {
+            // 처음 몇 번 겨누는 동안에는 쏘지 않고 거두는 법도 함께 보인다.
+            return (
+                self.device(
+                    "떼면 걸립니다 / 회피로 취소",
+                    "떼면 걸립니다 / B로 취소",
+                    "떼면 걸립니다 / K로 취소",
+                ),
+                Some(4),
+            );
+        }
         if w.line.hanging() {
             return (
                 self.device("점프로 줄 놓기", "A   줄 놓기", "Space   줄 놓기"),
@@ -942,17 +958,6 @@ impl Panel {
                     "갈고리를 누르고 떼면 던집니다",
                     "Y를 누르고 떼면 던집니다",
                     "I를 누르고 떼면 던집니다",
-                ),
-                Some(4),
-            );
-        }
-        if w.route.room == Room::A && w.line.hooks < 3 && w.line.focus.steady() {
-            // 처음 몇 번 겨누는 동안에는 쏘지 않고 거두는 법도 함께 보인다.
-            return (
-                self.device(
-                    "떼면 걸립니다 / 회피로 취소",
-                    "떼면 걸립니다 / B로 취소",
-                    "떼면 걸립니다 / K로 취소",
                 ),
                 Some(4),
             );
@@ -1342,7 +1347,7 @@ impl Panel {
                     Color::new(0.02, 0.07, 0.12, 0.46)
                 },
             );
-            if show && key == Some(act) {
+            if show && (key == Some(act) || act == DODGE && Self::first_aims(w)) {
                 ring(p, r - 2., 2. + pulse * 3., WHITE);
             }
             if act == 2 && w.player.cooldown > 0 {
@@ -1939,7 +1944,35 @@ mod tests {
             }
         }
     }
-    /// 겨눈 자리가 화면 안에 있는가. 엄지를 비켜 카메라가 옆으로 가도 걸릴 곳은 보여야 한다.
+    /// 처음 겨누는 동안에는 땅에서도 줄에서도 거두는 법을 알릴 때다.
+    #[test]
+    fn the_first_aims_say_how_to_cancel() {
+        use crate::{input::Actions, tuning::Tuning, world::World};
+        let mut w = World::new(7);
+        w.player.body.x = 440.;
+        let go = |w: &mut World, hook: bool, held: bool| {
+            let a = Actions {
+                hook,
+                hook_held: held,
+                lean: vec2(0.34, -0.94),
+                ..Default::default()
+            };
+            w.heed(&a, 1. / 60., false);
+            w.step(a, Tuning::default());
+        };
+        for hang in [false, true] {
+            assert_eq!(w.line.hanging(), hang);
+            go(&mut w, true, true);
+            for _ in 0..20 {
+                go(&mut w, false, true);
+            }
+            assert!(Panel::first_aims(&w), "{hang}");
+            for _ in 0..60 {
+                go(&mut w, false, false);
+            }
+            assert!(!Panel::first_aims(&w), "{hang}");
+        }
+    }
     #[test]
     fn the_focus_ring_stays_clear_of_the_corner_buttons() {
         for width in [960., 1168.6, 1300.] {
@@ -1954,6 +1987,7 @@ mod tests {
             }
         }
     }
+    /// 겨눈 자리가 화면 안에 있는가. 엄지를 비켜 카메라가 옆으로 가도 걸릴 곳은 보여야 한다.
     #[test]
     fn what_the_hook_aims_at_stays_on_screen() {
         use crate::{tuning::Tuning, world::World};

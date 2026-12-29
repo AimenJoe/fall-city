@@ -17,6 +17,8 @@ pub struct Focus {
     seen: bool,
     /// 겨누는 동안 마지막으로 고른 자리. 몸이 흔들려도 표시가 이웃한 자리로 뛰지 않게 붙든다.
     kept: Option<Aim>,
+    /// 땅에서 옆으로 민 것으로 읽어 앞쪽 위로 돌려 겨누고 있는가.
+    level: bool,
     /// 이번 틱이 걸린 실제 시간과, 시계에 아직 더하지 않은 우수리.
     #[cfg(test)]
     real: f32,
@@ -33,6 +35,7 @@ impl Default for Focus {
             idle: 0.,
             seen: false,
             kept: None,
+            level: false,
             #[cfg(test)]
             real: 1.,
             #[cfg(test)]
@@ -64,6 +67,7 @@ impl Focus {
     pub fn cancel(&mut self) {
         self.aiming = false;
         self.kept = None;
+        self.level = false;
     }
     /// 느려진 정도. 제 속도면 0, 가장 느리면 1. 화면을 틱 사이로 얼마나 이을지 정한다.
     pub fn depth(&self) -> f32 {
@@ -171,12 +175,32 @@ impl Stage {
     /// 지금 고른 자리를 다음 화면까지 붙든다. 쏠 때까지 남아 있어 보이던 자리로 나간다.
     fn keep(&mut self) {
         let aim = self.aim();
-        self.focus.kept = matches!(aim.mark, Mark::Wall | Mark::Crack).then_some(aim);
+        self.focus.level = self.stick.length() >= 0.35 && self.heading().1;
+        self.focus.kept = (aim.mark != Mark::Empty).then_some(aim);
     }
-    /// 붙들어 둔 자리가 아직 보이고 닿으면 그 자리. 겨누는 동안과 쏘기를 기다리는 동안에만 쓴다.
-    pub(super) fn kept(&self, from: Vec2) -> Option<Aim> {
+    /// 붙들어 둔 표시. 겨누는 동안과 쏘기를 기다리는 동안에만 쓴다.
+    fn held(&self) -> Option<Aim> {
         let waits = self.focus.aiming || self.hero.hook_buffer > 0;
-        let aim = self.focus.kept.filter(|_| waits)?;
+        self.focus.kept.filter(|_| waits)
+    }
+    /// 옆으로 민 것으로 읽는 범위를 넓히는 각도. 경계에서 엄지가 떨려도 겨누는 쪽이 오가지 않는다.
+    pub(super) fn leeway(&self) -> f32 {
+        let waits = self.focus.aiming || self.hero.hook_buffer > 0;
+        if waits && self.focus.level {
+            T.level
+        } else {
+            0.
+        }
+    }
+    /// 앞 화면에서 잡고 있던 것인가. 적은 움직이므로 자리가 아니라 누구인지로 견준다.
+    pub(super) fn holds(&self, mark: Mark) -> bool {
+        self.held().is_some_and(|a| a.mark == mark)
+    }
+    /// 붙들어 둔 벽의 자리가 아직 보이고 닿으면 그 자리.
+    pub(super) fn kept(&self, from: Vec2) -> Option<Aim> {
+        let aim = self
+            .held()
+            .filter(|a| matches!(a.mark, Mark::Wall | Mark::Crack))?;
         let (hit, _) = self
             .map
             .ray(from, (aim.at - from).normalize_or_zero(), T.range)?;
@@ -215,6 +239,7 @@ impl Stage {
             self.events.push(Event::Ready);
             f.aiming = input.hook_held;
             f.kept = None;
+            f.level = false;
             (f.age, f.idle) = (0., 0.);
         } else if f.aiming {
             f.age += real;

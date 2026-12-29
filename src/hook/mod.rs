@@ -355,7 +355,8 @@ impl Stage {
         // 땅에서는 옆으로 달리며 누르는 일이 많고 발밑을 겨눌 일은 없어서, 엄지가 조금 처지거나 들려도 봐준다.
         // 공중에서는 옆도 아래도 겨눈 그대로 나간다.
         let tilt = (s.y / s.x.abs().max(1e-4)).atan().to_degrees();
-        if self.hero.ground && (-T.flat_up..=T.flat_down).contains(&tilt) {
+        let slack = self.leeway();
+        if self.hero.ground && (-T.flat_up - slack..=T.flat_down + slack).contains(&tilt) {
             front(s.x.signum())
         } else {
             (s / n, false)
@@ -376,7 +377,9 @@ impl Stage {
             if !(1. ..=reach).contains(&far) {
                 return;
             }
-            let angle = flat.angle_between(d).abs();
+            // 앞 화면에서 잡고 있던 적은 조금 더 벗어나야 놓는다. 끝에서 벽과 번갈아 잡히지 않게 한다.
+            let ease = if self.holds(mark) { T.clutch } else { 0. };
+            let angle = (flat.angle_between(d).abs() - ease).max(0.);
             let score = angle * 300. + far * 0.35;
             if angle < cone && best.is_none_or(|b| score < b.0) && self.map.sees(from, at) {
                 best = Some((score, Aim { at, mark }));
