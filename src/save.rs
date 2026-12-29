@@ -4,6 +4,7 @@
 //! 웹은 localStorage(web/save.js), 앱은 앱 전용 폴더의 파일에 둔다. 진행은 이어지는 탐험 하나뿐이라 칸도 하나다.
 use crate::{
     route::Room::{self, *},
+    scene::Scene,
     world::World,
 };
 use std::collections::BTreeMap;
@@ -93,7 +94,7 @@ impl Progress {
         }
     }
     fn fresh() -> Self {
-        Self::of(&World::new(7))
+        Self::of(&World::new(Scene::Explore))
     }
     fn read(r: &Record) -> Option<Self> {
         let at = ROOMS
@@ -136,7 +137,7 @@ impl Progress {
         }
     }
     fn world(&self) -> World {
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         w.visited = self.visited;
         w.fight.seen = self.moves;
         let r = &mut w.route;
@@ -160,7 +161,6 @@ pub struct Settings {
     pub quiet: bool,
     pub hide_tips: bool,
     pub weapon: crate::combat::Weapon,
-    pub simple: bool,
 }
 impl Settings {
     fn read(r: &Record) -> Self {
@@ -169,7 +169,6 @@ impl Settings {
             large: r.on("large"),
             quiet: r.on("quiet"),
             hide_tips: r.on("hide_tips"),
-            simple: r.on("simple"),
             weapon: crate::combat::Weapon::ALL
                 .get(r.get("weapon").parse::<usize>().unwrap_or(0))
                 .copied()
@@ -182,7 +181,6 @@ impl Settings {
             r.set("weapon", self.weapon as u8);
         }
         for (k, new, old) in [
-            ("simple", self.simple, old.simple),
             ("swap", self.swapped, old.swapped),
             ("large", self.large, old.large),
             ("quiet", self.quiet, old.quiet),
@@ -450,7 +448,7 @@ mod tests {
         let played = |aim: bool| {
             let disk = Shared::default();
             let mut s = disk.open();
-            let mut w = World::new(7);
+            let mut w = World::new(crate::scene::Scene::Explore);
             walk(&mut w, &mut s, 1., |w| w.route.room == B);
             for i in 0..90 {
                 let a = Actions {
@@ -473,7 +471,7 @@ mod tests {
         let disk = Shared::default();
         let mut s = disk.open();
         assert!(s.resume().is_none() && s.restart());
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         walk(&mut w, &mut s, 1., |w| w.player.body.x > 700.);
         assert_eq!(disk.writes(), 0);
         assert!(disk.open().resume().is_none());
@@ -559,9 +557,9 @@ mod tests {
         assert_eq!(s.resume_room(), Some(D));
         assert!(s.restart());
         assert_eq!(disk.progress(), "");
-        assert!(s.keep(&World::new(7)));
+        assert!(s.keep(&World::new(Scene::Explore)));
         assert!(disk.open().resume().is_none());
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         walk(&mut w, &mut s, 1., |w| w.route.room == B);
         assert!(!disk.progress().contains("future"));
         assert!(!disk.open().resume().unwrap().route.ability);
@@ -616,7 +614,7 @@ mod tests {
         let disk = Shared::default();
         let mut s = disk.open();
         disk.0.borrow_mut().broken = true;
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         w.route.deaths = 1;
         assert!(!s.keep(&w));
         w.route.deaths = 2;

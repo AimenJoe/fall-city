@@ -3,7 +3,7 @@
 mod cel_map;
 mod city;
 mod draw;
-pub(crate) use draw::{air, Imprint};
+pub(crate) use draw::{air, Imprint, Show};
 #[cfg(test)]
 mod fixture;
 #[cfg(test)]

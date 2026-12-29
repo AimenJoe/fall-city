@@ -57,7 +57,6 @@ pub struct Panel {
     pub quiet: bool,
     pub hide_tips: bool,
     pub weapon: crate::combat::Weapon,
-    pub simple: bool,
     pub guide: crate::guide::Guide,
     /// 이어 할 탐험이 다시 서는 방. 없으면 첫 화면에 이어하기가 없다.
     pub resume: Option<Room>,
@@ -268,7 +267,6 @@ impl Panel {
             quiet: false,
             hide_tips: false,
             weapon: Default::default(),
-            simple: false,
             guide: Default::default(),
             resume: None,
             practice: false,
@@ -295,7 +293,6 @@ impl Panel {
             quiet: self.quiet,
             hide_tips: self.hide_tips,
             weapon: self.weapon,
-            simple: self.simple,
         }
     }
     pub fn apply(&mut self, s: Choices) {
@@ -304,7 +301,6 @@ impl Panel {
         self.quiet = s.quiet;
         self.hide_tips = s.hide_tips;
         self.weapon = s.weapon;
-        self.simple = s.simple;
     }
     pub fn clear(&mut self) {
         self.cut |= self.held.iter().any(|(_, i)| self.action(*i) == HOOK);
@@ -354,10 +350,8 @@ impl Panel {
                     &all[..all.len() - 1]
                 }
             }
-            Armory if self.parent == Title => {
-                &["검", "창", "망치", "추가 효과", "연습 시작", "돌아가기"]
-            }
-            Armory => &["검", "창", "망치", "추가 효과", "돌아가기"],
+            Armory if self.parent == Title => &["검", "창", "망치", "연습 시작", "돌아가기"],
+            Armory => &["검", "창", "망치", "돌아가기"],
             Settings => &[
                 "공격과 점프 위치",
                 "터치 버튼 크기",
@@ -376,8 +370,6 @@ impl Panel {
                 "탐험",
                 "이동 연습",
                 "종탑",
-                "이동 비교",
-                "전투 비교",
                 "돌아가기",
             ],
             Confirm => &["취소", "처음부터 시작"],
@@ -442,8 +434,7 @@ impl Panel {
             }),
             Armory => match i {
                 0..=2 => self.weapon = crate::combat::Weapon::ALL[i],
-                3 => self.simple = !self.simple,
-                4 if self.parent == Title => {
+                3 if self.parent == Title => {
                     ui.train = true;
                     self.open(Play)
                 }
@@ -474,12 +465,10 @@ impl Panel {
                 #[cfg(feature = "dev")]
                 match i {
                     0..=9 => {
-                        ui.scenario = Some(i);
+                        ui.scenario = Some(crate::scene::Scene::pick(i));
                         ui.reset = true;
                         self.open(Play)
                     }
-                    10 => ui.motion = true,
-                    11 => ui.toggle = true,
                     _ => self.open(self.parent),
                 }
             }
@@ -1354,7 +1343,7 @@ impl Panel {
             emblem(act, p, c);
         }
     }
-    pub fn draw(&self, w: &World, modern: bool) {
+    pub fn draw(&self, w: &World) {
         if screen_height() > screen_width() {
             let p = vec2(self.width / 2., 270.);
             draw_rectangle(0., -3000., self.width, 6540., color_u8!(5, 18, 29, 243));
@@ -1370,7 +1359,7 @@ impl Panel {
             );
             return;
         }
-        self.screen(w, modern);
+        self.screen(w);
         if self.warning > 0. {
             let p = vec2(self.width / 2., if self.page == Play { 130. } else { 30. });
             draw_rectangle(p.x - 185., p.y - 20., 370., 40., INK);
@@ -1378,7 +1367,7 @@ impl Panel {
             self.label("이 기기에 저장하지 못했습니다", p, 20, WHITE, false);
         }
     }
-    fn screen(&self, w: &World, modern: bool) {
+    fn screen(&self, w: &World) {
         let x = self.width / 2.;
         if self.page == Play {
             self.hud(w);
@@ -1481,7 +1470,7 @@ impl Panel {
                         "공격으로 던지기   /   위로 띄우거나 아래로 찍기",
                         "공격이 닿기 직전 정면 공격으로 쳐내기",
                         "회피 중 공격으로 적끼리 충돌시키기",
-                        "추가 효과   /   벽 피해 · 찍기 충격파 · 탄 반사",
+                        "벽 피해   /   찍기 충격파   /   탄 반사",
                         "공중 아래 베기 적중 시 다시 도약",
                     ]
                     .iter()
@@ -1627,13 +1616,6 @@ impl Panel {
             let suffix = match (self.page, i) {
                 (Title, 0) => self.resume.map_or("", place_name),
                 (Armory, 0..=2) if i == self.weapon as usize => "   장착",
-                (Armory, 3) => {
-                    if self.simple {
-                        "   끔"
-                    } else {
-                        "   켬"
-                    }
-                }
                 (Settings, 0) => {
                     if self.swapped {
                         "   전환"
@@ -1660,13 +1642,6 @@ impl Panel {
                         "   끔"
                     } else {
                         "   켬"
-                    }
-                }
-                (Lab, 10) => {
-                    if modern {
-                        " NEW"
-                    } else {
-                        " OLD"
                     }
                 }
                 _ => "",
@@ -1754,10 +1729,10 @@ mod tests {
         }
         assert_eq!(lean(vec2(0.1, 0.05)), Vec2::ZERO);
     }
-    use crate::{combat::Weapon, route::BELL};
+    use crate::{combat::Weapon, route::BELL, scene::Scene};
     /// 종탑에서 `act`가 고른 대로 움직이며 안내가 바뀔 때마다 모은다.
     fn belfry(ticks: usize, act: impl Fn(&World, usize) -> Actions) -> (World, Vec<&'static str>) {
-        let mut w = World::new(9);
+        let mut w = World::new(Scene::EchoGate);
         let mut told = vec![Panel::goal(&w)];
         for i in 0..ticks {
             w.step(act(&w, i), Default::default());
@@ -1802,7 +1777,7 @@ mod tests {
     }
     #[test]
     fn belfry_keeps_saying_run_until_the_gate() {
-        let mut w = World::new(9);
+        let mut w = World::new(Scene::EchoGate);
         crate::route::cross(&mut w, |w| {
             if w.route.room == Room::F && !w.route.gate && w.echo.uses > 0 {
                 assert_eq!(Panel::goal(w), RUN);
@@ -1816,7 +1791,7 @@ mod tests {
             for from_gate in [false, true] {
                 let mut seen = [false; 2];
                 for wait in 1..90 {
-                    let mut w = World::new(9);
+                    let mut w = World::new(Scene::EchoGate);
                     w.weapon = weapon;
                     let (mut since, mut asked, mut told) = (None, false, false);
                     for i in 0..700 {
@@ -1871,7 +1846,7 @@ mod tests {
     /// 새 거점에 닿은 직후에만 알리고 곧 거둔다. 거기서 다시 설 때도 알린다.
     #[test]
     fn checkpoint_arrival_shows_briefly() {
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         assert!(!Panel::arrived(&w));
         let right = Actions {
             axis: 1.,
@@ -1894,7 +1869,7 @@ mod tests {
     /// 땅에서는 안 되는 쳐내기를 시키지 않는다.
     #[test]
     fn shot_tip_asks_for_a_jump_first() {
-        let mut w = World::new(3);
+        let mut w = World::new(Scene::Flyer);
         w.training = true;
         assert_eq!(Panel::tip(&w), Some(shot_tip(&w)));
         let (tip, key) = shot_tip(&w);
@@ -1963,7 +1938,7 @@ mod tests {
                 let width = width as f32;
                 for x in (20..940).step_by(23) {
                     for y in [432., 330., 250.] {
-                        let mut w = World::new(7);
+                        let mut w = World::new(crate::scene::Scene::Explore);
                         w.player.body.x = x as f32;
                         w.player.body.y = y;
                         w.player.grounded = y == 432.;

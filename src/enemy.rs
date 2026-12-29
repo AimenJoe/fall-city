@@ -31,6 +31,95 @@ pub struct Projectile {
     pub life: u8,
     pub reflected: bool,
 }
+/// 적 하나의 몸과 걸음. 새 적은 `Kind`에 이름을 더하고 `Kind::spec`에 한 갈래를 채운다.
+pub struct Body {
+    pub size: (f32, f32),
+    pub hp: u8,
+    /// 발이 닿는 높이. 나는 적만 바닥에서 떨어져 있다.
+    pub foot: f32,
+    /// 이만큼 다가오면 공격을 고른다.
+    pub notice: f32,
+    pub walk: f32,
+    /// 끌어오고 들고 던질 수 있다.
+    pub light: bool,
+    /// 맞으면 하던 준비가 끊긴다.
+    pub flinches: bool,
+}
+impl Kind {
+    pub const fn spec(self) -> Body {
+        match self {
+            Self::Dummy => Body {
+                size: (36., 56.),
+                hp: 99,
+                foot: 480.,
+                notice: 0.,
+                walk: 0.,
+                light: false,
+                flinches: false,
+            },
+            Self::Patrol => Body {
+                size: (36., 48.),
+                hp: 4,
+                foot: 480.,
+                // 칼끝은 중심에서 96까지 닿는다. 더 멀리서 멈추면 가만히 선 사람을 늘 놓친다.
+                notice: 90.,
+                walk: 2.15,
+                light: true,
+                flinches: true,
+            },
+            Self::Leaper => Body {
+                size: (38., 42.),
+                hp: 4,
+                foot: 480.,
+                notice: 185.,
+                walk: 2.15,
+                light: true,
+                flinches: true,
+            },
+            Self::Flyer => Body {
+                size: (42., 34.),
+                hp: 3,
+                foot: 384.,
+                notice: 340.,
+                walk: 1.8,
+                light: false,
+                flinches: true,
+            },
+            Self::Boss => Body {
+                size: (62., 78.),
+                hp: 20,
+                foot: 480.,
+                notice: 250.,
+                walk: 1.65,
+                light: false,
+                flinches: false,
+            },
+        }
+    }
+}
+/// 공격 하나가 준비, 공격, 회수에 쓰는 틱.
+pub struct Timing {
+    pub tell: u8,
+    pub attack: u8,
+    pub recovery: u8,
+}
+impl Pattern {
+    pub const fn timing(self) -> Timing {
+        let (tell, attack, recovery) = match self {
+            Self::Swipe => (30, 8, 34),
+            Self::Leap => (33, 36, 36),
+            Self::Shot => (36, 8, 32),
+            Self::Rush => (32, 22, 39),
+            Self::Slam => (40, 30, 44),
+            Self::Double => (28, 32, 46),
+        };
+        Timing {
+            tell,
+            attack,
+            recovery,
+        }
+    }
+}
 #[derive(Clone)]
 pub struct Enemy {
     pub kind: Kind,
@@ -52,13 +141,9 @@ pub struct Enemy {
 }
 impl Enemy {
     pub fn new(kind: Kind, x: f32) -> Self {
-        let (w, h, hp, y) = match kind {
-            Kind::Dummy => (36., 56., 99, 424.),
-            Kind::Patrol => (36., 48., 4, 432.),
-            Kind::Leaper => (38., 42., 4, 438.),
-            Kind::Flyer => (42., 34., 3, 350.),
-            Kind::Boss => (62., 78., 20, 402.),
-        };
+        let spec = kind.spec();
+        let (w, h) = spec.size;
+        let (hp, y) = (spec.hp, spec.foot - h);
         Self {
             kind,
             body: Aabb::new(x, y, w, h),
@@ -78,6 +163,9 @@ impl Enemy {
             motion: Default::default(),
         }
     }
+    pub fn squad(foes: &[(Kind, f32)]) -> Vec<Self> {
+        foes.iter().map(|&(kind, x)| Self::new(kind, x)).collect()
+    }
     pub fn take_strike(&mut self, id: u64) -> bool {
         if self.hp == 0 || self.last_attack == id {
             return false;
@@ -87,7 +175,7 @@ impl Enemy {
     }
     pub fn damage(&mut self) -> bool {
         self.hp -= 1;
-        if !matches!(self.kind, Kind::Boss | Kind::Dummy) && self.phase != Phase::Attack {
+        if self.kind.spec().flinches && self.phase != Phase::Attack {
             self.enter(Phase::Stagger);
         }
         true
@@ -115,34 +203,13 @@ impl Enemy {
         }
     }
     pub fn tell_ticks(&self) -> u8 {
-        match self.pattern {
-            Pattern::Swipe => 30,
-            Pattern::Leap => 33,
-            Pattern::Shot => 36,
-            Pattern::Rush => 32,
-            Pattern::Slam => 40,
-            Pattern::Double => 28,
-        }
+        self.pattern.timing().tell
     }
     pub fn attack_ticks(&self) -> u8 {
-        match self.pattern {
-            Pattern::Swipe => 8,
-            Pattern::Leap => 36,
-            Pattern::Shot => 8,
-            Pattern::Rush => 22,
-            Pattern::Slam => 30,
-            Pattern::Double => 32,
-        }
+        self.pattern.timing().attack
     }
     pub fn recovery_ticks(&self) -> u8 {
-        match self.pattern {
-            Pattern::Swipe => 34,
-            Pattern::Leap => 36,
-            Pattern::Shot => 32,
-            Pattern::Rush => 39,
-            Pattern::Slam => 44,
-            Pattern::Double => 46,
-        }
+        self.pattern.timing().recovery
     }
     fn forward(&self, w: f32, h: f32) -> Aabb {
         Aabb::new(
@@ -215,23 +282,9 @@ impl Enemy {
         match self.phase {
             Phase::Approach => {
                 self.face = if distance >= 0. { 1. } else { -1. };
-                let threshold = match self.kind {
-                    // 칼끝은 중심에서 96까지 닿는다. 더 멀리서 멈추면 가만히 선 사람을 늘 놓친다.
-                    Kind::Patrol => 90.,
-                    Kind::Leaper => 185.,
-                    Kind::Flyer => 340.,
-                    Kind::Boss => 250.,
-                    _ => 0.,
-                };
-                self.vx = self.face
-                    * if self.kind == Kind::Boss {
-                        1.65
-                    } else if self.kind == Kind::Flyer {
-                        1.8
-                    } else {
-                        2.15
-                    };
-                if distance.abs() < threshold {
+                let spec = self.kind.spec();
+                self.vx = self.face * spec.walk;
+                if distance.abs() < spec.notice {
                     self.choose_pattern();
                     let limit = match self.pattern {
                         Pattern::Slam => 96.,
