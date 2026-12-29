@@ -9,6 +9,6 @@
     "measure": ["high", "level", "low"],
     "anchor": "#1B3047",
     "tell": "aim",
-    "nudge": {}
+    "nudge": {"high": [221, 262], "level": [738, 262], "low": [1236, 261], "aim": [177, 732], "hurt": [708, 706], "eye": [111, 731]}
   }
 }
