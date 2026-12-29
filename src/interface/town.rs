@@ -34,10 +34,10 @@ pub(super) const TOWNS: [[f32; 2]; 6] = [
 ];
 /// 크게 볼 때의 배율. 가까운 남은 종이 멀면 이 사이에서 줄인다.
 const CLOSE: (f32, f32) = (1.7, 3.1);
-/// 안 가 본 곳의 윤곽의 굵기와 진하기. 어두운 바탕과 3 대 1쯤 벌어져 밝은 데서도 읽힌다.
-const FAINT: (f32, f32) = (1.3, 0.56);
-/// 이보다 깊은 칸에 가 봐야 지하를 안다. 거리에 선 몸 둘레에도 발밑 몇 칸이 든다.
-const DEEP: i32 = 60;
+/// 안 가 본 곳의 윤곽의 굵기.
+const FAINT: f32 = 1.3;
+/// 이보다 깊은 칸에 가 봐야 지하를 안다. 거리의 틈에 떨어져 널빤지에 선 몸 둘레에도 발밑 몇 칸이 든다.
+const DEEP: i32 = 68;
 /// 스틱이나 방향키로 한 초에 옮겨 보는 칸.
 const PACE: f32 = 60.;
 
@@ -54,6 +54,11 @@ fn known(trail: &Trail, size: Vec2) -> [bool; 6] {
         }
     }
     out
+}
+/// 안 가 본 곳의 윤곽의 진하기. `hair`는 화소 하나의 크기다. 화소가 성기면 가는 선이 번져 묽어지므로
+/// 더 진하게 그려, 어느 화면에서나 어두운 바탕과 3 대 1쯤 벌어진다.
+fn faint(hair: f32) -> f32 {
+    0.4 + 0.16 * ((hair - 0.5) / 0.9).clamp(0., 1.)
 }
 /// 크게 볼 때의 배율과 가운데. 지금 자리와 다음 종이 함께 들어오게 잡는다.
 fn aim(me: Vec2, bell: Option<Vec2>, whole: Vec2) -> (f32, Vec2) {
@@ -125,9 +130,10 @@ pub(super) fn labels(
         .news
         .bells
         .iter()
-        .map(|&b| at(b))
-        .filter(|&b| frame.contains(b))
-        .map(|b| Rect::new(b.x - r, b.y - r, 2. * r, 2. * r))
+        .enumerate()
+        .map(|(i, &b)| (at(b), r * if f.news.next == Some(i) { 1.9 } else { 1. }))
+        .filter(|(b, _)| frame.contains(*b))
+        .map(|(b, r)| Rect::new(b.x - r, b.y - r, 2. * r, 2. * r))
         .collect();
     let spots = scatter(&wishes, frame, &bells, 60.);
     let spots = all.into_iter().zip(spots);
@@ -191,6 +197,10 @@ pub struct Town {
     drawn: Kept<(Rect, f32)>,
     /// 지도를 끄는 손가락과 그 자리.
     drag: Option<(u64, Vec2)>,
+    /// 화살표가 가리키는 종의 자리.
+    pub next: Option<Vec2>,
+    /// 크게 보는 동안 방향이 지도를 옮기지 않고 밑의 칸을 고르는가.
+    pub below: bool,
     names: Kept<[bool; 6]>,
     /// 돌과 벽돌의 무늬. 멀리서 볼 것과 가까이서 볼 것.
     skins: [[Texture2D; 2]; 2],
@@ -242,6 +252,8 @@ impl Town {
             view: Default::default(),
             drawn: Default::default(),
             drag: None,
+            next: None,
+            below: false,
             names: Default::default(),
         }
     }
@@ -258,6 +270,7 @@ impl Town {
     fn center(&mut self) {
         self.view.set(None);
         self.drag = None;
+        self.below = false;
     }
     /// 손가락이나 마우스로 끈다. 지도 위에서 누른 것만 받는다.
     pub fn touch(&mut self, kind: u32, id: u64, p: Vec2) {
@@ -278,6 +291,13 @@ impl Town {
     /// 스틱과 방향키로 옮긴다. 크게 보는 동안에는 칸을 고르는 대신 지도가 움직인다.
     pub fn pan(&mut self, v: Vec2, dt: f32) {
         self.slide(v * PACE * dt);
+    }
+    /// 크게 보는 동안 위아래를 새로 눌렀다. 지도의 바닥에서 한 번 더 내려가면 밑의 칸으로 간다.
+    pub fn shift(&mut self, up: bool, down: bool) {
+        let more = self.view.get().map_or(0., |(zoom, at)| {
+            self.plan.size.y - at.y - self.plan.size.y / zoom * 0.5
+        });
+        self.below = below(self.below, up, down, more);
     }
     fn slide(&mut self, by: Vec2) {
         if let Some((zoom, at)) = self.view.get() {
@@ -347,7 +367,7 @@ impl Panel {
         let body = &w.player.body;
         let me = vec2(body.mid(), body.y + body.h * 0.5) / TILE;
         if near && town.view.get().is_none() {
-            let bell = w.way(None).map(|g| g.bell / TILE);
+            let bell = self.news.next.map(|i| self.news.bells[i]);
             let (zoom, at) = aim(me, bell, whole);
             town.view.set(Some((zoom, within(at, whole, zoom))));
         }
@@ -392,14 +412,20 @@ impl Panel {
         let r0 = if near { 13. } else { 9. };
         for (i, b) in w.line.bells.iter().enumerate() {
             let on = r.rang & (1 << i) != 0;
-            let own = home == Some(i);
-            let room = r0 * if own { 1.9 } else { 1.2 };
-            chime(&mut pen, lens.mark(b.at / TILE, room), r0, on, own, k);
+            let ring = match () {
+                _ if home == Some(i) => Ring::Home,
+                _ if self.news.next == Some(i) => Ring::Next,
+                _ => Ring::None,
+            };
+            let room = r0 * if ring == Ring::None { 1.2 } else { 1.9 };
+            chime(&mut pen, lens.mark(b.at / TILE, room), r0, on, ring, k);
         }
         let r1 = if near { 10. } else { 8. };
         here(&mut pen, lens.mark(me, r1 * 2.5), r1, k);
         drop(pen);
         if near {
+            // 방향이 밑의 칸을 고르는 동안에는 꺾쇠가 물러난다.
+            let k = if town.below { k * 0.35 } else { k };
             more(frame, at - span * 0.5, whole - at - span * 0.5, k);
         }
         self.clip(None);
@@ -597,13 +623,14 @@ impl Panel {
     fn ghost(&self, l: &Lens) {
         let mut pen = Pen::new();
         let plan = &self.town.plan;
+        let c = l.tone(LINE, faint(pen.hair));
         for shape in [&plan.stone, &plan.brick, &plan.slab] {
             for e in shape.edges.iter().filter(|e| l.sees(e)) {
-                pen.stroke(&l.all(e), true, FAINT.0, l.tone(LINE, FAINT.1));
+                pen.stroke(&l.all(e), true, FAINT, c);
             }
         }
         for r in plan.ropes.iter().filter(|r| l.sees(r)) {
-            pen.stroke(&l.all(r), false, FAINT.0, l.tone(LINE, FAINT.1));
+            pen.stroke(&l.all(r), false, FAINT, c);
         }
     }
     fn names(&self, l: &Lens, board: &Board, near: Option<(f32, Vec2)>) {
@@ -677,9 +704,10 @@ impl Panel {
         let line = Color { a: k, ..LINE };
         match mark {
             Mark::Here => here(pen, p, 7., k),
-            Mark::Rung => chime(pen, p, 9., true, false, k),
-            Mark::Left => chime(pen, p, 9., false, false, k),
-            Mark::Home => chime(pen, p, 9., true, true, k),
+            Mark::Rung => chime(pen, p, 9., true, Ring::None, k),
+            Mark::Left => chime(pen, p, 9., false, Ring::None, k),
+            Mark::Home => chime(pen, p, 9., true, Ring::Home, k),
+            Mark::Next => chime(pen, p, 9., false, Ring::Next, k),
             Mark::Gate => gate(pen, p, 9.5, k),
             Mark::Been => {
                 let r = [vec2(-9., -8.), vec2(9., -8.), vec2(9., 8.), vec2(-9., 8.)];
@@ -821,8 +849,15 @@ fn trim(p: &[Vec2], lo: Vec2, hi: Vec2) -> Vec<Vec2> {
     }
     out
 }
-/// 종. 울렸으면 속이 찼고, 아직이면 비었다. 거점에는 고리를 두른다.
-fn chime(pen: &mut Pen, p: Vec2, r: f32, on: bool, home: bool, k: f32) {
+/// 종에 두르는 고리. 거점은 이어진 고리, 화살표가 가리키는 다음 종은 네 토막으로 끊긴 흰 고리다.
+#[derive(Copy, Clone, PartialEq)]
+enum Ring {
+    None,
+    Home,
+    Next,
+}
+/// 종. 울렸으면 속이 찼고, 아직이면 비었다.
+fn chime(pen: &mut Pen, p: Vec2, r: f32, on: bool, ring: Ring, k: f32) {
     let c = Color { a: k, ..BRASS };
     let night = Color { a: k, ..NIGHT };
     let bell = |g: f32| {
@@ -860,9 +895,21 @@ fn chime(pen: &mut Pen, p: Vec2, r: f32, on: bool, home: bool, k: f32) {
         fan(pen, &bell(0.), night);
         pen.stroke(&bell(-0.7), true, 1.7, c);
     }
-    if home {
-        pen.ring(p, r * 1.75, 4.4, night);
-        pen.ring(p, r * 1.75, 2., c);
+    match ring {
+        Ring::None => {}
+        Ring::Home => {
+            pen.ring(p, r * 1.75, 4.4, night);
+            pen.ring(p, r * 1.75, 2., c);
+        }
+        Ring::Next => {
+            for (gap, wide, c) in [(0.2, 5.4, night), (0.28, 2.8, Color { a: k, ..WHITE })] {
+                for i in 0..4 {
+                    let from = PI * 0.5 * i as f32;
+                    let arc = bow(p, Vec2::splat(r * 1.75), from + gap, from + PI * 0.5 - gap);
+                    pen.stroke(&arc, false, wide, c);
+                }
+            }
+        }
     }
 }
 /// 지금 자리. 숨 쉬는 고리로 눈에 먼저 들어온다.
@@ -924,6 +971,10 @@ fn more(f: Rect, before: Vec2, after: Vec2, k: f32) {
         }
     }
 }
+/// 방향이 밑의 칸을 고르는가. `more`는 아래로 더 볼 것이 남은 칸이다.
+fn below(was: bool, up: bool, down: bool, more: f32) -> bool {
+    !up && (was || down && more < 0.5)
+}
 /// 지도 밖이 보이지 않게 가운데를 안으로 당긴다.
 fn within(at: Vec2, whole: Vec2, zoom: f32) -> Vec2 {
     let half = whole / zoom * 0.5;
@@ -971,7 +1022,28 @@ mod tests {
         for x in 5..235 {
             trail.walk(Cell(x, 53));
         }
+        // 첫 거리의 틈에 떨어져 바닥의 널빤지에 서도 아직 모른다.
+        for x in 27..34 {
+            trail.walk(Cell(x, 56));
+        }
         let names = known(&trail, vec2(240., 80.));
         assert_eq!(names, [true, true, true, true, true, false]);
+        trail.walk(Cell(10, 68));
+        assert!(known(&trail, vec2(240., 80.))[5]);
+    }
+    /// 지도의 바닥에 닿기 전에는 아래가 지도를 옮기고, 바닥에서 한 번 더 누르면 밑의 칸으로 간다.
+    #[test]
+    fn down_from_the_foot_of_the_map_reaches_the_choices() {
+        assert!(!below(false, false, true, 12.));
+        assert!(!below(false, false, false, 0.));
+        assert!(below(false, false, true, 0.));
+        assert!(below(true, false, false, 0.));
+        assert!(!below(true, true, false, 0.));
+    }
+    /// 화소가 촘촘한 화면일수록 윤곽을 옅게 그린다.
+    #[test]
+    fn a_coarse_screen_draws_the_outline_stronger() {
+        assert_eq!((faint(0.48), faint(1.44)), (0.4, 0.56));
+        assert!(faint(1.) > 0.4 && faint(1.) < 0.56);
     }
 }

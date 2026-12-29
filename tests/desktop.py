@@ -155,6 +155,15 @@ with sync_playwright() as p,picture('desktop') as watch:
     navigate("Escape");wait("fallCityState.menu===1")
     navigate("Enter");wait("fallCityState.menu===5")
     navigate("Escape");wait("fallCityState.menu===1")
+    # A close look at the city map pans with the arrows. One more press at its foot steps down
+    # to the choices, so the way back can be picked without a mouse.
+    reopen("");wait("document.querySelector('#cover.done')")
+    navigate("Enter");wait("fallCityState.menu===0&&fallCityState.room===9")
+    navigate("p");wait("fallCityState.menu===3")
+    navigate("ArrowRight");navigate("Enter")
+    page.keyboard.down("ArrowDown");page.wait_for_timeout(2500);page.keyboard.up("ArrowDown")
+    navigate("ArrowDown");navigate("ArrowLeft");navigate("Enter");wait("fallCityState.menu===0")
+    print("close map returns by keyboard OK")
     reopen(hall);wait("document.querySelector('#cover.done')");before=saved()
     page.mouse.click(150,282)
     def hook(expr):
