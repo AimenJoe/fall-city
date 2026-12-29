@@ -31,6 +31,8 @@ pub(super) struct Wield {
     rise: bool,
     /// 앞뒤로 넘어가는 무기가 이번 틱에 지나는 칸.
     pass: Option<usize>,
+    /// 돌아서는 데 남은 틱.
+    about: u8,
     /// 앞 틱에도 베기의 첫 칸이었는가.
     drew: bool,
 }
@@ -42,9 +44,17 @@ pub(super) enum Way {
     Stride(usize),
 }
 impl Wield {
-    /// `cell`은 이번 틱에 그릴 칸이다. 베는 중이거나 딴 그림이면 없다.
+    /// `cell`은 이번 틱에 그릴 칸이다. 베는 중이거나 딴 그림이면 없다. `tilt`는 몸이 기울어
+    /// 그 칸의 무기가 더 돈 각도다. 앞 틱의 각도에도 들어 있어 빼고 견준다.
     /// `aims`는 막 겨누기 시작한 틱인가다.
-    pub(super) fn step(&mut self, rope: &Rope, aims: bool, cell: Option<usize>, face: f32) -> Way {
+    pub(super) fn step(
+        &mut self,
+        rope: &Rope,
+        aims: bool,
+        cell: Option<usize>,
+        tilt: f32,
+        face: f32,
+    ) -> Way {
         let out = matches!(rope, Rope::Fly { .. });
         let was = std::mem::replace(&mut self.out, out);
         let threw = out && !was;
@@ -59,11 +69,17 @@ impl Wield {
             218 | 219 | 232 | 233 => self.rise,
             _ => false,
         };
-        let from = last.turn;
+        let from = last.turn - tilt;
         let to = cel::blade(cell);
         let turn = gap(from, to);
         // 줄을 쥔 몸은 언제든, 나머지는 막 던지거나 겨눈 틱에만 고른다.
-        let hung = matches!(cell, 32..=37 | 141..=146) && self.plan.is_empty();
+        // 돌아서는 세 틱은 도는 칸이 따로 있고, 기울기도 앞뒤가 뒤집혀 견줄 수 없다.
+        self.about = if face == last.face {
+            self.about.saturating_sub(1)
+        } else {
+            3
+        };
+        let hung = matches!(cell, 32..=37 | 141..=146) && self.plan.is_empty() && self.about == 0;
         if !(threw || aims || hung) || turn < if hung { JUMP } else { NEAR } {
             return Way::Stay;
         }
@@ -268,7 +284,7 @@ mod tests {
         for (from, to) in [(2.9, 100), (-2.4, 141), (-2.9, 143), (0.6, 33)] {
             let mut w = Wield::default();
             w.keep(from, false, 1.);
-            assert_eq!(w.step(&thrown(), false, Some(to), 1.), Way::Stay);
+            assert_eq!(w.step(&thrown(), false, Some(to), 0., 1.), Way::Stay);
             let mut last = from;
             let mut widest = 0_f32;
             for _ in 0..3 {
@@ -276,11 +292,32 @@ mod tests {
                 widest = widest.max(gap(last, cel::blade(c)));
                 last = cel::blade(c);
                 w.keep(last, false, 1.);
-                w.step(&thrown(), false, Some(to), 1.);
+                w.step(&thrown(), false, Some(to), 0., 1.);
             }
             widest = widest.max(gap(last, cel::blade(to)));
             assert!(w.cell().is_none(), "늦어도 넷째 틱에는 제 칸이다");
             assert!(widest < gap(from, cel::blade(to)) * 0.6, "{to}: {widest}");
+        }
+    }
+    /// 줄에 매달려 젖혀진 몸의 무기는 제 칸에 머문다. 기운 각도를 무기가 넘어간 것으로 보지 않는다.
+    #[test]
+    fn a_leaning_body_on_the_rope_keeps_its_cell() {
+        let held = Rope::Stuck {
+            at: Vec2::ZERO,
+            len: 90.,
+            foe: None,
+            crack: false,
+            age: 9,
+        };
+        for cell in (32..=37).chain(141..=146) {
+            for tilt in [-1.9, -1.05, -0.75, 0.75, 1.05, 1.9] {
+                let mut w = Wield::default();
+                for t in 0..12 {
+                    w.keep(cel::blade(cell) + tilt, false, 1.);
+                    w.step(&held, false, Some(cell), tilt, 1.);
+                    assert!(w.cell().is_none(), "{cell} {tilt} {t}: {:?}", w.cell());
+                }
+            }
         }
     }
     /// 겨누기 시작할 때도 앞에 든 검이 한 틱에 등 뒤로 가지 않는다.
@@ -289,14 +326,14 @@ mod tests {
         for to in [32, 187, 188] {
             let mut w = Wield::default();
             w.keep(0.6, false, 1.);
-            assert_eq!(w.step(&Rope::Idle, true, Some(to), 1.), Way::Stay);
+            assert_eq!(w.step(&Rope::Idle, true, Some(to), 0., 1.), Way::Stay);
             let c = w.cell().expect("사이의 칸을 지난다");
             assert!((214..=219).contains(&c));
             assert!(gap(0.6, cel::blade(c)) < 1.2);
             let mut n = 0;
             while let Some(c) = w.cell() {
                 w.keep(cel::blade(c), false, 1.);
-                w.step(&Rope::Idle, false, Some(to), 1.);
+                w.step(&Rope::Idle, false, Some(to), 0., 1.);
                 n += 1;
             }
             assert!(n < 5, "{to}: {n}");
@@ -304,7 +341,7 @@ mod tests {
         // 겨누지 않으면 그대로다.
         let mut w = Wield::default();
         w.keep(0.6, false, 1.);
-        w.step(&Rope::Idle, false, Some(187), 1.);
+        w.step(&Rope::Idle, false, Some(187), 0., 1.);
         assert!(w.cell().is_none());
     }
     /// 무기는 앞뒤로 넘어갈 때 사이의 칸을 지난다. 두 틱을 넘기지 않아 몸짓이 늦지 않다.
@@ -372,18 +409,18 @@ mod tests {
     fn running_legs_keep_their_step_and_others_start_where_the_blade_is() {
         let mut w = Wield::default();
         w.keep(0.6, true, 1.);
-        assert_eq!(w.step(&thrown(), false, Some(101), 1.), Way::Stay);
+        assert_eq!(w.step(&thrown(), false, Some(101), 0., 1.), Way::Stay);
         let mut w = Wield::default();
         w.keep(0.6, false, 1.);
-        let Way::Stride(c) = w.step(&thrown(), false, Some(101), 1.) else {
+        let Way::Stride(c) = w.step(&thrown(), false, Some(101), 0., 1.) else {
             panic!("선 몸은 검 가까운 걸음에서 떠난다");
         };
         assert!(gap(0.6, cel::blade(c)) < 0.3);
         // 던진 뒤에는 다시 고르지 않는다.
         w.keep(3., false, 1.);
-        assert_eq!(w.step(&thrown(), false, Some(101), 1.), Way::Stay);
+        assert_eq!(w.step(&thrown(), false, Some(101), 0., 1.), Way::Stay);
         // 줄을 거두고 다시 던지면 새로 고른다.
-        w.step(&Rope::Idle, false, Some(0), 1.);
-        assert_ne!(w.step(&thrown(), false, Some(111), 1.), Way::Stay);
+        w.step(&Rope::Idle, false, Some(0), 0., 1.);
+        assert_ne!(w.step(&thrown(), false, Some(111), 0., 1.), Way::Stay);
     }
 }
