@@ -68,7 +68,11 @@ impl Grass {
 /// 칠하지 않으므로 칠하는 넓이가 늘지 않는다. `down`은 지도에서 내려간 몫, `x`는 화면
 /// 가운데의 자리다. 아래로 내려갈수록 짙다.
 pub fn veil(size: Vec2, x: f32, down: f32, time: f32, dusk: Color) {
-    let (vertices, indices) = woven(size, x, down, time, dusk);
+    let (mut vertices, indices) = woven(size, x, down, time, dusk);
+    // 화면의 세로 중심은 태블릿에서도 270이다.
+    for v in &mut vertices {
+        v.position.y += (540. - size.y) * 0.5;
+    }
     draw_mesh(&Mesh {
         vertices,
         indices,
