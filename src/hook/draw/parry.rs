@@ -112,7 +112,7 @@ impl Parry {
             let a = tail + (head - tail) * k;
             clip(mid + vec2(a.cos() * face, a.sin()) * r)
         };
-        let wide = |k: f32| 16. * left * (k * (1.2 - k) * 2.8).min(1.);
+        let wide = |k: f32| 12. * left * (k * (1.2 - k) * 2.8).min(1.);
         for (more, c) in [(2.5, INK), (0., WHITE)] {
             for i in 0..16 {
                 let set = |i: i32| {

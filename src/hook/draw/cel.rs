@@ -2210,6 +2210,7 @@ mod tests {
     /// 검이 어디 있었든 물러나기 시작할 때와 일어설 때 한 장에 뒤집히지 않는다.
     #[test]
     fn a_retreat_brings_the_blade_round_in_steps() {
+        use std::f32::consts::PI;
         let gap = |a: f32, b: f32| ((b - a + PI).rem_euclid(PI * 2.) - PI).abs();
         // 선 몸, 달리는 몸, 멈추는 몸, 베고 난 몸, 넘긴 검.
         for from in [0, 12, 16, 183, 186, 241, 242, 247] {
