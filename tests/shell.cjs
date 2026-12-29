@@ -1,0 +1,22 @@
+// The pad bridge for the WebView app: the app's line of numbers becomes a standard gamepad.
+const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
+const code=fs.readFileSync('web/shell.js','utf8');
+const own=()=>['browser'];
+const browser={window:{},navigator:{getGamepads:own}};
+vm.runInNewContext(code,browser);
+assert.equal(browser.navigator.getGamepads,own);
+let line='';
+const app={window:{FallCityApp:{pad:()=>line}},navigator:{},performance};
+vm.runInNewContext(code,app);
+const pads=()=>app.navigator.getGamepads();
+assert.equal(pads().length,4);assert(pads().every(p=>p===null));
+line='0 0.0 0.0 0.0 0.0 0.0 0.0';
+assert(pads()[0].connected&&pads()[0].mapping==='standard'&&pads()[0].buttons.length===17);
+assert(pads()[0].buttons.every(b=>!b.pressed&&b.value===0));
+line=`${1<<0|1<<7|1<<15} -0.5 0.25 0.0 1.0 0.3 0.9`;
+const p=pads()[0];
+assert.deepEqual([...p.buttons.entries()].filter(([,b])=>b.pressed).map(([i])=>i),[0,7,15]);
+assert.deepEqual([...p.axes],[-.5,.25,0,1]);
+assert.deepEqual([p.buttons[6].value,p.buttons[7].value],[.3,1]);
+assert.equal(pads()[0],p);
+line='';assert.equal(pads()[0],null);

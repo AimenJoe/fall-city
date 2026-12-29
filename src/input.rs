@@ -126,7 +126,7 @@ impl Input {
             up: is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W),
             down: is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S),
             accept: is_key_pressed(KeyCode::Enter),
-            back: is_key_pressed(KeyCode::Escape),
+            back: is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::Back),
             pad: false,
             map: is_key_pressed(KeyCode::P),
             reset: cfg!(feature = "dev") && is_key_pressed(KeyCode::R),
