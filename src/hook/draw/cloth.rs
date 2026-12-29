@@ -37,9 +37,9 @@ const REACH: f32 = 50.;
 const PAGE: usize = 136;
 const INK: Vec3 = vec3(10., 18., 36.);
 const LAMP: Vec3 = vec3(0.48, -0.38, 0.79);
-const RED: [u32; 4] = [0x661831, 0xa52032, 0xe83431, 0xff6946];
+const RED: [u32; 4] = [0x771528, 0xc92526, 0xff4825, 0xff8540];
 const FOLD: [[u32; 4]; 2] = [[0x441628, 0x831629, 0xb51627, 0xef4231]; 2];
-const HEM: [u32; 4] = [0x5e2c40, 0x9c4a52, 0xd9907c, 0xf0b09a];
+const HEM: [u32; 4] = [0x885134, 0xd39355, 0xffdc92, 0xffefc2];
 
 type Sheet = [[Vec3; 4]; ROWS];
 
@@ -495,6 +495,7 @@ impl Loom {
             let across = (lane[3].0 - lane[0].0).normalize_or_zero();
             for j in 0..3 {
                 let ramp = match j {
+                    1 if k == 0 && (6.6..7.45).contains(&s) => &HEM,
                     0 => &FOLD[k],
                     2 if s >= 6.2 => &HEM,
                     _ => &RED,

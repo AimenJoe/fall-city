@@ -5,3 +5,4 @@
 - web/icons is drawn by tools/icons/make_icons.py. sky.webp is descent.png re-encoded.
 - title/ is made by tools/menu_art: descent.png cut into layers, and the name set in Gowun Batang (also web/icons/title.png).
 - Development only. tools/hook_art assembles the terrain, guard and hook (guard and hook sourced from the game's own study in PR 13) and draws the clamp creature. tools/hero_motion/rig renders the CEL hero.
+- district.png is the indexed runtime atlas of the original scenery in docs/design/sky-district/plates.png.

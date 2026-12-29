@@ -148,7 +148,7 @@ fn step(rows: &[Rect], i: usize, dx: i32, dy: i32) -> usize {
 }
 /// 앞 화면을 두 번 친 것의 둘째인가. 화면이 바뀐 직후 같은 자리를 또 누르면 새 화면을 보고 누른 것이 아니다.
 fn doubled(tapped: Option<(Page, Vec2, f32)>, page: Page, p: Vec2) -> bool {
-    tapped.is_some_and(|(from, at, t)| from != page && t < 0.4 && at.distance(p) < 60.)
+    tapped.is_some_and(|(from, at, t)| from != page && t < 0.3 && at.distance(p) < 60.)
 }
 /// 칸이 바뀐 뒤 같은 일을 하는 칸이 어디로 갔는가.
 fn follow(old: &[Item], new: &[Item], i: usize) -> Option<usize> {
@@ -618,7 +618,7 @@ impl Panel {
         let (w, h) = (self.width, 1400.);
         // 글이 끝나는 자리까지는 방의 밝은 표시가 메뉴의 표시처럼 비치지 않게 고르게 짙다.
         let mid = self.left() + if self.page == Settings { 480. } else { 190. };
-        let (a, b) = (thin(NIGHT, 0.96 * k), thin(NIGHT, 0.34 * k));
+        let (a, b) = (thin(NIGHT, 0.96 * k), thin(NIGHT, 0.5 * k));
         across(Rect::new(-20., -400., mid + 20., h), a, a);
         across(Rect::new(mid, -400., 300., h), a, b);
         across(Rect::new(mid + 300., -400., w - mid - 280., h), b, b);
@@ -1368,9 +1368,9 @@ mod tests {
         let both = back.intersect(home).expect("겹치는 자리").center();
         let tapped = |t| Some((Guide, both, t));
         assert!(doubled(tapped(0.), Pause, both + vec2(12., 9.)));
-        assert!(doubled(tapped(0.3), Pause, both));
+        assert!(doubled(tapped(0.25), Pause, both));
         // 새 화면을 보고 누른 것, 다른 자리, 같은 화면의 켜고 끄기는 막지 않는다.
-        assert!(!doubled(tapped(0.5), Pause, both));
+        assert!(!doubled(tapped(0.35), Pause, both));
         assert!(!doubled(tapped(0.1), Pause, both - vec2(0., 200.)));
         assert!(!doubled(tapped(0.1), Guide, both));
         assert!(!doubled(None, Pause, both));
