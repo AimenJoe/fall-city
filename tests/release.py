@@ -103,6 +103,10 @@ with sync_playwright() as pw:
  # Pause holds nothing that erases the run, and a finger that slides off a row picks nothing.
  contact('down',4,90,326);contact('move',4,400,326);contact('up',4,400,326)
  tap(200,326);p.wait_for_timeout(300);assert state()['menu']==2
+ # A double tap on the way back is one press. The second must not leave through the title row beneath it.
+ tap(100,227);menu(9)
+ for kind in ('down','up','down','up'):contact(kind,5,100,340)
+ menu(2);p.wait_for_timeout(700);assert state()['menu']==2,state()
  tap(100,94);menu(0)
  start_over();wait('fallCityState.lesson===1')
  print('interactive guide, settings persistence and pause map return OK',flush=True)

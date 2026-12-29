@@ -40,6 +40,8 @@ pub struct Menu {
     press: Option<(u64, usize, bool)>,
     /// 고른 칸과 넘어가기까지 남은 시간.
     bite: Option<(usize, f32)>,
+    /// 방금 손가락으로 고른 화면과 자리, 그 뒤로 흐른 시간.
+    tapped: Option<(Page, Vec2, f32)>,
     /// 줄을 놓고 떨어지는 중. 끝나면 이 방법으로 연다.
     fall: Option<(Begin, f32)>,
     clear: f32,
@@ -49,7 +51,8 @@ pub struct Menu {
     calm: bool,
     /// 노치와 둥근 모서리가 가리는 폭. 왼쪽과 오른쪽.
     inset: [f32; 2],
-    mouse: Vec2,
+    /// 마지막으로 본 마우스의 자리. 손에 쥔 것이 바뀌면 다시 재고, 가만히 있던 자리로 칸을 옮기지 않는다.
+    mouse: Option<Vec2>,
     notes: Vec<Note>,
 }
 impl Default for Menu {
@@ -62,12 +65,13 @@ impl Default for Menu {
             speed: Vec2::ZERO,
             press: None,
             bite: None,
+            tapped: None,
             fall: None,
             clear: 0.,
             shut: 0.,
             calm: false,
             inset: [0.; 2],
-            mouse: Vec2::ZERO,
+            mouse: None,
             notes: vec![],
         }
     }
@@ -141,6 +145,10 @@ fn step(rows: &[Rect], i: usize, dx: i32, dy: i32) -> usize {
         .filter(|&j| (ahead(&rows[j]) - next).abs() < 4.)
         .min_by(|&a, &b| far(&rows[a]).total_cmp(&far(&rows[b])))
         .unwrap_or(i)
+}
+/// 앞 화면을 두 번 친 것의 둘째인가. 화면이 바뀐 직후 같은 자리를 또 누르면 새 화면을 보고 누른 것이 아니다.
+fn doubled(tapped: Option<(Page, Vec2, f32)>, page: Page, p: Vec2) -> bool {
+    tapped.is_some_and(|(from, at, t)| from != page && t < 0.4 && at.distance(p) < 60.)
 }
 /// 칸이 바뀐 뒤 같은 일을 하는 칸이 어디로 갔는가.
 fn follow(old: &[Item], new: &[Item], i: usize) -> Option<usize> {
@@ -292,6 +300,9 @@ impl Panel {
     /// 그때의 누름은 옛 화면을 보고 누른 것이라 부르는 쪽이 버린다.
     pub(super) fn hands(&mut self, touch: bool, pad: bool) -> bool {
         let old = self.items();
+        if touch != self.touch {
+            self.menu.mouse = None;
+        }
         (self.touch, self.pad) = (touch, pad);
         let new = self.items();
         if old == new {
@@ -429,6 +440,10 @@ impl Panel {
             1 => {
                 if let Some(i) = hit {
                     self.finish(ui);
+                    // 시작을 두 번 쳤다면 이미 떨어지고 있다. 처음으로 되감지 않는다.
+                    if self.falling() || doubled(self.menu.tapped, self.page, p) {
+                        return;
+                    }
                     // 앞의 누름이 화면을 바꿨다면 이 손가락은 옛 화면의 칸을 누른 것이다.
                     if self.rows().get(i).is_some_and(|r| r.contains(p)) {
                         self.focus = i;
@@ -448,6 +463,7 @@ impl Panel {
                     if k == id {
                         self.menu.press = None;
                         if kind == 3 && hit == Some(i) {
+                            self.menu.tapped = Some((self.page, p, 0.));
                             self.choose(i, ui);
                         }
                     }
@@ -457,8 +473,8 @@ impl Panel {
     }
     /// 마우스가 움직이면 그 밑의 칸을 고른다.
     pub(super) fn hover(&mut self, p: Vec2) {
-        let moved = p.distance(self.menu.mouse) > 1.;
-        self.menu.mouse = p;
+        let moved = self.menu.mouse.is_some_and(|q| p.distance(q) > 1.);
+        self.menu.mouse = Some(p);
         if moved && self.menu.press.is_none() && self.menu.bite.is_none() && !self.falling() {
             if let Some(i) = self.rows().iter().position(|r| r.contains(p)) {
                 self.point(i);
@@ -497,6 +513,9 @@ impl Panel {
         m.clock += dt;
         m.clear = (m.clear - dt).max(0.);
         m.shut = (m.shut - dt).max(0.);
+        if let Some((_, _, t)) = &mut m.tapped {
+            *t += dt;
+        }
         if let Some((_, left)) = &mut m.bite {
             *left -= dt;
             if *left <= 0. {
@@ -598,11 +617,11 @@ impl Panel {
     fn dim(&self, k: f32) {
         let (w, h) = (self.width, 1400.);
         // 글이 끝나는 자리까지는 방의 밝은 표시가 메뉴의 표시처럼 비치지 않게 고르게 짙다.
-        let mid = self.left() + 190.;
+        let mid = self.left() + if self.page == Settings { 480. } else { 190. };
         let (a, b) = (thin(NIGHT, 0.96 * k), thin(NIGHT, 0.34 * k));
         across(Rect::new(-20., -400., mid + 20., h), a, a);
-        across(Rect::new(mid, -400., 370., h), a, b);
-        across(Rect::new(mid + 370., -400., w - mid - 350., h), b, b);
+        across(Rect::new(mid, -400., 300., h), a, b);
+        across(Rect::new(mid + 300., -400., w - mid - 280., h), b, b);
     }
     pub(super) fn menu(&self, w: &World) {
         let m = &self.menu;
@@ -630,7 +649,7 @@ impl Panel {
             Armory => "무기와 기술",
             Guide => "조작 안내",
             Lab => "연습실",
-            Confirm => "다시 시작할까요?",
+            Confirm => "처음부터 할까요?",
             End if w.cleared && self.practice => "연습 완료",
             End if w.cleared => "첫 도시 완료",
             End => "쓰러졌습니다",
@@ -656,7 +675,13 @@ impl Panel {
             diamond(x, 58.8, 4., thin(BRASS, k));
         }
         match self.page {
-            Pause => self.whereabouts(w, k),
+            Pause => {
+                self.whereabouts(w, k);
+                // 손가락은 고르기 전에 멈추지 않으므로 터치에서는 늘 보인다.
+                if self.touch || self.go(self.focus) == Some(Go::To(Title)) {
+                    self.aside(k);
+                }
+            }
             Settings => self.sketch(k),
             Armory => self.lesson(k),
             Guide => self.guidebook(k),
@@ -699,17 +724,7 @@ impl Panel {
             .name(left, up * 70. + (1. - k) * 14., (1. - gone) * k);
         self.list(1. - gone, -up * 40.);
         let a = 1. - gone;
-        let hint = self.whisper();
-        if !hint.is_empty() {
-            let low = self.rows().iter().map(|r| r.bottom()).fold(0., f32::max);
-            self.say(
-                hint,
-                vec2(left + 34., (low + 18.).min(522.)),
-                18,
-                thin(PALE, 0.86 * a),
-                false,
-            );
-        }
+        self.aside(a);
         let build = if cfg!(feature = "dev") {
             "0.1.9   DEV"
         } else {
@@ -724,8 +739,26 @@ impl Panel {
             false,
         );
     }
+    /// 칸들 밑에 붙는 한 줄.
+    fn aside(&self, k: f32) {
+        let low = self.rows().iter().map(|r| r.bottom()).fold(0., f32::max);
+        self.say(
+            self.whisper(),
+            vec2(self.left() + 34., (low + 18.).min(522.)),
+            18,
+            thin(PALE, 0.86 * k),
+            false,
+        );
+    }
     /// 고른 칸을 설명하는 한 줄.
     fn whisper(&self) -> &'static str {
+        if self.page == Pause {
+            return match self.resume {
+                _ if self.practice => "연습은 탐험 기록을 바꾸지 않습니다",
+                Some(_) => "마지막 거점까지 저장되어 있습니다",
+                None => "시장에 도착하면 자동 저장됩니다",
+            };
+        }
         match self.go(self.focus) {
             Some(Go::On) if self.resume.is_some() => "마지막 거점에서 시작합니다",
             Some(Go::On) if self.hide_tips => "설정에서 플레이 안내를 켤 수 있습니다",
@@ -987,7 +1020,7 @@ impl Panel {
         if !self.touch || r.x < self.left() + 490. {
             return;
         }
-        draw_rectangle(r.x, r.y, r.w, r.h, thin(NIGHT, 0.75 * k));
+        draw_rectangle(r.x, r.y, r.w, r.h, thin(NIGHT, 0.92 * k));
         draw_rectangle_lines(r.x, r.y, r.w, r.h, 3., thin(PALE, 0.6 * k));
         let s = S;
         let at = |p: Vec2| {
@@ -1012,7 +1045,7 @@ impl Panel {
         }
         self.label(
             "터치 버튼",
-            vec2(r.center().x, r.bottom() + 20.),
+            vec2(r.center().x, r.y + 20.),
             18,
             thin(PALE, k),
             false,
@@ -1042,7 +1075,14 @@ impl Panel {
         // 먼저 익힐 둘만 크게 둔다. 이름은 싸울 때 화면에 뜨는 기술 이름과 같다.
         self.say("먼저 해 보기", vec2(x, 206.), 18, thin(BRASS, k), false);
         for (j, (name, how)) in [
-            ("띄우기, 공중 추격", "위 + 공격, 이어서 점프하고 공격"),
+            (
+                "띄우기, 공중 추격",
+                self.device(
+                    "스틱을 위로 밀고 공격, 점프하고 공격",
+                    "위 + 공격, 이어서 점프하고 공격",
+                    "위 + 공격, 이어서 점프하고 공격",
+                ),
+            ),
             ("쳐내기", "적의 공격이 닿기 직전에 정면으로 공격"),
         ]
         .into_iter()
@@ -1058,16 +1098,28 @@ impl Panel {
             thin(PALE, 0.4 * k),
             thin(PALE, 0.),
         );
+        let (down, air, dash) = (
+            "지상에서 아래 + 공격",
+            "공중에서 아래 + 공격 적중",
+            "회피 중 공격이나 점프",
+        );
         for (j, (name, how)) in [
-            ("들기", "지상에서 아래 + 공격"),
+            ("들기", self.device("스틱을 아래로 밀고 공격", down, down)),
             ("던지기", "들고 공격, 위는 띄우고 아래는 내리꽂기"),
             ("연쇄 충돌", "회피 중 공격으로 적끼리"),
-            ("아래 베기 도약", "공중에서 아래 + 공격 적중"),
+            (
+                "아래 베기 도약",
+                self.device("공중에서 아래로 밀고 공격", air, air),
+            ),
+            (
+                "회피 연계",
+                self.device("회피에서 공격이나 점프로 밀기", dash, dash),
+            ),
         ]
         .into_iter()
         .enumerate()
         {
-            let y = 374. + j as f32 * 30.;
+            let y = 372. + j as f32 * 27.;
             self.say(name, vec2(x + 26., y), 18, thin(PALE, k), false);
             self.say(how, vec2(x + 156., y), 18, thin(PALE, 0.86 * k), false);
         }
@@ -1080,7 +1132,7 @@ impl Panel {
             (
                 usize::MAX,
                 "이동",
-                self.device("왼쪽 원을 밀기", "왼쪽 스틱", "A / D 또는 방향키"),
+                self.device("왼쪽 스틱을 밀기", "왼쪽 스틱", "A / D 또는 방향키"),
             ),
             (1, BUTTONS[1], self.device("위쪽 화살표", "A", "Space")),
             (0, BUTTONS[0], self.device("검", "X", "J")),
@@ -1125,22 +1177,17 @@ impl Panel {
             thin(BRASS, 0.),
         );
         for (i, s) in [
-            "점프는 길게 누르면 더 높이   /   위 + 공격   /   공중에서 아래 + 공격",
-            "갈고리는 짧게 누르면 앞으로, 누르고 밀면 미는 쪽으로",
-            "누른 채 회피로 취소   /   점프로 줄 놓기   /   적 끌기",
-            self.device(
-                "회피에서 공격이나 점프로 밀어 연계",
-                "회피 중 공격 또는 점프로 연계",
-                "회피 중 공격 또는 점프로 연계",
-            ),
-            "잔상은 지나간 길을 되감고, 되감는 동안 다치지 않습니다",
+            "점프를 길게 누르면 더 높이 뜹니다",
+            "갈고리를 짧게 누르면 앞으로, 누르고 밀면 미는 쪽으로 나갑니다",
+            "돌이나 큰 적에 걸면 끌려가고, 작은 적은 끌 수 있습니다. 점프하면 줄을 놓습니다",
+            "잔상을 쓰면 지나간 길을 되감고, 되감는 동안 다치지 않습니다",
         ]
         .iter()
         .enumerate()
         {
-            let y = 308. + i as f32 * 28.;
+            let y = 312. + i as f32 * 33.;
             diamond(x + 5., y, 4., thin(BRASS, k));
-            self.say(s, vec2(x + 22., y), 19, thin(WHITE, k), false);
+            self.say(s, vec2(x + 22., y), 21, thin(WHITE, k), false);
         }
     }
     /// 버튼 그림을 안내의 작은 원에 맞춘다.
@@ -1312,6 +1359,21 @@ mod tests {
             let gone = matches!(item.0, Go::Side | Go::Size);
             assert_eq!(follow(&touch, &keys, i).is_none(), gone);
         }
+    }
+    #[test]
+    fn a_double_tap_never_reaches_the_next_screen() {
+        // 조작 안내와 지도의 돌아가기는 일시정지의 첫 화면과 겹친다.
+        let back = layout(Guide, 1, 0, 54., 960.)[0];
+        let home = layout(Pause, 6, 1, 54., 960.)[5];
+        let both = back.intersect(home).expect("겹치는 자리").center();
+        let tapped = |t| Some((Guide, both, t));
+        assert!(doubled(tapped(0.), Pause, both + vec2(12., 9.)));
+        assert!(doubled(tapped(0.3), Pause, both));
+        // 새 화면을 보고 누른 것, 다른 자리, 같은 화면의 켜고 끄기는 막지 않는다.
+        assert!(!doubled(tapped(0.5), Pause, both));
+        assert!(!doubled(tapped(0.1), Pause, both - vec2(0., 200.)));
+        assert!(!doubled(tapped(0.1), Guide, both));
+        assert!(!doubled(None, Pause, both));
     }
     #[test]
     fn rare_rows_keep_away_from_the_rows_used_most() {

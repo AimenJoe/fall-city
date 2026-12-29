@@ -475,8 +475,10 @@ impl Panel {
         let scale = self.width / screen_width().max(1.);
         let height = screen_height() * scale;
         let from_screen = |p: Vec2| p * scale - vec2(0., (height - 540.) / 2.);
+        // 손에 쥔 것이 바뀌어 칸이 옮겨 갔으면 그 누름은 고르지 않는다.
+        let mut moved = false;
         if ui.pad || get_last_key_pressed().is_some() {
-            self.hands(false, ui.pad);
+            moved |= self.hands(false, ui.pad);
             self.clear();
         }
         if screen_height() > screen_width() {
@@ -492,9 +494,6 @@ impl Panel {
             return;
         }
         let initial = self.page;
-        // 손에 쥔 것이 바뀌어 칸이 옮겨 갔으면 그 누름은 고르지 않는다.
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        let mut moved = false;
         #[cfg(target_arch = "wasm32")]
         unsafe {
             loop {
@@ -543,8 +542,6 @@ impl Panel {
         {
             moved |= self.use_mouse();
         }
-        #[cfg(any(target_os = "android", target_os = "ios"))]
-        let moved = false;
         if is_mouse_button_pressed(MouseButton::Left) && !self.touch && !moved {
             let p = from_screen(mouse_position().into());
             if self.page != Play || self.menu_hit(p) {
@@ -569,7 +566,7 @@ impl Panel {
         let vertical = ui.up || ui.down;
         let horizontal = a.axis.abs() > 0.65;
         if initial == self.page && self.page != Play {
-            let accept = ui.accept || a.jump || a.attack;
+            let accept = !moved && (ui.accept || a.jump || a.attack);
             let [turn, slide] = pressed(self.nav, [vertical, horizontal]);
             if self.falling() {
                 if accept || ui.back {
@@ -859,7 +856,7 @@ impl Panel {
         match self.guide.step(w) {
             Move => (
                 self.device(
-                    "왼쪽 원을 오른쪽으로 미세요",
+                    "왼쪽 스틱을 오른쪽으로 미세요",
                     "왼쪽 스틱을 오른쪽으로",
                     "D 또는 오른쪽 방향키로 이동",
                 ),

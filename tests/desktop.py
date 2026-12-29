@@ -229,6 +229,13 @@ with sync_playwright() as p:
     page.mouse.click(150,374);wait("fallCityState.menu===4")
     tap(150,269);assert state()["menu"]==4 and state()["touch"]==1 and state()["swap"]==0,state()
     tap(150,269);wait("fallCityState.swap===1")
+    # Confirming from the keyboard drops the touch-only row. It must not turn the sound off instead.
+    def quiet(): return "quiet=1" in (page.evaluate("localStorage.getItem('fallcity.dev.settings')") or "")
+    press("Enter");wait("fallCityState.touch===0");page.wait_for_timeout(400)
+    assert state()["menu"]==4 and state()["swap"]==1 and not quiet(),state()
+    press("Enter");page.wait_for_timeout(400);assert quiet()
+    press("Enter");page.wait_for_timeout(400);assert not quiet()
+    tap(150,401);assert state()["menu"]==4 and state()["touch"]==1,state()
     page.mouse.click(150,401);wait("fallCityState.touch===0");page.wait_for_timeout(400)
     assert state()["menu"]==4 and state()["swap"]==1,state()
     page.mouse.click(150,269);wait("fallCityState.menu===2")
