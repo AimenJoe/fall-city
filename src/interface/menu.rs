@@ -1236,11 +1236,12 @@ impl Panel {
             "갈고리를 짧게 누르면 앞으로, 누르고 밀면 미는 쪽으로 나갑니다",
             "돌이나 큰 적에 걸면 끌려가고, 작은 적은 끌 수 있습니다. 점프하면 줄을 놓습니다",
             "잔상을 쓰면 지나간 길을 되감고, 되감는 동안 다치지 않습니다",
+            "적을 공격한 뒤에 쓰면 잔상이 적을 추격해 공격을 세 번까지 반복합니다",
         ]
         .iter()
         .enumerate()
         {
-            let y = 312. + i as f32 * 33.;
+            let y = 305. + i as f32 * 29.;
             diamond(x + 5., y, 4., thin(BRASS, k));
             self.say(s, vec2(x + 22., y), 21, thin(WHITE, k), false);
         }
@@ -1312,9 +1313,12 @@ impl Panel {
         self.label("이번에 해 본 기술", vec2(x, 392.), 20, BRASS, true);
         for (j, n) in SKILLS.iter().enumerate() {
             let done = w.fight.seen & (1 << (j + 1)) != 0;
+            // 두 줄로 나누고 줄마다 가운데로 모은다.
+            let wide = SKILLS.len().div_ceil(2);
+            let row = wide.min(SKILLS.len() - j / wide * wide);
             let p = vec2(
-                x - 260. + (j % 5) as f32 * 130.,
-                432. + (j / 5) as f32 * 38.,
+                x + ((j % wide) as f32 - (row - 1) as f32 * 0.5) * 138.,
+                432. + (j / wide) as f32 * 38.,
             );
             let c = if done { ICE } else { GRAY };
             let half = self.measure(n, 20, false).width * 0.5;
@@ -1342,6 +1346,43 @@ mod tests {
             }
         }
         all
+    }
+    /// 기술을 더하고 이름을 빼먹으면 그 기술을 쓰는 순간 게임이 멈춘다. 빼먹으면 여기서 먼저 걸린다.
+    #[test]
+    fn every_move_has_its_own_name() {
+        use crate::combat::Move;
+        // 갈래를 모두 적어, 새 기술은 여기에 이름을 적어야 빌드된다.
+        let name = |m: Move| match m {
+            Move::None => "",
+            Move::Launch => "띄우기",
+            Move::Follow => "공중 추격",
+            Move::Bounce => "아래 베기 도약",
+            Move::Parry => "쳐내기",
+            Move::Reflect => "되받아치기",
+            Move::Grip => "들기",
+            Move::Throw => "던지기",
+            Move::Crash => "연쇄 충돌",
+            Move::Wall => "벽 충돌",
+            Move::Slam => "내리꽂기",
+            Move::Shade => "잔상 추격",
+        };
+        let all = [
+            Move::Launch,
+            Move::Follow,
+            Move::Bounce,
+            Move::Parry,
+            Move::Reflect,
+            Move::Grip,
+            Move::Throw,
+            Move::Crash,
+            Move::Wall,
+            Move::Slam,
+            Move::Shade,
+        ];
+        assert_eq!(all.len(), SKILLS.len());
+        for m in all {
+            assert_eq!(SKILLS.get(m as usize - 1), Some(&name(m)), "{m:?}");
+        }
     }
     #[test]
     fn every_row_is_big_enough_for_a_thumb_and_touches_no_other() {

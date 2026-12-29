@@ -4,7 +4,7 @@ REFERENCE. The attached picture shows this same enemy twice, wings open on the l
 
 {style}
 {world}
-LAYOUT. Aspect ratio 3:2, as three equal columns and two equal rows. There are exactly five drawings, and the bottom right space stays completely empty. Every drawing faces left, at the same scale, with the barrel the same size and at the centre of its own space. Wide empty margins keep every wing tip well inside its own space.
+LAYOUT. Aspect ratio 3:2, as three equal columns and two equal rows. There are exactly five drawings, and the bottom right space stays completely empty. Every drawing faces left, at the same scale, with the barrel the same size and at the centre of its own space. On a 1536x1024 sheet every space is 512x512: keep at least 40 pixels of empty padding inside each one, so every wing tip and tassel stays well inside. The enemy has no antennae.
 
 POSES.
 Top left: gliding, both wings raised high in a V, tassel hanging down, lens calm with a small dark pupil.

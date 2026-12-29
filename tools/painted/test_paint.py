@@ -100,6 +100,12 @@ class Paint(unittest.TestCase):
         self.assertLess(got["eye"][0], 0)
         self.assertEqual(got["eye"][1], 0)
 
+    def test_the_maker_must_be_named(self):
+        for args in (["take", "a.png", "flyer"], ["take", "a.png", "flyer", " "]):
+            with self.assertRaises(paint.Refused) as why:
+                paint.main(args)
+            self.assertIn("무엇으로 만든", str(why.exception))
+
     def test_prompts_are_whole(self):
         for piece in paint.PIECES:
             text = paint.prompt(piece)
