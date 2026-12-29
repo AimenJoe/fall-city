@@ -27,8 +27,10 @@ mod sfx;
 mod shade;
 #[cfg(target_arch = "wasm32")]
 mod telemetry;
+mod text;
 mod tuning;
 mod view;
+mod way;
 mod world;
 use input::{Begin, Input, Latch};
 use macroquad::prelude::*;
@@ -44,6 +46,8 @@ fn config() -> Conf {
         window_resizable: true,
         // 개발판에서 먼저 폰의 촘촘한 화면을 그대로 쓴다.
         high_dpi: cfg!(feature = "dev"),
+        // Android의 내비게이션 막대를 숨긴다. Cargo.toml의 fullscreen은 상태 막대만 맡는다.
+        fullscreen: cfg!(target_os = "android"),
         ..Default::default()
     }
 }
@@ -77,6 +81,7 @@ async fn main() {
         let old = panel.page;
         panel.resume = saves.resume_room();
         panel.town.here = world.route.room.open();
+        panel.teaching = panel.guide.teaching(&world);
         panel.poll(&mut a, &mut ui);
         // 손가락이 끊기거나 화면을 벗어나면 갈고리를 쏘지 않고 거둔다.
         let cut = std::mem::take(&mut panel.cut);
@@ -93,7 +98,7 @@ async fn main() {
             }
             Some(_) => {
                 stored &= saves.restart();
-                Some(World::new(Scene::Explore))
+                Some(World::fresh())
             }
             None => None,
         };
@@ -130,14 +135,14 @@ async fn main() {
             // 메뉴에서부터 누르던 방향이다. 방에 내릴 때처럼 곁의 문은 뗄 때까지 받지 않는다.
             a.axis = steer;
             world.land(steer);
-            panel.guide = Default::default();
+            panel.guide.restart();
             real = true;
             panel.practice = false;
             latch = Latch::default();
             acc = 0.;
         } else if ui.reset || scene != prev {
             world = World::new(scene);
-            panel.guide = Default::default();
+            panel.guide.restart();
             real = false;
             panel.practice = panel.page != Page::Title;
             if panel.page != Page::Title {
@@ -197,6 +202,9 @@ async fn main() {
             acc -= 1. / 60.;
         }
         hook.show.touch = panel.touch;
+        if paused {
+            hook.show.unsight();
+        }
         let alpha = world.alpha(acc * 60.);
         let t = world.weapon.tune(t);
         if real {
@@ -225,6 +233,7 @@ async fn main() {
             }
         }
         flash = (flash - get_frame_time()).max(0.);
+        panel.heed(&world, get_frame_time().min(0.1));
         if !paused && (world.cleared || (world.player.hp == 0 && !world.route.active())) {
             panel.open(Page::End);
         }
@@ -249,6 +258,8 @@ mod motion_tests;
 
 #[cfg(test)]
 mod crumble_tests;
+#[cfg(test)]
+mod first_tests;
 #[cfg(test)]
 mod golden;
 #[cfg(test)]

@@ -93,17 +93,37 @@ pub fn frame(f: Frame) {
     if let Some(seen) = mark {
         look_at(seen);
         show.sight(&world.line, alpha, seen);
+        warnings(world, show, alpha);
     }
 }
 const INK: Color = Color::new(0.03, 0.04, 0.09, 0.85);
 const LIT: Color = Color::new(1., 0.93, 0.72, 1.);
-fn flyer(world: &World, show: &Show, i: usize, e: &Enemy, alpha: f32) {
+/// 그림만의 기억과 시각.
+fn beat(
+    world: &World,
+    show: &Show,
+    i: usize,
+    e: &Enemy,
+    alpha: f32,
+) -> (painted::flyer::Wing, f32) {
     // 첫 틱이 가기 전의 한 장에는 아직 기억이 없다.
     let wing = show.wings.get(i).copied();
     let wing = wing.unwrap_or_else(|| painted::flyer::Wing::new(e));
     // 여럿이 함께 젓지 않게 어긋나게 준다.
-    let time = world.ticks as f32 + alpha + i as f32 * 11.;
+    (wing, world.ticks as f32 + alpha + i as f32 * 11.)
+}
+fn flyer(world: &World, show: &Show, i: usize, e: &Enemy, alpha: f32) {
+    let (wing, time) = beat(world, show, i, e, alpha);
     painted::flyer::draw(e, wing, GOLD, time, world.seen_body(alpha).mid());
+}
+/// 조준점보다 위에 그리는 예고.
+fn warnings(world: &World, show: &Show, alpha: f32) {
+    for (i, e) in world.seen_enemies(alpha).iter().enumerate() {
+        if e.kind == Kind::Flyer {
+            let (wing, time) = beat(world, show, i, e, alpha);
+            painted::flyer::warn(e, wing, time, world.seen_body(alpha).mid());
+        }
+    }
 }
 /// 탄이 지날 길. 줄은 탄과 렌즈의 한가운데를 지난다.
 fn aim_line(r: Aabb, near: f32) {
@@ -159,7 +179,9 @@ fn look_at((at, size): (Vec2, Vec2)) {
 }
 /// 겨눈 자리가 터치 버튼 밑에 드는가. 그러면 버튼을 그린 뒤 그 위에 다시 그린다.
 fn under_thumb(f: &Frame, seen: (Vec2, Vec2)) -> bool {
-    f.world.echo.rewind().is_none() && f.panel.covers(on_panel(f, seen, f.world.line.aim().at))
+    let s = &f.world.line;
+    let shown = f.world.echo.rewind().is_none() && s.sighted();
+    shown && f.panel.covers(on_panel(f, seen, s.aim().at))
 }
 /// 세계의 `p`가 메뉴와 버튼을 그리는 화면(너비 `width`, 높이 540)의 어디인가. 태블릿은 위아래가 더 보인다.
 fn on_panel(f: &Frame, (left, size): (Vec2, Vec2), p: Vec2) -> Vec2 {
@@ -191,9 +213,10 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
 }
 /// 화면 밖의 가장 가까운 새 종을 가장자리에서 가리킨다. 종이 보이면 사라진다.
 fn pointer(f: &Frame, seen: (Vec2, Vec2)) {
-    let Some(bell) = f.show.goal else {
+    let Some(goal) = f.show.goal else {
         return;
     };
+    let bell = goal.bell;
     let screen = vec2(f.panel.width, 540.);
     let body = f.world.seen_body(f.alpha);
     let me = on_panel(f, seen, vec2(body.mid(), body.y));
@@ -211,12 +234,14 @@ fn pointer(f: &Frame, seen: (Vec2, Vec2)) {
     let shown = (to - half).abs().cmplt(half - vec2(24., 30.)).all();
     // 위의 안내 글 바로 밑. 거점 알림이 뜬 동안에는 그 밑으로 내린다.
     let top = if f.world.route.notice > 0 { 140. } else { 112. };
-    let p = edge(me, to, screen, wall, top);
+    // 종이 아니라 거기로 가는 길모퉁이 쪽을 가리킨다.
+    let ahead = me + Vec2::from_angle(f.show.point) * 2000.;
+    let p = edge(me, ahead, screen, wall, top);
     // 버튼에 가린 종은 안 보이는 것으로 치되, 화살표 바로 곁이면 겹치므로 거둔다.
     if shown && (!f.panel.covers(to) || (to - p).length() < 190.) {
         return;
     }
-    let d = (to - me).normalize_or_zero();
+    let d = Vec2::from_angle(f.show.point);
     let side = d.perp();
     let at = |q: Vec2| left + q * k;
     let beat = (f.world.ticks as f32 * 0.09).sin() * 3.;
@@ -288,8 +313,9 @@ fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
             x: p.body.x - p.vx * (1. - alpha),
             ..p.body
         };
-        rect(body, if p.reflected { SKYBLUE } else { ORANGE });
-        border(body, YELLOW);
+        let mid = vec2(body.mid(), body.y + body.h * 0.5);
+        let time = world.ticks as f32 + alpha;
+        painted::kit::bolt(mid, body.w, p.vx.signum(), p.reflected, time);
     }
     if let Some(old) = world.echo.seen_anchor(alpha) {
         if (old.body.x - body.x).abs() > 8. || (old.body.y - body.y).abs() > 10. {
@@ -325,6 +351,7 @@ fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
     } else {
         show.actor(&world.line, alpha, view);
     }
+    warnings(world, show, alpha);
     show.shade(&world.echo.shade, alpha);
     if world.echo.guard > 0 {
         let left = f32::from(world.echo.guard) / f32::from(crate::tuning::RETURN_GUARD);
@@ -484,9 +511,12 @@ fn overlay(world: &World, lab: &Lab, scene: Scene, camera: &mut Camera2D, offset
 fn rect(r: Aabb, c: Color) {
     draw_rectangle(r.x, r.y, r.w, r.h, c);
 }
+#[cfg(feature = "dev")]
 fn border(r: Aabb, c: Color) {
     draw_rectangle_lines(r.x, r.y, r.w, r.h, 2., c);
 }
+/// 연습 장면의 표지와 개발용 숫자판의 영어. 옮기지 않는 글이라 배치를 거치지 않는다.
+#[allow(clippy::disallowed_methods)]
 fn text(s: &str, x: f32, y: f32, size: f32, c: Color) {
     draw_text_ex(
         s,

@@ -4,7 +4,7 @@ use crate::{
     enemy::{Enemy, Kind, Pattern, Phase},
     input::Actions,
     player::{Evade, Player},
-    tuning::{Tuning, AIR_HITS, AIR_POP, BRUSH, CLASH, DAZE, SPRING},
+    tuning::{Tuning, AIR_HITS, AIR_POP, BRUSH, CLASH, DAZE, FLAP, SPRING},
     world::{Event, World},
 };
 use macroquad::math::vec2;
@@ -81,7 +81,7 @@ impl Fight {
 }
 impl Enemy {
     pub(crate) fn light(&self) -> bool {
-        self.kind.spec().light
+        self.kind.spec().light || self.loose
     }
     fn stagger(&mut self) {
         self.stun(crate::enemy::FLINCH);
@@ -90,9 +90,18 @@ impl Enemy {
     }
     pub(crate) fn send(&mut self, m: Motion, vx: f32, vy: f32) {
         self.stagger();
+        self.loose = true;
+        self.reeled = false;
         self.motion = m;
         self.vx = vx;
         self.vy = vy;
+    }
+    /// 갈고리에 끌려와 `p`의 앞에서 검을 기다리는가.
+    pub fn waits(&self, p: &Player) -> bool {
+        let gap = (self.body.mid() - p.body.mid()) * p.face;
+        // 땅에 닿았다가 다시 떠올라도, 몸 높이에 있는 동안은 벨 수 있다.
+        let level = self.body.bottom() > p.body.y;
+        self.reeled && self.loose && level && (0. ..70.).contains(&gap)
     }
     pub fn flung(&self) -> bool {
         matches!(self.motion, Motion::Thrown | Motion::Spike)
@@ -225,7 +234,8 @@ impl World {
                     if wall {
                         e.vx = 0.;
                     }
-                    if floor && e.motion == Motion::Air {
+                    let flaps = e.kind == Kind::Flyer && e.age >= FLAP;
+                    if (floor || flaps) && e.motion == Motion::Air {
                         e.stagger();
                         e.vy = 0.;
                         if e.doomed {

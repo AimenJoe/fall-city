@@ -13,7 +13,9 @@
 | 입력 | `input.rs`, `interface.rs`의 터치 | 장치를 `Actions`로 바꾼다 |
 | 앱 | `main.rs`, `save.rs`, `sfx.rs`, `hook/play.rs`, `hook/sound.rs` | 틱을 돌리고, 저장하고, 사건을 듣는다 |
 | 그리기 | `view.rs`, `cue.rs`, `art.rs`, `painted/`, `interface.rs`, `hook/draw/` | 월드를 읽어 그린다 |
-| 메뉴 | `interface/menu.rs`, `interface/title.rs`, `interface/chime.rs` | 칸의 자리와 고르기, 첫 화면의 장면, 메뉴의 소리 |
+| 메뉴 | `interface/menu.rs`, `interface/title.rs`, `interface/chime.rs` | 고르기와 그리기, 첫 화면의 장면, 메뉴의 소리 |
+| 화면의 자리 | `interface/board.rs`, `interface/signs.rs` | 메뉴와 놀이 중의 글이 어디에 놓이는가. 엔진을 부르지 않아 모든 화면을 시험이 본다 |
+| 글의 자리 | `text/` | 글의 줄과 칸의 크기를 정한다. 화면도 글꼴도 모르고 글자의 너비를 재는 자만 받는다([0023](decisions/0023-text-layout.md)) |
 | 시험용 | `golden.rs`, `telemetry.rs`, `lab.rs` | 규칙 고정, 브라우저 시험, 수치 창 |
 
 ## 새것을 더하는 곳

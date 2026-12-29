@@ -77,16 +77,35 @@ impl World {
     }
     /// 몸에서 그 아래 첫 바닥이나 발판까지의 높이. 가로줄은 지나 떨어진다. 바닥이 없으면 끝없이 깊다.
     fn drop(&self) -> f32 {
-        use crate::hook::{Cell, TILE};
+        use crate::hook::{Cell, Tile, TILE};
         let b = self.player.body;
         let (foot, map) = (b.bottom(), &self.line.map);
         let columns = (b.x / TILE).floor() as i32..(b.right() / TILE).ceil() as i32;
         let first = ((foot - 1.) / TILE).ceil() as i32;
-        let floor = (first..map.h).find(|y| columns.clone().any(|x| map.get(Cell(x, *y)).blocks()));
+        // 도시에서는 널빤지도 눕는 바닥이다.
+        let open = self.route.room.open();
+        let lies = |t: Tile| t.blocks() || open && t == Tile::Plank;
+        let floor = (first..map.h).find(|y| columns.clone().any(|x| lies(map.get(Cell(x, *y)))));
         let shelf = |s: &Aabb| s.x < b.right() && b.x < s.right() && s.y >= foot - 1.;
         let shelf = self.line.ledge.filter(shelf).map(|s| s.y);
         let tops = floor.map(|y| y as f32 * TILE).into_iter().chain(shelf);
         (tops.fold(f32::INFINITY, f32::min) - foot).max(0.)
+    }
+    /// 새 탐험. 방을 거치지 않고 도시의 첫 거리에 선다.
+    pub fn fresh() -> Self {
+        let mut w = Self::new(Scene::City);
+        w.route.checkpoint = w.route.room;
+        // 처음 서는 곳은 닿은 거점이 아니다. 첫 안내와 겹치지 않는다.
+        w.route.notice = 0;
+        w
+    }
+    /// 배우는 거리에서는 마지막 체력을 잃지 않는다.
+    fn spare(&mut self) {
+        let b = &self.player.body;
+        let mid = macroquad::math::vec2(b.mid(), b.y + b.h * 0.5);
+        if self.route.room.open() && self.line.map.nursery(mid) {
+            self.player.hp = self.player.hp.max(1);
+        }
     }
     /// 쓰러지는 한 틱. 다 쓰러졌으면 거짓. 규칙의 몸은 맞은 자리에 멈추고, 날아가 눕는 몸은 그림이 움직인다.
     /// 줄과 쥔 적은 놓고, 적과 탄은 멈추지 않는다. 문과 종은 살아 있는 몸을 기다린다.
@@ -184,6 +203,7 @@ impl World {
             self.line
                 .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
             self.crumble(t);
+            self.spare();
             return;
         }
         self.unbury();
@@ -234,6 +254,7 @@ impl World {
             .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
         self.line.rest(stood);
         self.crumble(t);
+        self.spare();
         if self.route.active() {
             if self.player.hp > 0 {
                 self.travel(a, steer);

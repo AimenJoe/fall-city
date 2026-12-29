@@ -9,7 +9,7 @@ pub struct Focus {
     /// 누른 뒤 지난 실제 시간.
     age: f32,
     /// 남은 집중. 1이면 가득. `was`는 앞 틱의 값.
-    left: f32,
+    pub(super) left: f32,
     was: f32,
     /// 겨누다 스틱을 놓은 뒤 지난 실제 시간.
     idle: f32,
@@ -19,6 +19,8 @@ pub struct Focus {
     kept: Option<Aim>,
     /// 땅에서 옆으로 민 것으로 읽어 수평으로 겨누고 있는가.
     level: bool,
+    /// 땅에 내려서지 않고 이어 건 수.
+    pub(super) run: u8,
     /// 이번 틱이 걸린 실제 시간과, 시계에 아직 더하지 않은 우수리.
     #[cfg(test)]
     real: f32,
@@ -36,6 +38,7 @@ impl Default for Focus {
             seen: false,
             kept: None,
             level: false,
+            run: 0,
             #[cfg(test)]
             real: 1.,
             #[cfg(test)]
@@ -176,12 +179,22 @@ impl Stage {
     fn keep(&mut self) {
         let aim = self.aim();
         self.focus.level = self.sideways();
-        self.focus.kept = matches!(aim.mark, Mark::Wall | Mark::Crack).then_some(aim);
+        self.focus.kept = (aim.mark != Mark::Empty).then_some(aim);
     }
-    /// 붙들어 둔 자리가 아직 보이고 닿으면 그 자리. 겨누는 동안과 쏘기를 기다리는 동안에만 쓴다.
-    pub(super) fn kept(&self, from: Vec2) -> Option<Aim> {
+    /// 붙들어 둔 표시. 겨누는 동안과 쏘기를 기다리는 동안에만 쓴다.
+    fn held(&self) -> Option<Aim> {
         let waits = self.focus.aiming || self.hero.hook_buffer > 0;
-        let aim = self.focus.kept.filter(|_| waits)?;
+        self.focus.kept.filter(|_| waits)
+    }
+    /// 앞 화면에서 잡고 있던 것인가. 적은 움직이므로 자리가 아니라 누구인지로 견준다.
+    pub(super) fn holds(&self, mark: Mark) -> bool {
+        self.held().is_some_and(|a| a.mark == mark)
+    }
+    /// 붙들어 둔 벽의 자리가 아직 보이고 닿으면 그 자리.
+    pub(super) fn kept(&self, from: Vec2) -> Option<Aim> {
+        let aim = self
+            .held()
+            .filter(|a| matches!(a.mark, Mark::Wall | Mark::Crack))?;
         let now = self.fly(Shot::toward(from, aim.at)?);
         // 금 간 기둥의 자리는 겉에서 12px 안쪽이다.
         (now.mark == aim.mark && (now.at - aim.at).length() < 14.).then_some(now)
@@ -198,6 +211,10 @@ impl Stage {
     /// 스틱이 겨누기만 하는 때인가. 매달렸으면 누르자마자, 땅에서는 톡 치는 때를 넘기고부터다.
     pub(super) fn resting(&self) -> bool {
         self.focus.steady() || self.focus.aiming() && self.hanging()
+    }
+    /// 조준 표시가 보이는가. 갈고리를 누른 틱부터 떼거나 거둘 때까지다.
+    pub fn sighted(&self) -> bool {
+        self.focus.aiming() && self.hero.down == 0 && !matches!(self.rope, Rope::Yank { .. })
     }
     /// 이번 틱에 쏘는가. 멈춘 틱에도 누름과 뗌은 받는다.
     pub(super) fn trigger(&mut self, input: &Input) -> bool {
@@ -246,16 +263,27 @@ impl Stage {
         f.owed -= whole as f32;
         whole
     }
-    /// 공중에서 새로 걸면 조금 찬다. 이어 갈수록 집중도 이어진다.
+    /// 공중에서 새로 걸면 조금 찬다. 땅에 내려서지 않고 이어 걸면 둘째부터 더 찬다.
     pub(super) fn refresh(&mut self) {
+        let f = &mut self.focus;
         if !self.hero.ground {
-            self.focus.left = (self.focus.left + T.regain).min(1.);
+            let more = if f.run > 0 { T.bonus } else { 0. };
+            f.left = (f.left + T.regain + more).min(1.);
         }
+        f.run = f.run.saturating_add(1);
     }
     /// 땅에 내려서면 가득 찬다. 땅에 선 채로는 겨누지 않을 때만 찬다.
     pub fn rest(&mut self, was_ground: bool) {
         if self.hero.ground && !(was_ground && self.focus.aiming) {
             self.focus.left = 1.;
+        }
+        // 땅에서 걸어 막 떠오르는 줄은 이어 건 첫째다.
+        if self.hero.ground && !self.hanging() {
+            self.focus.run = 0;
+        }
+        // 몸이 움직인 자리에서 다시 골라, 화면에 보인 것을 붙든다.
+        if self.focus.aiming {
+            self.keep();
         }
     }
 }

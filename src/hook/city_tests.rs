@@ -8,8 +8,8 @@ use crate::{
     tuning::Tuning,
     world::World,
 };
-struct Live {
-    w: World,
+pub(super) struct Live {
+    pub(super) w: World,
     latch: Latch,
     acc: f32,
     left: u32,
@@ -17,8 +17,11 @@ struct Live {
 }
 impl Live {
     fn new(scenario: usize) -> Self {
+        Self::of(Scene::ALL[scenario])
+    }
+    pub(super) fn of(scene: Scene) -> Self {
         Self {
-            w: World::new(Scene::ALL[scenario]),
+            w: World::new(scene),
             latch: Latch::default(),
             acc: 0.,
             left: 0,
@@ -46,7 +49,7 @@ impl Live {
         self.w.ticks - from
     }
     /// `press`를 주면 그만큼 누르고 있기 시작한다.
-    fn go(&mut self, stick: Vec2, press: Option<u32>, more: Actions) -> u64 {
+    pub(super) fn go(&mut self, stick: Vec2, press: Option<u32>, more: Actions) -> u64 {
         self.left = press.unwrap_or(self.left);
         let held = self.left > 0;
         self.left = self.left.saturating_sub(1);
@@ -102,6 +105,28 @@ fn a_tap_shoots_on_release_at_full_speed() {
         n += l.idle(1);
         assert_ne!(l.w.line.rope, Rope::Idle, "{hold}: 떼면 바로 나간다");
         assert_eq!(n, u64::from(hold) + 1);
+    }
+}
+/// 조준 표시는 누른 첫 화면에 나와 떼거나 거두는 화면에 사라진다. 걷거나 매달린 동안에는 없다.
+#[test]
+fn the_sight_shows_only_while_the_button_is_held() {
+    for mut l in [Live::new(7), Live::hung()] {
+        for cut in [false, true] {
+            for lean in [Vec2::ZERO, up(60., 1.)] {
+                l.idle(90);
+                assert!(!l.w.line.sighted());
+                let hold = 40;
+                l.go(lean, Some(hold), Default::default());
+                assert!(l.w.line.sighted(), "누른 첫 화면");
+                for _ in 1..hold {
+                    l.go(lean, None, Default::default());
+                    assert!(l.w.line.sighted());
+                }
+                l.left = 0;
+                l.raw(Actions::default(), cut);
+                assert!(!l.w.line.sighted(), "뗀 첫 화면");
+            }
+        }
     }
 }
 /// 적과 탄과 예고와 잔상 기록이 모두 같은 틱을 센다. 느려진 세상을 같은 틱까지 돌리면 그대로 같다.
@@ -1065,6 +1090,65 @@ fn a_tap_drags_level_and_lets_go_before_the_line_gets_steep() {
         }
         assert!(steep > 0. && steep < 35., "{steep}");
         println!("끌려가는 줄의 가장 가파른 각도 {steep:.0}도");
+    }
+}
+/// 적이 있는 다섯 장면에서 적의 끝 가까이를 겨눈다. 표시가 적과 벽, 적과 적 사이를 옮겨 간 장과,
+/// 그 가운데 열 장 안에 되돌아온 깜박임을 센다.
+fn fickle(turn: f32) -> (u32, u32) {
+    let foe = |m: Mark| match m {
+        Mark::Crab(i) | Mark::Guard(i) => Some(i),
+        _ => None,
+    };
+    let (mut moves, mut blinks, mut all) = (0, 0, 0);
+    let mut dice = Dice(41);
+    for scenario in [1, 2, 4, 5, 10] {
+        for run in 0..120 {
+            let mut l = Live::new(scenario);
+            let at = l.w.enemies[dice.pick(0., l.w.enemies.len() as f32) as usize].body;
+            l.w.player.body.x = (at.x + dice.pick(-330., 330.)).clamp(20., 900.);
+            if run % 2 > 0 {
+                l.go(up(dice.pick(45., 135.), 1.), Some(1), Default::default());
+                l.idle(dice.pick(25., 60.) as u32);
+            }
+            l.idle(2);
+            let me = l.w.line.hero.chest();
+            let to = vec2(at.x + at.w * 0.5, at.y + at.h * 0.5) - me;
+            let mid = (-to.y).atan2(to.x).to_degrees() + dice.pick(-22., 22.);
+            let way = if dice.unit() < 0.5 { -turn } else { turn };
+            let mut seen = vec![];
+            for i in 0..58 {
+                let deg = mid + way * (i as f32 / 60. - 0.5) + dice.pick(-1.5, 1.5);
+                l.go(up(deg, 1.), (i == 0).then_some(58), Default::default());
+                if !l.w.line.focus.steady() || l.w.line.focus.depth() < 0.5 {
+                    continue;
+                }
+                seen.push(foe(l.w.line.aim().mark));
+            }
+            all += seen.len();
+            for i in 1..seen.len() {
+                if seen[i] != seen[i - 1] {
+                    moves += 1;
+                    let back = seen[i + 1..seen.len().min(i + 10)].contains(&seen[i - 1]);
+                    blinks += u32::from(back);
+                }
+            }
+        }
+    }
+    println!("적 {turn}도/초: {all}장, 옮김 {moves}, 깜박임 {blinks}");
+    (moves, blinks)
+}
+/// 붙들기 전에는 옮김이 329·462·918·1268장, 깜박임이 147·126·100·273번이었다. 붙들면 235·363·874·1259장, 57·37·67·218번이다.
+/// 나는 적도 걸리게 되자 겨눌 적이 늘어 옮김이 238·373·929·1428장이 되었고, 깜박임은 41·34·73·218번이다.
+#[test]
+fn a_foe_at_the_edge_does_not_flicker() {
+    for (turn, most, blink) in [
+        (0., 260, 70),
+        (25., 390, 50),
+        (90., 960, 80),
+        (240., 1470, 240),
+    ] {
+        let (moves, blinks) = fickle(turn);
+        assert!(moves <= most && blinks <= blink, "{turn}: {moves} {blinks}");
     }
 }
 /// 공중에서 헛쏜 뒤 언제 다시 쳐도 그 틱에 새 갈고리가 나간다. 줄이 돌아오기를 기다리지 않는다.

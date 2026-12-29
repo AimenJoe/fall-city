@@ -124,8 +124,9 @@ impl Progress {
             moves: w.fight.seen,
         }
     }
-    fn fresh() -> Self {
-        Self::of(&World::new(Scene::Explore))
+    /// 아직 이어 할 것이 없는 진행. 도시의 첫 거리와, 방에서 시작하던 때의 첫 방.
+    fn blank() -> [Self; 2] {
+        [World::fresh(), World::new(Scene::Explore)].map(|w| Self::of(&w))
     }
     fn read(r: &Record) -> Option<Self> {
         let at = ROOMS
@@ -152,7 +153,9 @@ impl Progress {
             reward: r.on("beacon"),
             gate: r.on("gate"),
             wins: r.rooms("won"),
-            visited: r.rooms("seen") | 1 << A as u16 | 1 << checkpoint as u16,
+            visited: r.rooms("seen")
+                | 1 << checkpoint as u16
+                | u16::from(checkpoint != City) << A as u16,
             deaths: r.get("deaths").parse().unwrap_or(0),
             moves: r.get("moves").parse().unwrap_or(0),
         })
@@ -206,6 +209,8 @@ pub struct Settings {
     pub large: bool,
     pub quiet: bool,
     pub hide_tips: bool,
+    /// 해 본 조작의 비트(`guide.rs`). 처음부터 다시 해도 배운 것은 다시 묻지 않는다.
+    pub learned: u8,
     pub weapon: crate::combat::Weapon,
 }
 impl Settings {
@@ -215,6 +220,7 @@ impl Settings {
             large: r.on("large"),
             quiet: r.on("quiet"),
             hide_tips: r.on("hide_tips"),
+            learned: r.get("learned").parse().unwrap_or(0),
             weapon: crate::combat::Weapon::ALL
                 .get(r.get("weapon").parse::<usize>().unwrap_or(0))
                 .copied()
@@ -225,6 +231,9 @@ impl Settings {
     fn write(&self, old: &Self, r: &mut Record) {
         if old.weapon != self.weapon {
             r.set("weapon", self.weapon as u8);
+        }
+        if old.learned != self.learned {
+            r.set("learned", self.learned);
         }
         for (k, new, old) in [
             ("swap", self.swapped, old.swapped),
@@ -252,6 +261,7 @@ pub struct Saves<T: Disk = Device> {
     settings: Record,
     /// 저장소에 있다고 아는 것. 같으면 쓰지 않으니 아무 때나 불러도 된다.
     known: Option<Progress>,
+    blank: [Progress; 2],
     chosen: Settings,
     dirty: [bool; 2],
     failing: bool,
@@ -263,6 +273,7 @@ impl<T: Disk> Saves<T> {
         let settings = Record::parse(&disk.read(Cell::Settings));
         Self {
             known: Progress::read(&progress),
+            blank: Progress::blank(),
             chosen: Settings::read(&settings),
             progress,
             settings,
@@ -303,8 +314,12 @@ impl<T: Disk> Saves<T> {
                 now.trail = trail;
             }
         }
-        // 첫 방만 본 새 탐험은 이어 할 것이 없다.
-        if self.known != Some(now) && (self.known.is_some() || now != Progress::fresh()) {
+        // 첫 거리만 본 새 탐험은 이어 할 것이 없다. 지도만 넓어진 것은 치지 않는다.
+        let bare = Progress {
+            trail: Trail::default(),
+            ..now
+        };
+        if self.known != Some(now) && (self.known.is_some() || !self.blank.contains(&bare)) {
             now.write(&mut self.progress);
             self.known = Some(now);
             self.dirty[0] = true;
@@ -608,6 +623,51 @@ mod tests {
             assert!(w.route.boss && w.enemies.is_empty());
             assert_eq!(w.route.room, checkpoint);
         }
+    }
+    /// 새 탐험은 첫 거리에서 열리고, 첫 종을 울리면 그 자리가 남는다. 돌이 울린 종도 남는다.
+    #[test]
+    fn a_new_run_in_the_city_is_kept_from_its_first_bell() {
+        let disk = Shared::default();
+        let mut s = disk.open();
+        let mut w = World::fresh();
+        for _ in 0..90 {
+            w.step(
+                Actions {
+                    axis: 1.,
+                    ..Default::default()
+                },
+                Tuning::default(),
+            );
+            assert!(s.keep(&w));
+        }
+        assert!(w.route.trail.count() > 0 && disk.writes() == 0);
+        // 떨어진 돌이 먼 종 하나를 울렸다.
+        w.line.bells[9].rung = true;
+        let bell = w.line.bells.iter().position(|b| w.line.map.nursery(b.at));
+        let at = w.line.bells[bell.unwrap()].at;
+        (w.player.body.x, w.player.body.y) = (at.x - 14., at.y - 28.);
+        w.step(Actions::default(), Tuning::default());
+        assert!(s.keep(&w));
+        let back = disk.open().resume().unwrap();
+        assert_eq!(back.route.room, City);
+        assert_eq!(back.route.bell, bell.map(|i| i as u8));
+        assert_eq!(back.route.rang, 1 << bell.unwrap() | 1 << 9);
+        assert!((back.player.body.mid() - at.x).abs() < 1.);
+    }
+    /// 방에서 하던 저장은 그 방에서 이어지고, 배운 것은 기기에 남아 새 탐험에서도 다시 묻지 않는다.
+    #[test]
+    fn old_runs_open_where_they_were_and_lessons_are_kept_apart() {
+        for (text, room) in [("a", A), ("b", B), ("d", D), ("g", City)] {
+            let text = format!("v=1\nat={text}\n");
+            assert_eq!(Shared::with(&text).open().resume_room(), Some(room));
+        }
+        let disk = Shared::with("v=1\nat=b\n");
+        let mut s = disk.open();
+        let mut chosen = s.settings();
+        assert_eq!(chosen.learned, 0);
+        chosen.learned = 5;
+        assert!(s.choose(chosen) && s.restart());
+        assert_eq!(disk.open().settings().learned, 5);
     }
     /// 울린 종을 적지 않던 저장도 마지막 종은 안다.
     #[test]

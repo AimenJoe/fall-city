@@ -1,7 +1,8 @@
 //! 코드로 그린 그림을 받은 그림으로 바꾸는 자리. 그림이 있으면 그림을, 없으면 도형을 그린다.
-//! 표와 그림은 `tools/painted/paint.py`가 굽는다. 차례와 목록은 `docs/painted-art.md`에 있다.
+//! 표와 그림은 `tools/painted`의 `paint.py`(움직이는 적)와 `kit.py`(소품)가 굽는다. 차례와 목록은 `docs/painted-art.md`에 있다.
 //! 여기는 읽기만 한다. 규칙은 어느 쪽이 그려지는지 모른다.
 pub mod flyer;
+pub mod kit;
 mod sheet;
 
 use macroquad::prelude::*;

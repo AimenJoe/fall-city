@@ -56,6 +56,8 @@ pub struct Foe {
     pub ground: bool,
     /// 뛰어 덮치는 집게인가. 그림만 갈린다.
     pub springs: bool,
+    /// 나는 적인가. 끌어오면 쥐지 않고 검이 닿는 앞에 띄워 둔다.
+    pub wings: bool,
     #[cfg(test)]
     pub last_hit: u32,
     /// 돌아서기까지 남은 시간. 문지기는 굼떠서 등 뒤를 내준다.
@@ -83,6 +85,7 @@ impl Foe {
             notice: 0,
             ground: true,
             springs: false,
+            wings: false,
             #[cfg(test)]
             last_hit: 0,
             turn: 0,
