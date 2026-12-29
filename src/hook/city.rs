@@ -30,6 +30,8 @@ impl Stage {
         for x in 0..24 {
             s.map.set(Cell(x, 12), Tile::Air);
         }
+        // 첫 화면에는 가로줄이 그려지지 않는다. 한 칸을 비워 바늘이 처진 줄이 아니라 기둥에 걸리게 한다.
+        s.map.set(Cell(0, 4), Tile::Air);
         s
     }
     fn project(&mut self, p: &Player, enemies: &[Enemy], route: &Route) {

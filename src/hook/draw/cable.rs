@@ -116,5 +116,7 @@ mod tests {
         let mut s = Stage::street();
         s.map.set(Cell(3, 4), Tile::Air);
         assert!(caught(&s, vec2(410., 200.)).is_none());
+        // 첫 화면의 바늘은 줄이 아니라 그려진 기둥 끝에 걸린다.
+        assert!(caught(&Stage::sky(), vec2(410., 200.)).is_none());
     }
 }
