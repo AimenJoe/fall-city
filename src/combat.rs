@@ -3,7 +3,7 @@ use crate::{
     collision::{move_body, Aabb},
     enemy::{Enemy, Kind, Pattern, Phase},
     input::Actions,
-    tuning::{Tuning, AIR_HITS, AIR_POP},
+    tuning::{Tuning, AIR_HITS, AIR_POP, SPRING},
     world::{Event, World, TERRAIN},
 };
 #[derive(Default, Debug, PartialEq, Eq, Clone, Copy)]
@@ -58,6 +58,7 @@ pub enum Move {
     Crash = 8,
     Wall = 9,
     Slam = 10,
+    Shade = 11,
 }
 #[derive(Default)]
 pub struct Fight {
@@ -283,7 +284,7 @@ impl World {
         let near = self.enemies.iter().any(|e| {
             e.hp > 0
                 && e.light()
-                && e.motion == Motion::Free
+                && matches!(e.motion, Motion::Free | Motion::Air)
                 && e.phase != Phase::Attack
                 && scoop.overlaps(e.body)
         });
@@ -291,7 +292,11 @@ impl World {
             p.leap |= std::mem::take(&mut a.jump);
         } else if std::mem::take(&mut p.leap) {
             a.jump = true;
+            p.spring = SPRING;
         }
+        // 기다리는 사이 손을 떼었어도 짧은 톡이 낮은 점프가 되지 않는다.
+        a.jump_held |= p.spring > 0;
+        p.spring = p.spring.saturating_sub(1);
     }
     /// 뜬 적이 옆에 있으면 스틱이 위여도 그쪽으로 벤다. 그림과 맞는 자리가 어긋나지 않는다.
     pub(crate) fn turn_to_foe(&mut self, t: Tuning) {
@@ -349,7 +354,7 @@ impl World {
             let up = p.grounded && p.aim < 0;
             let scoop = p.scoop(t);
             let around = p.around(t);
-            for e in &mut self.enemies {
+            for (i, e) in self.enemies.iter_mut().enumerate() {
                 let follow = e.motion == Motion::Air && !p.grounded;
                 if !(hit.overlaps(e.body)
                     || up && scoop.overlaps(e.body)
@@ -359,6 +364,7 @@ impl World {
                 {
                     continue;
                 }
+                self.echo.shade.struck(p.body, e.body, i);
                 self.events.push(Event::Hit);
                 self.line.events.push(crate::hook::Event::Hit(
                     macroquad::math::vec2(e.body.mid(), e.body.y + e.body.h / 2.),
@@ -640,7 +646,7 @@ mod tests {
         w.enemies[0].hp = 9;
         w.enemies[0].body.x = 172. + roll(0, 40) as f32;
         let jump = roll(hand.jump.0, hand.jump.1);
-        let hold = roll(6, 20);
+        let hold = roll(hand.hold.0, hand.hold.1);
         let mut next = 0;
         for n in 0..140 {
             let a = Actions {
@@ -668,6 +674,8 @@ mod tests {
         aim: i8,
         axis: f32,
         jump: (u32, u32),
+        /// 점프를 누르고 있는 틱.
+        hold: (u32, u32),
         gap: (u32, u32),
     }
     /// 띄우느라 위로 둔 스틱을 놓지 않아도, 앞으로 밀고 있어도 세 번이 이어진다.
@@ -687,6 +695,7 @@ mod tests {
                         aim,
                         axis,
                         jump,
+                        hold: (6, 20),
                         gap,
                     };
                     let n = (0..200).filter(|s| chase(weapon, hand, *s)).count();
@@ -752,6 +761,54 @@ mod tests {
             assert!(!w.player.grounded);
             assert_eq!(w.enemies[0].motion == Motion::Air, near);
         }
+    }
+    /// 띄우기를 기다리는 점프는 톡 쳐도 길게 누른 것과 똑같이 이어진다.
+    #[test]
+    fn a_tapped_jump_that_waited_chases_like_a_held_one() {
+        for weapon in [Weapon::Sword, Weapon::Spear] {
+            for (aim, axis) in [(-1, 0.), (-1, 0.7), (0, 0.), (0, 0.7)] {
+                let [tap, held] = [(1, 3), (12, 20)].map(|hold| {
+                    let hand = Hand {
+                        aim,
+                        axis,
+                        jump: (2, 5),
+                        hold,
+                        gap: (8, 13),
+                    };
+                    (0..200).filter(|s| chase(weapon, hand, *s)).count()
+                });
+                assert_eq!(tap, held, "{weapon:?} {aim} {axis}");
+            }
+        }
+    }
+    /// 기다리지 않은 점프는 톡 치면 전처럼 낮다. 띄울 적이 없을 때도, 이미 띄운 뒤에도 그렇다.
+    #[test]
+    fn an_ordinary_tap_still_jumps_low() {
+        let apex = |near: bool, press: u32, tap: u32| {
+            let mut w = spar();
+            w.enemies.truncate(1);
+            w.enemies[0].body.x = if near { 190. } else { 700. };
+            let floor = w.player.body.y;
+            let mut top = 0f32;
+            for n in 0..press + 60 {
+                let a = Actions {
+                    attack: n == 0,
+                    aim: -1,
+                    jump: n == press,
+                    jump_held: (press..press + tap).contains(&n),
+                    ..Default::default()
+                };
+                step(&mut w, a);
+                top = top.max(floor - w.player.body.y);
+            }
+            top
+        };
+        for (near, press) in [(false, 2), (false, 30), (true, 14)] {
+            let (tap, held) = (apex(near, press, 2), apex(near, press, 30));
+            assert!(tap < 80. && held > 120., "{near} {press}: {tap} {held}");
+        }
+        // 같은 톡이라도 띄우기를 기다렸다면 높이 뜬다.
+        assert!(apex(true, 2, 2) > 110.);
     }
     /// 이어 때리지 않으면 떨어져 처음으로 돌아간다. 공중에 가둬 둘 수 없다.
     #[test]

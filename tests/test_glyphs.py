@@ -27,7 +27,8 @@ def characters(path):
 
 class Glyphs(unittest.TestCase):
     def test_interface_text(self):
-        source = '\n'.join(re.sub(r'//.*', '', (ROOT / 'src' / name).read_text(encoding='utf-8')) for name in ('interface.rs', 'main.rs', 'view.rs'))
+        files = [*sorted((ROOT / 'src').glob('*.rs')), *sorted((ROOT / 'src/interface').glob('*.rs'))]
+        source = '\n'.join(re.sub(r'//.*', '', path.read_text(encoding='utf-8')) for path in files if path.name != 'golden.rs')
         used = {c for c in ''.join(re.findall(r'"([^"\n]*)"', source)) if ord(c) > 0x7f}
         self.assertIn('저', used)
         for font in ('serif', 'body'):

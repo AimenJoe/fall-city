@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / 'src'
-RULES = ('world', 'route', 'scene', 'combat', 'enemy', 'player', 'echo', 'collision', 'tuning', 'guide', 'hook/mod', 'hook/city', 'hook/focus', 'hook/foe', 'hook/map')
+RULES = ('world', 'route', 'scene', 'combat', 'enemy', 'player', 'echo', 'shade', 'collision', 'tuning', 'guide', 'hook/mod', 'hook/city', 'hook/focus', 'hook/foe', 'hook/map')
 OUTSIDE = r'\b(?:draw_\w+|get_time|get_frame_time|play_sound\w*|screen_(?:width|height)|is_(?:key|mouse)_\w+|KeyCode|load_texture|rand::|std::time)'
 
 
