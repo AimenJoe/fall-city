@@ -7,8 +7,8 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <application
-        android:label="Fall City dev (web)"
-        android:icon="@mipmap/ic_launcher"
+        android:label="Web Fall City"
+        android:icon="@mipmap/ic_launcher_web"
         android:allowBackup="false"
         android:appCategory="game"
         android:enableOnBackInvokedCallback="true"

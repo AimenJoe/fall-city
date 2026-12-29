@@ -26,9 +26,10 @@ if [[ -n "${WEB_URL:-}" ]]; then
 fi
 mkdir "$work/classes" "$work/dex"
 "$bt/aapt2" compile --dir android/res -o "$work/res.zip"
+"$bt/aapt2" compile --dir android-web/res -o "$work/web.zip"
 "$bt/aapt2" link -o "$work/app.apk" -I "$platform" --manifest "$work/app/AndroidManifest.xml" \
   --min-sdk-version 26 --target-sdk-version 36 \
-  --version-code "$(git rev-list --count HEAD)" --version-name "web-$(git rev-parse --short=7 HEAD)" "$work/res.zip"
+  --version-code "$(git rev-list --count HEAD)" --version-name "web-$(git rev-parse --short=7 HEAD)" "$work/res.zip" "$work/web.zip"
 find "$work/app/src" -name '*.java' -print0 | xargs -0 javac -nowarn -Xlint:-options -source 8 -target 8 \
   -bootclasspath "$platform:$bt/core-lambda-stubs.jar" -encoding UTF-8 -d "$work/classes"
 find "$work/classes" -name '*.class' -print0 | xargs -0 "$bt/d8" --release --min-api 26 --lib "$platform" --output "$work/dex"
@@ -39,3 +40,4 @@ mkdir -p "$(dirname "$out")"
 "$bt/apksigner" verify "$out"
 "$bt/aapt2" dump badging "$out" | tee "$work/badging" | grep -E '^(package|application-label:|application: )'
 grep -q "^package: name='io.github.aimenjoe.dev.fallcityweb'" "$work/badging"
+grep -q "^application-label:'Web Fall City'" "$work/badging"

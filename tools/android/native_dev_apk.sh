@@ -16,7 +16,7 @@ text = file.read_text()
 version = tomllib.loads(text)['package']['version']
 for old, new in (
     ('package_name = "io.github.aimenjoe.fall_city"', 'package_name = "io.github.aimenjoe.dev.fall_city"'),
-    ('\nlabel = "Fall City"\n', '\nlabel = "Fall City dev"\nres = "android/res"\nicon = "@mipmap/ic_launcher"\n'
+    ('\nlabel = "Fall City"\n', '\nlabel = "Dev Fall City"\nres = "android/res"\nicon = "@mipmap/ic_launcher"\n'
                                f'version_name = "{version}-dev.{sys.argv[1]}"\n'),
 ):
     assert text.count(old) == 1, old
@@ -31,6 +31,7 @@ bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 badging=$("$bt/aapt2" dump badging "$out")
 grep -E '^(package|application-label:|application: )' <<<"$badging"
 grep -q "^package: name='io.github.aimenjoe.dev.fall_city'" <<<"$badging"
+grep -q "^application-label:'Dev Fall City'" <<<"$badging"
 grep -q "application-icon" <<<"$badging"
 unzip -Z1 "$out" | grep -x 'lib/arm64-v8a/libfall_city.so'
 "$bt/aapt2" dump xmltree "$out" --file AndroidManifest.xml | grep -q 'android:exported'

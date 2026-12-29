@@ -22,22 +22,25 @@ on:
       - 'android/**'
       - 'tools/android/**'
       - .github/workflows/android-dev.yml
+  # 손으로 돌리면 release 갈래에서만 올리고, 다른 갈래에서는 시험만 한다.
+  workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: android-dev-${{ github.event_name == 'push' && 'publish' || github.ref }}
-  cancel-in-progress: true
 env:
   CARGO_QUAD_APK_REV: d411c8fe1c08339e46d7dc6b40ac04ea5e3a01b6
+# 새 커밋이 오면 앞 실행의 빌드와 시험은 그만두고, 올리는 일은 끝까지 한다.
 jobs:
   build:
+    concurrency:
+      group: android-dev-build-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with: {persist-credentials: false}
       - name: Install signing key
-        if: github.event_name == 'push'
+        if: startsWith(github.ref, 'refs/heads/release/') && github.event_name != 'pull_request'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
         run: bash tools/android/signing_key.sh
@@ -56,6 +59,9 @@ jobs:
         with: {name: fall-city-dev, path: dev, if-no-files-found: error}
   smoke:
     needs: build
+    concurrency:
+      group: android-dev-smoke-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -80,9 +86,12 @@ jobs:
         with: {name: android-dev-shots, path: shots, if-no-files-found: ignore}
   publish:
     needs: smoke
-    if: github.event_name == 'push'
+    if: startsWith(github.ref, 'refs/heads/release/') && github.event_name != 'pull_request'
+    concurrency:
+      group: android-dev-publish
+      cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -92,5 +101,6 @@ jobs:
         with: {name: fall-city-dev, path: dev}
       - env:
           GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 != '' }}
           MOVE: 1
         run: bash tools/android/publish_dev.sh dev/*

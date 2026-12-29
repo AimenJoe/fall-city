@@ -16,13 +16,16 @@ on:
       - web/shell.js
       - web/sw.js
       - .github/workflows/android-web.yml
+  # 손으로 돌리면 release 갈래에서만 올리고, 다른 갈래에서는 시험만 한다.
+  workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: android-web-${{ github.event_name == 'push' && 'publish' || github.ref }}
-  cancel-in-progress: true
+# 새 커밋이 오면 앞 실행의 빌드와 시험은 그만두고, 올리는 일은 끝까지 한다.
 jobs:
   build:
+    concurrency:
+      group: android-web-build-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -30,7 +33,7 @@ jobs:
       - uses: actions/checkout@v7
         with: {persist-credentials: false, fetch-depth: 0}
       - name: Install signing key
-        if: github.event_name == 'push'
+        if: startsWith(github.ref, 'refs/heads/release/') && github.event_name != 'pull_request'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
         run: bash tools/android/signing_key.sh
@@ -47,6 +50,9 @@ jobs:
         with: {name: android-web-test, path: test, if-no-files-found: error}
   smoke:
     needs: build
+    concurrency:
+      group: android-web-smoke-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -74,9 +80,12 @@ jobs:
         with: {name: android-web-shots, path: shots, if-no-files-found: ignore}
   publish:
     needs: smoke
-    if: github.event_name == 'push'
+    if: startsWith(github.ref, 'refs/heads/release/') && github.event_name != 'pull_request'
+    concurrency:
+      group: android-web-publish
+      cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -86,4 +95,5 @@ jobs:
         with: {name: fall-city-dev-web, path: dev}
       - env:
           GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 != '' }}
         run: bash tools/android/publish_dev.sh dev/fall-city-dev-web.apk
