@@ -41,7 +41,7 @@ pub(super) struct Subject {
 #[derive(Clone, Copy, Default)]
 pub(super) struct Lens {
     at: Vec2,
-    was: Vec2,
+
     v: Vec2,
     lead: Vec2,
     pub zoom: f32,
@@ -58,7 +58,7 @@ impl Lens {
         let at = at + BODY * 0.5;
         Self {
             at,
-            was: at,
+
             zoom: 1.,
             ..Self::default()
         }
@@ -76,7 +76,6 @@ impl Lens {
     }
     /// `edges`는 화면 가운데가 갈 수 있는 왼쪽 위와 오른쪽 아래 끝이다.
     pub fn tick(&mut self, s: &Subject, edges: (Vec2, Vec2), tall: f32, rush: f32) {
-        self.was = self.at;
         self.kicked = self.kick;
         self.kick_v = (self.kick_v - self.kick * PULL) * DAMP;
         self.kick = (self.kick + self.kick_v).clamp_length_max(FAR);
@@ -124,10 +123,6 @@ impl Lens {
         self.at += self.v;
         let wide = 1. - 0.13 * ((speed - 8.) / 10.).clamp(0., 1.);
         self.zoom += (wide - self.zoom) * 0.035;
-    }
-    /// 화면 가운데가 놓일 자리. 벽 앞에서 멈추는 셈은 부른 쪽이 한다.
-    pub fn at(&self, alpha: f32) -> Vec2 {
-        mix(self.was, self.at, alpha)
     }
     pub fn jolt(&self, time: f32, alpha: f32) -> Vec2 {
         let t = time + alpha;

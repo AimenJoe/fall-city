@@ -33,6 +33,7 @@ pub const SCENARIOS: [&str; 10] = [
     "Echo gate",
 ];
 pub struct World {
+    pub line: crate::hook::Stage,
     pub visited: u16,
     pub echo: crate::echo::Echo,
     pub route: crate::route::Route,
@@ -75,6 +76,7 @@ impl World {
             player.body.x = crate::route::BELFRY_DOOR;
         }
         Self {
+            line: crate::hook::Stage::street(),
             route: crate::route::Route::new(s),
             visited: if s == 7 { 4 } else { 0 },
             echo: Default::default(),
@@ -93,6 +95,11 @@ impl World {
         }
     }
     pub fn step(&mut self, a: Actions, t: Tuning) {
+        if a.hook || !self.pending.hook {
+            self.pending.lean = a.lean;
+        }
+        self.pending.hook |= a.hook;
+        self.pending.hook_held = a.hook_held;
         self.pending.vertical = a.vertical;
         if a.attack {
             self.pending.aim = a.aim;
@@ -142,6 +149,7 @@ impl World {
             self.player.drop_through();
             a.jump = false;
         }
+        self.tether(&mut a);
         self.grip(&mut a);
         let before = self.player.body.bottom();
         self.player.tick(a, t, self.route.solids());
@@ -153,6 +161,9 @@ impl World {
         self.record(t);
         self.toll(t);
         self.resolve_combat(t);
+        self.line.ticks = self.ticks;
+        self.line
+            .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
         if self.route.active() {
             if self.player.hp > 0 {
                 self.travel(a);

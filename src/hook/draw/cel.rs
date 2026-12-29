@@ -1,5 +1,6 @@
 //! CEL 길잡이의 그림 선택과 접점. 시뮬레이션에는 쓰지 않는다.
 use super::{Mark, Rope, Stage, BODY, T};
+use crate::combat::Weapon;
 use crate::hook::{
     cel_map,
     map::{Cell, Map, Tile, TILE},
@@ -814,6 +815,7 @@ enum Sheet {
 }
 
 /// 이 자세로 그릴 칸과 놓는 법.
+#[derive(Clone, Copy)]
 struct Frame {
     sheet: Sheet,
     cell: usize,
@@ -822,6 +824,93 @@ struct Frame {
     base: f32,
     scale: Vec2,
     swing: f32,
+}
+
+/// A replay carries only the painted body, never a live rope or captured enemy.
+#[derive(Clone, Copy)]
+pub(crate) struct Imprint {
+    frame: Frame,
+    weapon: Weapon,
+    foot: Vec2,
+    pivot: Vec2,
+    face: f32,
+}
+impl Imprint {
+    pub(super) fn new(s: &Stage, p: &Pose) -> Self {
+        Self {
+            frame: Frame::of(s, p),
+            weapon: s.weapon,
+            foot: p.foot,
+            pivot: p.pivot,
+            face: p.face,
+        }
+    }
+
+    // Project the rig's right hand and blade through the same mirror, squash
+    // and rope pivot as the baked CEL, including during an echo or rewind.
+    fn anchors(self) -> (Vec2, Vec2) {
+        let f = self.frame;
+        let [x, y, u, v] = match f.sheet {
+            Sheet::Moves => cel_map::GRIP[f.cell],
+            Sheet::Arc => cel_map::CUTGRIP[f.cell],
+            Sheet::Palm => cel_map::COMBOGRIP[f.cell],
+            Sheet::Followups => cel_map::COMBOGRIP[17 + f.cell],
+        };
+        let ppm = if f.sheet == Sheet::Moves { 42. } else { 56. };
+        let project = |x: i16, y: i16| {
+            let offset = vec2(self.face * x as f32, y as f32) * f.scale * (ppm / 100.);
+            self.pivot + Vec2::from_angle(f.swing).rotate(self.foot + offset - self.pivot)
+        };
+        (project(x, y), project(u, v))
+    }
+
+    fn equipment(self, tint: Color) {
+        let (hand, tip) = self.anchors();
+        let axis = tip - hand;
+        let d = axis.normalize_or_zero();
+        let side = d.perp();
+        let paint = |r, g, b| Color::new(r * tint.r, g * tint.g, b * tint.b, tint.a);
+        let ink = paint(0.04, 0.07, 0.14);
+        let gold = paint(1., 0.67, 0.22);
+        let steel = paint(0.25, 0.44, 0.59);
+        let edge = paint(0.87, 1., 1.);
+        let line = |a: Vec2, b: Vec2, w, c| draw_line(a.x, a.y, b.x, b.y, w, c);
+        // Reuse the painted glove and guard. Cover the blade with a ferruled shaft.
+        let start = hand + axis * 0.15;
+        let spear = self.weapon == Weapon::Spear;
+        let end = if spear {
+            tip + axis * 0.52
+        } else {
+            tip - axis * 0.14
+        };
+        line(start, end, 8., ink);
+        line(start, end, 4., if spear { steel } else { gold });
+        line(start + side, end + side, 1.4, edge);
+        if spear {
+            let point = end + axis * 0.52;
+            let base = end - d * 5.;
+            for sign in [-1., 1.] {
+                draw_triangle(base, end + side * 7. * sign, point, ink);
+                draw_triangle(
+                    base + d * 2.,
+                    end + side * 5. * sign,
+                    point - d * 2.,
+                    if sign > 0. { edge } else { steel },
+                );
+            }
+            line(base - side * 4., base + side * 4., 3., gold);
+        } else {
+            let bar = |half: f32, w, c| line(end - side * half, end + side * half, w, c);
+            bar(13., 17., ink);
+            bar(11., 13., steel);
+            for sign in [-1., 1.] {
+                let cap = end + side * 10. * sign;
+                line(cap - d * 7., cap + d * 7., 3., edge);
+            }
+            bar(3., 14., gold);
+            draw_circle(end.x, end.y, 2., ink);
+        }
+    }
 }
 
 impl Frame {
@@ -973,11 +1062,14 @@ pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32) {
 }
 
 impl Cel {
-    pub(super) fn draw(&self, s: &Stage, clamp: &Texture2D, pose: Pose) {
-        let h = &s.hero;
-        let Pose {
-            foot, pivot, tint, ..
-        } = pose;
+    pub(super) fn print(&self, imprint: Imprint, tint: Color) {
+        let Imprint {
+            frame,
+            weapon,
+            foot,
+            pivot,
+            face,
+        } = imprint;
         let Frame {
             sheet,
             cell,
@@ -986,7 +1078,7 @@ impl Cel {
             base,
             scale,
             swing,
-        } = Frame::of(s, &pose);
+        } = frame;
         let sheet = match sheet {
             Sheet::Moves => &self.moves,
             Sheet::Arc => &self.arc,
@@ -1008,10 +1100,18 @@ impl Cel {
                 dest_size: Some(scale * size),
                 rotation: swing,
                 pivot: Some(pivot),
-                flip_x: pose.face < 0.,
+                flip_x: face < 0.,
                 ..Default::default()
             },
         );
+        if weapon != Weapon::Sword {
+            imprint.equipment(tint);
+        }
+    }
+    pub(super) fn draw(&self, s: &Stage, clamp: &Texture2D, pose: Pose) {
+        let h = &s.hero;
+        let tint = pose.tint;
+        self.print(Imprint::new(s, &pose), tint);
         if let Some(i) = h.holding {
             let age = usize::from(s.foes[i].age);
             let beat = (age as f32 * (0.26 + 0.004 * age as f32)).sin();
@@ -1080,6 +1180,42 @@ fn heft(cell: usize) -> f32 {
 mod tests {
     use super::*;
     use crate::hook::{draw::SwingLegs, T};
+    #[test]
+    fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
+        for (sheet, count) in [
+            (Sheet::Moves, 205),
+            (Sheet::Arc, 51),
+            (Sheet::Palm, 17),
+            (Sheet::Followups, 41),
+        ] {
+            for cell in 0..count {
+                let mut pose = Imprint {
+                    weapon: Weapon::Spear,
+                    foot: vec2(20., 10.),
+                    pivot: vec2(20., -15.),
+                    face: 1.,
+                    frame: Frame {
+                        sheet,
+                        cell,
+                        size: Vec2::ZERO,
+                        cols: 6,
+                        base: 41.,
+                        scale: Vec2::ONE,
+                        swing: 0.,
+                    },
+                };
+                let (hand, tip) = pose.anchors();
+                assert!(hand.distance(tip) > 8.);
+                pose.face = -1.;
+                pose.frame.swing = TAU / 4.;
+                let (left, end) = pose.anchors();
+                for (a, b) in [(hand, left), (tip, end)] {
+                    let delta = a - pose.pivot;
+                    assert!(b.distance(pose.pivot - vec2(delta.y, delta.x)) < 0.001);
+                }
+            }
+        }
+    }
     #[test]
     fn a_rope_coming_back_stays_in_the_raised_fist() {
         let mut s = Stage::with("######\n#.P..#\n######");
