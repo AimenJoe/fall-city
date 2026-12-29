@@ -227,17 +227,36 @@ fn a_bell_is_where_you_stand_up_again() {
         assert!(w.line.map.clear(&hull(&w)) && w.player.grounded, "{i}");
     }
 }
-/// 적은 벼랑에서 걸어 떨어지지 않고, 벽 너머의 사람을 쫓지 않는다.
+/// 적은 벼랑에서 걸어 떨어지지 않고, 벽 너머의 사람을 쫓지 않는다. 1분 내내 본다.
 #[test]
 fn dwellers_keep_to_their_own_ledge() {
     let mut w = World::new(Scene::City);
     let floor: Vec<_> = w.enemies.iter().map(|e| e.body.bottom()).collect();
-    run(&mut w, STILL, 60 * 60);
-    for (e, y) in w.enemies.iter().zip(floor) {
-        assert_eq!(e.body.bottom(), y, "{:?}", e.body);
-        assert_eq!(e.phase, crate::enemy::Phase::Approach);
+    for i in 0..60 * 60 {
+        run(&mut w, STILL, 1);
+        for (e, y) in w.enemies.iter().zip(&floor) {
+            assert_eq!(e.body.bottom(), *y, "{i} {:?}", e.body);
+            assert_eq!(e.phase, crate::enemy::Phase::Approach, "{i} {:?}", e.body);
+        }
+        assert_eq!(w.player.hp, 6);
     }
-    assert_eq!(w.player.hp, 6);
+}
+/// 종 곁과 첫 문 앞에서는 1분을 서 있어도 적이 오지 않는다.
+#[test]
+fn nobody_hunts_you_at_a_shelter() {
+    let n = World::new(Scene::City).line.bells.len();
+    for i in 0..=n {
+        let mut w = World::new(Scene::City);
+        if i < n {
+            let foot = w.line.bells[i].at + vec2(0., TILE * 0.5);
+            w.player.body.x = foot.x - 14.;
+            w.player.body.y = foot.y - 48.;
+        }
+        for k in 0..60 * 60 {
+            run(&mut w, STILL, 1);
+            assert_eq!(w.player.hp, 6, "쉼터 {i}, {k}틱");
+        }
+    }
 }
 /// 처음 하는 손. 1~4초마다 한 번, 걷거나 뛰거나 아무 위쪽으로 걸어 본다.
 fn first_hand(seed: u32) -> f32 {
@@ -325,7 +344,7 @@ fn the_pointer_leads_to_a_bell_you_can_reach() {
 fn the_pointer_does_not_flip_between_two_bells() {
     let flips = |keep: bool| {
         let (mut n, mut back) = (0, 0);
-        for seed in 0..12 {
+        for seed in 0..24 {
             let mut w = World::new(Scene::City);
             let mut hand = Hand::new(seed);
             let (mut goal, mut last, mut rang) = (None, None, 0);
@@ -349,9 +368,9 @@ fn the_pointer_does_not_flip_between_two_bells() {
                 (goal, rang) = (now, w.route.rang);
             }
         }
-        (n as f32 / 12., back as f32 / 12.)
+        (n as f32 / 24., back as f32 / 24.)
     };
     let (free, held) = (flips(false), flips(true));
     println!("1분에 화살표가 바뀐 때와 도로 바뀐 때: 붙들지 않으면 {free:.1?}, 붙들면 {held:.1?}");
-    assert!(held.0 < free.0 && held.1 <= 1.);
+    assert!(held.0 * 2. < free.0 && held.1 * 4. < free.1);
 }
