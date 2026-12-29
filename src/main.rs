@@ -255,3 +255,5 @@ mod golden;
 mod open_fight_tests;
 #[cfg(test)]
 mod open_tests;
+#[cfg(test)]
+mod texture_tests;
