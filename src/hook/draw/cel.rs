@@ -960,12 +960,51 @@ impl Imprint {
             Sheet::Palm => cel_map::COMBOGRIP[f.cell],
             Sheet::Followups => cel_map::COMBOGRIP[17 + f.cell],
         };
+        (self.project(x, y), self.project(u, v))
+    }
+
+    fn project(self, x: i16, y: i16) -> Vec2 {
+        let f = self.frame;
         let ppm = if f.sheet == Sheet::Moves { 42. } else { 56. };
-        let project = |x: i16, y: i16| {
-            let offset = vec2(self.face * x as f32, y as f32) * f.scale * (ppm / 100.);
-            self.pivot + Vec2::from_angle(f.swing).rotate(self.foot + offset - self.pivot)
+        let offset = vec2(self.face * x as f32, y as f32) * f.scale * (ppm / 100.);
+        self.pivot + Vec2::from_angle(f.swing).rotate(self.foot + offset - self.pivot)
+    }
+
+    // 회전 중에는 챙이 짧아진다. 실루엣 밖으로 정면 장식이 튀어나오지 않게 한다.
+    fn brow(self) -> [Vec2; 3] {
+        let f = self.frame;
+        let [x, y, a, b, u, v] = match f.sheet {
+            Sheet::Moves => cel_map::BROW[f.cell],
+            Sheet::Arc => cel_map::CUTBROW[f.cell],
+            Sheet::Palm => cel_map::COMBOBROW[f.cell],
+            Sheet::Followups => cel_map::COMBOBROW[17 + f.cell],
         };
-        (project(x, y), project(u, v))
+        [self.project(x, y), self.project(a, b), self.project(u, v)]
+    }
+
+    fn helmet(self, tint: Color) {
+        let [center, brim, crown] = self.brow();
+        let front = brim - center;
+        let up = crown - center;
+        let dye = |r, g, b| Color::new(tint.r * r, tint.g * g, tint.b * b, tint.a);
+        let ink = dye(0.09, 0.065, 0.095);
+        let gold = dye(1., 0.71, 0.26);
+        let lit = dye(1., 0.94, 0.68);
+        let line = |a: Vec2, b: Vec2, w, c| draw_line(a.x, a.y, b.x, b.y, w, c);
+        line(center, crown, 2.6, dye(0.72, 0.13, 0.065));
+        line(
+            center + up * 0.48 - front * 0.16,
+            center + up * 0.48 + front * 0.16,
+            1.2,
+            ink,
+        );
+        line(center, brim, 3.6, ink);
+        line(center, brim, 2., gold);
+        line(center + up * 0.12, brim + up * 0.12, 1., lit);
+        let ear = center - front * 0.31;
+        for (radius, c) in [(4.2, ink), (3.2, gold), (2.2, ink), (1., lit)] {
+            draw_circle(ear.x, ear.y, radius, c);
+        }
     }
 
     /// 창자루의 뒤끝과 창날의 밑과 끝. 칼보다 길게 뻗되, 땅을 딛고 있으면 끝이 바닥에서 멎는다.
@@ -1280,6 +1319,7 @@ impl Cel {
                 ..Default::default()
             },
         );
+        imprint.helmet(tint);
         if weapon != Weapon::Sword {
             imprint.equipment(tint);
         }
@@ -1384,12 +1424,16 @@ mod tests {
                         swing: 0.,
                     },
                 };
+                let brow = pose.brow();
                 let (hand, tip) = pose.anchors();
                 assert!(hand.distance(tip) > 8.);
                 pose.face = -1.;
                 pose.frame.swing = TAU / 4.;
                 let (left, end) = pose.anchors();
-                for (a, b) in [(hand, left), (tip, end)] {
+                for (a, b) in [(hand, left), (tip, end)]
+                    .into_iter()
+                    .chain(brow.into_iter().zip(pose.brow()))
+                {
                     let delta = a - pose.pivot;
                     assert!(b.distance(pose.pivot - vec2(delta.y, delta.x)) < 0.001);
                 }
