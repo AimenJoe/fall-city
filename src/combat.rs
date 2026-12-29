@@ -581,6 +581,48 @@ mod tests {
         // 망치는 첫 대에 날린다. 띄우기와 한 대가 저마다 두 배다.
         assert_eq!(air_combo(Weapon::Hammer, 12).enemies[0].hp, 5);
     }
+    /// 공중의 세 타는 저마다 다른 그림이다. 마지막 그림은 적을 날리는 그 한 대에만 나온다.
+    #[test]
+    fn every_air_cut_of_a_combo_shows_its_own_pose() {
+        for (weapon, want) in [
+            (Weapon::Sword, &[1, 2, 3][..]),
+            (Weapon::Spear, &[1, 2, 3]),
+            (Weapon::Hammer, &[3]),
+        ] {
+            for gap in [5, 12, 20] {
+                let mut w = spar();
+                w.weapon = weapon;
+                w.enemies[0].hp = 9;
+                step(&mut w, swing(-1));
+                wait(&mut w, weapon.tune(Tuning::default()).windup as usize);
+                let (mut last, mut shown) = (w.player.attack_id, vec![]);
+                for n in 0..90 {
+                    let mut a = swing(0);
+                    a.attack = n % gap == 0;
+                    a.jump = n == 0;
+                    a.jump_held = true;
+                    step(&mut w, a);
+                    if w.player.attack_id != last {
+                        last = w.player.attack_id;
+                        shown.push(w.line.hero.flurry);
+                    }
+                    if w.enemies[0].motion == Motion::Thrown {
+                        break;
+                    }
+                }
+                assert_eq!(shown, want, "{weapon:?} {gap}");
+            }
+        }
+        // 띄운 적이 없으면 혼자 도는 베기다.
+        let mut w = spar();
+        for n in 0..8 {
+            let mut a = swing(0);
+            (a.jump, a.jump_held, a.attack) = (n == 0, true, n == 7);
+            step(&mut w, a);
+        }
+        assert!(!w.player.grounded && w.player.attack_age.is_some());
+        assert_eq!(w.line.hero.flurry, 0);
+    }
     /// 땅에서 두 번 베고 띄운 순찰자를 공중에서 세 번 더 벤다. 체력이 먼저 다해도 콤보는 끊기지 않는다.
     #[test]
     fn ground_cuts_flow_into_a_launch_and_a_full_air_combo() {

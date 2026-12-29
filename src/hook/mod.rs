@@ -138,6 +138,11 @@ pub struct Hero {
     pub hurt: u8,
     pub down: u8,
     pub swing: Option<u8>,
+    /// 공중에서 보일 타. 0은 혼자 도는 베기, 1은 가로, 2는 올려, 3은 날려 베기다. 띄운 적을
+    /// 몇 번째로 베는가를 따르고, 땅에서 베다 뜨면 윗몸이 같은 타로 잇는다. 그림에만 쓴다.
+    pub flurry: u8,
+    /// 위의 타를 셈한 베기.
+    attack: u64,
     // Ground chain. A single buffered edge can advance exactly one cut.
     chain: u8,
     grace: u8,
@@ -174,6 +179,8 @@ impl Hero {
             hurt: 0,
             down: 0,
             swing: None,
+            flurry: 0,
+            attack: 0,
             #[cfg(test)]
             swing_id: 0,
             chain: 0,
@@ -204,6 +211,23 @@ impl Hero {
         }
         self.chain = 0;
         self.grace = 0;
+    }
+    /// 공중제비로 베다 머리가 아래인 채 내려앉으면, 바로 설 때까지 마저 도는 그림을 쓴다.
+    fn rolls(&self) -> bool {
+        let front = self.swing_dir.y == 0. && self.chain == 0;
+        let over = self.swing.is_some_and(|age| (4..9).contains(&age));
+        self.ground && front && over && matches!(self.flurry, 0 | 3)
+    }
+    /// 베는 몸을 공중의 칸으로 그리는가.
+    fn aloft(&self) -> bool {
+        !self.ground || self.rolls()
+    }
+    /// 땅에서 앞을 벨 때 그릴 타. 공중에서 베다 내려앉으면 그 타와 윗몸이 같은 타로 잇는다.
+    fn tier(&self) -> u8 {
+        match (self.chain, self.flurry) {
+            (0, 2) => 2,
+            (n, _) => n.max(1),
+        }
     }
     fn windup(&self) -> u8 {
         T.windup + if self.chain == 3 { 3 } else { 0 }

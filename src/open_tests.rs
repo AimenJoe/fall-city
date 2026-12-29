@@ -228,6 +228,36 @@ fn a_bell_is_where_you_stand_up_again() {
         assert!(w.line.map.clear(&hull(&w)) && w.player.grounded, "{i}");
     }
 }
+/// 틀에 건 종은 모두 바닥 바로 위에 있고, 걸어 지나가기만 해도 울린다.
+#[test]
+fn a_framed_bell_rings_as_you_walk_by() {
+    let w = World::new(Scene::City);
+    let framed: Vec<usize> = (0..w.line.bells.len())
+        // 그림이 틀을 세우는 셈과 같다.
+        .filter(|&i| {
+            let top = w.line.bells[i].at - vec2(0., 24.);
+            w.line.map.ray(top, vec2(0., -1.), 360.).is_none()
+        })
+        .collect();
+    assert_eq!(framed.len(), 5);
+    for i in framed {
+        for face in [1., -1.] {
+            let mut w = World::new(Scene::City);
+            w.enemies.clear();
+            w.route.wins = u16::MAX;
+            let c = Cell::at(w.line.bells[i].at);
+            assert!(w.line.map.get(Cell(c.0, c.1 + 1)).blocks(), "{i}");
+            let foot = w.line.bells[i].at + vec2(-80. * face, TILE * 0.5);
+            (w.player.body.x, w.player.body.y) = (foot.x - 14., foot.y - 48.);
+            let walk = Actions {
+                axis: face,
+                ..STILL
+            };
+            run(&mut w, walk, 40);
+            assert!(w.line.bells[i].rung && w.route.bell == Some(i as u8), "{i}");
+        }
+    }
+}
 /// 적은 벼랑에서 걸어 떨어지지 않고, 벽 너머의 사람을 쫓지 않는다. 1분 내내 본다.
 #[test]
 fn dwellers_keep_to_their_own_ledge() {

@@ -16,7 +16,7 @@ pub const POSES: usize = 5;
 /// 날갯짓 한 번. 내려칠 때는 빠르고 들어 올릴 때는 느리다.
 const BEAT: [(usize, f32); 4] = [(HIGH, 9.), (LEVEL, 4.), (LOW, 7.), (LEVEL, 6.)];
 const CYCLE: f32 = 26.;
-/// 접고 펴는 사이에 거치는 틱.
+/// 접고 펴는 데 드는 틱.
 const FOLD: f32 = 5.;
 /// 쏜 뒤 날개를 접은 채 밀려나 있는 틱.
 const SPENT: f32 = 8.;
@@ -35,11 +35,13 @@ fn beat(time: f32) -> usize {
 fn stance(phase: Phase, age: f32, tell: f32, time: f32) -> (usize, Vec2, f32, Vec2) {
     let bob = vec2(0., (time / CYCLE * std::f32::consts::TAU).sin() * 1.6);
     match phase {
-        Phase::Tell if age < FOLD => (LEVEL, bob, 0., vec2(1., 1. - 0.09 * age)),
         Phase::Tell => {
+            // 조준선이 뜨는 틱에 날개가 닫힌다. 덜 닫힌 만큼 몸이 짧고 두껍다.
+            let open = (1. - age / FOLD).clamp(0., 1.);
             // 쏘기 직전까지 조금씩 뒤로 당긴다.
-            let k = ((age - FOLD) / (tell - FOLD)).clamp(0., 1.);
-            (AIM, vec2(-5. * k * k, 0.), 0., Vec2::ONE)
+            let k = (age / tell).clamp(0., 1.);
+            let off = bob * open - vec2(5. * k * k, 0.);
+            (AIM, off, 0., vec2(1. - 0.22 * open, 1. + 0.55 * open))
         }
         Phase::Attack => {
             let k = (1. - age / 8.).clamp(0., 1.);
@@ -83,10 +85,10 @@ fn painted(sheet: &Sheet, art: &Texture2D, e: &Enemy, time: f32) {
             scale,
         },
     );
-    if e.phase == Phase::Tell && pose == AIM {
+    if e.phase == Phase::Tell {
         // 고리가 눈으로 조여들어 닿는 순간 쏜다.
-        let left = (1. - (age - FOLD) / (tell - FOLD)).clamp(0., 1.);
-        let eye = at + vec2(sheet.eye.0 * sheet.faces * face, sheet.eye.1);
+        let left = (1. - age / tell).clamp(0., 1.);
+        let eye = at + vec2(sheet.eye.0 * sheet.faces * face, sheet.eye.1) * scale;
         let r = 5. + 22. * left;
         draw_circle_lines(eye.x, eye.y, r + 1., 4., color_u8!(8, 18, 30, 220));
         draw_circle_lines(eye.x, eye.y, r, 2., color_u8!(255, 246, 214, 255));
@@ -130,10 +132,10 @@ mod tests {
         }
         assert_eq!(beat(3.), beat(3. + CYCLE * 7.));
     }
-    /// 예고하는 동안에는 접은 자세만 남고, 다른 때의 날갯짓과 섞이지 않는다.
+    /// 조준선이 뜨는 첫 틱부터 접은 자세만 남고, 다른 때의 날갯짓과 섞이지 않는다.
     #[test]
     fn the_warning_has_a_shape_of_its_own() {
-        for age in 5..36 {
+        for age in 0..36 {
             assert_eq!(stance(Phase::Tell, age as f32, 36., 500.).0, AIM);
         }
         for t in 0..200 {

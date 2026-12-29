@@ -7,7 +7,7 @@ from followups import *
 from scarf import flutter
 from cling import cling, SWINGS, CUTS, READY
 from tumble import tumble, AIR, FLOOR, MEET
-from cuts import cut as alternate, tip
+from cuts import cut as alternate, throwing, tip
 
 CLING = 141
 LYING = AIR + FLOOR
@@ -452,4 +452,6 @@ def tips():
     cuts = [alternate(i) for i in range(36)]
     cuts += [move(i) for i in range(CLING + SWINGS, TUMBLE)]
     turns = [tip(B) for B in cuts]
-    return [turns[i : i + CUTS] for i in range(0, len(turns), CUTS)]
+    return [turns[i : i + CUTS] for i in range(0, len(turns), CUTS)] + [
+        [tip(throwing(t)) for t in range(17)]
+    ]
