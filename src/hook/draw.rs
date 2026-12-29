@@ -1735,14 +1735,14 @@ impl Show {
             },
         );
     }
-    fn cap(&self, p: Part, c: Cell, at: Vec2) {
+    fn cap(&self, p: Part, c: Cell, at: Vec2, tint: Color) {
         let u = c.0.rem_euclid(4) as f32 * 96.;
         let (art, k) = self.sheet();
         draw_texture_ex(
             art,
             at.x - 0.2,
             at.y - 4.,
-            WHITE,
+            tint,
             DrawTextureParams {
                 dest_size: Some(vec2(TILE + 0.5, p.h / DENSE)),
                 source: Some(Rect::new((p.x + u) * k, p.y * k, 96. * k, p.h * k)),
@@ -2071,8 +2071,15 @@ impl Show {
                     } else {
                         sheet::CAP_STONE
                     };
-                    self.cap(cap, c, at);
-                    if air::LIVELY && t == Tile::Stone {
+                    // 땅 밑의 윗면은 풀이 없고 차갑다. 그래도 벽보다는 훨씬 밝아 딛는 자리가 보인다.
+                    let low = city::buried(s, c);
+                    let tint = if low {
+                        color_u8!(176, 196, 226, 255)
+                    } else {
+                        WHITE
+                    };
+                    self.cap(cap, c, at, tint);
+                    if air::LIVELY && t == Tile::Stone && !low {
                         grass.add(c, self.time as f32 + alpha);
                     }
                 }

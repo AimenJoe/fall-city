@@ -25,10 +25,19 @@ jobs:
           python -m playwright install --with-deps chromium
           unzip -q out/*production*.zip -d /tmp/play
           python -m http.server 8389 --bind 127.0.0.1 --directory /tmp/play &
-          trap 'kill $!' EXIT
+          python -m http.server 8382 --bind 127.0.0.1 --directory dist &
+          trap 'kill $(jobs -p)' EXIT
           python tests/release.py http://127.0.0.1:8389/
+          python tests/mobile.py
           python tests/desktop.py
           for flavor in production dev; do python tests/pwa.py out/*"$flavor"*.zip; done
+      - name: Keep the screen where a play test stopped
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: play-failure
+          path: tests/failed-*.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: fall-city-web

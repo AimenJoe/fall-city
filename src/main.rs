@@ -76,6 +76,7 @@ async fn main() {
         let steer = a.axis;
         let old = panel.page;
         panel.resume = saves.resume_room();
+        panel.town.here = world.route.room.open();
         panel.poll(&mut a, &mut ui);
         // 손가락이 끊기거나 화면을 벗어나면 갈고리를 쏘지 않고 거둔다.
         let cut = std::mem::take(&mut panel.cut);
