@@ -15,7 +15,7 @@ from pathlib import Path
 file = Path(sys.argv[1])
 text = file.read_text()
 old = 'android:configChanges="orientation|keyboardHidden|screenSize"'
-new = ('android:configChanges="mcc|mnc|locale|layoutDirection|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density|fontScale|fontWeightAdjustment|colorMode|grammaticalGender"')
+new = ('android:configChanges="mcc|mnc|locale|layoutDirection|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density|fontScale|fontWeightAdjustment|colorMode|grammaticalGender|assetsPaths"')
 assert text.count(old) == 1
 file.write_text(text.replace(old, new))
 PY
