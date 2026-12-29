@@ -56,9 +56,6 @@ TURNOVER = [
     # From the first cut in the air down past the feet into the second.
     (68, (0.2, -0.2, -0.4), 45),
     (69, (-0.02, -0.22, -0.44), 104),
-    # From the front down past the knees into a dash.
-    (71, (0.16, -0.2, -0.4), 72),
-    (71, (-0.08, -0.22, -0.42), 118),
 ]
 COUNT = OVER + len(TURNOVER)
 # Ground passing under one frame of the sixteen.
@@ -85,7 +82,7 @@ def carried(pose, spot, blade, moving=True):
 def move(i):
     if i >= OVER:
         j = i - OVER
-        return carried(*TURNOVER[j], moving=not 5 <= j < 8)
+        return carried(*TURNOVER[j], moving=j < 5)
     if i >= SIT:
         return tumble(LYING + i - SIT)
     if AIMS <= i < ROUND:

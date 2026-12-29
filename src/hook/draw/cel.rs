@@ -1400,7 +1400,6 @@ pub(super) fn between(cell: usize) -> &'static [usize] {
         24..=29 | 187..=191 | 201..=204 | 232..=233 => {
             &[24, 187, 25, 188, 26, 189, 27, 190, 28, 191, 29]
         }
-        70..=77 => &[237, 238],
         _ => &[],
     }
 }
@@ -1432,7 +1431,7 @@ fn kind(cell: usize) -> u8 {
         38..=53 => 5,
         54..=61 => 6,
         62..=69 => 7,
-        70..=77 | 237..=238 => 8,
+        70..=77 => 8,
         78..=93 => 9,
         94..=99 | 192..=196 => 10,
         100..=116 | 220..=223 => 11,
@@ -1621,7 +1620,7 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 239),
+            (Sheet::Moves, 237),
             (Sheet::Arc, 102),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),
