@@ -1758,6 +1758,11 @@ impl Show {
         }
         crate::art::afterimage(old, replay);
     }
+    /// 첫 화면에 세우는 몸과 줄. 조준점과 싸움의 표시는 없다.
+    pub fn figure(&self, s: &Stage, alpha: f32) {
+        self.rope(s, alpha);
+        self.hero(s, alpha);
+    }
     /// 방의 규칙이 센 피하기. `left`는 남은 틱, `safe`는 맞지 않는 동안인가다.
     pub fn dodge(&mut self, s: &Stage, left: u8, safe: bool) {
         self.wakes.retain_mut(|w| {
