@@ -22,6 +22,8 @@ pub struct Player {
     pub link: bool,
     /// 띄우는 베기가 닿을 때까지 맡아 둔 점프.
     pub(crate) leap: bool,
+    /// 맡아 둔 점프로 뜬 뒤, 손을 떼었어도 이 틱 동안은 누르고 있는 것으로 친다.
+    pub(crate) spring: u8,
     pub look_ticks: i8,
     pub dash: u8,
     pub cooldown: u8,
@@ -54,6 +56,7 @@ impl Player {
             dash_cut: false,
             link: false,
             leap: false,
+            spring: 0,
             look_ticks: 0,
             dash: 0,
             cooldown: 0,
@@ -100,6 +103,7 @@ impl Player {
         self.attack_buffer = 0;
         self.link = false;
         self.leap = false;
+        self.spring = 0;
     }
     /// 떠서 따라 벨 때 보는 내 둘레.
     pub(crate) fn around(&self, t: Tuning) -> Aabb {
