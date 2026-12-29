@@ -502,6 +502,8 @@ fn rect(r: Aabb, c: Color) {
 fn border(r: Aabb, c: Color) {
     draw_rectangle_lines(r.x, r.y, r.w, r.h, 2., c);
 }
+/// 연습 장면의 표지와 개발용 숫자판의 영어. 옮기지 않는 글이라 배치를 거치지 않는다.
+#[allow(clippy::disallowed_methods)]
 fn text(s: &str, x: f32, y: f32, size: f32, c: Color) {
     draw_text_ex(
         s,

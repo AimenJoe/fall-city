@@ -1,19 +1,22 @@
 //! 메뉴의 뼈대: 화면마다 무엇이 어디에 놓이고, 어떻게 고르고, 어떻게 움직이는가.
 //! 왼쪽의 줄 하나에 칸이 매달려 있고, 고른 칸에는 갈고리가 걸린다. 까닭은 docs/decisions/0013-menus.md.
 use super::{
-    chime::Note, diamond, emblem, line, place_name, ring, whereat, Page, Panel, BRASS, ICE, INK,
-    LILAC, PLACES, SKILLS,
+    board::{self, Board, Facts, Loom, Part, Sketch, Tone, Well},
+    chime::Note,
+    diamond, emblem, line, place_name, ring, Page, Panel, BRASS, ICE, INK, LILAC,
 };
 use crate::{
     hook::{Play as Hook, Show},
     input::{Begin, Ui},
+    text::{Line, Pane, Scroll},
     world::World,
 };
 use macroquad::prelude::*;
+use std::rc::Rc;
 use Page::*;
 
 /// 버튼의 이름. 설정의 그림과 조작 안내가 같은 말을 쓴다. 순서는 `Panel::action`과 같다.
-const BUTTONS: [&str; 5] = ["공격", "점프", "회피", "잔상", "갈고리"];
+pub(super) const BUTTONS: [&str; 5] = ["공격", "점프", "회피", "잔상", "갈고리"];
 const CREAM: Color = color_u8!(255, 244, 220, 255);
 const PALE: Color = color_u8!(200, 216, 222, 255);
 const EMBER: Color = color_u8!(255, 179, 152, 255);
@@ -56,7 +59,13 @@ pub struct Menu {
     /// 마지막으로 본 마우스의 자리. 손에 쥔 것이 바뀌면 다시 재고, 가만히 있던 자리로 칸을 옮기지 않는다.
     mouse: Option<Vec2>,
     notes: Vec<Note>,
+    /// 화면보다 긴 창을 굴린 자리. 차례는 `Well`이다.
+    rolls: [Scroll; 2],
+    /// 굴리는 창 위에서 누른 손가락, 그 창, 지난 자리, 처음부터 움직인 만큼.
+    drag: Option<(u64, Well, Vec2, f32)>,
 }
+/// 누른 손가락이 이만큼 움직이면 고르려는 것이 아니라 굴리려는 것이다.
+const SLOP: f32 = 12.;
 /// 글 뒤의 어둠. `from`까지 `near`로 짙다가 `to`에서 `far`가 된다.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 struct Veil {
@@ -85,7 +94,8 @@ impl Veil {
     }
 }
 /// 화면마다의 어둠. 멈춘 동안에는 글이 놓이는 왼쪽만 짙어 하던 곳이 보인다.
-fn veil(page: Page, titled: bool, left: f32, width: f32) -> Veil {
+/// `column`은 칸들의 너비다. 이름이 길어 칸이 넓어지면 어둠도 따라간다.
+fn veil(page: Page, titled: bool, left: f32, column: f32, width: f32) -> Veil {
     let v = |from, to, near, far| Veil {
         from,
         to,
@@ -95,17 +105,18 @@ fn veil(page: Page, titled: bool, left: f32, width: f32) -> Veil {
     match page {
         Title => v(left, left + 660., 0.6, 0.),
         // 글이 끝나는 자리까지는 방의 밝은 표시가 메뉴의 표시처럼 비치지 않게 고르게 짙다.
-        Pause => v(left + 190., left + 490., 0.96, 0.5),
-        Settings if !titled => v(left + 480., left + 780., 0.96, 0.5),
+        Pause => v(left + column - 140., left + column + 160., 0.96, 0.5),
+        Settings if !titled => v(left + column - 80., left + column + 220., 0.96, 0.5),
         Settings => v(-20., width + 20., 0.94, 0.8),
         _ => v(-20., width + 20., 0.94, 0.9),
     }
 }
 /// `from`에서 `to`로 넘어갈 때 어둠이 시작하는 자리. 놀다가 멈출 때만 밝은 데서 어두워진다.
 fn dusk(from: Page, to: Page, titled: bool, left: f32, width: f32) -> Veil {
+    let own = |page| if page == Settings { 560. } else { 330. };
     match from {
-        Play => veil(to, titled, left, width).gone(),
-        _ => veil(from, titled, left, width),
+        Play => veil(to, titled, left, own(to), width).gone(),
+        _ => veil(from, titled, left, own(from), width),
     }
 }
 impl Default for Menu {
@@ -127,6 +138,8 @@ impl Default for Menu {
             inset: [0.; 2],
             mouse: None,
             notes: vec![],
+            rolls: Default::default(),
+            drag: None,
         }
     }
 }
@@ -157,7 +170,7 @@ fn thin(c: Color, a: f32) -> Color {
     Color { a: c.a * a, ..c }
 }
 /// 네 귀의 색이 이어지는 네모. 좁은 띠를 여럿 겹치면 세로줄이 보인다.
-fn sheet(r: Rect, [a, b, c, d]: [Color; 4]) {
+fn quad(r: Rect, [a, b, c, d]: [Color; 4]) {
     let v = |x, y, c| Vertex::new(x, y, 0., 0., 0., c);
     draw_mesh(&Mesh {
         vertices: vec![
@@ -171,7 +184,7 @@ fn sheet(r: Rect, [a, b, c, d]: [Color; 4]) {
     });
 }
 fn across(r: Rect, a: Color, b: Color) {
-    sheet(r, [a, b, b, a]);
+    quad(r, [a, b, b, a]);
 }
 /// 위아래에서 `n`번째 칸으로. 같은 높이의 칸은 좌우로 오간다. 끝에서는 돈다.
 fn step(rows: &[Rect], i: usize, dx: i32, dy: i32) -> usize {
@@ -214,52 +227,6 @@ fn follow(old: &[Item], new: &[Item], i: usize) -> Option<usize> {
     let go = old.get(i)?.0;
     new.iter().position(|item| item.0 == go)
 }
-/// 화면마다의 자리. `foot`은 맨 아래에서 옆으로 나란한 드문 칸의 수다.
-/// 가장 작은 폰(높이 375pt)에서도 줄 하나가 41pt, 자주 쓰는 첫 줄은 47pt를 넘는다.
-fn layout(page: Page, n: usize, foot: usize, left: f32, width: f32) -> Vec<Rect> {
-    let cx = width * 0.5;
-    let column = |top: f32, wide: f32, first: f32, pitch: f32, gap: f32| {
-        let tall = n - foot;
-        let y = |i: usize| match i {
-            0 => top,
-            _ => top + first + (i - 1) as f32 * pitch,
-        };
-        // 나란한 두 칸 사이는 눌러도 아무 일이 없는 틈이다.
-        let (side, gulf) = (150., 14.);
-        (0..n)
-            .map(|i| match i.checked_sub(tall) {
-                None => Rect::new(left, y(i), wide, if i == 0 { first } else { pitch }),
-                Some(j) => Rect::new(left + j as f32 * (side + gulf), y(tall) + gap, side, 60.),
-            })
-            .collect()
-    };
-    let abreast = |y: f32, wide: f32, tall: f32| {
-        let span = wide + 20.;
-        let start = cx - span * n as f32 * 0.5 + 10.;
-        (0..n)
-            .map(|i| Rect::new(start + i as f32 * span, y, wide, tall))
-            .collect()
-    };
-    match page {
-        Title => column(248., 330., 68., 60., 8.),
-        Pause => column(96., 330., 68., 60., 18.),
-        Armory => column(96., 330., 62., 62., 0.),
-        Settings => column(104., 560., 66., 66., 0.),
-        Lab => (0..n)
-            .map(|i| {
-                let (x, y) = ((i % 3) as f32, (i / 3) as f32);
-                Rect::new(cx - 312. + x * 208., 112. + y * 74., 200., 62.)
-            })
-            .collect(),
-        // 지도를 키우는 칸은 돌아가기의 오른쪽에 나란히 선다.
-        Map | Guide => (0..n)
-            .map(|i| Rect::new(left + i as f32 * 380., 452., 330., 62.))
-            .collect(),
-        End => abreast(276., 300., 64.),
-        Confirm => abreast(316., 250., 66.),
-        Play => vec![],
-    }
-}
 /// 칸이 하는 일. 번호로 가리면 칸을 빼거나 옮길 때 엉뚱한 것이 열린다.
 #[derive(Copy, Clone, PartialEq, Debug)]
 pub(super) enum Go {
@@ -284,9 +251,9 @@ pub(super) enum Go {
     Train,
 }
 /// 칸 하나: 하는 일, 이름, 맨 아래에 떼어 놓는지.
-type Item = (Go, &'static str, bool);
+pub(super) type Item = (Go, &'static str, bool);
 /// 화면마다의 칸. 자주 쓰는 것이 위에 온다. 빼거나 옮길 때 여기만 고친다.
-fn items(page: Page, saved: bool, touch: bool) -> Vec<Item> {
+pub(super) fn items(page: Page, saved: bool, touch: bool) -> Vec<Item> {
     use crate::combat::Weapon::*;
     use Go::*;
     let mut all = match page {
@@ -355,7 +322,7 @@ fn items(page: Page, saved: bool, touch: bool) -> Vec<Item> {
     all
 }
 /// 배우는 동안의 멈춘 화면에는 안내를 마치는 칸이 첫 화면 곁에 선다.
-fn skippable(all: &mut Vec<Item>) {
+pub(super) fn skippable(all: &mut Vec<Item>) {
     let i = all.iter().take_while(|i| i.0 != Go::To(Title)).count();
     all.insert(i + 1, (Go::Skip, "안내 마치기", true));
 }
@@ -413,9 +380,7 @@ impl Panel {
     }
     /// 누를 수 있는 자리. 그림과 판정이 같은 네모를 쓴다.
     pub(super) fn rows(&self) -> Vec<Rect> {
-        let items = self.items();
-        let foot = items.iter().filter(|i| i.2).count();
-        layout(self.page, items.len(), foot, self.left(), self.width)
+        self.board().rows(self.menu.rolls)
     }
     /// 칸의 이름과, 화면에 대한 비율로 적은 자리. 브라우저 시험만 읽는다.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -439,6 +404,7 @@ impl Panel {
     }
     pub(super) fn quit_press(&mut self) {
         self.menu.press = None;
+        self.menu.drag = None;
     }
     pub(super) fn opened(&mut self, from: Page) {
         let titled = self.parent == Title;
@@ -448,6 +414,8 @@ impl Panel {
         m.age = 0.;
         m.press = None;
         m.bite = None;
+        m.drag = None;
+        m.rolls = Default::default();
         m.shut = if self.page == Play && from == Pause {
             SHUT
         } else {
@@ -459,6 +427,7 @@ impl Panel {
         if self.page == Pause && from == Play {
             m.notes.push(Note::Halt);
         }
+        self.reveal();
         // 갈고리는 새 화면의 칸에서 시작한다. 앞 화면의 자리에서 날아오지 않는다.
         self.menu.rail = self.mark();
         self.menu.speed = Vec2::ZERO;
@@ -533,10 +502,11 @@ impl Panel {
     }
     /// 손가락과 마우스. 누르면 걸 준비를 하고, 같은 칸 위에서 떼야 고른다.
     pub(super) fn touch_menu(&mut self, kind: u32, id: u64, p: Vec2, ui: &mut Ui) {
-        let hit = self.rows().iter().position(|r| r.contains(p));
+        let hit = self.hit(p);
         match kind {
             1 if self.skip(ui) => {}
             1 => {
+                self.menu.drag = self.well_at(p).map(|w| (id, w, p, 0.));
                 if let Some(i) = hit {
                     self.finish(ui);
                     // 시작을 두 번 쳤다면 이미 떨어지고 있다. 처음으로 되감지 않는다.
@@ -544,13 +514,26 @@ impl Panel {
                         return;
                     }
                     // 앞의 누름이 화면을 바꿨다면 이 손가락은 옛 화면의 칸을 누른 것이다.
-                    if self.rows().get(i).is_some_and(|r| r.contains(p)) {
+                    if self.hit(p) == Some(i) {
                         self.focus = i;
                         self.menu.press = Some((id, i, true));
                     }
                 }
             }
             2 => {
+                if let Some((k, well, last, far)) = self.menu.drag.filter(|d| d.0 == id) {
+                    let by = last.y - p.y;
+                    let far = if far > SLOP {
+                        far
+                    } else {
+                        (far + by).abs().max(far)
+                    };
+                    if far > SLOP {
+                        self.menu.press = None;
+                        self.roll(well, by);
+                        self.menu.drag = Some((k, well, p, far));
+                    }
+                }
                 if let Some((k, i, on)) = &mut self.menu.press {
                     if *k == id {
                         *on = hit == Some(*i);
@@ -558,6 +541,7 @@ impl Panel {
                 }
             }
             _ => {
+                self.menu.drag = self.menu.drag.filter(|d| d.0 != id);
                 if let Some((k, i, _)) = self.menu.press {
                     if k == id {
                         self.menu.press = None;
@@ -575,22 +559,37 @@ impl Panel {
         let moved = self.menu.mouse.is_some_and(|q| p.distance(q) > 1.);
         self.menu.mouse = Some(p);
         if moved && self.menu.press.is_none() && self.menu.bite.is_none() && !self.falling() {
-            if let Some(i) = self.rows().iter().position(|r| r.contains(p)) {
+            if let Some(i) = self.hit(p) {
                 self.point(i);
             }
         }
     }
     pub(super) fn holds(&self, id: u64) -> bool {
-        self.menu.press.is_some_and(|(k, _, _)| k == id)
+        let m = &self.menu;
+        m.press.is_some_and(|p| p.0 == id) || m.drag.is_some_and(|d| d.0 == id)
     }
     fn point(&mut self, i: usize) {
         if i != self.focus {
             self.focus = i;
+            // 다른 무기의 쓰임은 처음부터 보인다.
+            self.menu.rolls[Well::Side as usize] = Scroll::default();
             self.menu.notes.push(Note::Move);
         }
     }
     pub(super) fn steer(&mut self, dx: i32, dy: i32) {
-        self.point(step(&self.rows(), self.focus, dx, dy));
+        let rows = self.rows();
+        let next = step(&rows, self.focus, dx, dy);
+        let gone = |i: usize| (rows[i].center().y - rows[self.focus].center().y) * dy as f32;
+        // 끝의 칸에서 반대쪽으로 돌기 전에, 그 너머에 남은 글을 먼저 보인다.
+        if dy != 0 && !rows.is_empty() && (next == self.focus || gone(next) < 0.) {
+            let more = |p: &Pane<Part>| p.more(self.menu.rolls[0])[usize::from(dy > 0)];
+            if self.board().well(Well::Body).is_some_and(more) {
+                self.roll(Well::Body, dy as f32 * 90.);
+                return;
+            }
+        }
+        self.point(next);
+        self.reveal();
     }
     /// 뒤로 가는 소리. 첫 화면처럼 갈 곳이 없으면 내지 않는다.
     pub(super) fn leave(&mut self, to: Page) {
@@ -627,6 +626,10 @@ impl Panel {
             if t >= self.span() {
                 self.land(how, ui);
             }
+        }
+        // 창의 크기나 글이 바뀌어도 굴린 자리는 끝을 넘지 않는다.
+        for well in [Well::Body, Well::Side] {
+            self.roll(well, 0.);
         }
         let goal = self.mark();
         let m = &mut self.menu;
@@ -680,41 +683,120 @@ impl Panel {
         }
     }
 
+    // ---- 자리 ----
+
+    /// 글을 놓는 데 드는 두 가지: 글자의 너비와, 화면의 말로 바꾸는 법.
+    pub(super) fn loom(&self) -> Loom<'_> {
+        Loom {
+            ruler: &self.letters,
+            say: &board::voice,
+        }
+    }
+    pub(super) fn facts(&self) -> Facts {
+        Facts {
+            page: self.page,
+            items: self.items(),
+            focus: self.focus,
+            width: self.width,
+            left: self.left(),
+            right: self.right(),
+            grain: self.letters.grain(),
+            touch: self.touch,
+            pad: self.pad,
+            practice: self.practice,
+            titled: self.parent == Title,
+            resume: self.resume.map(place_name),
+            weapon: self.weapon,
+            aside: self.whisper(),
+            town: self.town.size(),
+            keys: (0..self.keys())
+                .map(|i| {
+                    let (p, r) = self.key(i);
+                    (p, r, self.action(i))
+                })
+                .collect(),
+            build: if cfg!(feature = "dev") {
+                "0.1.9   DEV"
+            } else {
+                "0.1.9"
+            },
+            news: self.news.clone(),
+        }
+    }
+    /// 지금 화면의 자리. 그림과 누름과 고르기가 모두 이것을 쓴다. 놓을 것이 바뀔 때만 다시 놓는다.
+    pub(super) fn board(&self) -> Rc<Board> {
+        let facts = self.facts();
+        if let Some((old, board)) = &*self.kept.borrow() {
+            if *old == facts {
+                return board.clone();
+            }
+        }
+        let board = Rc::new(board::compose(&facts, &self.loom()));
+        *self.kept.borrow_mut() = Some((facts, board.clone()));
+        board
+    }
+    /// 굴러가는 창에서 온전히 보이지 않는 칸은 누를 수 없다.
+    fn hit(&self, p: Vec2) -> Option<usize> {
+        let board = self.board();
+        let rows = board.rows(self.menu.rolls);
+        rows.iter().enumerate().position(|(i, r)| {
+            let seen = |(pane, _): (&Pane<Part>, Rect)| pane.window().contains(p);
+            r.contains(p) && board.inner(i).is_none_or(seen)
+        })
+    }
+    /// 고른 칸이 보이게 굴린다.
+    fn reveal(&mut self) {
+        let board = self.board();
+        if let Some((pane, r)) = board.inner(self.focus) {
+            pane.show(&mut self.menu.rolls[Well::Body as usize], r);
+        }
+    }
+    fn roll(&mut self, well: Well, by: f32) {
+        if let Some(pane) = self.board().well(well) {
+            pane.roll(&mut self.menu.rolls[well as usize], by);
+        }
+    }
+    /// `p`에 있는 굴러가는 창.
+    fn well_at(&self, p: Vec2) -> Option<Well> {
+        let board = self.board();
+        let mut wells = [Well::Side, Well::Body].into_iter();
+        wells.find(|&w| board.well(w).is_some_and(|pane| pane.window().contains(p)))
+    }
+    /// 마우스의 휠.
+    pub(super) fn wheel(&mut self, p: Vec2, turn: f32) {
+        if turn != 0. {
+            if let Some(well) = self.well_at(p) {
+                self.roll(well, -turn.signum() * 48.);
+            }
+        }
+    }
+    /// 고를 칸이 없는 창은 방향을 누르고 있는 동안 굴러간다. 옆에 선 창은 좌우로.
+    pub(super) fn glide(&mut self, v: Vec2, dt: f32) {
+        const PACE: f32 = 340.;
+        let board = self.board();
+        let still = board.inner(0).is_none();
+        if still && board.well(Well::Body).is_some() {
+            self.roll(Well::Body, v.y * PACE * dt);
+        }
+        // 지도의 풀이 옆에는 고를 칸이 하나뿐이라 위아래가 비어 있다.
+        let push = if self.page == Map { v.y } else { v.x };
+        self.roll(Well::Side, push * PACE * dt);
+    }
+
     // ---- 그리기 ----
 
-    /// 왼쪽 끝을 맞춘 글.
-    fn say(&self, s: &str, at: Vec2, size: u16, c: Color, ornate: bool) -> f32 {
-        let wide = self.measure(s, size, ornate).width;
-        self.label(s, at + vec2(wide * 0.5, 0.), size, c, ornate);
-        wide
-    }
-    /// 밝은 바탕 위의 글. 그림자를 두면 번져 보인다.
-    fn ink(&self, s: &str, p: Vec2, size: u16, c: Color) {
-        let m = self.measure(s, size, false);
-        draw_text_ex(
-            s,
-            p.x - m.width * 0.5,
-            p.y + m.offset_y - m.height * 0.5,
-            TextParams {
-                font: Some(&self.body),
-                font_size: size,
-                color: c,
-                ..Default::default()
-            },
-        );
-    }
     /// 게임 위에 얹힌 것들. 탐험 중에는 막 닫힌 메뉴의 뒷모습만 그린다.
     pub(super) fn after(&self) {
         if self.menu.clear > 0. {
             self.scene.clear(self.width, self.menu.clear / CLEAR);
         }
         if self.menu.shut > 0. {
-            let v = self.veil(Pause);
+            let v = self.veil(Pause, 330.);
             self.dim(v.gone().mix(v, self.menu.shut / SHUT));
         }
     }
-    fn veil(&self, page: Page) -> Veil {
-        veil(page, self.parent == Title, self.left(), self.width)
+    fn veil(&self, page: Page, column: f32) -> Veil {
+        veil(page, self.parent == Title, self.left(), column, self.width)
     }
     fn dim(&self, v: Veil) {
         let (a, b) = (thin(NIGHT, v.near), thin(NIGHT, v.far));
@@ -726,86 +808,35 @@ impl Panel {
     pub(super) fn menu(&self, w: &World) {
         let m = &self.menu;
         let k = if m.calm { 1. } else { ease(m.age / OPEN) };
+        let board = self.board();
         if self.page == Title {
-            self.front(k);
+            self.front(&board, k);
             return;
         }
-        self.dim(m.was.mix(self.veil(self.page), k));
-        let slide = (1. - k) * -26.;
-        let left = self.left();
-        let title = match self.page {
-            Map => "도시 지도",
-            Settings => "설정",
-            Armory => "무기와 기술",
-            Guide => "조작 안내",
-            Lab => "연습실",
-            Confirm => "처음부터 할까요?",
-            End if w.cleared && self.practice => "연습 완료",
-            End if w.cleared => "첫 도시 완료",
-            End => "쓰러졌습니다",
-            _ => "잠시 멈춤",
-        };
-        if matches!(self.page, Confirm | End) {
-            let y = if self.page == Confirm { 150. } else { 74. };
-            self.label(
-                title,
-                vec2(self.width * 0.5, y + slide * 0.5),
-                40,
-                thin(CREAM, k),
-                true,
-            );
-        } else {
-            let wide = self.say(title, vec2(left + slide, 58.), 38, thin(CREAM, k), true);
-            let x = left + wide + 22. + slide;
-            across(
-                Rect::new(x, 58., 190., 1.6),
-                thin(BRASS, 0.8 * k),
-                thin(BRASS, 0.),
-            );
-            diamond(x, 58.8, 4., thin(BRASS, k));
+        self.dim(m.was.mix(self.veil(self.page, board.column), k));
+        if self.page == Map && w.route.room.open() {
+            self.town(w, &board, k);
         }
-        match self.page {
-            Pause => {
-                self.whereabouts(w, k);
-                // 손가락은 고르기 전에 멈추지 않으므로 터치에서는 늘 보인다.
-                if self.touch || self.go(self.focus) == Some(Go::To(Title)) {
-                    self.aside(k);
-                }
-            }
-            Settings => self.sketch(k),
-            Armory => self.lesson(k),
-            Guide => self.guidebook(k),
-            Map if w.route.room.open() => self.town(w, k),
-            Map => self.chart(w),
-            Confirm => self.warn(k),
-            End => self.results(w),
-            _ => {}
+        if let Some(s) = &board.sketch {
+            self.sketch(s, k);
         }
-        self.list(k, slide);
-        if self.practice && !matches!(self.page, Lab | Settings | Confirm | Armory) {
-            let x = self.right() - 120.;
-            self.label(
-                "연습 중에는 저장하지 않습니다",
-                vec2(x, 30.),
-                18,
-                LILAC,
-                false,
-            );
-        }
+        self.paint(&board, k, (1. - k) * -26.);
     }
     /// 첫 화면. 제목은 로딩 화면에서부터 그 자리에 있던 것이라 처음에는 움직이지 않는다.
-    fn front(&self, k: f32) {
+    fn front(&self, board: &Board, k: f32) {
         let m = &self.menu;
         let gone = m.fall.map_or(0., |f| ease(f.1 / 0.22));
         let left = self.left();
         let shade = thin(NIGHT, 0.84 * (1. - gone));
+        // 칸이 넓어진 만큼 어둠도 넓어진다.
+        let edge = left + 240. + (board.column - 330.);
         across(
-            Rect::new(-20., -400., left + 260., 1400.),
+            Rect::new(-20., -400., edge + 20., 1400.),
             shade,
             thin(shade, 0.72),
         );
         across(
-            Rect::new(left + 240., -400., 420., 1400.),
+            Rect::new(edge, -400., 420., 1400.),
             thin(shade, 0.72),
             thin(shade, 0.),
         );
@@ -813,42 +844,20 @@ impl Panel {
         let up = if m.calm { 0. } else { gone };
         self.scene
             .name(left, up * 70. + (1. - k) * 14., (1. - gone) * k);
-        self.list(1. - gone, -up * 40.);
-        let a = 1. - gone;
-        self.aside(a);
-        let build = if cfg!(feature = "dev") {
-            "0.1.9   DEV"
-        } else {
-            "0.1.9"
-        };
-        let wide = self.measure(build, 18, false).width;
-        self.say(
-            build,
-            vec2(self.right() - wide, 520.),
-            18,
-            thin(PALE, 0.8 * a),
-            false,
-        );
+        self.paint(board, 1. - gone, -up * 40.);
     }
-    /// 칸들 밑에 붙는 한 줄.
-    fn aside(&self, k: f32) {
-        let low = self.rows().iter().map(|r| r.bottom()).fold(0., f32::max);
-        self.say(
-            self.whisper(),
-            vec2(self.left() + 34., (low + 18.).min(522.)),
-            18,
-            thin(PALE, 0.86 * k),
-            false,
-        );
-    }
-    /// 고른 칸을 설명하는 한 줄.
+    /// 고른 칸을 설명하는 한 줄. 손가락은 고르기 전에 멈추지 않으므로 터치에서는 늘 보인다.
     fn whisper(&self) -> &'static str {
         if self.page == Pause {
             return match self.resume {
+                _ if !self.touch && self.go(self.focus) != Some(Go::To(Title)) => "",
                 _ if self.practice => "연습은 탐험 기록을 바꾸지 않습니다",
                 Some(_) => "마지막 거점까지 저장되어 있습니다",
                 None => "종을 울리면 자동 저장됩니다",
             };
+        }
+        if self.page != Title {
+            return "";
         }
         match self.go(self.focus) {
             Some(Go::On) if self.resume.is_some() => "마지막 거점에서 시작합니다",
@@ -859,163 +868,318 @@ impl Panel {
             _ => "연습은 탐험 기록을 바꾸지 않습니다",
         }
     }
-    /// 줄과 칸과 갈고리.
-    fn list(&self, k: f32, slide: f32) {
+    /// 나란한 단추들은 줄에 매달지 않고 네모로 놓는다.
+    fn plated(&self) -> bool {
+        matches!(self.page, Lab | Confirm | End)
+    }
+    /// 칸 하나가 지금 어떤 모습인가. `k`는 화면 전체가 나타난 만큼이다.
+    fn mood(&self, i: usize, items: &[Item], k: f32, slide: f32) -> Mood {
         let m = &self.menu;
-        let rows = self.rows();
-        let items = self.items();
-        // 나란한 단추들은 줄에 매달지 않고 네모로 놓는다.
-        let plates = matches!(self.page, Lab | Confirm | End);
-        if !plates {
-            let x = self.left() + 8. + slide;
-            let top = rows[0].y - 6.;
-            let foot = rows.iter().map(|r| r.bottom()).fold(0., f32::max);
-            for (w, c) in [(5., thin(NIGHT, 0.8 * k)), (2., thin(BRASS, 0.62 * k))] {
-                line(vec2(x, top), vec2(x, top + (foot - top) * k), w, c);
-            }
-            diamond(x, top, 5., thin(BRASS, k));
-        }
-        for (i, &(go, name, _)) in items.iter().enumerate() {
-            let r = rows[i];
-            // 켜고 처음에는 위에서부터 하나씩 걸린다.
-            let late = if m.fresh && self.page == Title {
-                0.25 + i as f32 * 0.07
-            } else {
-                i as f32 * 0.018
-            };
-            let own = if m.calm {
-                1.
-            } else {
-                ease((m.age - late) / 0.22)
-            };
-            let a = k * own;
-            let r = r.offset(vec2(slide + (own - 1.) * 18., 0.));
-            let on = i == self.focus;
-            let sunk = m.press.is_some_and(|(_, j, on)| j == i && on);
-            let bit = m.bite.is_some_and(|(j, _)| j == i);
-            let heat = if bit {
+        // 켜고 처음에는 위에서부터 하나씩 걸린다.
+        let late = if m.fresh && self.page == Title {
+            0.25 + i as f32 * 0.07
+        } else {
+            i as f32 * 0.018
+        };
+        let own = if m.calm {
+            1.
+        } else {
+            ease((m.age - late) / 0.22)
+        };
+        let sunk = m.press.is_some_and(|(_, j, on)| j == i && on);
+        let bit = m.bite.is_some_and(|(j, _)| j == i);
+        let go = items[i].0;
+        Mood {
+            on: i == self.focus,
+            heat: if bit {
                 1.
             } else if sunk {
                 0.8
             } else {
                 0.
-            };
-            let danger = matches!(go, Go::Wipe) || (self.page, go) == (Title, Go::To(Confirm));
-            if plates {
-                self.plate(r, name, (on, heat, danger), a);
-            } else {
-                self.rung(r, i, name, (on, heat, danger), a);
-            }
-        }
-        if !plates && k > 0.3 {
-            self.claw(vec2(m.rail.x + 8. + slide, m.rail.y), k);
+            },
+            danger: matches!(go, Go::Wipe) || (self.page, go) == (Title, Go::To(Confirm)),
+            first: i == 0 && matches!(self.page, Title | Pause),
+            // 맨 아래 옆으로 나란한 드문 칸.
+            foot: items[i].2,
+            a: k * own,
+            by: vec2(slide + (own - 1.) * 18., 0.),
         }
     }
-    /// 줄에 매달린 칸 하나.
-    fn rung(&self, r: Rect, i: usize, name: &str, (on, heat, danger): (bool, f32, bool), a: f32) {
-        let first = i == 0 && matches!(self.page, Title | Pause);
-        // 맨 아래 옆으로 나란한 드문 칸.
-        let foot = matches!(self.page, Title | Pause) && r.w < 200.;
-        let mid = r.center().y;
-        if on {
-            let c = mix(TEAL, color_u8!(66, 170, 176, 255), heat);
-            let band = Rect::new(r.x + 8., r.y + 5., r.w - 8., r.h - 10.);
-            across(
-                band,
-                thin(c, 0.95 * a),
-                thin(c, if foot { 0.5 * a } else { 0. }),
-            );
-            for y in [band.y, band.bottom() - 2.] {
-                across(
-                    Rect::new(band.x, y, band.w, 2.),
-                    thin(BRASS, a),
-                    thin(BRASS, 0.),
-                );
-            }
-        } else if foot && r.x > self.left() + 40. {
-            across(
-                Rect::new(r.x - 8., r.y + 14., 1.6, r.h - 28.),
-                thin(PALE, 0.35 * a),
-                thin(PALE, 0.35 * a),
-            );
+    /// 놓인 것을 모두 그린다.
+    fn paint(&self, board: &Board, k: f32, slide: f32) {
+        let items = self.items();
+        let moods: Vec<Mood> = (0..items.len())
+            .map(|i| self.mood(i, &items, k, slide))
+            .collect();
+        let rows = board.rows(self.menu.rolls);
+        if let Some(r) = board.rule {
+            let r = r.offset(vec2(slide, 0.));
+            across(r, thin(BRASS, 0.8 * k), thin(BRASS, 0.));
+            diamond(r.x, r.y + 0.8, 4., thin(BRASS, k));
         }
-        let size = if first {
-            32
-        } else if foot {
-            21
+        for (well, pane) in board.panes() {
+            let roll = well.map_or(Scroll::default(), |w| self.menu.rolls[w as usize]);
+            let rolls = pane.rolls();
+            if rolls {
+                // 옆으로 나온 마름모는 자르지 않는다.
+                let r = pane.window();
+                self.clip(Some(Rect::new(r.x - 30., r.y, r.w + 60., r.h)));
+            }
+            let hung = pane.within().iter().any(|s| matches!(s.1, Part::Row(_)));
+            if hung && !self.plated() {
+                self.rope(pane, &rows, k, slide);
+            }
+            let spots: Vec<_> = pane.spots(roll).collect();
+            if spots.iter().any(|s| matches!(s.1, Part::Place(_))) {
+                self.links(&spots, k);
+            }
+            for &(r, part) in &spots {
+                self.spot(r, *part, &moods, k);
+            }
+            for (l, part) in pane.lines(roll) {
+                self.line(l, *part, &moods, k, slide);
+            }
+            if hung && !self.plated() && k > 0.3 {
+                let m = &self.menu;
+                self.claw(vec2(m.rail.x + 8. + slide, m.rail.y), k);
+            }
+            if rolls {
+                self.clip(None);
+                self.further(pane, pane.more(roll), well == Some(Well::Side), k);
+            }
+        }
+    }
+    /// 칸들이 매달린 줄.
+    fn rope(&self, pane: &Pane<Part>, rows: &[Rect], k: f32, slide: f32) {
+        let x = self.left() + 8. + slide;
+        let ours = pane.within().iter().filter_map(|s| match s.1 {
+            Part::Row(i) => Some(rows[i]),
+            _ => None,
+        });
+        let (mut top, mut foot) = (f32::MAX, 0_f32);
+        for r in ours {
+            (top, foot) = (top.min(r.y - 6.), foot.max(r.bottom()));
+        }
+        for (w, c) in [(5., thin(NIGHT, 0.8 * k)), (2., thin(BRASS, 0.62 * k))] {
+            line(vec2(x, top), vec2(x, top + (foot - top) * k), w, c);
+        }
+        diamond(x, top, 5., thin(BRASS, k));
+    }
+    /// 위나 아래에 더 있다는 꺾쇠. 옆의 창은 글쇠로는 좌우로 굴리므로 그쪽을 가리키는 꺾쇠를 곁에 둔다.
+    fn further(&self, pane: &Pane<Part>, more: [bool; 2], side: bool, k: f32) {
+        let r = pane.window();
+        let x = if side { r.center().x } else { self.width * 0.5 };
+        let beat = if self.menu.calm {
+            0.
         } else {
-            25
+            (self.menu.clock * 3.).sin() * 1.5
         };
-        let ink = match (on, danger) {
-            (true, _) => mix(CREAM, WHITE, heat),
-            (_, true) => EMBER,
-            _ if first => WHITE,
-            _ => PALE,
-        };
-        let x = r.x + 34. + if on { 10. } else { 0. } + heat * 4.;
-        let wide = self.say(name, vec2(x, mid + heat * 1.5), size, thin(ink, a), true);
-        let switch =
-            |names, on| self.toggle(names, usize::from(on), vec2(r.right() - 220., mid), a);
-        match self.go(i) {
-            Some(Go::On) if self.page == Title => {
-                if let Some(room) = self.resume {
-                    self.say(
-                        place_name(room),
-                        vec2(x + wide + 18., mid + 4.),
-                        20,
-                        thin(BRASS, a),
-                        false,
-                    );
+        let across = side && !self.touch && self.page != Map;
+        for (on, y, d) in [
+            (more[0], r.y - 5., -1.),
+            (more[1], (r.bottom() + 5.).min(533.), 1.),
+        ] {
+            if !on {
+                continue;
+            }
+            let p = vec2(x, y + beat * d);
+            for (w, c) in [(6., thin(NIGHT, k)), (2.6, thin(BRASS, k))] {
+                for s in [-1., 1.] {
+                    line(p + vec2(s * 11., -5. * d), p, w, c);
+                    if across {
+                        // 위로는 왼쪽, 아래로는 오른쪽.
+                        let q = p + vec2(d * 34., -2. * d);
+                        line(q + vec2(-d * 6., s * 7.), q, w, c);
+                    }
                 }
             }
-            Some(Go::Arm(w)) if w == self.weapon => {
-                let at = vec2(r.right() - 84., mid);
-                diamond(at.x - 14., at.y, 7., thin(BRASS, a));
-                self.say("장착", at, 20, thin(BRASS, a), false);
+        }
+    }
+    /// 글의 색과 자리.
+    fn line(&self, l: Line, part: Part, moods: &[Mood], k: f32, slide: f32) {
+        // 고른 칸의 이름은 갈고리에 밀려 조금 나간다. 그 자리는 칸이 비워 두었다.
+        let push = |m: &Mood| {
+            let out = if m.on { 10. } else { 0. };
+            m.by + vec2(out + m.heat * 4., m.heat * 1.5)
+        };
+        let seen = |j: usize| self.news.skills & (1 << (j + 1)) != 0;
+        let (by, c, shade) = match part {
+            Part::Name(i) if self.plated() => {
+                let m = &moods[i];
+                let ink = match (m.on, m.danger) {
+                    (true, _) => CREAM,
+                    (_, true) => EMBER,
+                    _ => PALE,
+                };
+                (m.by + vec2(0., m.heat * 2.), thin(ink, m.a), true)
             }
-            Some(Go::Side) => switch(["기본", "전환"], self.swapped),
-            Some(Go::Size) => switch(["보통", "크게"], self.large),
-            Some(Go::Sound) => switch(["끔", "켬"], !self.quiet),
-            Some(Go::Tips) => switch(["끔", "켬"], !self.hide_tips),
+            Part::Name(i) => {
+                let m = &moods[i];
+                let ink = match (m.on, m.danger) {
+                    (true, _) => mix(CREAM, WHITE, m.heat),
+                    (_, true) => EMBER,
+                    _ if m.first => WHITE,
+                    _ => PALE,
+                };
+                (push(m), thin(ink, m.a), true)
+            }
+            Part::Beside(i) => {
+                let m = &moods[i];
+                let by = if self.page == Title { push(m) } else { m.by };
+                (by, thin(BRASS, m.a), true)
+            }
+            // 밝은 바탕 위의 글에는 그림자를 두지 않는다.
+            Part::Chosen(i, j) if self.chosen(i) == j => {
+                (moods[i].by, thin(NIGHT, moods[i].a), false)
+            }
+            Part::Chosen(i, _) => (moods[i].by, thin(PALE, moods[i].a), true),
+            Part::Head => (vec2(slide, 0.), thin(CREAM, k), true),
+            Part::Aside => (Vec2::ZERO, thin(PALE, 0.86 * k), true),
+            Part::SkillName(j) => {
+                let c = if seen(j) { ICE } else { GRAY };
+                (Vec2::ZERO, thin(c, k), true)
+            }
+            Part::PlaceName(i) => {
+                let c = if self.news.seen[i] { WHITE } else { LIGHTGRAY };
+                (Vec2::ZERO, thin(c, k), true)
+            }
+            Part::Button(act) => {
+                let c = if self.lit(act) { BRASS } else { PALE };
+                (Vec2::ZERO, thin(c, k), true)
+            }
+            Part::Say(tone) => (Vec2::ZERO, thin(tint(tone), k), true),
+            _ => (Vec2::ZERO, thin(WHITE, k), true),
+        };
+        self.letters.write(&l.moved(by), c, shade);
+    }
+    /// 두 값 가운데 몇째가 골라져 있는가.
+    fn chosen(&self, i: usize) -> usize {
+        usize::from(match self.go(i) {
+            Some(Go::Side) => self.swapped,
+            Some(Go::Size) => self.large,
+            Some(Go::Sound) => !self.quiet,
+            _ => !self.hide_tips,
+        })
+    }
+    /// 그림과 바탕.
+    fn spot(&self, r: Rect, part: Part, moods: &[Mood], k: f32) {
+        let p = r.center();
+        match part {
+            Part::Row(i) if self.plated() => self.plate(r.offset(moods[i].by), &moods[i]),
+            Part::Row(i) => self.rung(r.offset(moods[i].by), &moods[i]),
+            Part::Worn(i) => diamond(p.x + moods[i].by.x, p.y, 7., thin(BRASS, moods[i].a)),
+            Part::Choice(i, j) => {
+                let r = r.offset(moods[i].by);
+                self.toggle(r, j, self.chosen(i) == j, moods[i].a);
+            }
+            Part::Dot(tone, size) => diamond(p.x, p.y, size, thin(tint(tone), k)),
+            Part::Rule(tone) => {
+                let a = if tone == Tone::Pale { 0.4 } else { 0.8 };
+                let c = tint(tone);
+                across(r, thin(c, a * k), thin(c, 0.));
+            }
+            Part::Where => {
+                let c = thin(NIGHT, 0.9 * k);
+                across(Rect::new(r.x - 70., r.y, 70., r.h), thin(NIGHT, 0.), c);
+                draw_rectangle(r.x, r.y, r.w, r.h, c);
+            }
+            Part::Key(act) => {
+                draw_circle(p.x, p.y, 23., thin(NIGHT, 0.8 * k));
+                draw_circle_lines(p.x, p.y, 23., 2., thin(BRASS, 0.8 * k));
+                if act == usize::MAX {
+                    for d in [-1., 1.] {
+                        for h in [-6., 6.] {
+                            let (a, b) = (vec2(d * 15., 0.), vec2(d * 8., h));
+                            line(p + a, p + b, 3., thin(WHITE, k));
+                        }
+                    }
+                    diamond(p.x, p.y, 4., thin(ICE, k));
+                } else {
+                    self.small(act, p, 0.62, thin(WHITE, k));
+                }
+            }
+            Part::Skill(j) => {
+                let done = self.news.skills & (1 << (j + 1)) != 0;
+                let c = thin(if done { ICE } else { GRAY }, k);
+                // 해 본 것은 색뿐 아니라 찬 마름모로도 알린다.
+                draw_poly_lines(p.x, p.y, 4, 6., 0., 1.6, c);
+                if done {
+                    diamond(p.x, p.y, 4., c);
+                }
+            }
+            Part::Place(i) => {
+                let here = i == self.news.here;
+                let col = match (here, self.news.seen[i]) {
+                    (true, _) => ICE,
+                    (_, true) => BRASS,
+                    _ => GRAY,
+                };
+                let fill = if here {
+                    color_u8!(18, 78, 82, 255)
+                } else {
+                    INK
+                };
+                draw_rectangle(r.x, r.y, r.w, r.h, fill);
+                let edge = if here { 4. } else { 2. };
+                draw_rectangle_lines(r.x, r.y, r.w, r.h, edge, col);
+                if here {
+                    diamond(p.x, r.y - 1., 7., ICE);
+                }
+            }
+            Part::Short => draw_rectangle(r.x, r.y, r.w, r.h, INK),
+            Part::Mark(mark) => self.token(mark, r, k),
             _ => {}
         }
     }
-    /// 두 값을 나란히 보이고 고른 쪽을 채운다. 색을 못 가려도 채움과 마름모로 읽힌다.
-    fn toggle(&self, names: [&str; 2], pick: usize, at: Vec2, a: f32) {
-        const W: f32 = 66.;
-        for (i, s) in names.into_iter().enumerate() {
-            let r = Rect::new(at.x + i as f32 * W, at.y - 18., W, 36.);
-            let on = i == pick;
-            draw_rectangle(
-                r.x,
-                r.y,
-                r.w,
-                r.h,
-                thin(if on { BRASS } else { NIGHT }, if on { a } else { 0.7 * a }),
-            );
-            if on {
-                self.ink(s, r.center(), 19, thin(NIGHT, a));
-            } else {
-                self.label(s, r.center(), 19, thin(PALE, a), false);
+    /// 줄에 매달린 칸 하나의 바탕.
+    fn rung(&self, r: Rect, m: &Mood) {
+        if m.on {
+            let c = mix(TEAL, color_u8!(66, 170, 176, 255), m.heat);
+            let band = Rect::new(r.x + 8., r.y + 5., r.w - 8., r.h - 10.);
+            let far = if m.foot { 0.5 * m.a } else { 0. };
+            across(band, thin(c, 0.95 * m.a), thin(c, far));
+            for y in [band.y, band.bottom() - 2.] {
+                across(
+                    Rect::new(band.x, y, band.w, 2.),
+                    thin(BRASS, m.a),
+                    thin(BRASS, 0.),
+                );
             }
+        } else if m.foot && r.x > self.left() + 40. {
+            let c = thin(PALE, 0.35 * m.a);
+            across(Rect::new(r.x - 8., r.y + 14., 1.6, r.h - 28.), c, c);
         }
-        draw_rectangle_lines(at.x, at.y - 18., W * 2., 36., 2., thin(BRASS, 0.7 * a));
-        let x = at.x + (pick as f32 + 0.5) * W;
-        diamond(x, at.y + 20., 6., thin(NIGHT, a));
-        diamond(x, at.y + 20., 4., thin(BRASS, a));
+    }
+    /// 나란한 두 값의 하나. 고른 쪽을 채운다. 색을 못 가려도 채움과 마름모로 읽힌다.
+    fn toggle(&self, r: Rect, j: usize, on: bool, a: f32) {
+        let fill = if on { BRASS } else { thin(NIGHT, 0.7) };
+        draw_rectangle(r.x, r.y, r.w, r.h, thin(fill, a));
+        // 둘을 한 테두리로 두른다. 맞닿은 쪽에는 긋지 않는다.
+        let c = thin(BRASS, 0.7 * a);
+        let outer = if j == 0 { r.x } else { r.right() - 1. };
+        draw_rectangle(r.x, r.y, r.w, 1., c);
+        draw_rectangle(r.x, r.bottom() - 1., r.w, 1., c);
+        draw_rectangle(outer, r.y, 1., r.h, c);
+        if on {
+            let p = vec2(r.center().x, r.bottom() + 2.);
+            diamond(p.x, p.y, 6., thin(NIGHT, a));
+            diamond(p.x, p.y, 4., thin(BRASS, a));
+        }
     }
     /// 네모난 단추. 묻는 창과 연습실에서 쓴다.
-    fn plate(&self, r: Rect, name: &str, (on, heat, danger): (bool, f32, bool), a: f32) {
-        let r = r.offset(vec2(0., heat * 2.));
+    fn plate(&self, r: Rect, m: &Mood) {
+        let (on, a) = (m.on, m.a);
+        let r = r.offset(vec2(0., m.heat * 2.));
         let c = if on {
-            mix(TEAL, color_u8!(66, 170, 176, 255), heat)
+            mix(TEAL, color_u8!(66, 170, 176, 255), m.heat)
         } else {
             INK
         };
         draw_rectangle(r.x, r.y, r.w, r.h, thin(c, if on { 0.96 * a } else { a }));
         let edge = if on {
             BRASS
-        } else if danger {
+        } else if m.danger {
             EMBER
         } else {
             PALE
@@ -1034,20 +1198,6 @@ impl Panel {
                 diamond(x, r.center().y, 6., thin(BRASS, a));
             }
         }
-        let ink = if on {
-            CREAM
-        } else if danger {
-            EMBER
-        } else {
-            PALE
-        };
-        self.label(
-            name,
-            r.center(),
-            if self.page == Lab { 22 } else { 25 },
-            thin(ink, a),
-            true,
-        );
     }
     /// 고른 칸에 걸린 갈고리. 누르면 안으로 문다.
     fn claw(&self, at: Vec2, a: f32) {
@@ -1076,312 +1226,140 @@ impl Panel {
             );
         }
     }
-    /// 멈춘 곳과 할 일. 오른쪽에는 이것만 두어 하던 곳이 보인다.
-    fn whereabouts(&self, w: &World, k: f32) {
-        let right = self.right();
-        let (place, goal) = if self.practice {
-            ("연습실", "")
-        } else {
-            (whereat(w, w.route.room), Self::goal(w))
-        };
-        // 제목과 같은 높이의 한 줄. 아래로 내리면 방마다 다른 줄과 고리에 겹친다.
-        let told = match goal {
-            "" => 0.,
-            _ => self.measure(goal, 20, false).width + 36.,
-        };
-        let from = right - 16. - told - self.measure(place, 27, true).width;
-        across(
-            Rect::new(from - 70., 37., 70., 42.),
-            thin(NIGHT, 0.),
-            thin(NIGHT, 0.9 * k),
-        );
-        draw_rectangle(from, 37., right - from, 42., thin(NIGHT, 0.9 * k));
-        self.say(place, vec2(from, 58.), 27, thin(CREAM, k), true);
-        if told > 0. {
-            let x = right - 16. - told;
-            diamond(x + 18., 58., 5., thin(ICE, k));
-            self.say(goal, vec2(x + 36., 58.), 20, thin(ICE, k), false);
+    /// 옛 방과 방을 잇는 길. 줄이 바뀌어 옆에 서지 않은 방 사이에는 긋지 않는다.
+    fn links(&self, spots: &[(Rect, &Part)], k: f32) {
+        let n = &self.news;
+        let find = |want: Part| spots.iter().find(|s| *s.1 == want).map(|s| s.0);
+        let node = |i: usize| find(Part::Place(i));
+        let brass = thin(BRASS, k);
+        for i in 0..4 {
+            let (Some(a), Some(b)) = (node(i), node(i + 1)) else {
+                continue;
+            };
+            if (a.y - b.y).abs() > 1. || !n.seen[i] {
+                continue;
+            }
+            let (from, to) = (vec2(a.right(), a.center().y), vec2(b.x, b.center().y));
+            if n.seen[i + 1] {
+                line(from, to, 3., brass);
+            } else {
+                for j in 0..4 {
+                    let a = from + vec2(3. + j as f32 * 10., 0.);
+                    line(a, a + vec2(5., 0.), 2., thin(GRAY, k));
+                }
+            }
+        }
+        let Some(first) = node(0) else { return };
+        for i in [5, 6] {
+            if let Some(r) = node(i).filter(|r| r.y < first.y) {
+                let a = vec2(r.center().x.min(first.right() - 8.), r.bottom());
+                line(a, vec2(first.center().x, first.y), 3., brass);
+            }
+        }
+        // 지름길은 아래로 돌아 수직로에 닿는다.
+        if let (Some(short), Some(last)) = (find(Part::Short), node(4)) {
+            if last.y == first.y {
+                let y = short.center().y;
+                for (a, b) in [(first, short.x), (last, short.right())] {
+                    let x = a.center().x;
+                    line(vec2(x, a.bottom()), vec2(x, y), 2., brass);
+                    line(vec2(x, y), vec2(b, y), 2., brass);
+                }
+            }
+        }
+    }
+    /// 고른 설정이 바꾸는 버튼인가.
+    fn lit(&self, act: usize) -> bool {
+        match self.go(self.focus) {
+            Some(Go::Side) => act < 2,
+            Some(Go::Size) => true,
+            _ => false,
         }
     }
     /// 버튼 자리를 바꾸는 설정은 말보다 그림이 빠르다.
-    fn sketch(&self, k: f32) {
-        const S: f32 = 0.5;
-        let r = Rect::new(self.right() - 300., 112., 300., 540. * S);
-        // 칸에서 켜고 끄는 값이 끝나는 자리.
-        if !self.touch || r.x < self.left() + 490. {
-            return;
-        }
+    fn sketch(&self, s: &Sketch, k: f32) {
+        let r = s.frame;
         draw_rectangle(r.x, r.y, r.w, r.h, thin(NIGHT, 0.92 * k));
         draw_rectangle_lines(r.x, r.y, r.w, r.h, 3., thin(PALE, 0.6 * k));
-        let s = S;
-        let at = |p: Vec2| {
-            vec2(
-                r.right() - (self.width - p.x) * s,
-                r.bottom() - (540. - p.y) * s,
-            )
-        };
         for i in 0..self.keys() {
             let (p, radius) = self.key(i);
             let act = self.action(i);
-            let lit = match self.go(self.focus) {
-                Some(Go::Side) => act < 2,
-                Some(Go::Size) => true,
-                _ => false,
-            };
-            let c = if lit { BRASS } else { PALE };
-            let p = at(p);
-            draw_circle_lines(p.x, p.y, radius * s, if lit { 3. } else { 1.6 }, thin(c, k));
-            let name = BUTTONS[act];
-            self.label(name, p, 18, thin(c, k), false);
-        }
-        self.label(
-            "터치 버튼",
-            vec2(r.center().x, r.y + 20.),
-            18,
-            thin(PALE, k),
-            false,
-        );
-    }
-    fn lesson(&self, k: f32) {
-        let x = self.left() + 392.;
-        let pick = match self.go(self.focus) {
-            Some(Go::Arm(w)) => w,
-            _ => self.weapon,
-        } as usize;
-        let (name, text) = [
-            ("검   /   빠른 연계", "빠르게 베고 점프로 추격하세요"),
-            ("창   /   긴 사거리", "먼저 찔러 적과 거리를 유지하세요"),
-            (
-                "망치   /   강한 타격",
-                "두 배 피해를 주고 일반 적을 날립니다",
-            ),
-        ][pick];
-        self.say(name, vec2(x, 124.), 28, thin(BRASS, k), true);
-        self.say(text, vec2(x, 160.), 20, thin(WHITE, k), false);
-        across(
-            Rect::new(x, 184., 420., 1.6),
-            thin(BRASS, 0.8 * k),
-            thin(BRASS, 0.),
-        );
-        // 망치는 공중 한 번에 날린다. 검과 창은 세 번 이어진다.
-        let (once, thrice) = (
-            "위 + 공격, 바로 점프해 공격",
-            "위 + 공격, 바로 점프해 세 번 공격",
-        );
-        let chase = if pick == 2 {
-            self.device("왼쪽 원을 위로 밀고 공격, 바로 점프해 공격", once, once)
-        } else {
-            self.device(
-                "왼쪽 원을 위로 밀고 공격, 바로 점프해 세 번 공격",
-                thrice,
-                thrice,
-            )
-        };
-        // 먼저 익힐 둘만 크게 둔다. 이름은 싸울 때 화면에 뜨는 기술 이름과 같다.
-        self.say("먼저 해 보기", vec2(x, 206.), 18, thin(BRASS, k), false);
-        for (j, (name, how)) in [
-            ("띄우기, 공중 추격", chase),
-            ("쳐내기", "적이 빛날 때 적 쪽으로 회피, 또는 정면으로 공격"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let y = 235. + j as f32 * 62.;
-            diamond(x + 6., y, 6., thin(BRASS, k));
-            self.say(name, vec2(x + 26., y), 27, thin(CREAM, k), true);
-            self.say(how, vec2(x + 26., y + 27.), 21, thin(WHITE, k), false);
-        }
-        across(
-            Rect::new(x, 347., 420., 1.2),
-            thin(PALE, 0.4 * k),
-            thin(PALE, 0.),
-        );
-        let (down, air) = ("지상에서 아래 + 공격", "공중에서 아래 + 공격 적중");
-        for (j, (name, how)) in [
-            (
-                "들기",
-                self.device("왼쪽 원을 아래로 밀고 공격", down, down),
-            ),
-            ("던지기", "들고 공격, 위는 띄우고 아래는 내리꽂기"),
-            ("연쇄 충돌", "회피 중 공격으로 적끼리"),
-            (
-                "아래 베기 도약",
-                self.device("공중에서 아래로 밀고 공격", air, air),
-            ),
-            ("회피 반격", "적의 공격이 빗나간 뒤 공격하면 돌진"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let y = 372. + j as f32 * 27.;
-            self.say(name, vec2(x + 26., y), 18, thin(PALE, k), false);
-            self.say(how, vec2(x + 156., y), 18, thin(PALE, 0.86 * k), false);
-        }
-    }
-    /// 조작 안내. 터치에서는 화면의 버튼과 같은 그림으로 알려 준다.
-    fn guidebook(&self, k: f32) {
-        let x = self.left() + 8.;
-        let wide = ((self.right() - x) * 0.5).min(440.);
-        let entries = [
-            (
-                usize::MAX,
-                "이동",
-                self.device("왼쪽 원을 밀기", "왼쪽 스틱", "A / D 또는 방향키"),
-            ),
-            (1, BUTTONS[1], self.device("위쪽 화살표", "A", "Space")),
-            (0, BUTTONS[0], self.device("검", "X", "J")),
-            (
-                2,
-                BUTTONS[2],
-                self.device(
-                    "겹친 꺾쇠, 밀면 미는 쪽으로",
-                    "B, 밀면 미는 쪽으로",
-                    "K, 밀면 미는 쪽으로",
-                ),
-            ),
-            (
-                4,
-                BUTTONS[4],
-                self.device("고리와 화살표", "Y", "I / 오른쪽 마우스"),
-            ),
-            (3, BUTTONS[3], self.device("겹친 고리", "RT", "L")),
-        ];
-        for (i, (act, name, how)) in entries.into_iter().enumerate() {
-            let at = vec2(x + (i % 2) as f32 * wide, 124. + (i / 2) as f32 * 58.);
-            let p = at + vec2(24., 0.);
-            draw_circle(p.x, p.y, 23., thin(NIGHT, 0.8 * k));
-            draw_circle_lines(p.x, p.y, 23., 2., thin(BRASS, 0.8 * k));
-            if act == usize::MAX {
-                for d in [-1., 1.] {
-                    line(
-                        p + vec2(d * 15., 0.),
-                        p + vec2(d * 8., -6.),
-                        3.,
-                        thin(WHITE, k),
-                    );
-                    line(
-                        p + vec2(d * 15., 0.),
-                        p + vec2(d * 8., 6.),
-                        3.,
-                        thin(WHITE, k),
-                    );
-                }
-                diamond(p.x, p.y, 4., thin(ICE, k));
-            } else {
-                self.small(act, p, thin(WHITE, k));
+            let lit = self.lit(act);
+            let c = thin(if lit { BRASS } else { PALE }, k);
+            let p = board::small_at(self.width, r, p);
+            let edge = if lit { 3. } else { 1.6 };
+            draw_circle_lines(p.x, p.y, radius * board::SMALL, edge, c);
+            // 이름이 다 안 들어가면 놀이 화면과 같은 그림으로 알린다.
+            if s.names.is_none() {
+                self.small(act, p, board::SMALL, c);
             }
-            self.say(name, at + vec2(62., -11.), 22, thin(CREAM, k), true);
-            self.say(how, at + vec2(62., 14.), 19, thin(ICE, k), false);
         }
-        across(
-            Rect::new(x, 282., wide * 1.8, 1.6),
-            thin(BRASS, 0.8 * k),
-            thin(BRASS, 0.),
-        );
-        for (i, s) in [
-            "점프를 길게 누르면 더 높이 뜹니다",
-            "갈고리를 짧게 누르면 앞으로, 누르고 밀면 미는 쪽으로 나가 점점 내려갑니다",
-            "돌이나 큰 적에 걸면 끌려가고, 작은 적은 끌 수 있습니다. 점프하면 줄을 놓습니다",
-            "잔상을 쓰면 지나간 길을 되감고, 되감는 동안 다치지 않습니다",
-            "적을 공격한 뒤에 쓰면 잔상이 적을 추격해 공격을 세 번까지 반복합니다",
-        ]
-        .iter()
-        .enumerate()
-        {
-            let y = 305. + i as f32 * 29.;
-            diamond(x + 5., y, 4., thin(BRASS, k));
-            self.say(s, vec2(x + 22., y), 21, thin(WHITE, k), false);
+        for pane in s.names.iter().flatten().chain([&s.title]) {
+            for (l, part) in pane.lines(Scroll::default()) {
+                self.line(l, *part, &[], k, 0.);
+            }
         }
     }
-    /// 버튼 그림을 안내의 작은 원에 맞춘다.
-    pub(super) fn small(&self, act: usize, at: Vec2, c: Color) {
+    /// 버튼 그림을 작은 원에 맞춘다.
+    pub(super) fn small(&self, act: usize, at: Vec2, s: f32, c: Color) {
         let gl = unsafe { get_internal_gl() }.quad_gl;
-        let s = 0.62;
         gl.push_model_matrix(
             Mat4::from_translation(at.extend(0.)) * Mat4::from_scale(vec3(s, s, 1.)),
         );
         emblem(act, Vec2::ZERO, c);
         gl.pop_model_matrix();
     }
-    fn warn(&self, k: f32) {
-        let x = self.width * 0.5;
-        let practice = self.practice && self.parent != Title;
-        self.label(
-            if practice {
-                "이 연습 장면만 다시 시작합니다"
-            } else {
-                "이 기기의 탐험 기록이 지워집니다"
-            },
-            vec2(x, 216.),
-            26,
-            thin(if practice { WHITE } else { EMBER }, k),
-            false,
-        );
-        self.label(
-            "조작과 소리 설정은 유지됩니다",
-            vec2(x, 258.),
-            20,
-            thin(ICE, k),
-            false,
-        );
-    }
-    fn results(&self, w: &World) {
-        let x = self.width * 0.5;
-        self.label(
-            if !w.cleared {
-                "공격 예고를 보고 회피해 보세요"
-            } else if self.practice {
-                "무기를 바꾸고 다시 도전하세요"
-            } else if w.route.reward {
-                "관측등을 밝혔습니다"
-            } else {
-                "전망대 왼쪽에 관측등이 남아 있습니다"
-            },
-            vec2(x, 180.),
-            24,
-            WHITE,
-            false,
-        );
-        if !self.practice {
-            let boss = if w.route.boss {
-                "문지기 격파"
-            } else {
-                "선택 과제   /   문지기 격파 남음"
-            };
-            self.label(boss, vec2(x, 132.), 20, BRASS, false);
-            let count = format!(
-                "발견한 방  {} / {}     ·     쓰러진 횟수  {}",
-                w.visited.count_ones(),
-                PLACES.len(),
-                w.route.deaths
-            );
-            self.label(&count, vec2(x, 229.), 21, ICE, false);
-        }
-        self.label("이번에 해 본 기술", vec2(x, 392.), 20, BRASS, true);
-        for (j, n) in SKILLS.iter().enumerate() {
-            let done = w.fight.seen & (1 << (j + 1)) != 0;
-            // 두 줄로 나누고 줄마다 가운데로 모은다.
-            let wide = SKILLS.len().div_ceil(2);
-            let row = wide.min(SKILLS.len() - j / wide * wide);
-            let p = vec2(
-                x + ((j % wide) as f32 - (row - 1) as f32 * 0.5) * 138.,
-                432. + (j / wide) as f32 * 38.,
-            );
-            let c = if done { ICE } else { GRAY };
-            let half = self.measure(n, 20, false).width * 0.5;
-            // 해 본 것은 색뿐 아니라 찬 마름모로도 알린다.
-            draw_poly_lines(p.x - half - 14., p.y, 4, 6., 0., 1.6, c);
-            if done {
-                diamond(p.x - half - 14., p.y, 4., c);
-            }
-            self.label(n, p, 20, c, false);
-        }
+}
+/// 칸 하나의 지금 모습.
+struct Mood {
+    on: bool,
+    heat: f32,
+    danger: bool,
+    first: bool,
+    foot: bool,
+    a: f32,
+    by: Vec2,
+}
+fn tint(tone: Tone) -> Color {
+    match tone {
+        Tone::Cream => CREAM,
+        Tone::White => WHITE,
+        Tone::Pale => PALE,
+        Tone::Faint => thin(PALE, 0.86),
+        Tone::Ice => ICE,
+        Tone::Brass => BRASS,
+        Tone::Ember => EMBER,
+        Tone::Lilac => LILAC,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::{
+        board::tests::{facts, Bench, Tongue, SCREENS},
+        SKILLS,
+    };
     use super::*;
+    /// 16:9에서 한국어로 놓은 칸들.
+    fn rows(page: Page, items: Vec<Item>) -> Vec<Rect> {
+        let f = facts(page, items, SCREENS[0]);
+        let bench = Bench::new(Tongue::Plain);
+        bench
+            .with(|m| board::compose(&f, m))
+            .rows(Default::default())
+    }
+    /// 멈춘 화면의 칸들. 앞의 다섯과 맨 아래의 `foot`개.
+    fn pause(foot: usize) -> Vec<Rect> {
+        let mut all = items(Pause, true, true);
+        all.retain(|i| !i.2);
+        let feet = [
+            (Go::To(Title), "첫 화면", true),
+            (Go::Skip, "안내 마치기", true),
+            (Go::To(Lab), "연습실", true),
+        ];
+        all.extend(&feet[..foot]);
+        rows(Pause, all)
+    }
     /// 실제로 뜨는 화면마다의 칸. 저장이 있고 없음과 터치인지 아닌지를 모두 본다.
     fn every() -> Vec<(Page, Vec<Item>)> {
         let mut all = vec![];
@@ -1444,29 +1422,24 @@ mod tests {
             assert_eq!(SKILLS.get(m as usize - 1), Some(&name(m)), "{m:?}");
         }
     }
+    /// 어떤 말로 바꿔도 칸은 엄지로 누를 만하고 서로 닿지 않는다.
     #[test]
     fn every_row_is_big_enough_for_a_thumb_and_touches_no_other() {
-        // 16:9, 19.5:9, 21:9. 노치가 없을 때와 왼쪽을 가릴 때.
-        for (width, left) in [(960., 54.), (1170., 54.), (1170., 108.), (1260., 120.)] {
-            for (page, items) in every() {
-                let n = items.len();
-                let foot = items.iter().filter(|i| i.2).count();
-                let rows = layout(page, n, foot, left, width);
-                assert_eq!(rows.len(), n, "{page:?}");
+        use super::super::board::tests::{every, Bench, SCREENS, TONGUES};
+        for tongue in TONGUES {
+            let bench = Bench::new(tongue);
+            for f in SCREENS.into_iter().flat_map(every) {
+                let board = bench.with(|m| board::compose(&f, m));
+                let rows = board.rows(Default::default());
+                let page = f.page;
+                assert_eq!(rows.len(), f.items.len(), "{page:?}");
                 for (i, r) in rows.iter().enumerate() {
-                    assert!(r.x >= left.min(width * 0.5 - 330.), "{page:?} {i}");
-                    assert!(
-                        r.right() <= width - 54. && r.bottom() <= 516.,
-                        "{page:?} {i} {r:?}"
-                    );
                     // 폰 높이 375pt에서 41pt.
-                    assert!(
-                        r.h * 375. / 540. >= 41. && r.w >= 150.,
-                        "{page:?} {i} {r:?}"
-                    );
+                    let big = r.h * 375. / 540. >= 41. && r.w >= 149.9;
+                    assert!(big, "{tongue:?} {page:?} {i} {r:?}");
                     for q in &rows[i + 1..] {
                         let hit = r.intersect(*q).is_some_and(|c| c.w > 0.5 && c.h > 0.5);
-                        assert!(!hit, "{page:?} {i} {r:?} {q:?}");
+                        assert!(!hit, "{tongue:?} {page:?} {i} {r:?} {q:?}");
                     }
                 }
             }
@@ -1526,7 +1499,11 @@ mod tests {
             (Pause, Settings),
             (Settings, Pause),
         ] {
-            let (from, to) = (dusk(a, b, false, 54., 960.), veil(b, false, 54., 960.));
+            let wide = if b == Settings { 560. } else { 330. };
+            let (from, to) = (
+                dusk(a, b, false, 54., 960.),
+                veil(b, false, 54., wide, 960.),
+            );
             for k in [0., 0.3, 0.7, 1.] {
                 let v = from.mix(to, k);
                 assert!(v.near >= 0.93 && v.far >= from.far.min(to.far) - 1e-6);
@@ -1538,8 +1515,8 @@ mod tests {
     #[test]
     fn a_double_tap_never_reaches_the_next_screen() {
         // 조작 안내와 지도의 돌아가기는 일시정지의 첫 화면과 겹친다.
-        let back = layout(Guide, 1, 0, 54., 960.)[0];
-        let home = layout(Pause, 6, 1, 54., 960.)[5];
+        let back = rows(Guide, vec![(Go::Back, "돌아가기", false)])[0];
+        let home = pause(1)[5];
         let both = back.intersect(home).expect("겹치는 자리").center();
         let tapped = |t| Some((Guide, both, t));
         assert!(doubled(tapped(0.), Pause, both + vec2(12., 9.)));
@@ -1553,14 +1530,14 @@ mod tests {
     #[test]
     fn rare_rows_keep_away_from_the_rows_used_most() {
         for foot in [1, 2] {
-            let rows = layout(Pause, 5 + foot, foot, 54., 960.);
+            let rows = pause(foot);
             assert!(rows[5].y - rows[4].bottom() >= 18.);
             assert!(foot == 1 || rows[6].x - rows[5].right() >= 12.);
         }
     }
     #[test]
     fn steps_follow_what_is_on_the_screen() {
-        let pause = layout(Pause, 8, 3, 54., 960.);
+        let pause = pause(3);
         assert_eq!(step(&pause, 0, 0, 1), 1);
         // 끝에서 돌면 맨 아래 왼쪽부터.
         assert_eq!(step(&pause, 0, 0, -1), 5);
@@ -1571,12 +1548,15 @@ mod tests {
         assert_eq!(step(&pause, 7, 0, 1), 0);
         // 옆에 아무것도 없으면 그 자리.
         assert_eq!(step(&pause, 2, 1, 0), 2);
-        let lab = layout(Lab, 12, 0, 54., 960.);
+        let twelve = [
+            "가", "나", "다", "라", "마", "바", "사", "아", "검", "창", "공", "방",
+        ];
+        let lab = rows(Lab, twelve.map(|s| (Go::Back, s, false)).into());
         assert_eq!(step(&lab, 2, 0, 1), 5);
         assert_eq!(step(&lab, 8, 0, 1), 11);
         assert_eq!(step(&lab, 10, 0, 1), 1);
         assert_eq!(step(&lab, 5, 1, 0), 3);
-        let ask = layout(Confirm, 2, 0, 54., 960.);
+        let ask = rows(Confirm, items(Confirm, true, true));
         assert_eq!(step(&ask, 0, 1, 0), 1);
         assert_eq!(step(&ask, 0, 0, 1), 0);
         assert_eq!(step(&[], 0, 0, 1), 0);
