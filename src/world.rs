@@ -48,7 +48,7 @@ impl World {
         if let Some(x) = spec.start {
             player.body.x = x;
         }
-        Self {
+        let mut w = Self {
             line: crate::hook::Stage::street(),
             route: crate::route::Route::new(spec.room),
             visited: if scene == Scene::Explore {
@@ -69,7 +69,11 @@ impl World {
             weapon: Default::default(),
             fight: Default::default(),
             training: scene == Scene::Training,
+        };
+        if spec.room.open() {
+            w.enter(spec.room, 0.);
         }
+        w
     }
     /// 쓰러지는 한 틱. 다 쓰러졌으면 거짓. 규칙의 몸은 맞은 자리에 멈추고, 날아가 눕는 몸은 그림이 움직인다.
     /// 줄과 쥔 적은 놓고, 적과 탄은 멈추지 않는다. 문과 종은 살아 있는 몸을 기다린다.
@@ -174,11 +178,11 @@ impl World {
             && self.player.grounded
             && self.player.dash == 0
             && !a.dodge
-            && self.route.ledge().is_some_and(|s| {
+            && (self.route.ledge().is_some_and(|s| {
                 self.player.body.bottom() == s.y
                     && self.player.body.right() > s.x
                     && self.player.body.x < s.right()
-            })
+            }) || self.route.ground(&self.line.map).thin(&self.player.body))
         {
             self.player.drop_through();
             a.jump = false;
@@ -190,7 +194,7 @@ impl World {
         self.grip(&mut a);
         self.chase(&mut a, t);
         let before = self.player.body.bottom();
-        self.player.tick(a, t, self.route.solids());
+        self.player.tick(a, t, self.route.ground(&self.line.map));
         self.turn_to_foe(t);
         if self.route.active() {
             self.surface(t, before);

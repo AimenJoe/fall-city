@@ -3,7 +3,7 @@ use crate::{
     collision::Aabb,
     player::Player,
     tuning::{Tuning, RETURN_GUARD, REWIND},
-    world::{Event, World, TERRAIN},
+    world::{Event, World},
 };
 use macroquad::math::vec2;
 use std::collections::VecDeque;
@@ -138,7 +138,7 @@ impl World {
             return;
         };
         let p = &mut self.player;
-        if p.dash > 0 || TERRAIN.iter().any(|r| r.overlaps(old.body)) {
+        if p.dash > 0 || !self.route.ground(&self.line.map).clear(&old.body) {
             return;
         }
         p.cancel();
