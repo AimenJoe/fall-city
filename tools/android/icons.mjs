@@ -1,0 +1,13 @@
+import {execFileSync} from 'node:child_process';
+import {mkdirSync, writeFileSync} from 'node:fs';
+const sleep = ms => new Promise(d => setTimeout(d, ms));
+const adb = (...a) => execFileSync('adb', a, {maxBuffer: 1 << 28});
+const sh = l => { try { return adb('shell', l).toString().trim(); } catch (e) { return 'ERR'; } };
+mkdirSync('shots', {recursive: true});
+adb('install', '-g', 'dev/fall-city-dev.apk'); adb('install', '-g', 'dev/fall-city-dev-web.apk'); await sleep(4000);
+const snap = n => writeFileSync(`shots/${n}.png`, adb('exec-out', 'screencap', '-p'));
+sh('input keyevent 3'); await sleep(3000);
+sh('input swipe 360 1100 360 200 300'); await sleep(4000); snap('drawer1');
+sh('input swipe 360 1000 360 300 400'); await sleep(2500); snap('drawer2');
+sh('uiautomator dump /sdcard/u.xml'); console.log('NAMES', (sh('cat /sdcard/u.xml').match(/text="[^"]+"/g) || []).join(' '));
+process.exit(0);
