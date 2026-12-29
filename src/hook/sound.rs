@@ -66,9 +66,11 @@ const BELL: usize = 12;
 const READY: usize = 13;
 const TELL: usize = 14;
 const MISS: usize = 15;
-const RETURN: usize = 16;
-const PIERCE: usize = 17;
-const CLEAN: usize = 18;
+const GLINT: usize = 16;
+const DREAD: usize = 17;
+const RETURN: usize = 18;
+const PIERCE: usize = 19;
+const CLEAN: usize = 20;
 fn make(i: usize) -> Vec<u8> {
     let mut n = Noise(i as u32 * 977 + 5, 0.);
     match i {
@@ -141,6 +143,14 @@ fn make(i: usize) -> Vec<u8> {
         MISS => wav(0.13, |t, k| {
             (sweep(t, 300., 150., 0.12) * 0.5 + n.soft(0.25) * 0.5) * (1. - k).powi(2) * 0.6
         }),
+        // 별이 번쩍이는 높고 맑은 한 번. 쳐냈을 때의 쇳소리보다 짧고 얇다.
+        GLINT => wav(0.16, |t, _| {
+            ((t * TAU * 2637.).sin() * 0.5 + (t * TAU * 3951.).sin() * 0.3) * (-t * 26.).exp()
+        }),
+        // 막지 못하는 공격의 낮은 심장 소리.
+        DREAD => wav(0.2, |t, _| {
+            sweep(t, 118., 62., 0.12) * (-t * 15.).exp() * 0.95 + n.soft(0.08) * (-t * 30.).exp()
+        }),
         // 방망이로 받아친 듯 딱 끊기는 나무 소리에 낮은 울림.
         RETURN => wav(0.26, |t, _| {
             (t * TAU * 620.).sin() * (-t * 70.).exp() * 0.7
@@ -206,6 +216,8 @@ impl Sounds {
             Event::Bell(_) => (BELL, 0.9),
             Event::Tell(_) => (TELL, 0.5),
             Event::Miss(_) => (MISS, 0.5),
+            Event::Glint(_) => (GLINT, 0.6),
+            Event::Dread(_) => (DREAD, 0.9),
             Event::Feat(..) | Event::Wake(_) | Event::Win => return,
         };
         self.sound(one);

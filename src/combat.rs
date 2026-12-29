@@ -3,7 +3,8 @@ use crate::{
     collision::Aabb,
     enemy::{Enemy, Kind, Pattern, Phase},
     input::Actions,
-    tuning::{Tuning, AIR_HITS, AIR_POP, FLAP, SPRING},
+    player::{Evade, Player},
+    tuning::{Tuning, AIR_HITS, AIR_POP, BRUSH, CLASH, DAZE, FLAP, SPRING},
     world::{Event, World},
 };
 use macroquad::math::vec2;
@@ -85,8 +86,7 @@ impl Enemy {
         self.kind.spec().light || self.loose
     }
     fn stagger(&mut self) {
-        self.phase = Phase::Stagger;
-        self.age = 0;
+        self.stun(crate::enemy::FLINCH);
         self.vx = 0.;
         self.motion = Motion::Free;
     }
@@ -100,6 +100,11 @@ impl Enemy {
     pub fn flung(&self) -> bool {
         matches!(self.motion, Motion::Thrown | Motion::Spike)
     }
+}
+/// 마주 보는 적인가. 덮치는 적은 이미 머리 위에 있어서, 날아온 쪽을 보고 있으면 된다.
+fn faces(p: &Player, e: &Enemy) -> bool {
+    (e.body.mid() - p.body.mid()) * p.face > 0.
+        || e.pattern == Pattern::Leap && e.face * p.face < 0.
 }
 impl World {
     pub fn holding(&self) -> bool {
@@ -349,6 +354,87 @@ impl World {
             p.face = side.signum();
         }
     }
+    /// 스틱 없이 피할 때 등 뒤의 적만 때리려 하면, 그 적을 보며 물러난다.
+    pub(crate) fn watch_threat(&mut self, a: &Actions) {
+        let p = &mut self.player;
+        let foes = || self.enemies.iter().filter(|e| e.hp > 0);
+        let level = |e: &Enemy| e.body.y < p.body.bottom() && e.body.bottom() > p.body.y;
+        let side = |e: &Enemy| (e.body.mid() - p.body.mid()) * p.face;
+        // 파고들 때는 누구 앞에서든, 쳐내려 할 때는 곧 칠 적 앞에서만 멈춘다.
+        let brace = p.brace;
+        let stops = |e: &&Enemy| {
+            brace == 0
+                || e.parries()
+                    && match e.phase {
+                        Phase::Tell => e.tell_ticks().saturating_sub(e.age) < brace,
+                        _ => !e.contacted,
+                    }
+        };
+        p.leash = foes()
+            .filter(|e| level(e) && side(e) > 0.)
+            .filter(stops)
+            .map(|e| (side(e) - (e.body.w + p.body.w) * 0.5 - 12.).max(0.))
+            .fold(f32::INFINITY, f32::min);
+        // 덩치 큰 적의 공격이 아직 남았으면 그 속으로 파고들지 않는다.
+        p.wary = (p.slips() || p.evade == Evade::Lunge && p.dash > 0)
+            && foes().any(|e| {
+                e.kind == Kind::Boss
+                    && level(e)
+                    && side(e) > 0.
+                    && e.striking(p.body, self.route.ground(&self.line.map))
+            });
+        // 위에서 덮치는 적은 그 자리에 서서 받는다.
+        let falls = |e: &Enemy| {
+            let me = p.body;
+            e.pattern == Pattern::Leap
+                && faces(p, e)
+                && e.due(me, brace, self.route.ground(&self.line.map))
+                    .is_some()
+        };
+        if brace > 0 && foes().any(falls) {
+            p.leash = 0.;
+        }
+        if a.axis.abs() > 0.01 || !p.evades(a) {
+            return;
+        }
+        let near = Aabb::new(p.body.x - 30., p.body.y, p.body.w + 60., p.body.h);
+        let (mut ahead, mut behind) = (false, false);
+        for e in foes().filter(|e| e.motion == Motion::Free) {
+            if e.telegraph()
+                .or(e.danger())
+                .is_some_and(|r| r.overlaps(near))
+            {
+                ahead |= side(e) >= 0.;
+                behind |= side(e) < 0.;
+            }
+        }
+        if behind && !ahead {
+            p.face = -p.face;
+        }
+    }
+    /// 피하며 지나친 적은 돌아서서 파고들며 벤다. 스틱을 아직 밀고 있어도 허공을 베지 않는다.
+    pub(crate) fn turn_back(&mut self, t: Tuning) {
+        let p = &mut self.player;
+        if !p.slips() || p.aim != 0 || !matches!(p.evade, Evade::Ahead | Evade::Carry) {
+            return;
+        }
+        let near = |sign: f32, reach: f32| {
+            self.enemies.iter().any(|e| {
+                let gap = (e.body.mid() - p.body.mid()) * p.face * sign;
+                e.hp > 0
+                    && e.motion == Motion::Free
+                    && e.body.y < p.body.bottom()
+                    && e.body.bottom() > p.body.y
+                    && gap > 0.
+                    && gap < reach + (e.body.w + p.body.w) * 0.5
+            })
+        };
+        if near(-1., t.reach + t.lunge) && !near(1., t.reach) {
+            p.face = -p.face;
+            p.lunge(t);
+        }
+        p.slip = 0;
+    }
     pub fn resolve_combat(&mut self, t: Tuning) {
         let ground = self.route.ground(&self.line.map);
         let (left, right) = ground.span();
@@ -365,17 +451,26 @@ impl World {
             50.,
             p.body.h + 8.,
         );
-        if parry {
+        // 앞으로 피하며 쳐내거나, 막 휘두른 검으로 맞부딪친다.
+        let deflect = p.brace > 0;
+        if parry || deflect {
             for e in &mut self.enemies {
                 if e.hp > 0
                     && !e.contacted
-                    && e.pattern != Pattern::Slam
-                    && (e.body.mid() - p.body.mid()) * p.face > 0.
+                    && e.parries()
+                    && faces(p, e)
                     && e.danger().is_some_and(|d| d.overlaps(guard))
                 {
                     e.stagger();
+                    e.stun(if deflect { DAZE } else { CLASH });
+                    if deflect {
+                        p.deflected();
+                    }
                     self.events.push(Event::Parry);
-                    self.freeze = self.freeze.max(5);
+                    let mid = |b: Aabb| vec2(b.mid(), b.y + b.h * 0.4);
+                    let at = (mid(e.body) + mid(p.body)) * 0.5;
+                    self.line.events.push(crate::hook::Event::Clang(at));
+                    self.freeze = self.freeze.max(if deflect { 6 } else { 9 });
                     self.fight.show(Move::Parry, e.body);
                 }
             }
@@ -401,6 +496,9 @@ impl World {
                     p.chain == 3,
                 ));
                 self.freeze = self.freeze.max(t.hitstop);
+                if p.evade == Evade::Lunge && p.dash > 0 {
+                    (p.dash, p.vx) = (0, p.face * 2.);
+                }
                 if self.weapon == Weapon::Hammer {
                     e.hp = e.hp.saturating_sub(1);
                 }
@@ -456,6 +554,14 @@ impl World {
             }
         }
         for enemy in &mut self.enemies {
+            // 피하는 몸을 스친 공격은 그것으로 끝난다. 물러난 몸을 돌진이 마저 따라와도 맞지 않는다.
+            let brush = Aabb::new(p.body.x - BRUSH, p.body.y, p.body.w + BRUSH * 2., p.body.h);
+            // 아직 쳐낼 수 있는 공격은 끝까지 기다린다.
+            let waits = p.brace > 0 && enemy.parries() && faces(p, enemy);
+            if p.slides(t) && !waits && enemy.danger().is_some_and(|d| d.overlaps(brush)) {
+                enemy.contacted = true;
+                enemy.slipped |= p.cornered;
+            }
             if enemy.hp > 0
                 && !enemy.contacted
                 && enemy.danger().is_some_and(|d| d.overlaps(p.body))
@@ -469,12 +575,19 @@ impl World {
         self.projectiles.retain_mut(|shot| {
             shot.body.x += shot.vx;
             shot.life = shot.life.saturating_sub(1);
-            if !shot.reflected && parry && shot.vx * p.face < 0. && shot.body.overlaps(guard) {
+            if !shot.reflected
+                && (parry || deflect)
+                && shot.vx * p.face < 0.
+                && shot.body.overlaps(guard)
+            {
                 shot.reflected = true;
                 shot.vx *= -1.5;
                 self.fight.show(Move::Reflect, shot.body);
                 self.events.push(Event::Parry);
                 self.freeze = self.freeze.max(4);
+                if deflect {
+                    p.deflected();
+                }
             }
             if shot.reflected {
                 if let Some(e) = self

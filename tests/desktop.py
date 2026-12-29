@@ -57,7 +57,7 @@ with sync_playwright() as p,picture('desktop') as watch:
     page.keyboard.up("a");page.keyboard.up("Space")
     wait("fallCityState.y===432")
     press("r");wait("fallCityState.x===140&&fallCityState.grounded")
-    press("k");wait("fallCityState.x>190");wait("fallCityState.dash===0")
+    press("k");wait("fallCityState.x<80");wait("fallCityState.dash===0")
     print("jump and dash",state())
     press("ArrowUp");assert state()["windup"]==5;press("]");wait("fallCityState.windup===6")
     print("immediate tuning",state())

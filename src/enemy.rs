@@ -121,6 +121,8 @@ impl Pattern {
         }
     }
 }
+/// 맞고 움찔하는 틱.
+pub const FLINCH: u8 = 12;
 #[derive(Clone)]
 pub struct Enemy {
     pub kind: Kind,
@@ -142,6 +144,10 @@ pub struct Enemy {
     /// 딱 맞춰 되날린 몸. 부딪히면 이 몸도 부딪힌 적도 한 대 더 맞는다.
     pub bowl: bool,
     pub contacted: bool,
+    /// 비틀거리는 틱.
+    pub daze: u8,
+    /// 벽에 몰린 몸이 피해 냈다. 두 번 휘두르는 공격의 둘째도 닿지 않는다.
+    pub slipped: bool,
     pub target: f32,
     pub vx: f32,
     pub vy: f32,
@@ -175,6 +181,8 @@ impl Enemy {
             pierced: false,
             bowl: false,
             contacted: false,
+            daze: FLINCH,
+            slipped: false,
             target: x,
             vx: 0.,
             vy: 0.,
@@ -207,14 +215,51 @@ impl Enemy {
     pub fn damage(&mut self) -> bool {
         self.hp -= 1;
         if self.kind.spec().flinches && self.phase != Phase::Attack {
-            self.enter(Phase::Stagger);
+            self.stun(FLINCH);
         }
         true
+    }
+    /// `n`틱 비틀거린다. 이미 더 오래 비틀거리는 중이면 맞아도 먼저 깨지 않는다.
+    pub(crate) fn stun(&mut self, n: u8) {
+        let left = match self.phase {
+            Phase::Stagger => self.daze.saturating_sub(self.age),
+            _ => 0,
+        };
+        self.enter(Phase::Stagger);
+        self.daze = n.max(left);
+    }
+    /// 쳐낼 수 있는 공격을 하는 중인가. 위에서 찍는 것은 피해야 한다.
+    pub fn parries(&self) -> bool {
+        !matches!(self.pattern, Pattern::Slam | Pattern::Shot)
+            && matches!(self.phase, Phase::Tell | Phase::Attack)
+    }
+    /// `me`가 그대로 있으면 이 공격이 몇 틱 뒤에 닿는가. 이번 틱이면 0이고, `max` 안에 닿지 않으면 없다.
+    pub fn due(&self, me: Aabb, max: u8, ground: &dyn Ground) -> Option<u8> {
+        if self.hp == 0 || !matches!(self.phase, Phase::Tell | Phase::Attack) || self.contacted {
+            return None;
+        }
+        let mut e = self.clone();
+        (0..=max).find(|_| {
+            let hit = e.danger().is_some_and(|d| d.overlaps(me));
+            e.tick(me, ground);
+            hit
+        })
+    }
+    /// 예고 중이거나, 이번 공격에 맞을 틱이 남았는가. 헛치고 난 뒤의 빈틈은 아니다.
+    pub fn striking(&self, me: Aabb, ground: &dyn Ground) -> bool {
+        let mut e = self.clone();
+        self.phase == Phase::Tell
+            || (0..=self.attack_ticks()).any(|_| {
+                let left = e.phase == Phase::Attack && e.danger().is_some();
+                e.tick(me, ground);
+                left
+            })
     }
     fn enter(&mut self, p: Phase) {
         self.phase = p;
         self.age = 0;
         self.contacted = false;
+        self.slipped = false;
     }
     fn choose_pattern(&mut self) {
         self.pattern = match self.kind {
@@ -277,6 +322,10 @@ impl Enemy {
             _ => None,
         }
     }
+    /// 뛰어올라 찍을 자리.
+    pub fn landing(&self) -> Aabb {
+        Aabb::new(self.target - 84., self.floor - 22., 168., 22.)
+    }
     pub fn telegraph(&self) -> Option<Aabb> {
         if self.phase != Phase::Tell {
             return None;
@@ -295,7 +344,7 @@ impl Enemy {
                 self.body.h,
             ),
             Pattern::Leap => Aabb::new(self.target - 45., self.floor - 32., 90., 32.),
-            Pattern::Slam => Aabb::new(self.target - 84., self.floor - 22., 168., 22.),
+            Pattern::Slam => self.landing(),
             Pattern::Shot => Aabb::new(
                 if self.face > 0. {
                     self.body.mid()
@@ -383,7 +432,7 @@ impl Enemy {
                     self.vy = 15.;
                 }
                 if self.pattern == Pattern::Double && self.age == 17 {
-                    self.contacted = false;
+                    self.contacted = self.slipped;
                 }
                 if self.age >= self.attack_ticks() {
                     self.enter(Phase::Recover);
@@ -398,7 +447,7 @@ impl Enemy {
             }
             Phase::Stagger => {
                 self.vx = 0.;
-                if self.age >= 12 {
+                if self.age >= self.daze {
                     self.enter(Phase::Approach);
                 }
             }

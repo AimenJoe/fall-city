@@ -76,6 +76,10 @@ pub enum Event {
     Throw(Vec2),
     Hurt(Vec2),
     Tell(Vec2),
+    /// 지금 쳐내라는 별이 번쩍였다.
+    Glint(Vec2),
+    /// 쳐내지 못하는 공격을 준비하며 테가 뛰었다.
+    Dread(Vec2),
     Slam(Vec2),
     Smash(Vec2),
     Burst(Vec2, bool),

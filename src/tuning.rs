@@ -19,6 +19,15 @@ pub struct Tuning {
     pub dash_invul: u8,
     pub dash_cooldown: u8,
     pub dash_speed: f32,
+    /// 뒤로 물러나는 회피의 틱과 첫 틱의 빠르기. 남은 틱만큼 느려져 스스로 멈춘다.
+    pub back_ticks: u8,
+    pub back_speed: f32,
+    /// 물러난 뒤 되받아 파고드는 거리. 무거운 무기는 같은 거리를 천천히 간다.
+    pub lunge: f32,
+    /// 물러나기를 누른 뒤 이만큼 안에 베면 되받아친다. 두 번 휘두르는 공격이 다 끝날 때까지 간다.
+    pub riposte: u8,
+    /// 지나친 적은 이만큼 안에 베면 돌아서서 되받아친다.
+    pub turnabout: u8,
     pub reach: f32,
     /// 종을 친 뒤 잔상 문이 열려 있는 틱. 바꾸면 docs/decisions/0008과 route의 시험도 다시 본다.
     pub gate: u8,
@@ -42,9 +51,14 @@ impl Default for Tuning {
             recovery: 10,
             hitstop: 3,
             dash_ticks: 11,
-            dash_invul: 6,
+            dash_invul: 10,
             dash_cooldown: 30,
             dash_speed: 12.0,
+            back_ticks: 10,
+            back_speed: 19.0,
+            lunge: 108.0,
+            riposte: 40,
+            turnabout: 24,
             reach: 52.0,
             gate: 40,
         }
@@ -53,7 +67,7 @@ impl Default for Tuning {
 #[cfg(feature = "dev")]
 impl Tuning {
     pub fn export(&self) -> String {
-        format!("jump_buffer={}\nvariable={}\nlaunch={}\ncamera={}\nspeed={:.2}\naccel={:.2}\ngravity={:.2}\njump={:.2}\ncut_jump={:.2}\ncoyote={}\nbuffer={}\nwindup={}\nactive={}\nrecovery={}\nhitstop={}\ndash_ticks={}\ndash_invul={}\ndash_cooldown={}\ndash_speed={:.2}\nreach={:.2}\ngate={}\n", self.jump_buffer,self.variable,self.launch,self.camera,self.speed,self.accel,self.gravity,self.jump,self.cut_jump,self.coyote,self.buffer,self.windup,self.active,self.recovery,self.hitstop,self.dash_ticks,self.dash_invul,self.dash_cooldown,self.dash_speed,self.reach,self.gate)
+        format!("jump_buffer={}\nvariable={}\nlaunch={}\ncamera={}\nspeed={:.2}\naccel={:.2}\ngravity={:.2}\njump={:.2}\ncut_jump={:.2}\ncoyote={}\nbuffer={}\nwindup={}\nactive={}\nrecovery={}\nhitstop={}\ndash_ticks={}\ndash_invul={}\ndash_cooldown={}\ndash_speed={:.2}\nback_ticks={}\nback_speed={:.2}\nlunge={:.2}\nriposte={}\nturnabout={}\nreach={:.2}\ngate={}\n", self.jump_buffer,self.variable,self.launch,self.camera,self.speed,self.accel,self.gravity,self.jump,self.cut_jump,self.coyote,self.buffer,self.windup,self.active,self.recovery,self.hitstop,self.dash_ticks,self.dash_invul,self.dash_cooldown,self.dash_speed,self.back_ticks,self.back_speed,self.lunge,self.riposte,self.turnabout,self.reach,self.gate)
     }
 }
 
@@ -62,6 +76,20 @@ pub const REWIND: u8 = 20;
 /// 돌아온 뒤에도 이 틱 동안은 맞지 않는다. 적 한가운데로 돌아와도 한 번은 피할 수 있다.
 pub const RETURN_GUARD: u8 = 18;
 
+/// 앞으로 피하며 쳐낼 수 있는 틱. 이보다 일찍 누르면 그냥 지나친다.
+pub const DEFLECT: u8 = 14;
+/// 앞서 누른 회피에서 이만큼 지나지 않아 또 누르면, 쳐낼 수 있는 틱이 `HASTY`로 준다.
+pub const PATIENCE: u8 = 45;
+pub const HASTY: u8 = 3;
+/// 쳐내면 적이 이만큼 비틀거린다. 검으로 맞부딪치면 때가 더 짧은 대신 더 오래 비틀거린다.
+pub const DAZE: u8 = 40;
+pub const CLASH: u8 = 66;
+/// 쳐낸 바로 뒤에 맞지 않는 틱.
+pub const DEFLECT_GUARD: u8 = 14;
+/// 닿기 이만큼 앞에서 쳐낼 때를 알리는 별이 번쩍인다.
+pub const GLINT: u8 = 28;
+/// 회피하는 몸의 양옆으로 이만큼까지 온 공격은 스친 것으로 친다.
+pub const BRUSH: f32 = 48.;
 /// 띄운 적은 공중에서 이만큼 벤다. 마지막 한 대가 날려 버린다.
 pub const AIR_HITS: u8 = 3;
 /// 공중에서 벨 때마다 나와 적이 함께 이만큼 떠오른다. 둘의 중력이 같아서 높이가 어긋나지 않는다.
