@@ -27,6 +27,9 @@ mod sfx;
 mod shade;
 #[cfg(target_arch = "wasm32")]
 mod telemetry;
+/// 아직 화면이 쓰지 않는다. 화면을 옮길 때 시험 밖으로 나온다(0023).
+#[cfg(test)]
+mod text;
 mod tuning;
 mod view;
 mod way;
