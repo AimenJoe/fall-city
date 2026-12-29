@@ -408,17 +408,7 @@ async fn main() {
             if world.route.active() {
                 scene(&world, t, alpha);
             }
-            for x in (0..960).step_by(40) {
-                draw_line(
-                    x as f32,
-                    197.,
-                    x as f32 + 40.,
-                    197.,
-                    4.,
-                    Color::from_rgba(12, 28, 44, 220),
-                );
-                draw_circle(x as f32 + 20., 197., 3., GOLD);
-            }
+            hook.show.cable(&world.line, alpha);
             for (i, e) in world.seen_enemies(alpha).iter().enumerate() {
                 if e.hp == 0 {
                     // 쓰러지는 몸은 규칙이 지운 뒤에도 마저 쓰러진다.

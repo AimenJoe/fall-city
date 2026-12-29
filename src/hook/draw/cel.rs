@@ -34,7 +34,7 @@ pub(super) enum Hold {
 pub(super) const CORE: Vec2 = vec2(0., -31.);
 /// 그림 속 왼주먹. 매달릴 때는 축에서, 나머지는 발에서 잰다.
 const FIST: Vec2 = vec2(3., -51.);
-const REACH: Vec2 = vec2(25., -47.);
+pub(super) const REACH: Vec2 = vec2(25., -47.);
 /// 머리 위의 주먹이 앞으로 내려오는 동안의 두 칸과 그 왼주먹. 올라갈 때는 거꾸로 쓴다.
 const LOWER: [(usize, Vec2); 2] = [(187, vec2(17., -67.)), (188, vec2(21., -55.))];
 /// 공중에서 도는 두 칸에서 줄을 쥔 손. 앞을 보는 칸에서는 줄이 배 앞을 지난다.
@@ -50,6 +50,8 @@ const FREE: [[f32; 2]; 17] = [
 ];
 /// 등에 줄이 감기는 자리.
 const SPOOL: Vec2 = vec2(-11., -42.);
+/// 겨누는 동안 남은 줄이 걸린 허리. 몸에 가린다.
+const BELT: Vec2 = vec2(1., -34.);
 
 fn line(s: &Stage) -> Option<Vec2> {
     let tip = match s.rope {
@@ -414,6 +416,18 @@ impl Footing {
         if s.freeze == 0 {
             self.pass(s);
         }
+    }
+    /// 줄을 쥐지 않았는가.
+    pub(super) fn free(&self) -> bool {
+        self.kept.is_none()
+    }
+    /// 겨누던 손은 앞이나 머리 앞에 있다. 던지며 머리 위로 뻗을 때 그 손에서 이어 간다.
+    pub(super) fn readied(&mut self, high: bool, face: f32) {
+        (self.last, self.arm) = if high {
+            (Some((Hold::Hang, face)), Some(1))
+        } else {
+            (Some((Hold::Reach, face)), None)
+        };
     }
     /// 두 자세 사이를 잇는다. 규칙의 움직임은 첫 틱부터 그대로고 그림만 두 틱 뒤따른다.
     fn pass(&mut self, s: &Stage) {
@@ -1091,6 +1105,20 @@ impl Body {
     }
 }
 
+/// 그 칸에서 손과 검끝을 잇는 각도. 보는 쪽이 앞이다.
+pub(super) fn blade(cell: usize) -> f32 {
+    let [x, y, u, v] = cel_map::GRIP[cell];
+    f32::from(v - y).atan2(f32::from(u - x))
+}
+/// 지금 그린 무기의 각도와 몸짓의 칸. 베는 그림이면 칸이 없다.
+pub(super) fn wielded(s: &Stage, pose: &Pose) -> (f32, Option<usize>) {
+    let i = Imprint::new(s, pose);
+    let (hand, tip) = i.anchors();
+    let d = (tip - hand) * vec2(i.face, 1.);
+    let cell = (i.frame.sheet == Sheet::Moves).then_some(i.frame.cell);
+    (d.y.atan2(d.x), cell)
+}
+
 /// 검이 몸 앞에 있는 칸. 달리는 칸에서는 늘 뒤에 있다.
 fn front(cell: usize) -> bool {
     matches!(
@@ -1121,6 +1149,38 @@ fn kind(cell: usize) -> u8 {
         175..=182 => 16,
         _ => 17,
     }
+}
+
+/// 고리를 든 손.
+pub(super) struct Spot {
+    pub at: Vec2,
+    /// 줄을 쥔 손이 아니라 검을 쥔 손인가.
+    pub other: bool,
+}
+/// 이 자세에서 고리를 들 손과, 남은 줄이 걸린 허리. 고리를 들 칸이 아니면 손은 없다.
+pub(super) fn lead(s: &Stage, pose: &Pose) -> (Option<Spot>, Vec2) {
+    let f = Frame::of(s, pose);
+    let place = |at: Vec2| {
+        let at = pose.foot + at * vec2(pose.face, 1.) * pose.stretch;
+        pose.pivot + Vec2::from_angle(f.swing).rotate(at - pose.pivot)
+    };
+    let fist = match f.cell {
+        _ if f.sheet != Sheet::Moves => None,
+        32..=37 | 100..=116 => Some(REACH),
+        187 => Some(LOWER[0].1),
+        188 => Some(LOWER[1].1),
+        // 공중에서 돌아서는 동안에도 고리를 놓지 않는다.
+        197 => Some(ABOUT[0]),
+        198 => Some(ABOUT[1]),
+        _ => None,
+    };
+    let spot = match fist {
+        Some(at) => Some((place(at), false)),
+        None => (f.sheet == Sheet::Moves && f.cell == 150)
+            .then(|| (Imprint::new(s, pose).anchors().0, true)),
+    };
+    let spot = spot.map(|(at, other)| Spot { at, other });
+    (spot, place(BELT))
 }
 
 /// 목도리가 매달린 자리와 윗몸의 기울기.
