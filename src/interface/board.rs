@@ -71,6 +71,7 @@ pub(super) enum Mark {
     Here,
     Rung,
     Left,
+    Next,
     Home,
     Gate,
     Been,
@@ -100,12 +101,14 @@ pub(super) struct News {
     pub rung: u32,
     /// 종의 자리(칸).
     pub bells: Vec<Vec2>,
+    /// 화살표가 가리키는, 아직 안 울린 종.
+    pub next: Option<usize>,
     /// 이름을 아는 동네.
     pub towns: [bool; 6],
 }
 impl News {
-    /// `reach`는 도시에서 가 볼 수 있는 칸의 수, `towns`는 이름을 아는 동네다.
-    pub fn of(w: &World, reach: u32, towns: [bool; 6], t: &Words) -> Self {
+    pub fn of(w: &World, town: &town::Town, t: &Words) -> Self {
+        let (reach, towns) = town.known();
         let r = &w.route;
         let here = PLACES.iter().position(|p| *p == r.room);
         let mut seen = [false; PLACES.len()];
@@ -130,6 +133,8 @@ impl News {
             share: (r.trail.count() as f32 / reach as f32 * 100.).round() as u32,
             rung: r.rang.count_ones(),
             bells: w.line.bells.iter().map(|b| b.at / TILE).collect(),
+            next: (0..w.line.bells.len())
+                .find(|&i| r.rang & (1 << i) == 0 && town.next == Some(w.line.bells[i].at)),
             towns,
         }
     }
@@ -794,16 +799,20 @@ fn legend(f: &Facts, m: &Loom, listed: &[usize], top: f32, low: f32) -> (Pane<Pa
         (Mark::Here, t.here.to_string()),
         (Mark::Rung, fill(t.rung, &[&n.rung, &n.bells.len()])),
         (Mark::Left, t.left.into()),
+        (Mark::Next, t.next.into()),
         (Mark::Home, t.home.into()),
         (Mark::Gate, t.gate.into()),
         (Mark::Been, fill(t.been, &[&n.share])),
     ];
+    all.retain(|(mark, _)| *mark != Mark::Next || n.next.is_some());
     let names = listed.iter().map(|&i| t.towns[i].to_string());
     all.extend(names.map(|s| (Mark::Number, s)));
     let first = all.len() - listed.len();
     let kids = all.into_iter().enumerate().map(|(i, (mark, s))| {
         let icon = match mark {
             Mark::Number => numbered(i - first),
+            // 고리가 글에 닿지 않게.
+            Mark::Home | Mark::Next => spot(32., 20., Part::Mark(mark)),
             _ => spot(20., 20., Part::Mark(mark)),
         };
         hang(11., Level::First, icon, m.body(&s, 23, Tone::White))
