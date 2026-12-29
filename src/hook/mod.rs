@@ -2,6 +2,8 @@
 //! 규칙만 있고 그리지 않는다. 그리기는 draw.rs, 소리는 sound.rs.
 mod cel_map;
 mod city;
+pub mod crumble;
+mod debris;
 mod draw;
 pub(crate) use draw::{air, Imprint, Show};
 #[cfg(test)]
@@ -24,6 +26,8 @@ mod city_tests;
 #[cfg(test)]
 mod focus_tests;
 #[cfg(test)]
+mod open_tests;
+#[cfg(test)]
 mod pilot;
 #[cfg(test)]
 mod tests;
@@ -33,7 +37,7 @@ use crate::tuning::{AIR_POP, HOOK as T};
 use focus::Focus;
 use foe::{Foe, Kind, Mood};
 use macroquad::math::{vec2, Vec2};
-use map::{Cell, Map, Tile, TILE};
+pub use map::{Cell, Map, Tile, TILE};
 use shot::Shot;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Input {
@@ -245,15 +249,12 @@ pub const HP: u8 = 5;
 #[derive(Clone, Debug)]
 pub struct Slab {
     pub at: Vec2,
-    #[cfg(test)]
     pub was: Vec2,
     pub size: Vec2,
-    #[cfg(test)]
     pub v: f32,
     pub falling: bool,
     pub landed: bool,
     cells: Vec<Cell>,
-    #[cfg(test)]
     hit: bool,
 }
 #[derive(Clone, Debug)]
@@ -272,6 +273,8 @@ pub struct Stage {
     pub foes: Vec<Foe>,
     pub slabs: Vec<Slab>,
     pub bells: Vec<Bell>,
+    /// 도시에서만 있다. 떠 있는 돌이 어디까지 금이 갔는가.
+    pub ruin: Option<crumble::Ruin>,
     /// 방에 떠 있는 발판. 칸에 맞지 않아 지형과 따로 둔다.
     pub ledge: Option<crate::collision::Aabb>,
     pub events: Vec<Event>,
@@ -324,15 +327,12 @@ impl Stage {
                 let at = vec2(x as f32, y as f32) * TILE;
                 slabs.push(Slab {
                     at,
-                    #[cfg(test)]
                     was: at,
                     size: vec2((x1 - x + 1) as f32, (y1 - y + 1) as f32) * TILE,
-                    #[cfg(test)]
                     v: 0.,
                     falling: false,
                     landed: false,
                     cells,
-                    #[cfg(test)]
                     hit: false,
                 });
             }
@@ -351,6 +351,7 @@ impl Stage {
             foes,
             slabs,
             bells: bells.collect(),
+            ruin: None,
             ledge: None,
             events: vec![],
             ticks: 0,

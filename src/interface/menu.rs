@@ -1362,6 +1362,16 @@ mod tests {
         }
         all
     }
+    /// 브라우저 시험은 칸을 이름으로 누른다. 한 화면에 같은 이름이 둘이면 뒤의 것이 앞의 것을 말없이 덮는다.
+    #[test]
+    fn a_page_never_names_two_rows_alike() {
+        for (page, items) in every() {
+            for (i, item) in items.iter().enumerate() {
+                let twin = items[..i].iter().any(|other| other.1 == item.1);
+                assert!(!twin, "{page:?}: {}", item.1);
+            }
+        }
+    }
     /// 기술을 더하고 이름을 빼먹으면 그 기술을 쓰는 순간 게임이 멈춘다. 빼먹으면 여기서 먼저 걸린다.
     #[test]
     fn every_move_has_its_own_name() {

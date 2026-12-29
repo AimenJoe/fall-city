@@ -19,7 +19,7 @@ fn light(room: Room) -> Option<(Light, Color)> {
         D => (Bell, color_u8!(28, 19, 70, 84)),
         E => (Sun, color_u8!(255, 154, 91, 53)),
         F => (Bell, color_u8!(48, 19, 38, 33)),
-        Arena | Lab | Drill => return None,
+        Arena | Lab | Drill | City => return None,
     })
 }
 

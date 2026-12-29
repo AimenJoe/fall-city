@@ -9,7 +9,7 @@
 | 층 | 어디 | 하는 일 |
 |---|---|---|
 | 표 | `scene.rs`, `route.rs`의 `Room::spec`, `enemy.rs`의 `Kind::spec`·`Pattern::timing`, `tuning.rs` | 장면, 방, 적, 수치 |
-| 규칙 | `world.rs`, `route.rs`, `combat.rs`, `player.rs`, `enemy.rs`, `echo.rs`, `shade.rs`, `collision.rs`, `hook/`의 `mod`·`city`·`focus`·`foe`·`map` | 고정 틱 하나를 계산하고 사건을 낸다 |
+| 규칙 | `world.rs`, `route.rs`, `combat.rs`, `player.rs`, `enemy.rs`, `echo.rs`, `shade.rs`, `collision.rs`, `ground.rs`, `hook/`의 `mod`·`city`·`crumble`·`debris`·`focus`·`foe`·`map`·`shot` | 고정 틱 하나를 계산하고 사건을 낸다 |
 | 입력 | `input.rs`, `interface.rs`의 터치 | 장치를 `Actions`로 바꾼다 |
 | 앱 | `main.rs`, `save.rs`, `sfx.rs`, `hook/play.rs`, `hook/sound.rs` | 틱을 돌리고, 저장하고, 사건을 듣는다 |
 | 그리기 | `view.rs`, `art.rs`, `painted/`, `interface.rs`, `hook/draw/` | 월드를 읽어 그린다 |
@@ -21,6 +21,7 @@
 | 더할 것 | 여는 곳 |
 |---|---|
 | 개발 장면 | `Scene`의 끝에 이름, `Scene::spec`에 한 갈래 |
+| 도시의 지형 | `hook/open.txt`의 글자. 벽, 널빤지, 종, 적이 모두 여기에 있다 |
 | 방 | `Room`의 끝에 이름, `Room::spec`에 적·발판·거점·문, `save.rs`의 글자, `interface.rs`의 지도 이름 |
 | 적 | `Kind`에 이름, `Kind::spec`에 몸과 걸음, `Pattern::timing`에 공격 시간, 그림 |
 | 받은 그림 | `tools/painted/pieces.json`과 `prompt/`에 하나, `painted/`에 자세를 고르는 파일 하나. [바꾸는 순서](painted-art.md) |
@@ -28,7 +29,7 @@
 
 ## 안전망
 
-- **골든 트레이스** `golden.rs` + `golden.txt`: 장면 11개와 방 6개를 정해 둔 입력으로 10초씩 돌린 기록이다. 구조 작업은 이 파일이 그대로여야 한다. 그리기, 메뉴, 저장은 보지 않는다. `hook/play.rs`가 틱 사이에 월드의 줄에 되돌려 쓰는 값도 보지 않는다. #49에서 적을 맞힌 뒤 게임이 4분의 1 속도로 느려진 고장을 이 때문에 놓쳤다.
+- **골든 트레이스** `golden.rs` + `golden.txt`: 장면 12개와 방 6개를 정해 둔 입력으로 10초씩 돌린 기록이다. 구조 작업은 이 파일이 그대로여야 한다. 그리기, 메뉴, 저장은 보지 않는다. `hook/play.rs`가 틱 사이에 월드의 줄에 되돌려 쓰는 값도 보지 않는다. #49에서 적을 맞힌 뒤 게임이 4분의 1 속도로 느려진 고장을 이 때문에 놓쳤다.
 - **표 시험**: 장면 번호가 움직이지 않는지, 모든 방에 닿는지, 내리는 자리가 문턱에 걸리지 않는지 본다.
 - **층 시험** `tests/test_layers.py`: 규칙 코드가 화면, 소리, 키보드를 부르면 실패한다.
 - **브라우저 시험** `tests/desktop.py`, `tests/release.py`, `tests/pwa.py`: 실제 빌드를 조작한다. `tests/release.py`는 메뉴의 칸을 좌표가 아니라 게임이 알려 주는 이름(`window.fallCityRows`)으로 누른다.
@@ -45,7 +46,7 @@
 | S4 | 비교용 스위치 지우기(이동 A/B, 전투 A/B, 추가 효과). 플레이어에게 보이는 규칙은 기본값 그대로다 | 끝 |
 | S5 | 몸 하나로: `Hero`를 `Player`에, `Foe`를 `Enemy`에 합친다. 지금은 `hook/city.rs`가 매 틱 두 벌을 맞춰 복사한다. 그리기는 월드에서 만든 읽기 전용 값을 받는다 | 그리기 파일을 고치는 PR이 없을 때 |
 | S6 | 사건 하나로: `world::Event`와 `hook::Event`를 합치고, `hook/play.rs`가 월드에 쓰지 않고 읽기만 하게 한다 | S5와 함께 |
-| S7 | 지형 하나로: 방이 제 칸 지도를 갖는다. `TERRAIN`과 흩어진 `480.`, `960.`을 없애고 카메라가 방 크기를 따른다 | 1단계의 첫 일. 구역을 맡은 작업이 한다 |
+| S7 | 지형 하나로: 방이 제 칸 지도를 갖는다. `TERRAIN`과 흩어진 `480.`, `960.`을 없애고 카메라가 방 크기를 따른다 | 규칙은 끝: 몸과 적과 탄은 `Ground`에게 묻고, 도시(`Room::City`)는 칸 지도가 곧 땅이다. 한 화면 방 여섯의 문, 발판, 그림에는 숫자가 남았고, 방을 도시로 옮기며 걷는다 |
 | S8 | 시험만 쓰는 필드(`#[cfg(test)]`)와 옛 지형 걷기 | S7 뒤 |
 | S9 | `interface.rs`(2,021줄)를 메뉴, 터치, 화면 표시로 나누고 글을 표 하나로 모은다. 메뉴는 나눴다(0013) | 2단계 전 |
 | S10 | `hook/draw.rs`(2,798줄) 나누기 | 그 파일을 고치는 PR이 없을 때 |

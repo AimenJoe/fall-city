@@ -18,14 +18,15 @@ const LILAC: Color = color_u8!(207, 175, 255, 255);
 const BADGE: Rect = Rect::new(114., 5., 154., 28.);
 /// 거점에 닿은 순간 안내 아래에 잠깐 띄우는 말.
 const ARRIVED: &str = "거점 도착";
-/// 지도에 놓는 차례. 마지막 전망대만 윗줄이다.
-const PLACES: [(Room, &str); 6] = [
+/// 지도에 놓는 차례. 전망대와 도시는 윗줄이다.
+const PLACES: [(Room, &str); 7] = [
     (Room::A, "회랑"),
     (Room::B, "시장"),
     (Room::C, "동력실"),
     (Room::F, "종탑"),
     (Room::D, "수직로"),
     (Room::E, "전망대"),
+    (Room::City, "도시"),
 ];
 /// 기술의 이름. 싸울 때, 무기와 기술, 끝난 화면이 같은 말을 쓴다. 순서는 `combat::Move`와 같다.
 const SKILLS: [&str; 11] = [
@@ -223,7 +224,7 @@ fn touch_shift(screen_x: f32, right: f32, margin: f32) -> f32 {
     }
     ease(screen_x - right + margin) - ease(216. + margin - screen_x)
 }
-#[cfg(test)]
+/// 도시처럼 카메라가 따라가는 곳에서, 화면의 `x`에 있는 몸이 엄지를 비키는 만큼.
 pub(crate) fn hook_shift(x: f32, width: f32) -> f32 {
     thumb_shift(x + 480. - width * 0.5, width, true)
 }
@@ -371,6 +372,11 @@ impl Panel {
     /// 화면에 놓인 터치 버튼의 수.
     fn keys(&self) -> usize {
         5
+    }
+    /// 오른쪽 터치 버튼들이 시작하는 자리.
+    pub fn wall(&self) -> f32 {
+        let (jump, r) = button(self.width, self.large, 1);
+        jump.x - r
     }
     pub fn thumb_shift(&self, x: f32) -> f32 {
         thumb_shift(x, self.width, self.large)
@@ -732,6 +738,12 @@ impl Panel {
         use Room::*;
         let r = &w.route;
         match r.room {
+            A if r.at_gate(w.player.body.mid()) => "위를 누르고 있으면 도시로 나갑니다",
+            // 막 들어선 사람에게는 돌아가는 법보다 종이 먼저다.
+            City if r.bell.is_some() && r.at_gate(w.player.body.mid()) => {
+                "위를 누르고 있으면 회랑으로 돌아갑니다"
+            }
+            City => "종을 울리면 거점이 됩니다",
             A if r.shortcut && w.player.body.y < 260. => "윗길을 따라 왼쪽 전망대로",
             A if r.shortcut => "금빛 바닥에 착지해 왼쪽 윗길로",
             A if w.player.body.x < 56. => "잠긴 지름길입니다. 오른쪽 시장으로",
@@ -898,6 +910,9 @@ impl Panel {
                 Some(4),
             );
         }
+        if w.route.room == Room::A && w.route.at_gate(w.player.body.mid()) {
+            return (Self::goal(w), Some(5));
+        }
         if w.route.room == Room::F
             && !w.route.gate
             && w.echo.ready()
@@ -977,7 +992,7 @@ impl Panel {
         let x = self.width / 2.;
         if !matches!(
             w.route.room,
-            Room::A | Room::B | Room::C | Room::D | Room::E | Room::F
+            Room::A | Room::B | Room::C | Room::D | Room::E | Room::F | Room::City
         ) {
             self.label(
                 "연습 장면에서는 지도를 사용할 수 없습니다",
@@ -995,7 +1010,7 @@ impl Panel {
         let node = |i: usize| {
             vec2(
                 x - 340. + (i % 5) as f32 * 170.,
-                if i == 5 { 150. } else { 255. },
+                if i >= 5 { 150. } else { 255. },
             )
         };
         for i in 0..4 {
@@ -1008,6 +1023,9 @@ impl Panel {
                 }
             }
         }
+        if seen(6) {
+            line(node(0), node(6), 3., BRASS);
+        }
         if r.shortcut {
             let a = node(0);
             let d = node(4);
@@ -1019,7 +1037,7 @@ impl Panel {
             self.label("지름길 열림", vec2(x, 331.), 19, BRASS, false);
         }
         for (i, (_, name)) in PLACES.iter().enumerate() {
-            if i == 5 && !r.shortcut {
+            if i == 5 && !r.shortcut || i == 6 && !seen(6) {
                 continue;
             }
             let p = node(i);
@@ -1062,11 +1080,20 @@ impl Panel {
         }
         self.label(
             &format!(
-                "현재  {}     /     거점  {}     /     발견  {count} / 6",
+                "현재  {}     /     거점  {}     /     발견  {count} / 7",
                 PLACES[cur].1,
                 place_name(r.checkpoint)
             ),
-            vec2(if r.shortcut { x + 92. } else { x }, 151.),
+            vec2(
+                if seen(6) {
+                    x + 150.
+                } else if r.shortcut {
+                    x + 92.
+                } else {
+                    x
+                },
+                151.,
+            ),
             20,
             ICE,
             false,
