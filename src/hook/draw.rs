@@ -160,6 +160,8 @@ struct Trail {
     tail: f32,
     light: f32,
     rush: bool,
+    /// 검끝의 길을 도는 가운데로 당기는 비율. 망치는 머리가 검끝보다 안쪽에 있다.
+    reach: f32,
 }
 impl Trail {
     fn of(s: &Stage) -> Option<Self> {
@@ -187,7 +189,20 @@ impl Trail {
                     },
             light: 1. - k * k,
             rush: chain == 3 || h.v.length() > T.rush,
+            // 옆으로 도는 첫 타는 빛의 끝이 머리 앞으로 칼날처럼 삐져나오지 않게 더 당긴다.
+            reach: match (s.weapon, chain) {
+                (crate::combat::Weapon::Hammer, 1) => 0.78,
+                (crate::combat::Weapon::Hammer, _) => 0.94,
+                _ => 1.,
+            },
         })
+    }
+    /// 빛이 도는 가운데.
+    fn hub(&self) -> Vec2 {
+        match self.chain {
+            1 => vec2(34. * self.face, -38.),
+            _ => vec2(20. * self.face, -48.),
+        }
     }
     /// 발에서 잰 자리와, 화면 안쪽으로 들어간 깊이.
     fn at(&self, t: f32) -> (Vec2, f32) {
@@ -195,7 +210,8 @@ impl Trail {
         let i = ((t + 2.) * 8.).clamp(0., path.len() as f32 - 1.);
         let (a, b) = (path[i as usize], path[i.ceil() as usize]);
         let [x, y, z] = std::array::from_fn(|n| a[n] + (b[n] - a[n]) * i.fract());
-        (vec2(x * self.face, y), z)
+        let hub = self.hub();
+        (hub + (vec2(x * self.face, y) - hub) * self.reach, z)
     }
     /// `near`면 몸보다 앞에 있는 쪽만 그린다. 첫 타만 몸을 한 바퀴 감는다.
     fn draw(&self, foot: Vec2, near: bool) {
@@ -204,10 +220,8 @@ impl Trail {
             return;
         }
         // 빛의 두께는 도는 가운데를 향한다. 납작하게 도는 첫 타는 위아래로 붙는다.
-        let (hub, flat) = match self.chain {
-            1 => (vec2(34. * self.face, -38.), 0.3),
-            _ => (vec2(20. * self.face, -48.), 1.),
-        };
+        let hub = self.hub();
+        let flat = if self.chain == 1 { 0.3 } else { 1. };
         let along = |i: usize| self.tail + (self.head - self.tail) * i as f32 / N as f32;
         // 검이 멈춘 뒤에는 남은 길이 짧아지는 만큼 빛도 가늘어진다.
         let long: f32 = (1..=N)
