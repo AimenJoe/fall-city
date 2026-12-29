@@ -868,6 +868,25 @@ fn arc_cell(ground: bool, y: f32, age: u8) -> usize {
     cel_map::TICKS[cut][usize::from(age).min(16)]
 }
 
+/// 띄운 적을 공중에서 벨 때 한 타가 쓰는 칸. 틱마다 한 칸이다.
+const FLURRY: usize = 51;
+const BEATS: usize = 17;
+/// 앞을 베는 세 타를 뺀 나머지 베기의 칸.
+fn cut_cell(h: &crate::hook::Hero, age: u8) -> usize {
+    match h.flurry {
+        n @ 1.. if h.aloft() => {
+            // 땅의 셋째 타는 세 틱 늦게 닿는다. 닿는 틱을 맞춘다.
+            let beat = usize::from((age + T.windup).saturating_sub(h.windup()));
+            FLURRY + BEATS * (usize::from(n) - 1) + beat.min(BEATS - 1)
+        }
+        _ => arc_cell(!h.aloft(), h.swing_dir.y, age),
+    }
+}
+/// 날리는 베기의 검끝이 몸 가운데를 도는 각도.
+pub(super) fn wheel(age: u8) -> f32 {
+    (cel_map::HURL[usize::from(age).min(BEATS - 1)] as f32).to_radians()
+}
+
 /// 위, 아래, 공중, 매달린 베기에서 검끝이 몸 가운데를 도는 각도. 오른쪽을 볼 때
 /// 앞이 0이고 화면에서 시계 방향으로 는다. 그림을 구울 때 잰 값이다.
 pub(super) fn edge(ground: bool, y: f32, hanging: bool, age: u8) -> f32 {
@@ -963,7 +982,6 @@ struct Frame {
     swing: f32,
 }
 
-/// A replay carries only the painted body, never a live rope or captured enemy.
 /// 무기가 닿을 수 있는 바닥. 뜨는 틱과 내리는 틱에도 무기가 한 번에 늘어나거나 줄지 않게 떠서도 본다.
 /// 쓰러진 몸은 규칙의 몸과 떨어진 곳에 눕는다.
 fn floor(s: &Stage, p: &Pose) -> Option<f32> {
@@ -989,6 +1007,7 @@ fn open(veil: u16, n: u16) -> Vec<(f32, f32)> {
 }
 /// 망치 머리의 반 너비와 반 두께.
 const HEAD: Vec2 = vec2(13., 8.5);
+/// A replay carries only the painted body, never a live rope or captured enemy.
 #[derive(Clone, Copy)]
 pub(crate) struct Imprint {
     frame: Frame,
@@ -1232,7 +1251,7 @@ impl Frame {
         let h = &s.hero;
         let index = pose.index;
         let cut = h.swing.filter(|_| (128..160).contains(&index));
-        let level = cut.filter(|_| h.ground && h.swing_dir.y == 0.);
+        let level = cut.filter(|_| !h.aloft() && h.swing_dir.y == 0.);
         let roped = (96..128).contains(&index);
         let swing = if roped && pose.hold == Hold::Tow {
             0.
@@ -1241,15 +1260,15 @@ impl Frame {
         };
         let back = pose.rewind.filter(|_| level.is_some());
         let combo = back
-            .filter(|_| h.chain == 2)
-            .or(level.and_then(|t| palm_frame(h.chain.max(1), t)))
+            .filter(|_| h.tier() == 2)
+            .or(level.and_then(|t| palm_frame(h.tier(), t)))
             .map(|cell| (Sheet::Palm, cell, vec2(288., 192.), 41.))
             .or(back
-                .or(level.and_then(|t| followup_frame(h.chain, t)))
+                .or(level.and_then(|t| followup_frame(h.tier(), t)))
                 .map(|cell| (Sheet::Followups, cell, vec2(288., 224.), 41.)))
             .or(cut.map(|age| {
-                let cell = arc_cell(h.ground, h.swing_dir.y, age);
-                let base = if h.ground { 41. } else { 77. };
+                let cell = cut_cell(h, age);
+                let base = if h.aloft() { 77. } else { 41. };
                 (Sheet::Arc, cell, vec2(288., 224.), base)
             }));
         if let Some((sheet, cell, size, base)) = combo {
@@ -1301,7 +1320,11 @@ impl Body {
             Sheet::Moves => (kind(f.cell), cel_map::NECK[f.cell]),
             Sheet::Arc => {
                 // 뒤에 덧붙은 열다섯 칸은 세 베기의 거두는 동작이다.
-                let cut = f.cell.checked_sub(36).map_or(f.cell / 12, |i| i / 5);
+                let cut = match f.cell {
+                    c @ FLURRY.. => 3 + (c - FLURRY) / BEATS,
+                    c @ 36.. => (c - 36) / 5,
+                    c => c / 12,
+                };
                 (20 + cut as u8, cel_map::CUTNECK[f.cell])
             }
             Sheet::Palm => (30, cel_map::COMBONECK[f.cell]),
@@ -1315,7 +1338,10 @@ impl Body {
             ahead: match f.sheet {
                 Sheet::Moves => front(f.cell),
                 // 다 베고 검을 앞으로 거두는 칸들.
-                Sheet::Arc => matches!(f.cell, 11 | 23 | 34 | 35 | 39 | 40 | 44 | 45 | 48..=50),
+                Sheet::Arc => {
+                    matches!(f.cell, 11 | 23 | 34 | 35 | 39 | 40 | 44 | 45 | 48..=50)
+                        || f.cell >= FLURRY && (f.cell - FLURRY) % BEATS > 13
+                }
                 Sheet::Palm => f.cell > 13,
                 Sheet::Followups => matches!(f.cell, 13..=16 | 23..),
             },
@@ -1543,7 +1569,7 @@ mod tests {
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
             (Sheet::Moves, 229),
-            (Sheet::Arc, 51),
+            (Sheet::Arc, 102),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),
         ] {
@@ -1832,7 +1858,7 @@ mod tests {
             assert!(cells.windows(2).all(|w| w[0] != w[1]), "{cells:?}");
         }
         let sheet = include_bytes!("../../../assets/hook/arc.png");
-        assert_eq!(&sheet[20..24], &(224u32 * 9).to_be_bytes());
+        assert_eq!(&sheet[20..24], &(224u32 * 17).to_be_bytes());
     }
     #[test]
     fn the_last_blow_lays_the_body_on_its_back() {
@@ -2422,6 +2448,48 @@ mod tests {
             last = now;
         }
         assert_eq!(last, CORE);
+    }
+    /// 가로, 올려, 돌려 베기. 닿는 틱에는 모두 검이 앞에 있고, 그다음에 저마다 딴 데로 간다.
+    #[test]
+    fn three_air_cuts_part_ways_after_the_blow() {
+        let tip = |cut: usize, age: usize| {
+            let [.., x, y] = cel_map::CUTGRIP[FLURRY + BEATS * cut + age];
+            vec2(x.into(), y.into())
+        };
+        let hip = -80.;
+        for cut in 0..3 {
+            let v = tip(cut, T.windup.into());
+            assert!(v.x > 90. && (v.y - hip).abs() < 45., "{cut} {v}");
+        }
+        // 등 뒤로 감고, 머리 위로 올라가고, 발밑으로 내려간다.
+        assert!(tip(0, 6).x < -30. && (tip(0, 6).y - hip).abs() < 30.);
+        assert!(tip(1, 5).y < hip - 100.);
+        assert!(tip(2, 5).y > hip + 50.);
+        // 날리는 베기는 한 바퀴를 더 돈다.
+        let turns = cel_map::HURL;
+        assert!(turns[16] - turns[2] > 420, "{turns:?}");
+    }
+    /// 머리가 아래인 채 내려앉으면 바로 설 때까지 공중의 칸으로 돈다.
+    #[test]
+    fn a_somersault_finishes_its_turn_on_the_ground() {
+        let mut s = Stage::with("######\n#....#\n#..P.#\n######");
+        s.hero.swing_dir = Vec2::X;
+        for (flurry, first) in [(0, 24), (3, FLURRY + 2 * BEATS)] {
+            for age in 0..17 {
+                (s.hero.flurry, s.hero.chain, s.hero.swing) = (flurry, 0, Some(age));
+                s.hero.ground = true;
+                let turned = (4..9).contains(&age);
+                assert_eq!(s.hero.aloft(), turned, "{flurry} {age}");
+                if turned {
+                    assert!((first..first + 27).contains(&cut_cell(&s.hero, age)));
+                }
+                // 땅에서 시작한 세 타는 돌지 않는다.
+                s.hero.chain = 3;
+                assert!(!s.hero.aloft());
+                s.hero.ground = false;
+                assert!(s.hero.aloft());
+            }
+        }
     }
     #[test]
     fn the_hanging_cut_turns_on_the_same_tick_as_the_air_cut() {

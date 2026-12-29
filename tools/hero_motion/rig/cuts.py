@@ -124,7 +124,82 @@ def somersault(t):
     return B
 
 
+def aloft(B, spin, front, rear):
+    """Lift a standing cut off the ground. The hips hang where the somersault turns, and
+    each leg is a swing from the hip, a length and how far the toes point."""
+    centre = V((0, 0, 0.796))
+    shift = centre - B["Pelvis"].translation
+    for name in B:
+        B[name] = T(V((shift.x, 0, shift.z))) @ B[name]
+    for j, (way, reach, toes) in ((-1, rear), (1, front)):
+        legs(B, j, foot(B["Pelvis"] @ V((0, j * 0.105, 0)), way, reach, toes))
+    whole = T(centre) @ Y(spin) @ T(-centre)
+    for name in B:
+        B[name] = whole @ B[name]
+    return B
+
+
+def level(t):
+    """First of three in the air. A flat cut thrown out of a leaping split."""
+    from __main__ import attack
+
+    def key(*knots):
+        return herm(t, knots)
+
+    split = key((0, 0.35), (2, 0.1), (3, 1), (6, 0.9), (11, 0.35), (16, 0))
+    return aloft(
+        attack(1, t),
+        key((0, 0), (2, -8), (3, 9), (7, 6), (16, 0)),
+        (24 + 46 * split, 0.68 + 0.1 * split, 26 - 40 * split),
+        (-18 - 46 * split, 0.68 + 0.12 * split, 26 + 44 * split),
+    )
+
+
+def lifting(t):
+    """Second of three. Knees up under a low blade, then the whole body opens behind it."""
+    from __main__ import attack
+
+    def key(*knots):
+        return herm(t, knots)
+
+    tuck = key((0, 0.6), (2, 1), (3, 0.25), (5, 0), (9, 0.1), (16, 0.3))
+    arch = key((0, 0), (3, 0.6), (5, 1), (9, 0.8), (14, 0.1), (16, 0))
+    return aloft(
+        attack(2, t),
+        key((0, 6), (2, 16), (3, -8), (5, -26), (9, -22), (16, 0)),
+        (16 + 58 * tuck - 14 * arch, 0.72 - 0.2 * tuck + 0.14 * arch, 26 + 34 * arch),
+        (-24 + 70 * tuck - 14 * arch, 0.74 - 0.22 * tuck + 0.12 * arch, 26 + 40 * arch),
+    )
+
+
+def throwing(t):
+    """The one that throws. Both hands haul the blade over a full turn of the body."""
+    from __main__ import attack
+
+    def key(*knots):
+        return herm(t, knots)
+
+    blow = key((0, 1), (1, 2.2), (2, 3.6), (3, 6), (4, 7), (8, 9), (11, 13), (16, 22.5))
+    tuck = key((0, 0.2), (2, 0.3), (3, 0), (4, 0.2), (6, 1), (8, 1), (11, 0.4), (16, 0))
+    trail = key((0, 0.3), (2, 1.25), (3, 1), (5, 0.4), (7, 0), (16, 0))
+    heels = key((0, 0.2), (2, 1), (3, 0), (16, 0))
+    return aloft(
+        attack(3, blow),
+        key((0, 0), (2, -20), (3, 8), (4, 60), (5, 118), (6, 176), (7, 230), (8, 276), (10, 330), (13, 356), (16, 360)),
+        (24 + 60 * tuck - 50 * trail, 0.7 - 0.18 * tuck + 0.08 * trail - 0.2 * heels, 26 + 20 * tuck + 20 * trail + 24 * heels),
+        (-18 + 70 * tuck - 52 * trail, 0.7 - 0.18 * tuck + 0.12 * trail - 0.26 * heels, 26 + 20 * tuck + 30 * trail + 24 * heels),
+    )
+
+
+# The three cuts of an air combo keep a pose for every tick.
+COMBO = [level, lifting, throwing]
+COUNT = 51 + 17 * len(COMBO)
+
+
 def cut(i):
+    if i >= 51:
+        group, t = divmod(i - 51, 17)
+        return COMBO[group](t)
     ages = AGES if i < 36 else REST
     group, t = divmod(i % 36, len(ages))
     return [rising, digging, somersault][group](ages[t])
