@@ -67,6 +67,7 @@ pub enum Begin {
 }
 #[derive(Default)]
 pub struct Ui {
+    #[cfg(feature = "dev")]
     pub train: bool,
     pub begin: Option<Begin>,
     pub gaze: f32,
@@ -117,6 +118,7 @@ impl Input {
             ..Default::default()
         };
         let mut ui = Ui {
+            #[cfg(feature = "dev")]
             train: false,
             begin: None,
             gaze: (is_key_down(KeyCode::Down) || is_key_down(KeyCode::S)) as i32 as f32

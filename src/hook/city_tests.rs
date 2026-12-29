@@ -587,13 +587,15 @@ fn jumpy(turn: f32) -> (u32, u32, f32, f32) {
                 let aim = l.w.line.aim_at(from);
                 let dir = l.w.line.heading().0;
                 if aim.mark != Mark::Empty {
-                    off.push(dir.angle_between(aim.at - from).abs().to_degrees());
+                    // 떨어진 만큼은 벌어진 것이 아니라서, 던지는 쪽으로 잰다.
+                    off.push(dir.angle_between(aim.shot.v).abs().to_degrees());
                 }
                 // 스틱이 바로 가리킨 곳에 걸리면 붙들지 않고 그 장에 옮겨 간다.
                 let mut fresh = l.w.line.clone();
                 fresh.focus.cancel();
                 let free = fresh.aim_at(from);
-                if free.mark == Mark::Wall && dir.angle_between(free.at - from).abs() < 0.001 {
+                let same = fresh.heading().0 == dir;
+                if same && free.mark == Mark::Wall && dir.angle_between(free.shot.v).abs() < 0.001 {
                     assert_eq!(aim.at, free.at);
                 }
                 seen.push(aim.at);
@@ -616,10 +618,11 @@ fn jumpy(turn: f32) -> (u32, u32, f32, f32) {
 }
 /// 걸 데의 끝이나 빈 곳 가까이를 겨눠도 표시가 오가지 않는다. 대신 스틱보다 늦어지지도 않는다.
 /// 붙들기 전에는 뜀이 766·919·1789·2911장, 깜박임이 396·491·1142·339번이었다.
+/// 갈고리가 떨어지면서는, 줄과 나란히 스치는 길에서 닿는 자리가 조금의 흔들림에도 멀리 옮겨 간다(36번에서 81번).
 #[test]
 fn a_still_thumb_keeps_its_mark() {
     for (turn, most, blink) in [
-        (0., 310, 50),
+        (0., 310, 90),
         (25., 430, 90),
         (90., 750, 140),
         (240., 2800, 200),
@@ -650,5 +653,438 @@ fn the_kept_mark_is_the_one_that_is_shot() {
             );
         }
         assert!(l.w.line.kept(l.w.line.hero.chest()).is_none());
+    }
+}
+/// 땅에 서서 `x`에서 `deg`도로 `n`장 누르고 있는다.
+fn pressed(x: f32, deg: f32, face: f32, n: u32) -> Live {
+    let mut l = Live::new(7);
+    l.w.enemies.clear();
+    l.w.player.body.x = x;
+    l.idle(2);
+    for i in 0..n {
+        l.go(up(deg, face), (i == 0).then_some(n), Default::default());
+    }
+    l
+}
+/// 톡 치든 누르고 있든 보는 쪽으로 곧게 나간다. 위로 벌어지지 않고, 떼는 순간 보이던 자리에 걸린다.
+#[test]
+fn a_tap_and_a_press_both_go_straight_ahead() {
+    for face in [1., -1.] {
+        for x in (100..=840).step_by(20) {
+            for deg in [None, Some(-20.), Some(-10.), Some(0.), Some(10.)] {
+                let stick = deg.map_or(Vec2::ZERO, |deg| up(deg, face));
+                for n in [1, 4, 6, 8, 10, 12, 30] {
+                    let mut l = Live::new(7);
+                    l.w.enemies.clear();
+                    l.w.player.body.x = x as f32;
+                    l.w.player.face = face;
+                    l.idle(2);
+                    for i in 0..n {
+                        l.go(stick, (i == 0).then_some(n), Default::default());
+                    }
+                    let seen = l.w.line.aim();
+                    l.go(stick, None, Default::default());
+                    let Rope::Fly { aim, .. } = l.w.line.rope else {
+                        panic!("{x} {deg:?} {face} {n}")
+                    };
+                    assert!((seen.at - aim.at).length() < 12., "{seen:?} {aim:?}");
+                    let d = aim.at - l.w.line.hero.chest();
+                    // 몸에 닿은 벽 앞에서만 위로 돌린다.
+                    if (40. ..920.).contains(&(l.w.line.hero.chest().x + face * T.hug)) {
+                        let tilt = (-d.y).atan2(d.x * face).to_degrees();
+                        assert!(
+                            (-10. ..=11.).contains(&tilt),
+                            "{x} {deg:?} {face} {n}: {tilt}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+/// 앞으로 걸면 그쪽으로 빠르게 끌려가고, 닿으면 줄을 놓는다. 땅에서 되끌려오거나 줄에 묶이지 않는다.
+#[test]
+fn a_hook_ahead_pulls_along_the_ground_and_lets_go() {
+    for face in [1., -1.] {
+        for (from, keep) in [(120., 0.), (120., 1.), (300., 0.), (300., -1.)] {
+            let x = if face > 0. { from } else { 930. - from };
+            let mut l = pressed(x, 0., face, 30);
+            let (start, mut top, mut far) = (l.w.player.body.x, 0f32, 0f32);
+            let mut held = 0;
+            l.go(vec2(face, 0.), None, Default::default());
+            for _ in 0..60 {
+                l.go(vec2(face * keep, 0.), None, Default::default());
+                let gone = (l.w.player.body.x - start) * face;
+                top = top.max(l.w.line.hero.v.x * face);
+                far = far.max(gone);
+                held += u32::from(l.w.line.hanging());
+                assert!(keep < 0. || gone > far - 1., "{from} {keep} {gone} {far}");
+            }
+            assert!(top > 12. && far > 180., "{from} {keep} {top} {far}");
+            assert!(!l.w.line.hanging() && held < 40, "{from} {keep} {held}");
+        }
+    }
+}
+/// 톡 쳐도 작은 적은 끌려와 손에 잡힌다. 줄은 수평으로 나가고, 그 길에서 조금 벗어난 적까지만 잡는다.
+#[test]
+fn a_tap_pulls_the_small_foe_in_front() {
+    for face in [1., -1.] {
+        for far in [70., 150., 250., 320.] {
+            let mut l = Live::new(2);
+            l.w.player.body.x = 465.;
+            l.w.player.face = face;
+            l.w.enemies[0].body.x = 465. + face * far;
+            l.go(Vec2::ZERO, Some(4), Default::default());
+            l.idle(40);
+            assert!(l.w.holding(), "{far} {face}");
+        }
+    }
+    let mut l = Live::new(2);
+    l.idle(1);
+    let mut s = l.w.line.clone();
+    s.hero.ground = true;
+    for (far, high, caught) in [
+        (100., 40., true),
+        (250., 30., true),
+        (100., 60., false),
+        (250., 90., false),
+    ] {
+        s.foes[0].at = s.hero.chest() + vec2(far, -high) - s.foes[0].size() * 0.5;
+        assert_eq!(s.aim().mark == Mark::Crab(0), caught, "{far} {high}");
+        assert_eq!(s.aim().shot.v, vec2(T.shot, 0.));
+    }
+}
+/// 톡 쳐도 큰 적에게 걸리고, 내가 날아가 닿으면 줄을 놓는다. 지나치지 않고 칼이 닿는 데에 선다.
+#[test]
+fn a_tap_flies_to_the_big_foe_and_lets_go() {
+    for face in [1., -1.] {
+        for far in [120., 200., 300., 400.] {
+            let mut l = Live::new(4);
+            l.w.player.body.x = 465.;
+            l.w.player.face = face;
+            l.w.enemies[0].body.x = 465. + face * far;
+            l.go(Vec2::ZERO, Some(4), Default::default());
+            let mut flown = 0;
+            while flown == 0 || l.w.line.hanging() {
+                l.idle(1);
+                if let Rope::Stuck { foe, .. } = l.w.line.rope {
+                    assert_eq!(foe, Some(0));
+                    flown += 1;
+                }
+                assert!(l.w.ticks < 60 && flown < 30, "{far} {face} {flown}");
+            }
+            l.idle(12);
+            let gap = (l.w.player.body.mid() - l.w.enemies[0].body.mid()).abs();
+            assert!(gap < 90., "{far} {face} {gap}");
+        }
+    }
+}
+/// 되감는 동안 톡 친 갈고리는 닿는 순간 나간다. 그때도 기록이 아니라 지금 보는 쪽이다.
+#[test]
+fn a_tap_while_rewinding_goes_the_way_i_look_now() {
+    for face in [1., -1.] {
+        for stick in [Vec2::ZERO, vec2(face, 0.)] {
+            for n in [2, 6, 12] {
+                let mut l = Live::new(7);
+                l.w.player.body.x = 480.;
+                // 반대쪽을 보며 지내다 돌아선다.
+                l.go(vec2(-face, 0.), None, Default::default());
+                while !l.w.echo.ready() {
+                    l.idle(1);
+                }
+                l.go(vec2(face, 0.), None, Default::default());
+                l.idle(1);
+                assert_ne!(l.w.echo.anchor().unwrap().face, face);
+                l.go(stick, None, act(|a| a.echo = true));
+                for i in 1..60 {
+                    l.go(stick, (i == n).then_some(3), Default::default());
+                    if let Rope::Fly { aim, .. } = l.w.line.rope {
+                        assert!(l.w.echo.rewind().is_none() && i > n);
+                        let d = aim.at - l.w.line.hero.chest();
+                        assert!(d.x * face > 60., "{face} {stick} {n}: {d}");
+                        break;
+                    }
+                    assert!(i < 50, "{face} {stick} {n}: 나가지 않음");
+                }
+            }
+        }
+    }
+}
+/// 스틱을 위로 밀고 거는 손이 방의 문마다 나간다. 위 문은 발판에 올라 왼쪽 끝에서 나간다.
+/// `at`에서 시작해 0.7초마다 `hold`장씩 누르고, 끌려 오른 뒤 점프로 놓는다. 나간 때를 돌려준다.
+fn leave(room: Room, at: f32, face: f32, above: bool, hold: u32, seed: u32) -> Option<u32> {
+    let mut d = Dice(seed * 7919 + 13);
+    let mut l = Live::new(7);
+    let r = &mut l.w.route;
+    (r.room, r.ability, r.shortcut, r.reward, r.gate) = (room, true, true, true, true);
+    l.w.enemies.clear();
+    l.w.player.body.x = at;
+    l.w.player.face = face;
+    let phase = d.pick(0., 42.) as u32;
+    let mut stick = up(45., face);
+    for i in 0..900 {
+        if i % 42 == 0 {
+            stick = up(d.pick(35., 55.), face);
+        }
+        let p = &l.w.player;
+        let landed = above && p.grounded && p.body.bottom() < 400.;
+        if landed {
+            l.go(vec2(face, 0.), None, Default::default());
+        } else {
+            let jump = i % 42 == (phase + hold + 14) % 42 && i > phase;
+            let press = (i % 42 == phase).then_some(hold);
+            l.go(stick, press, act(|a| a.jump = jump));
+        }
+        if l.w.route.room != room {
+            return Some(i);
+        }
+    }
+    None
+}
+#[test]
+fn an_upward_hand_leaves_every_room_by_every_door() {
+    use Room::*;
+    for (room, at, face, above) in [
+        (A, 60., 1., false),
+        (A, 700., -1., true),
+        (B, 60., 1., false),
+        (B, 870., -1., false),
+        (C, 60., 1., false),
+        (C, 870., -1., false),
+        (F, 60., 1., false),
+        (F, 870., -1., false),
+        (D, 870., -1., false),
+        (D, 700., -1., true),
+        (E, 870., -1., false),
+    ] {
+        for hold in [4, 30] {
+            let mut t: Vec<_> = (0..60)
+                .map(|seed| leave(room, at, face, above, hold, seed).unwrap_or(9999))
+                .collect();
+            t.sort();
+            println!(
+                "{room:?} {face} 위 문 {above} {hold}장: 가운데 {} 늦은 5% {}",
+                t[30], t[57]
+            );
+            assert!(t[59] < 900, "{room:?} {face} {above} {hold}: {t:?}");
+        }
+    }
+}
+/// 화면의 점선은 갈고리가 실제로 지나는 길이고, 표시가 있는 데에 걸린다.
+/// 방마다 땅과 줄에서, 사방으로, 떼는 틱의 길을 그대로 따라가 본다.
+#[test]
+fn the_hook_follows_the_dots_and_bites_the_mark() {
+    let (mut dice, mut all, mut missed) = (Dice(99), 0, 0);
+    for room in [Room::A, Room::B, Room::C, Room::D, Room::E, Room::F] {
+        for n in 0..400 {
+            let mut l = Live::new(7);
+            l.w.route.room = room;
+            l.w.enemies.clear();
+            l.w.player.body.x = dice.pick(60., 880.);
+            if n % 2 > 0 {
+                l.go(up(dice.pick(50., 130.), 1.), Some(1), Default::default());
+                l.idle(dice.pick(20., 90.) as u32);
+            }
+            let stick = up(dice.pick(0., 360.), 1.);
+            l.go(stick, Some(3), Default::default());
+            l.go(stick, None, Default::default());
+            l.go(stick, None, Default::default());
+            // 떼는 틱에 겨눈 길.
+            l.go(stick, None, Default::default());
+            // 스틱을 밀다 문으로 나갔으면 그 판은 끝이다.
+            if l.w.route.room != room || l.w.cleared {
+                continue;
+            }
+            let Rope::Fly { aim, .. } = l.w.line.rope else {
+                // 한 틱에 닿을 만큼 가까운 데.
+                continue;
+            };
+            all += 1;
+            for t in 1..=60 {
+                if let Rope::Fly { tip, age, .. } = l.w.line.rope {
+                    assert!((tip - aim.shot.at(f32::from(age))).length() < 0.1);
+                    assert!(f32::from(age) <= aim.time.ceil(), "{aim:?} {age}");
+                } else {
+                    match l.w.line.rope {
+                        Rope::Stuck { at, .. } => {
+                            assert!((at - aim.at).length() < 1., "{at} {aim:?}");
+                        }
+                        _ => {
+                            assert_eq!(aim.mark, Mark::Empty, "{aim:?} {:?}", l.w.line.rope);
+                            missed += 1;
+                        }
+                    }
+                    break;
+                }
+                assert!(t < 60);
+                l.go(Vec2::ZERO, None, Default::default());
+            }
+        }
+    }
+    println!("날린 {all}, 그 가운데 빗나간 {missed}");
+    assert!(all > 1200);
+}
+/// 겨눈 적이 걷거나 뛰어도, 표시가 잡고 있던 그 적에 걸린다.
+#[test]
+fn a_marked_foe_is_caught_even_when_it_moves() {
+    for vx in [-6., -2., 0., 2., 6.] {
+        for (far, high) in [(120., 0.), (220., 20.), (320., 30.)] {
+            let mut l = Live::new(2);
+            l.w.player.body.x = 300.;
+            l.w.player.face = 1.;
+            l.w.enemies[0].body.x = 300. + far;
+            l.w.enemies[0].body.y -= high;
+            l.idle(1);
+            let mut s = l.w.line.clone();
+            s.stick = Vec2::ZERO;
+            s.hero.ground = true;
+            let aim = s.aim();
+            assert_eq!(aim.mark, Mark::Crab(0), "{far} {high}");
+            s.rope = Rope::Fly {
+                tip: aim.shot.from,
+                aim,
+                age: 0,
+            };
+            while let Rope::Fly { tip, aim, age } = s.rope {
+                s.foes[0].at.x += vx;
+                s.soar(tip, aim, age);
+            }
+            assert!(
+                matches!(s.rope, Rope::Yank { foe: 0, .. }),
+                "{vx} {far} {high} {:?}",
+                s.rope
+            );
+        }
+    }
+}
+/// 톡은 손 높이에서 수평으로 나간다. 스틱을 놓았거나 땅에서 옆으로 밀었거나 같고, 어느 방의 어디서나 같다.
+/// 떨어지는 것은 중력만큼이고, 바닥에는 떨어져 닿을 때만 걸린다.
+#[test]
+fn a_tap_leaves_the_hand_level_everywhere() {
+    for room in [Room::A, Room::B, Room::C, Room::D, Room::E, Room::F] {
+        for x in (60..=880).step_by(20) {
+            for (face, stick) in [(1., 0.), (-1., 0.), (1., 0.9), (-1., 0.9)] {
+                let mut l = Live::new(7);
+                l.w.route.room = room;
+                l.w.player.body.x = x as f32;
+                l.w.player.face = face;
+                l.idle(1);
+                let mut s = l.w.line.clone();
+                s.stick = vec2(face * stick, 0.);
+                let aim = s.aim();
+                let (from, hug) = (
+                    s.hero.chest(),
+                    (aim.at.x - s.hero.chest().x).abs() < T.climb,
+                );
+                if stick > 0. && hug && aim.shot.v.y < 0. {
+                    // 벽에 붙어 그쪽으로 밀면 벽 위를 찾는다.
+                    continue;
+                }
+                assert_eq!(aim.shot.v, vec2(face * T.shot, 0.), "{room:?} {x} {stick}");
+                if aim.mark == Mark::Wall {
+                    let fall = 0.5 * T.weight * aim.time * aim.time;
+                    assert!(
+                        (aim.at.y - from.y - fall).abs() < 1.,
+                        "{room:?} {x} {aim:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+/// 앞의 벽에는 손 높이에서 떨어진 만큼만 아래에 걸린다. 낭떠러지 앞에서 아무 데도 안 닿으면 되돌아온다.
+#[test]
+fn a_tap_meets_a_wall_at_hand_height_and_comes_back_from_a_cliff() {
+    for gap in [3, 5, 8, 10] {
+        let mut rows = vec!["#".repeat(30)];
+        rows.extend((0..10).map(|_| format!("#{}{}", ".".repeat(1 + gap), "#".repeat(28 - gap))));
+        rows.push(format!("#P{}{}", ".".repeat(gap), "#".repeat(28 - gap)));
+        rows.push("#".repeat(30));
+        let mut s = Stage::with(&rows.join("\n"));
+        s.hero.face = 1.;
+        s.hero.ground = true;
+        let (aim, from) = (s.aim(), s.hero.chest());
+        assert_eq!(aim.mark, Mark::Wall, "{gap}");
+        assert!((aim.at.x - (gap + 2) as f32 * 40.).abs() < 1. || aim.at.y > from.y + 30.);
+        assert!((aim.at.y - from.y - 0.5 * T.weight * aim.time * aim.time).abs() < 1.);
+    }
+    // 발판 끝: 앞에도 아래에도 닿을 데가 없다.
+    let mut rows = vec!["#".repeat(40)];
+    rows.extend((0..14).map(|_| format!("#{}#", ".".repeat(38))));
+    rows.push(format!("#..P{}#", ".".repeat(35)));
+    rows.push(format!("#####{}#", ".".repeat(34)));
+    rows.extend((0..20).map(|_| format!("#{}#", ".".repeat(38))));
+    rows.push("#".repeat(40));
+    for weight in [0, 1] {
+        let mut s = Stage::with(&rows.join("\n"));
+        s.hero.face = 1.;
+        for _ in 0..5 {
+            s.step(Default::default());
+        }
+        assert!(s.hero.ground);
+        s.hero.at.x += weight as f32 * 20.;
+        assert_eq!(s.aim().mark, Mark::Empty);
+        let start = s.hero.at;
+        s.step(crate::hook::Input {
+            hook: true,
+            ..Default::default()
+        });
+        let (mut far, mut back) = (0f32, 0);
+        for t in 1..60 {
+            s.step(Default::default());
+            match s.rope {
+                Rope::Fly { tip, .. } => far = far.max(tip.x - start.x),
+                Rope::Idle if back == 0 && far > 0. => back = t,
+                _ => {}
+            }
+        }
+        // 다 풀린 줄이 반 초 안에 돌아오고, 몸은 그 자리다.
+        assert!(far > 380. && (1..30).contains(&back), "{far} {back}");
+        assert!((s.hero.at - start).length() < 1.);
+    }
+}
+/// 땅에서 끌려가는 동안 몸은 바닥 높이 그대로고, 줄이 가팔라지기 앞에서 놓는다.
+#[test]
+fn a_tap_drags_level_and_lets_go_before_the_line_gets_steep() {
+    for face in [1., -1.] {
+        let mut l = Live::new(7);
+        l.w.enemies.clear();
+        l.w.player.body.x = 465. - face * 300.;
+        l.w.player.face = face;
+        l.idle(1);
+        let floor = l.w.player.body.y;
+        l.go(Vec2::ZERO, Some(4), Default::default());
+        let mut steep = 0f32;
+        for _ in 0..60 {
+            l.idle(1);
+            assert_eq!(l.w.player.body.y, floor);
+            if let Rope::Stuck { at, .. } = l.w.line.rope {
+                let d = (at - l.w.line.hero.chest()).abs();
+                steep = steep.max(d.y.atan2(d.x).to_degrees());
+            }
+        }
+        assert!(steep > 0. && steep < 35., "{steep}");
+        println!("끌려가는 줄의 가장 가파른 각도 {steep:.0}도");
+    }
+}
+/// 공중에서 헛쏜 뒤 언제 다시 쳐도 그 틱에 새 갈고리가 나간다. 줄이 돌아오기를 기다리지 않는다.
+#[test]
+fn a_miss_never_makes_the_next_shot_wait() {
+    for wait in 1..=24 {
+        let mut l = Live::new(7);
+        l.w.player.body.x = 480.;
+        l.w.player.body.y = 330.;
+        l.w.player.vy = -6.;
+        l.go(Vec2::ZERO, Some(1), Default::default());
+        l.go(Vec2::ZERO, None, Default::default());
+        for _ in 0..wait {
+            l.go(up(80., 1.), None, Default::default());
+        }
+        l.go(up(80., 1.), Some(1), Default::default());
+        l.go(up(80., 1.), None, Default::default());
+        let Rope::Fly { aim, age, .. } = l.w.line.rope else {
+            panic!("{wait} {:?}", l.w.line.rope);
+        };
+        assert!(age <= 2 && aim.shot.v.y < -30., "{wait} {age} {aim:?}");
     }
 }

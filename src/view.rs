@@ -3,10 +3,11 @@ use crate::{
     art,
     collision::Aabb,
     combat,
-    enemy::{Kind, Phase},
+    enemy::Kind,
     hook::Show,
     interface::{Page, Panel},
-    route::{Room, TO_CITY, TO_HALL},
+    painted,
+    route::{Room, PAD, TO_CITY, TO_HALL},
     tuning::Tuning,
     world::World,
 };
@@ -37,12 +38,15 @@ pub fn frame(f: Frame) {
     let mut screen = Camera2D::from_display_rect(view);
     screen.zoom.y *= -1.;
     set_camera(&screen);
-    if panel.page != Page::Title && world.route.room.open() {
-        city(&f, vec2(width, vh));
+    let mut mark = None;
+    let town = !panel.at_title() && world.route.room.open();
+    if town {
+        let seen = city(&f, vec2(width, vh));
+        mark = under_thumb(&f, seen).then_some(seen);
     } else {
-        panel.background(world);
+        panel.background(world, show, alpha, vh);
     }
-    if panel.page != Page::Title && !world.route.room.open() {
+    if !panel.at_title() && !town {
         let body = world.seen_body(alpha);
         let mut camera = Camera2D::from_display_rect(view);
         camera.zoom.y *= -1.;
@@ -60,7 +64,7 @@ pub fn frame(f: Frame) {
         camera.target.y += look * 52.;
         camera.target += show.shake(alpha);
         camera.target.y = camera.target.y.min(body.y + vh * 0.5 - 90.);
-        camera.target.y -= offset;
+        camera.target.y -= offset + panel.arrival();
         set_camera(&camera);
         let left = camera.target.x - width * 0.5;
         draw_rectangle(left, 480., width, 260., Color::from_rgba(7, 17, 29, 255));
@@ -69,19 +73,11 @@ pub fn frame(f: Frame) {
         if world.route.active() {
             place(world, t, alpha);
         }
-        for x in (0..960).step_by(40) {
-            draw_line(
-                x as f32,
-                197.,
-                x as f32 + 40.,
-                197.,
-                4.,
-                Color::from_rgba(12, 28, 44, 220),
-            );
-            draw_circle(x as f32 + 20., 197., 3., GOLD);
-        }
+        show.cable(&world.line, alpha);
         let size = vec2(width, vh);
-        people(world, show, alpha, (camera.target - size * 0.5, size));
+        let seen = (camera.target - size * 0.5, size);
+        people(world, show, alpha, seen);
+        mark = under_thumb(&f, seen).then_some(seen);
         camera.target.y += offset;
         set_camera(&camera);
         if flash > 0. {
@@ -94,42 +90,84 @@ pub fn frame(f: Frame) {
     }
     set_camera(&screen);
     panel.draw(world);
+    if let Some(seen) = mark {
+        look_at(seen);
+        show.sight(&world.line, alpha, seen);
+    }
+}
+const INK: Color = Color::new(0.03, 0.04, 0.09, 0.85);
+const LIT: Color = Color::new(1., 0.93, 0.72, 1.);
+/// 곧 맞을 자리. 바닥에 밝은 받침을 깔고 그 위를 옅게 채운다. 색을 빼고 봐도 갈리게 어두운 테를 두른다.
+fn omen(r: Aabb, near: f32) {
+    let c = Color::new(1., 0.8, 0.4, 0.1 + 0.16 * near);
+    draw_rectangle(r.x, r.y, r.w, r.h, c);
+    let (tick, foot) = (r.h.min(12.), r.y + r.h);
+    for (out, c) in [(2., INK), (0., LIT)] {
+        let wide = 3. + out * 2.;
+        draw_rectangle(r.x - out, foot - 3. - out, r.w + out * 2., wide, c);
+        for x in [r.x, r.right() - 3.] {
+            draw_rectangle(x - out, foot - tick - out, wide, tick + out * 2., c);
+        }
+    }
+}
+/// 지금 맞는 자리.
+fn strike(r: Aabb) {
+    draw_rectangle(r.x, r.y, r.w, r.h, Color::new(1., 0.62, 0.52, 0.34));
+    for (out, wide, c) in [(2., 9., INK), (0., 5., LIT)] {
+        let (w, h) = (r.w + out * 2., r.h + out * 2.);
+        draw_rectangle_lines(r.x - out, r.y - out, w, h, wide * 2., c);
+    }
+}
+/// 세계의 `at`부터 `size`만큼을 화면에 채운다.
+fn look_at((at, size): (Vec2, Vec2)) {
+    let mut camera = Camera2D::from_display_rect(Rect::new(at.x, at.y, size.x, size.y));
+    camera.zoom.y *= -1.;
+    set_camera(&camera);
+}
+/// 겨눈 자리가 터치 버튼 밑에 드는가. 그러면 버튼을 그린 뒤 그 위에 다시 그린다.
+fn under_thumb(f: &Frame, seen: (Vec2, Vec2)) -> bool {
+    f.world.echo.rewind().is_none() && f.panel.covers(on_panel(f, seen, f.world.line.aim().at))
+}
+/// 세계의 `p`가 메뉴와 버튼을 그리는 화면(너비 `width`, 높이 540)의 어디인가. 태블릿은 위아래가 더 보인다.
+fn on_panel(f: &Frame, (left, size): (Vec2, Vec2), p: Vec2) -> Vec2 {
+    let k = size.x / f.panel.width;
+    (p - left) / k - vec2(0., (size.y / k - 540.) * 0.5)
 }
 /// 이어진 도시. 카메라가 지도 안에서 주인공을 따라간다.
-fn city(f: &Frame, screen: Vec2) {
+/// 보이는 자리를 돌려준다.
+fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     let (world, show) = (f.world, f.show);
-    let look = |at: Vec2, size: Vec2| {
-        let mut camera = Camera2D::from_display_rect(Rect::new(at.x, at.y, size.x, size.y));
-        camera.zoom.y *= -1.;
-        set_camera(&camera);
-    };
     let (mut left, size) = show.view(&world.line, screen, f.alpha);
     left.y += f.look * 52.;
-    look(Vec2::ZERO, size);
+    look_at((Vec2::ZERO, size));
     show.far(&world.line, &f.panel.sky, (left, size));
-    look(left, size);
+    look_at((left, size));
     show.land(&world.line, (left, size), f.alpha);
     let home = world.line.map.start;
     // 회랑보다 낮게 걸어 들어서자마자 표지가 보이게 한다.
     door(vec2(TO_HALL, home.y), 178., Sign::Up, SKYBLUE);
     people(world, show, f.alpha, (left, size));
     if f.panel.page == Page::Play && !f.panel.hide_tips {
-        pointer(f, left, size.x / screen.x);
+        pointer(f, (left, size));
     }
     if f.flash > 0. {
         let shade = Color::new(1., 1., 1., f.flash * 0.8);
         draw_rectangle(left.x, left.y, size.x, size.y, shade);
     }
+    (left, size)
 }
-/// 화면 밖의 가장 가까운 새 종을 가장자리에서 가리킨다. 종이 보이면 사라진다. `k`는 화면 한 점의 크기.
-fn pointer(f: &Frame, left: Vec2, k: f32) {
+/// 화면 밖의 가장 가까운 새 종을 가장자리에서 가리킨다. 종이 보이면 사라진다.
+fn pointer(f: &Frame, seen: (Vec2, Vec2)) {
     let Some(bell) = f.show.goal else {
         return;
     };
     let screen = vec2(f.panel.width, 540.);
     let body = f.world.seen_body(f.alpha);
-    let me = (vec2(body.mid(), body.y) - left) / k;
-    let to = (bell - left) / k;
+    let me = on_panel(f, seen, vec2(body.mid(), body.y));
+    let to = on_panel(f, seen, bell);
+    // 화면 한 점의 크기와, 화면의 왼쪽 위가 놓인 세계의 자리.
+    let k = seen.1.x / screen.x;
+    let left = bell - to * k;
     // 화살표는 터치 버튼이 시작하는 곳 앞에 선다.
     let wall = if f.panel.touch {
         f.panel.wall()
@@ -137,12 +175,12 @@ fn pointer(f: &Frame, left: Vec2, k: f32) {
         screen.x
     };
     let half = screen * 0.5;
-    let seen = (to - half).abs().cmplt(half - vec2(24., 30.)).all();
+    let shown = (to - half).abs().cmplt(half - vec2(24., 30.)).all();
     // 위의 안내 글 바로 밑. 거점 알림이 뜬 동안에는 그 밑으로 내린다.
     let top = if f.world.route.notice > 0 { 140. } else { 112. };
     let p = edge(me, to, screen, wall, top);
     // 버튼에 가린 종은 안 보이는 것으로 치되, 화살표 바로 곁이면 겹치므로 거둔다.
-    if seen && (!f.panel.hides(to) || (to - p).length() < 190.) {
+    if shown && (!f.panel.covers(to) || (to - p).length() < 190.) {
         return;
     }
     let d = (to - me).normalize_or_zero();
@@ -150,7 +188,7 @@ fn pointer(f: &Frame, left: Vec2, k: f32) {
     let at = |q: Vec2| left + q * k;
     let beat = (f.world.ticks as f32 * 0.09).sin() * 3.;
     let tip = p + d * (34. + beat);
-    for (grow, c) in [(5., INK), (0., GOLD)] {
+    for (grow, c) in [(5., NIGHT), (0., GOLD)] {
         let (a, b, c0) = (
             tip + d * grow,
             p + d * (17. + beat - grow * 0.4) + side * (13. + grow),
@@ -159,7 +197,7 @@ fn pointer(f: &Frame, left: Vec2, k: f32) {
         draw_triangle(at(a), at(b), at(c0), c);
     }
     let c = at(p);
-    draw_circle(c.x, c.y, 21. * k, INK);
+    draw_circle(c.x, c.y, 21. * k, NIGHT);
     draw_circle_lines(c.x, c.y, 19. * k, 2.2 * k, GOLD);
     // 속이 빈 종. 어깨가 둥글고 입이 벌어졌다.
     let bell = [
@@ -243,16 +281,18 @@ fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
             col,
         );
     }
+    let (at, size) = view;
+    show.dusk(Rect::new(at.x, at.y - 60., size.x, size.y + 120.));
     if let Some(back) = world.echo.rewind() {
         let wash = 0.2 * (back.progress() * std::f32::consts::PI).sin();
         let shade = Color::new(0.2, 0.1, 0.42, wash);
-        let (at, size) = view;
         // 흔들리는 화면의 가장자리까지 덮는다.
         draw_rectangle(at.x, at.y - 60., size.x, size.y + 120., shade);
-        show.rewind(back);
+        show.rewind(&world.line, back);
     } else {
         show.actor(&world.line, alpha, view);
     }
+    show.shade(&world.echo.shade, alpha);
     if world.echo.guard > 0 {
         let left = f32::from(world.echo.guard) / f32::from(crate::tuning::RETURN_GUARD);
         show.guard(body, left);
@@ -261,15 +301,20 @@ fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
 fn foes(world: &World, show: &Show, alpha: f32) {
     for (i, e) in world.seen_enemies(alpha).iter().enumerate() {
         if e.hp == 0 {
+            // 쓰러지는 몸은 규칙이 지운 뒤에도 마저 쓰러진다.
+            if e.kind == Kind::Boss {
+                show.city_foe(&world.line, i, alpha);
+            }
             continue;
         }
-        if let Some(r) = e.telegraph() {
-            rect(r, Color::new(1., 0.72, 0.25, 0.10));
-            border(r, ORANGE);
+        // 이미 쓰러진 몸에는 맞는 자리를 알리지 않는다.
+        let live = world.line.hero.down == 0;
+        if let Some(r) = e.telegraph().filter(|_| live) {
+            // 때가 가까울수록 안이 밝아진다.
+            omen(r, (f32::from(e.age) / 24.).min(1.));
         }
-        if let Some(r) = e.danger() {
-            rect(r, Color::new(1., 0.3, 0.3, 0.22));
-            border(r, RED);
+        if let Some(r) = e.danger().filter(|_| live) {
+            strike(r);
         }
         let c = match e.kind {
             Kind::Dummy => GRAY,
@@ -294,40 +339,37 @@ fn foes(world: &World, show: &Show, alpha: f32) {
         }
         if matches!(e.kind, Kind::Patrol | Kind::Leaper | Kind::Boss) {
             show.city_foe(&world.line, i, alpha);
+        } else if e.kind == Kind::Flyer {
+            painted::flyer::draw(e, c, world.ticks as f32 + alpha + i as f32 * 11.);
         } else {
-            let x = b.mid();
-            let bot = b.bottom();
-            let glow = if e.phase == Phase::Tell { YELLOW } else { c };
-            draw_triangle(
-                vec2(x, bot - b.h),
-                vec2(b.x - 4., bot),
-                vec2(b.right() + 4., bot),
-                color_u8!(18, 16, 34, 255),
-            );
-            draw_poly(x, b.y + b.h * 0.34, 6, b.w * 0.55, 30., glow);
-            draw_circle(x, b.y + b.h * 0.34, b.w * 0.4, color_u8!(29, 21, 35, 255));
-            for d in [-1., 1.] {
-                draw_triangle(
-                    vec2(x + d * b.w * 0.25, b.y + b.h * 0.32),
-                    vec2(x + d * b.w * 0.53, b.y - 5.),
-                    vec2(x + d * b.w * 0.49, b.y + b.h * 0.41),
-                    glow,
-                );
-            }
-            draw_line(x - 7., b.y + b.h * 0.36, x + 7., b.y + b.h * 0.36, 4., RED);
+            painted::flyer::shape(e, c);
         }
         if e.motion == combat::Motion::Held {
             continue;
         }
-        draw_rectangle(e.body.x, e.body.y - 12., e.body.w, 4., DARKGRAY);
+        // 문지기는 몸이 커서 머리 위에 띄운다.
+        let bar = if e.kind == Kind::Boss {
+            e.body.y - 62.
+        } else {
+            e.body.y - 12.
+        };
+        draw_rectangle(e.body.x, bar, e.body.w, 4., DARKGRAY);
         draw_rectangle(
             e.body.x,
-            e.body.y - 12.,
+            bar,
             e.body.w * e.hp as f32 / e.max_hp as f32,
             4.,
             SKYBLUE,
         );
     }
+}
+/// 바닥의 바람에 떠밀려 오르는 세기. 느려지며 옅어지고, 줄을 잡거나 바람을 벗어나면 없다.
+fn draft(w: &World) -> Option<f32> {
+    let p = &w.player;
+    let over = (p.body.mid() - PAD.x - PAD.w * 0.5).abs() < PAD.w * 0.5 + 40.;
+    let lifted = over && w.route.spent && p.rising && !w.line.hanging();
+    let k = ((-p.vy - 2.) / 8.).clamp(0., 1.);
+    (lifted && k > 0.).then_some(k)
 }
 #[cfg(feature = "dev")]
 fn overlay(world: &World, lab: &Lab, scene: Scene, camera: &mut Camera2D, offset: f32) {
@@ -402,7 +444,7 @@ fn text(s: &str, x: f32, y: f32, size: f32, c: Color) {
 }
 /// 회랑의 문 위에 표지를 거는 높이. 터치 버튼이 커도 그 위로 보인다.
 const SIGN: f32 = 285.;
-const INK: Color = color_u8!(8, 15, 24, 255);
+const NIGHT: Color = color_u8!(8, 15, 24, 255);
 /// 문 위의 표지.
 #[derive(Clone, Copy, PartialEq)]
 enum Sign {
@@ -417,12 +459,7 @@ enum Sign {
 fn door(foot: Vec2, high: f32, sign: Sign, color: Color) {
     let (cx, floor) = (foot.x, foot.y);
     let (x, top) = (cx - 32.5, floor - 98.);
-    draw_rectangle(x, top, 65., 98., Color::from_rgba(8, 15, 24, 255));
-    draw_circle(cx, top, 32.5, color_u8!(8, 15, 24, 255));
-    draw_circle_lines(cx, top, 32., 3., color);
-    for d in [0., 65.] {
-        draw_line(x + d, top, x + d, floor, 3., color)
-    }
+    art::portal(foot, color);
     // Keep wayfinding above the mobile controls, even with large buttons.
     let y = floor - high;
     let hung = floor - 130.;
@@ -559,10 +596,11 @@ fn place(w: &World, t: Tuning, alpha: f32) {
                 }
             }
         }
-        if w.player.rising {
-            let p = w.player.body;
+        if let Some(k) = draft(w) {
+            let p = w.seen_body(alpha);
             for x in [p.x + 4., p.right() - 4.] {
-                draw_line(x, p.bottom(), x, p.bottom() + 26., 2., GOLD);
+                let c = Color::new(GOLD.r, GOLD.g, GOLD.b, k);
+                draw_line(x, p.bottom(), x, p.bottom() + 8. + 22. * k, 2., c);
             }
         }
     }
@@ -583,5 +621,28 @@ fn place(w: &World, t: Tuning, alpha: f32) {
         if r.reward {
             draw_circle_lines(55., 420., 35., 3., GOLD);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 바람의 두 줄은 떠밀려 오르는 동안만 보인다. 바람 밖의 점프와 멈춘 끝에는 없다.
+    #[test]
+    fn the_draft_shows_only_while_the_wind_lifts() {
+        let mut w = World::new(crate::scene::Scene::Shaft);
+        w.player.body.x = PAD.x + PAD.w * 0.5 - w.player.body.w * 0.5;
+        (w.player.rising, w.player.vy) = (true, -12.);
+        assert_eq!(draft(&w), None);
+        w.route.spent = true;
+        assert_eq!(draft(&w), Some(1.));
+        w.player.vy = -6.;
+        assert!(draft(&w).is_some_and(|k| k < 0.6));
+        w.player.vy = -1.;
+        assert_eq!(draft(&w), None);
+        w.player.vy = -12.;
+        w.player.body.x += PAD.w + 60.;
+        assert_eq!(draft(&w), None);
     }
 }

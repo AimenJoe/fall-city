@@ -1,5 +1,6 @@
 mod art;
 mod combat;
+mod district;
 mod guide;
 mod interface;
 use interface::Page;
@@ -12,11 +13,13 @@ mod hook;
 mod input;
 #[cfg(feature = "dev")]
 mod lab;
+mod painted;
 mod player;
 mod route;
 mod save;
 mod scene;
 mod sfx;
+mod shade;
 #[cfg(target_arch = "wasm32")]
 mod telemetry;
 mod tuning;
@@ -51,6 +54,7 @@ async fn main() {
     let mut lab = lab::Lab::new();
     simulate_mouse_with_touch(false);
     let mut panel = interface::Panel::new();
+    panel.chime = interface::Chime::load().await;
     let mut saves = save::Saves::load(save::Device);
     panel.apply(saves.settings());
     // 첫 화면에서 연 탐험만 저장한다. 연습실과 개발용 키로 바꾼 장면은 저장을 건드리지 않는다.
@@ -94,12 +98,12 @@ async fn main() {
             world.line.focus.cancel();
         }
         let prev = scene;
-        if ui.train {
-            scene = Scene::Training;
-            ui.reset = true;
-        }
         #[cfg(feature = "dev")]
         {
+            if ui.train {
+                scene = Scene::Training;
+                ui.reset = true;
+            }
             if ui.next {
                 scene = scene.next()
             }
@@ -180,6 +184,8 @@ async fn main() {
             world.step(latch.take(), t);
             if tick != world.ticks {
                 hook.tick(&mut world, panel.quiet);
+            } else {
+                hook.still(&mut world);
             }
             panel.guide.observe(&world);
             acc -= 1. / 60.;
@@ -216,6 +222,7 @@ async fn main() {
         if !paused && (world.cleared || (world.player.hp == 0 && !world.route.active())) {
             panel.open(Page::End);
         }
+        panel.idle(&mut hook, get_frame_time());
         view::frame(view::Frame {
             world: &world,
             tuning: t,
@@ -238,5 +245,7 @@ mod motion_tests;
 mod crumble_tests;
 #[cfg(test)]
 mod golden;
+#[cfg(test)]
+mod open_fight_tests;
 #[cfg(test)]
 mod open_tests;

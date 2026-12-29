@@ -373,7 +373,7 @@ fn a_plain_hand_crosses_every_sky_gap() {
                 ok.len(),
                 middle(ok.clone())
             );
-            assert!(ok.len() >= 30);
+            assert!(ok.len() >= 45);
         }
     }
 }

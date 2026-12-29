@@ -19,6 +19,26 @@ pub enum Mood {
     Flung,
     Dead,
 }
+/// 방의 적이 어떤 박자로 치는가. 언제 아픈지는 `enemy.rs`가 정하고, 그림만 이것을 읽는다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Way {
+    /// 알림이 끝나는 틱에 내리친다.
+    Smash,
+    /// 선 자리에서 짧게 문다.
+    Bite,
+    /// 뛰어 덮친다.
+    Leap,
+    /// 몸으로 밀고 달린다.
+    Rush,
+    /// 뛰었다가 내려앉으며 내리친다.
+    Drop,
+    /// 두 번 내리친다.
+    Twice,
+}
+/// 알림이 끝난 뒤, 뛰어올랐던 문지기가 바닥을 치기까지.
+pub const DROPS: u16 = 20;
+/// 두 번 치기에서 둘째 타가 아프기 시작하는 틱.
+pub const AGAIN: u16 = 17;
 #[derive(Clone, Debug)]
 pub struct Foe {
     pub kind: Kind,
@@ -30,6 +50,9 @@ pub struct Foe {
     pub age: u16,
     pub hp: u8,
     pub flash: u8,
+    pub way: Way,
+    /// 알림의 길이. 0이면 제 종류의 길이다.
+    pub notice: u16,
     pub ground: bool,
     #[cfg(test)]
     pub last_hit: u32,
@@ -54,6 +77,8 @@ impl Foe {
             age: 0,
             hp: 0,
             flash: 0,
+            way: Way::Smash,
+            notice: 0,
             ground: true,
             #[cfg(test)]
             last_hit: 0,
@@ -138,6 +163,7 @@ impl Foe {
     }
     pub fn tell(&self) -> u16 {
         match self.kind {
+            _ if self.notice > 0 => self.notice,
             Kind::Crab => 26,
             Kind::Guard => 44,
         }

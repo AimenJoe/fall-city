@@ -34,9 +34,13 @@ pub(super) enum Hold {
 pub(super) const CORE: Vec2 = vec2(0., -31.);
 /// 그림 속 왼주먹. 매달릴 때는 축에서, 나머지는 발에서 잰다.
 const FIST: Vec2 = vec2(3., -51.);
-const REACH: Vec2 = vec2(25., -47.);
+pub(super) const REACH: Vec2 = vec2(25., -47.);
 /// 머리 위의 주먹이 앞으로 내려오는 동안의 두 칸과 그 왼주먹. 올라갈 때는 거꾸로 쓴다.
 const LOWER: [(usize, Vec2); 2] = [(187, vec2(17., -67.)), (188, vec2(21., -55.))];
+/// 땅에 발을 디딘 채 같은 자리로 팔을 내리는 두 칸.
+const PLANT: [usize; 2] = [225, 226];
+/// 줄을 쥔 주먹은 머리 위에 둔 채 발끝으로 선 칸.
+const TOES: usize = 224;
 /// 공중에서 도는 두 칸에서 줄을 쥔 손. 앞을 보는 칸에서는 줄이 배 앞을 지난다.
 const ABOUT: [Vec2; 2] = [vec2(24., -44.), vec2(0., -40.)];
 /// 벽으로 다가가는 칸의 주먹.
@@ -50,6 +54,8 @@ const FREE: [[f32; 2]; 17] = [
 ];
 /// 등에 줄이 감기는 자리.
 const SPOOL: Vec2 = vec2(-11., -42.);
+/// 겨누는 동안 남은 줄이 걸린 허리. 몸에 가린다.
+const BELT: Vec2 = vec2(1., -34.);
 
 fn line(s: &Stage) -> Option<Vec2> {
     let tip = match s.rope {
@@ -142,6 +148,19 @@ pub(super) fn aloft(s: &Stage, footing: &Footing) -> bool {
     !s.hero.ground || hangs(s, footing)
 }
 
+/// 땅에서 줄에 끌려 앞으로 미끄러지는가. 발이 따라갈 수 없는 빠르기라 뛰지 않는다.
+pub(super) fn towed(s: &Stage) -> bool {
+    let h = &s.hero;
+    h.ground && matches!(s.rope, Rope::Stuck { .. }) && h.v.x * h.face > 5.5
+}
+
+/// 던진 자세에서 두 틱씩 뒤로 누우며 앞에 든 검을 등 뒤로 넘긴다. 칸과 그 칸이 시작하는 틱.
+pub(super) const DRAG: [(u8, usize); 5] = [(1, 100), (3, 220), (5, 221), (7, 222), (12, 223)];
+/// 다 누운 뒤에는 마지막 두 장을 오가며 버틴다.
+pub(super) fn drag_cell(n: u8) -> Option<usize> {
+    DRAG.iter().rev().find(|d| d.0 <= n).map(|d| d.1)
+}
+
 /// 땅에서 갈고리를 지나쳐 줄이 등 뒤로 넘어갔는가. 앞으로 뻗은 손에서 줄이 나오면
 /// 몸을 꿰뚫어 보이므로 등에서 끌고 간다.
 pub(super) fn trails(s: &Stage, footing: &Footing) -> bool {
@@ -151,8 +170,16 @@ pub(super) fn trails(s: &Stage, footing: &Footing) -> bool {
 
 /// 줄을 쥔 자세의 표에 없는 칸. 벽을 짚거나 팔을 옮긴다.
 pub(super) fn held_cell(footing: &Footing) -> Option<usize> {
-    let arm = footing.elbow().map(|a| LOWER[a].0);
+    let arm = footing.elbow().map(|a| match footing.on {
+        0 => LOWER[a].0,
+        _ => PLANT[a],
+    });
     arm.or(wall_cell(footing))
+}
+
+/// 매달린 채 바닥에 내려앉아 발끝으로 섰는가. 빠르게 스치는 발은 딛지 않는다.
+pub(super) fn on_toes(footing: &Footing) -> Option<usize> {
+    (footing.toes && matches!(footing.kept, Some((Hold::Hang, _)))).then_some(TOES)
 }
 
 /// 매달렸던 줄을 놓은 뒤 팔이 내려오는 칸.
@@ -187,10 +214,14 @@ pub(super) fn crosses(s: &Stage, footing: &Footing) -> bool {
 /// 발에서 바로 아래 바닥까지. 멀면 80에서 그친다.
 pub(super) fn clearance(s: &Stage) -> f32 {
     let foot = s.hero.at + vec2(BODY.x * 0.5, BODY.y);
-    (0..20)
+    let tile = (0..20)
         .map(|i| i as f32 * 4.)
         .find(|d| s.map.get(Cell::at(foot + vec2(0., *d + 1.))).blocks())
-        .unwrap_or(80.)
+        .unwrap_or(80.);
+    let over = |b: &crate::collision::Aabb| b.y >= foot.y && (b.x..b.right()).contains(&foot.x);
+    s.ledge
+        .filter(over)
+        .map_or(tile, |b| tile.min(b.y - foot.y))
 }
 
 /// 주먹의 가운데에서 장갑 끝까지.
@@ -214,7 +245,7 @@ pub(super) fn sway(s: &Stage, footing: &Footing, now: f32, reach: f32) -> f32 {
                 _ => 0.6,
             };
             // 바닥이 가까우면 몸을 눕히지 않는다. 다리와 검이 땅에 묻힌다.
-            let room = 0.22 + 0.88 * (clearance(s) / 70.).min(1.);
+            let room = if footing.toes { 0.06 } else { 0.22 } + 0.88 * (clearance(s) / 70.).min(1.);
             d.x.atan2((-d.y).max(1.)).clamp(-room, room) * taut
         }
         // 벽을 짚은 몸은 곧게 선다.
@@ -265,7 +296,7 @@ pub(super) fn hand(s: &Stage, footing: &Footing, sway: f32) -> Vec2 {
     if let Some(age) = s.hero.swing.filter(|_| !hangs(s, footing)) {
         // 공중제비 중에는 빈손이 줄을 쥔다. 땅의 베기에서는 줄이 허리에 걸린다.
         return if s.hero.ground {
-            REACH.lerp(SPOOL, footing.drag).lerp(CORE, footing.belt) * side
+            footing.from.lerp(CORE, footing.belt) * side
         } else {
             footing.settle() + Vec2::from(FREE[usize::from(age).min(16)]) * side
         };
@@ -308,7 +339,7 @@ pub(super) fn rewind(chain: u8, age: u8, from: u8) -> Option<usize> {
     (chain > 1 && age < 2).then(|| usize::from(12 + left))
 }
 
-fn painted_cell(index: usize, legs: u8) -> usize {
+pub(super) fn painted_cell(index: usize, legs: u8) -> usize {
     cel_map::CELLS[index]
         + if (96..128).contains(&index) {
             legs as usize
@@ -324,6 +355,8 @@ pub(super) struct Footing {
     on: u8,
     off: u8,
     set: bool,
+    /// 매달린 채 천천히 내려와 바닥에 선 동안. 바닥을 떠날 때까지 이어진다.
+    toes: bool,
     /// 줄을 쥔 자세와 그 자세로 지낸 틱.
     kept: Option<(Hold, u8)>,
     /// 공중에서 베기 시작할 때 매달려 있었는가, 그리고 그 베기의 나이. 도중에 줄을
@@ -347,6 +380,9 @@ pub(super) struct Footing {
     drag: f32,
     /// 땅에서 베는 동안 줄이 허리에 걸린 몫.
     belt: f32,
+    /// 앞 틱에 줄이 나오던 자리와, 허리로 옮겨 가기 시작한 자리. 보는 쪽이 앞이다.
+    grip: Vec2,
+    from: Vec2,
     /// 줄을 쥔 채 베던 자세.
     cuts: Option<Hold>,
     /// 머리 위의 주먹이 천장에 묻히지 않게 몸을 낮춰 그리는 만큼.
@@ -369,9 +405,10 @@ impl Footing {
             let hung = matches!(self.kept, Some((Hold::Hang, _)));
             // 바늘이 아직 날아가면 걸리자마자 떠오르므로 그대로 기다린다.
             let flies = matches!(s.rope, Rope::Fly { .. });
+            self.toes |= self.on > 1 && s.hero.v.x.abs() < 4.;
             self.set |= self.on > if hung { 6 } else { 2 } && !(hung && flies);
         } else {
-            self.on = 0;
+            (self.on, self.toes) = (0, false);
             self.off = self.off.saturating_add(1);
             // 달리다 낮은 천장에 걸면 여러 틱을 낮게 떠 간다.
             self.set &= self.off < 8 && s.hero.v.y.abs() < 3.;
@@ -398,7 +435,11 @@ impl Footing {
         self.cut = s.hero.swing.and_then(|age| {
             let same = last.filter(|(_, was)| *was <= age).map(|c| c.0);
             // 바닥을 한 틱 스치고 다시 떠도 몸짓을 새로 고르지 않는다.
-            let hung = same.or_else(|| (!s.hero.ground).then(|| hangs(s, self)))?;
+            // 땅에서 이어 베면 줄이 머리 위에 있어도 다시 매달리지 않는다.
+            let low = last.filter(|c| s.hero.ground && !c.0).map(|c| c.0);
+            let hung = same
+                .or(low)
+                .or_else(|| (!s.hero.ground).then(|| hangs(s, self)))?;
             Some((hung, age))
         });
         self.near = if self.brace && matches!(self.kept, Some((Hold::Reach, _))) {
@@ -415,6 +456,18 @@ impl Footing {
             self.pass(s);
         }
     }
+    /// 줄을 쥐지 않았는가.
+    pub(super) fn free(&self) -> bool {
+        self.kept.is_none()
+    }
+    /// 겨누던 손은 앞이나 머리 앞에 있다. 던지며 머리 위로 뻗을 때 그 손에서 이어 간다.
+    pub(super) fn readied(&mut self, high: bool, face: f32) {
+        (self.last, self.arm) = if high {
+            (Some((Hold::Hang, face)), Some(1))
+        } else {
+            (Some((Hold::Reach, face)), None)
+        };
+    }
     /// 두 자세 사이를 잇는다. 규칙의 움직임은 첫 틱부터 그대로고 그림만 두 틱 뒤따른다.
     fn pass(&mut self, s: &Stage) {
         let old = self.last.take();
@@ -429,8 +482,11 @@ impl Footing {
         };
         self.cuts = cuts.then_some(hung);
         let free = !s.hero.ground && s.hero.swing.is_none();
-        let now = (live && !cuts && !trails(s, self)).then(|| hold(s, self));
-        self.arm = match (old, now) {
+        let back = live && !cuts && trails(s, self);
+        let now = (live && !cuts && !back).then(|| hold(s, self));
+        // 줄이 등 뒤로 넘어가도 머리 위의 팔은 앞으로 내려온 뒤에 놓는다.
+        let goal = now.or(back.then_some(Hold::Tow));
+        self.arm = match (old, goal) {
             _ if self.near > 0 => None,
             (Some((Hold::Hang, _)), Some(Hold::Reach | Hold::Tow)) => Some(0),
             (Some((Hold::Reach | Hold::Tow, _)), Some(Hold::Hang)) => Some(1),
@@ -448,11 +504,29 @@ impl Footing {
             (_, Some(Hold::Reach)) => self.flip.saturating_sub(1),
             _ => 0,
         };
-        self.last = now.map(|h| (h, s.hero.face));
+        // 등 뒤로 끌던 줄도 쥐고 있던 줄이다. 다음에 매달릴 때 팔이 이어진다.
+        self.last = now.or(back.then_some(Hold::Tow)).map(|h| (h, s.hero.face));
         let goal = if trails(s, self) { 1. } else { 0. };
         self.drag += f32::clamp(goal - self.drag, -0.34, 0.34);
-        let goal = if cuts && s.hero.ground { 1. } else { 0. };
+        let low = cuts && s.hero.ground && hung != Hold::Hang;
+        let goal = if low { 1. } else { 0. };
+        if self.belt == 0. {
+            // 머리 위의 줄도 손이 있던 자리에서부터 허리로 내려온다.
+            self.from = if self.grip == Vec2::ZERO {
+                REACH.lerp(SPOOL, self.drag)
+            } else {
+                self.grip
+            };
+        }
         self.belt += f32::clamp(goal - self.belt, -0.34, 0.34);
+    }
+    /// 이번 틱에 줄이 나온 자리를 적어 둔다.
+    pub(super) fn grasped(&mut self, s: &Stage, sway: f32) {
+        self.grip = if matches!(s.rope, Rope::Idle) {
+            Vec2::ZERO
+        } else {
+            hand(s, self, sway) * vec2(s.hero.face, 1.)
+        };
     }
     /// 천장까지 남은 틈에 맞춰 몸을 낮춘다. 세 틱 앞을 미리 보고 서너 틱에 걸쳐 내린다.
     pub(super) fn duck(&mut self, s: &Stage, sway: f32) {
@@ -521,8 +595,13 @@ pub(super) struct Fall {
     air: u8,
     floor: u8,
 }
+/// 누운 그림은 등이 발바닥보다 조금 낮게 그려져 있다.
+const BED: f32 = 2.5;
 /// 누운 몸의 가운데에서 머리나 발끝까지.
 const LONG: i32 = 44;
+fn over(b: crate::collision::Aabb, x: f32) -> bool {
+    x < b.right() && x + BODY.x > b.x
+}
 impl Fall {
     fn new(s: &Stage) -> Self {
         let h = &s.hero;
@@ -548,8 +627,18 @@ impl Fall {
         if s.freeze > 0 {
             return false;
         }
-        f.v.y = (f.v.y + T.gravity_down).min(T.fall);
-        let (hx, hy, ground) = s.map.slide(&mut f.at, BODY, f.v, true);
+        // 꼭대기를 지나면 무겁게 떨어져, 높은 데서 맞아도 옅어지기 전에 눕는다.
+        let heavy = if f.v.y < 0. { T.gravity_down } else { 1.1 };
+        f.v.y = (f.v.y + heavy).min(24.);
+        let (hx, hy, mut ground) = s.map.slide(&mut f.at, BODY, f.v, false);
+        if let Some(b) = s.ledge {
+            let (was, now) = (f.was.y + BODY.y, f.at.y + BODY.y);
+            if f.v.y >= 0. && was <= b.y && now >= b.y && over(b, f.at.x) {
+                f.at.y = b.y - BODY.y;
+                f.v.y = 0.;
+                ground = true;
+            }
+        }
         if hx {
             f.v.x *= -0.3;
         }
@@ -570,7 +659,11 @@ impl Fall {
     /// 누운 몸은 부딪히는 네모보다 훨씬 길다. 미끄러져 설 자리 가까이에서 온몸이
     /// 바닥에 놓이고 벽에 겹치지 않는 자리를 찾아 그리로 끌려간다.
     fn settle(&mut self, s: &Stage) {
+        let high = s.ledge.filter(|b| self.at.y + BODY.y == b.y);
         let stands = |x: f32| {
+            if let Some(b) = high {
+                return over(b, x);
+            }
             let at = vec2(x, self.at.y);
             s.map.free(at, BODY) && !s.map.free(at + vec2(0., 2.), BODY)
                 || Map::cover(vec2(x, at.y + BODY.y + 1.), vec2(BODY.x, 1.))
@@ -583,7 +676,10 @@ impl Fall {
                 .step_by(4)
                 .map(|dx| {
                     let under = tile(dx, 4.);
-                    let floor = under.solid() || under == Tile::Plank;
+                    let floor = match high {
+                        Some(b) => (b.x..b.right()).contains(&(foot.x + dx as f32)),
+                        None => under.solid() || under == Tile::Plank,
+                    };
                     let wall = [-10., -22.].iter().any(|dy| tile(dx, *dy).blocks());
                     i32::from(floor) - 3 * i32::from(wall)
                 })
@@ -611,10 +707,9 @@ impl Fall {
             self.v.x = 0.;
         }
     }
-    /// 누운 그림은 등이 발바닥보다 조금 낮게 그려져 있다.
     pub(super) fn bed(&self) -> f32 {
         if self.floor > 0 {
-            2.5
+            BED
         } else {
             0.
         }
@@ -622,9 +717,11 @@ impl Fall {
     pub(super) fn cell(&self) -> usize {
         match self.floor {
             0 => 159 + usize::from(self.air / 4).min(5),
-            1..=3 => 165,
-            4..=7 => 166,
-            8..=10 => 167,
+            // 엉덩이가 먼저 닿고 등이 뒤따라 눕는다.
+            n @ 1..=2 => 226 + usize::from(n),
+            3..=5 => 165,
+            6..=8 => 166,
+            9..=10 => 167,
             n => 168 + usize::from((n - 11) / 6).min(3),
         }
     }
@@ -727,6 +824,25 @@ pub(super) fn skid(s: &Stage) -> Option<usize> {
         b if b > 1.9 => 173,
         _ => 174,
     })
+}
+/// 피하는 몸. 땅에서는 낮게 미끄러지고, 공중에서는 앞으로 길게 눕는다.
+/// `age`는 피하기 시작하고 지난 틱, `left`는 남은 틱이다. 끝난 뒤 두 틱은 몸을 일으킨다.
+pub(super) fn dodge(ground: bool, age: u8, left: u8) -> Option<usize> {
+    let cell = match (ground, age, left) {
+        (_, 0, _) => return None,
+        (true, 1, _) => 71,
+        (true, 2, _) => 72,
+        (true, _, 5..) => 73,
+        (true, _, 3..) => 74,
+        (true, _, 2) => 75,
+        (true, _, 1) => 76,
+        (true, ..) => 77,
+        (false, 1, _) => 201,
+        (false, _, 3..) => 202,
+        (false, _, 1..) => 203,
+        (false, ..) => 204,
+    };
+    Some(cell)
 }
 /// 공중에서 던지는 여덟 장. 땅의 던지기와 같은 틱에 넘어간다.
 pub(super) fn hurl(s: &Stage, index: usize) -> Option<usize> {
@@ -848,6 +964,31 @@ struct Frame {
 }
 
 /// A replay carries only the painted body, never a live rope or captured enemy.
+/// 무기가 닿을 수 있는 바닥. 뜨는 틱과 내리는 틱에도 무기가 한 번에 늘어나거나 줄지 않게 떠서도 본다.
+/// 쓰러진 몸은 규칙의 몸과 떨어진 곳에 눕는다.
+fn floor(s: &Stage, p: &Pose) -> Option<f32> {
+    if s.hero.down > 0 {
+        let lies = matches!(p.own, Some(165..=171 | 227..=228));
+        return lies.then_some(p.foot.y + BED);
+    }
+    let foot = s.hero.at.y + BODY.y;
+    if s.hero.ground {
+        return Some(foot);
+    }
+    let gap = clearance(s);
+    let ledge = s.ledge.map(|b| b.y).filter(|y| *y == foot + gap);
+    (gap < 60.).then(|| ledge.unwrap_or(((foot + gap + 1.) / TILE).floor() * TILE))
+}
+/// `n`토막 가운데 가려지지 않은 토막을 이어 붙인 구간들.
+fn open(veil: u16, n: u16) -> Vec<(f32, f32)> {
+    let at = |k: u16| f32::from(k) / f32::from(n);
+    let seen: Vec<_> = (0..n).filter(|k| veil >> k & 1 == 0).collect();
+    seen.chunk_by(|a, b| a + 1 == *b)
+        .map(|run| (at(run[0]), at(run[0] + run.len() as u16)))
+        .collect()
+}
+/// 망치 머리의 반 너비와 반 두께.
+const HEAD: Vec2 = vec2(13., 8.5);
 #[derive(Clone, Copy)]
 pub(crate) struct Imprint {
     frame: Frame,
@@ -855,10 +996,18 @@ pub(crate) struct Imprint {
     foot: Vec2,
     pivot: Vec2,
     face: f32,
-    /// 디디고 선 바닥의 높이. 떠 있으면 없다.
+    /// 디디고 섰거나 발밑 가까이 있는 바닥의 높이. 높이 떠 있으면 없다.
     floor: Option<f32>,
+    /// 그 틱에 검이 남긴 빛.
+    light: Option<super::Trail>,
+    /// 그 틱의 목도리. 되짚어 갈 자취에만 남긴다.
+    pub(super) scarf: Option<super::cloth::Tails>,
 }
 impl Imprint {
+    pub(super) fn light(&self) -> (Vec2, Option<super::Trail>) {
+        (self.foot, self.light)
+    }
+
     pub(super) fn new(s: &Stage, p: &Pose) -> Self {
         Self {
             frame: Frame::of(s, p),
@@ -866,8 +1015,13 @@ impl Imprint {
             foot: p.foot,
             pivot: p.pivot,
             face: p.face,
-            floor: s.hero.ground.then_some(s.hero.at.y + BODY.y),
+            floor: floor(s, p),
+            light: super::Trail::of(s),
+            scarf: None,
         }
+    }
+    pub(super) fn stood(&self) -> (Vec2, f32) {
+        (self.foot, self.face)
     }
 
     pub(crate) fn moved(self, d: Vec2) -> Self {
@@ -888,12 +1042,80 @@ impl Imprint {
             Sheet::Palm => cel_map::COMBOGRIP[f.cell],
             Sheet::Followups => cel_map::COMBOGRIP[17 + f.cell],
         };
+        (self.project(x, y), self.project(u, v))
+    }
+
+    fn project(self, x: i16, y: i16) -> Vec2 {
+        let f = self.frame;
         let ppm = if f.sheet == Sheet::Moves { 42. } else { 56. };
-        let project = |x: i16, y: i16| {
-            let offset = vec2(self.face * x as f32, y as f32) * f.scale * (ppm / 100.);
-            self.pivot + Vec2::from_angle(f.swing).rotate(self.foot + offset - self.pivot)
+        let offset = vec2(self.face * x as f32, y as f32) * f.scale * (ppm / 100.);
+        self.pivot + Vec2::from_angle(f.swing).rotate(self.foot + offset - self.pivot)
+    }
+
+    // 회전 중에는 챙이 짧아진다. 실루엣 밖으로 정면 장식이 튀어나오지 않게 한다.
+    fn brow(self) -> [Vec2; 3] {
+        let f = self.frame;
+        let [x, y, a, b, u, v] = match f.sheet {
+            Sheet::Moves => cel_map::BROW[f.cell],
+            Sheet::Arc => cel_map::CUTBROW[f.cell],
+            Sheet::Palm => cel_map::COMBOBROW[f.cell],
+            Sheet::Followups => cel_map::COMBOBROW[17 + f.cell],
         };
-        (project(x, y), project(u, v))
+        [self.project(x, y), self.project(a, b), self.project(u, v)]
+    }
+
+    /// 팔이나 검이 앞을 지나 가리는 자리. 0~7은 챙의 밑에서 끝, 8~11은 가운데 띠, 12는 귀다.
+    fn veil(self) -> u16 {
+        let f = self.frame;
+        match f.sheet {
+            Sheet::Moves => cel_map::VEIL[f.cell],
+            Sheet::Arc => cel_map::CUTVEIL[f.cell],
+            Sheet::Palm => cel_map::COMBOVEIL[f.cell],
+            Sheet::Followups => cel_map::COMBOVEIL[17 + f.cell],
+        }
+    }
+
+    fn helmet(self, tint: Color) {
+        let [center, brim, crown] = self.brow();
+        let veil = self.veil();
+        let rim = open(veil, 8);
+        let stripe = open(veil >> 8, 4);
+        let front = brim - center;
+        let up = crown - center;
+        let dye = |r, g, b| Color::new(tint.r * r, tint.g * g, tint.b * b, tint.a);
+        let ink = dye(0.09, 0.065, 0.095);
+        let gold = dye(1., 0.71, 0.26);
+        let lit = dye(1., 0.94, 0.68);
+        let line = |a: Vec2, b: Vec2, w, c| draw_line(a.x, a.y, b.x, b.y, w, c);
+        for (a, b) in stripe {
+            line(
+                center + up * a,
+                center + up * b,
+                2.6,
+                dye(0.72, 0.13, 0.065),
+            );
+        }
+        if veil & 0b110 << 8 == 0 {
+            line(
+                center + up * 0.48 - front * 0.16,
+                center + up * 0.48 + front * 0.16,
+                1.2,
+                ink,
+            );
+        }
+        for (lift, wide, c) in [(0., 3.6, ink), (0., 2., gold), (0.12, 1., lit)] {
+            for &(a, b) in &rim {
+                let at = |k: f32| center + front * k + up * lift;
+                line(at(a), at(b), wide, c);
+            }
+        }
+        if veil >> 12 & 1 == 1 {
+            return;
+        }
+        let ear = center - front * 0.31;
+        for (radius, c) in [(4.2, ink), (3.2, gold), (2.2, ink), (1., lit)] {
+            draw_circle(ear.x, ear.y, radius, c);
+        }
     }
 
     /// 창자루의 뒤끝과 창날의 밑과 끝. 칼보다 길게 뻗되, 땅을 딛고 있으면 끝이 바닥에서 멎는다.
@@ -911,18 +1133,42 @@ impl Imprint {
             tip + axis * long,
         ]
     }
-    /// 손 뒤로 나온 창자루. 몸보다 먼저 그려, 얼굴을 가리지 않고 어깨 뒤로 나온다.
+    /// 망치의 뒤끝과 머리의 가운데. 머리가 바닥에 닿으면 자루가 손을 지나 뒤로 미끄러진다.
+    fn hammer(self, hand: Vec2, tip: Vec2) -> [Vec2; 2] {
+        let d = (tip - hand).normalize_or_zero();
+        let (back, end) = (hand, tip - (tip - hand) * 0.14);
+        let low = end.y + HEAD.x * d.x.abs() + HEAD.y * d.y.abs();
+        let deep = self.floor.map_or(0., |floor| (low - floor).max(0.));
+        // 거의 누운 자루는 미끄러져도 올라오지 않으니 통째로 바닥 위에 얹는다.
+        let up = if d.y > 0.4 {
+            d * (deep / d.y)
+        } else {
+            vec2(0., deep)
+        };
+        [back - up, end - up]
+    }
+    /// 손 뒤로 나온 자루. 몸보다 먼저 그려, 얼굴을 가리지 않고 어깨 뒤로 나온다.
     fn butt(self, tint: Color) {
         let (hand, tip) = self.anchors();
-        let [back, ..] = self.spear(hand, tip);
+        let spear = self.weapon == Weapon::Spear;
+        let back = if spear {
+            self.spear(hand, tip)[0]
+        } else {
+            self.hammer(hand, tip)[0]
+        };
         let d = (tip - hand).normalize_or_zero();
-        if (hand - back).length() < 2. {
+        if (hand - back).dot(d) < 2. {
             return;
         }
         let paint = |r, g, b| Color::new(r * tint.r, g * tint.g, b * tint.b, tint.a);
         let line = |a: Vec2, b: Vec2, w, c| draw_line(a.x, a.y, b.x, b.y, w, c);
         line(hand, back - d * 2., 8., paint(0.04, 0.07, 0.14));
-        line(hand, back, 4., paint(0.25, 0.44, 0.59));
+        let shaft = if spear {
+            paint(0.25, 0.44, 0.59)
+        } else {
+            paint(1., 0.67, 0.22)
+        };
+        line(hand, back, 4., shaft);
         line(back, back + d * 4., 4., paint(1., 0.67, 0.22));
     }
     fn equipment(self, tint: Color) {
@@ -937,16 +1183,23 @@ impl Imprint {
         let edge = paint(0.87, 1., 1.);
         let line = |a: Vec2, b: Vec2, w, c| draw_line(a.x, a.y, b.x, b.y, w, c);
         // Reuse the painted glove and guard. Cover the blade with a ferruled shaft.
-        let start = hand + axis * 0.15;
         let spear = self.weapon == Weapon::Spear;
-        let (end, point) = if spear {
+        let (raised, end, point) = if spear {
             let [_, end, point] = self.spear(hand, tip);
-            (end, point)
+            (Vec2::ZERO, end, point)
         } else {
-            (tip - axis * 0.14, tip)
+            let [back, end] = self.hammer(hand, tip);
+            ((back - hand).reject_from(axis), end, tip)
         };
-        line(start, end, 8., ink);
-        line(start, end, 4., if spear { steel } else { gold });
+        let start = hand + axis * 0.15 + raised;
+        // 머리가 자루를 타고 밀려 올라간 만큼 자루 끝이 머리 앞으로 나와, 그림 속 칼끝을 덮는다.
+        let past = if spear || raised != Vec2::ZERO {
+            end
+        } else {
+            point
+        };
+        line(start, past, 8., ink);
+        line(start, past, 4., if spear { steel } else { gold });
         line(start + side, end + side, 1.4, edge);
         if spear {
             let base = end - d * 5.;
@@ -1022,7 +1275,7 @@ impl Frame {
             sheet: Sheet::Moves,
             cell,
             size: Vec2::splat(192.),
-            cols: 10,
+            cols: 11,
             base: 41.,
             scale: pose.size * 1.2 * pose.stretch,
             swing,
@@ -1070,11 +1323,25 @@ impl Body {
     }
 }
 
+/// 그 칸에서 손과 검끝을 잇는 각도. 보는 쪽이 앞이다.
+pub(super) fn blade(cell: usize) -> f32 {
+    let [x, y, u, v] = cel_map::GRIP[cell];
+    f32::from(v - y).atan2(f32::from(u - x))
+}
+/// 지금 그린 무기의 각도와 몸짓의 칸. 베는 그림이면 칸이 없다.
+pub(super) fn wielded(s: &Stage, pose: &Pose) -> (f32, Option<usize>) {
+    let i = Imprint::new(s, pose);
+    let (hand, tip) = i.anchors();
+    let d = (tip - hand) * vec2(i.face, 1.);
+    let cell = (i.frame.sheet == Sheet::Moves).then_some(i.frame.cell);
+    (d.y.atan2(d.x), cell)
+}
+
 /// 검이 몸 앞에 있는 칸. 달리는 칸에서는 늘 뒤에 있다.
 fn front(cell: usize) -> bool {
     matches!(
         cell,
-        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191
+        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191 | 218 | 220 | 226
     )
 }
 
@@ -1083,23 +1350,48 @@ fn kind(cell: usize) -> u8 {
     match cell {
         0..=7 | 117..=140 => 0,
         8..=23 => 1,
-        24..=29 | 187..=191 | 197..=198 => 2,
+        24..=29 | 187..=191 | 197..=198 | 218..=219 => 2,
         30 | 31 => 3,
-        32..=37 => 4,
+        32..=37 | 214..=217 => 4,
         38..=53 => 5,
         54..=61 => 6,
         62..=69 => 7,
         70..=77 => 8,
         78..=93 => 9,
         94..=99 | 192..=196 => 10,
-        100..=116 => 11,
+        100..=116 | 220..=223 => 11,
         141..=146 | 199..=200 => 12,
         147..=158 => 13,
-        159..=171 => 14,
+        159..=171 | 227..=228 => 14,
         172..=174 => 15,
         175..=182 => 16,
+        STOWED..=213 => 18,
         _ => 17,
     }
+}
+
+/// 매달린 채 검을 등에 메는 칸. 다음 여덟 칸은 빈 오른손으로 고리를 내민 몸이고, 바로 위에서
+/// 앞으로 40도씩 돈다.
+pub(super) const STOWED: usize = 205;
+/// 이 자세에서 고리를 들 손과, 남은 줄이 걸린 허리. 고리를 들 칸이 아니면 손은 없다.
+pub(super) fn lead(s: &Stage, pose: &Pose) -> (Option<Vec2>, Vec2) {
+    let f = Frame::of(s, pose);
+    let place = |at: Vec2| {
+        let at = pose.foot + at * vec2(pose.face, 1.) * pose.stretch;
+        pose.pivot + Vec2::from_angle(f.swing).rotate(at - pose.pivot)
+    };
+    let fist = match f.cell {
+        _ if f.sheet != Sheet::Moves => None,
+        32..=37 | 100..=116 | 220..=223 => Some(REACH),
+        187 => Some(LOWER[0].1),
+        188 => Some(LOWER[1].1),
+        // 공중에서 돌아서는 동안에도 고리를 놓지 않는다.
+        197 => Some(ABOUT[0]),
+        198 => Some(ABOUT[1]),
+        206..=213 => Some(Vec2::from(cel_map::GLOVE[f.cell - STOWED])),
+        _ => None,
+    };
+    (fist.map(place), place(BELT))
 }
 
 /// 목도리가 매달린 자리와 윗몸의 기울기.
@@ -1147,7 +1439,7 @@ impl Cel {
             Sheet::Palm => &self.palm,
             Sheet::Followups => &self.followups,
         };
-        if weapon == Weapon::Spear {
+        if weapon != Weapon::Sword {
             imprint.butt(tint);
         }
         draw_texture_ex(
@@ -1169,6 +1461,7 @@ impl Cel {
                 ..Default::default()
             },
         );
+        imprint.helmet(tint);
         if weapon != Weapon::Sword {
             imprint.equipment(tint);
         }
@@ -1249,13 +1542,15 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 205),
+            (Sheet::Moves, 229),
             (Sheet::Arc, 51),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),
         ] {
             for cell in 0..count {
                 let mut pose = Imprint {
+                    light: None,
+                    scarf: None,
                     weapon: Weapon::Spear,
                     foot: vec2(20., 10.),
                     pivot: vec2(20., -15.),
@@ -1271,16 +1566,51 @@ mod tests {
                         swing: 0.,
                     },
                 };
+                let brow = pose.brow();
                 let (hand, tip) = pose.anchors();
                 assert!(hand.distance(tip) > 8.);
                 pose.face = -1.;
                 pose.frame.swing = TAU / 4.;
                 let (left, end) = pose.anchors();
-                for (a, b) in [(hand, left), (tip, end)] {
+                for (a, b) in [(hand, left), (tip, end)]
+                    .into_iter()
+                    .chain(brow.into_iter().zip(pose.brow()))
+                {
                     let delta = a - pose.pivot;
                     assert!(b.distance(pose.pivot - vec2(delta.y, delta.x)) < 0.001);
                 }
             }
+        }
+    }
+    /// 올려 벨 때 얼굴 앞을 지나는 팔 위에는 챙을 그리지 않고, 가려지지 않은 토막만 그린다.
+    #[test]
+    fn an_arm_across_the_face_covers_the_brim() {
+        assert_eq!(open(0, 8), [(0., 1.)]);
+        assert_eq!(open(0xff, 8), []);
+        assert_eq!(open(0b0001_1100, 8), [(0., 0.25), (0.625, 1.)]);
+        let raised = (5..=11).map(|age| arc_cell(true, -1., age));
+        assert!(raised.filter(|c| cel_map::CUTVEIL[*c] != 0).count() >= 4);
+        // 서고 달리는 동안에는 가리는 것이 없다.
+        assert!(cel_map::VEIL[..32].iter().all(|v| *v == 0));
+    }
+    /// 칸을 새로 더하면 챙의 자리도 함께 잰다. 끌려가는 네 장에서도 챙은 머리에 붙어 앞을 본다.
+    #[test]
+    fn every_painted_cell_knows_where_the_brim_sits() {
+        assert_eq!(cel_map::BROW.len(), cel_map::GRIP.len());
+        assert_eq!(cel_map::BROW.len(), cel_map::NECK.len());
+        assert_eq!(cel_map::BROW.len(), cel_map::VEIL.len());
+        let seat = |cell: usize| {
+            // 챙은 1m의 백분의 일로, 목은 화면의 크기로 재어 있다.
+            let [x, y, a, b, ..] = cel_map::BROW[cell].map(|n| f32::from(n) * 0.42 * 1.2);
+            let [u, v, _] = cel_map::NECK[cell];
+            (vec2(x - u, y - v), vec2(a - x, b - y))
+        };
+        let (still, front) = seat(DRAG[0].1);
+        for (_, cell) in DRAG {
+            let (at, brim) = seat(cell);
+            // 몸통을 젖히면 목 위의 머리도 조금 뒤로 간다.
+            assert!(at.distance(still) < 6., "{cell}: {at}");
+            assert!(brim.distance(front) < 3., "{cell}: {brim}");
         }
     }
     /// 땅을 딛고 창을 끌거나 돌릴 때 창끝이 돌 속으로 들어가지 않는다. 손과 칼을 덮는 자리는 그대로다.
@@ -1290,6 +1620,8 @@ mod tests {
         for face in [-1., 1.] {
             for cell in 0..cel_map::GRIP.len() {
                 let mut i = Imprint {
+                    light: None,
+                    scarf: None,
                     frame: Frame {
                         sheet: Sheet::Moves,
                         cell,
@@ -1321,6 +1653,46 @@ mod tests {
             }
         }
         assert!(short > 20, "{short}");
+    }
+    /// 망치 머리도 돌 속으로 들어가지 않는다. 자루의 길이는 그대로고, 바닥에서 뜬 망치는 움직이지 않는다.
+    #[test]
+    fn a_hammer_head_rests_on_the_floor() {
+        let mut slid = 0;
+        for face in [-1., 1.] {
+            for cell in 0..cel_map::GRIP.len() {
+                let mut i = Imprint {
+                    scarf: None,
+                    frame: Frame {
+                        sheet: Sheet::Moves,
+                        cell,
+                        size: vec2(192., 192.),
+                        cols: 11,
+                        base: 41.,
+                        scale: Vec2::splat(1.2),
+                        swing: 0.,
+                    },
+                    weapon: Weapon::Hammer,
+                    foot: vec2(300., 480.),
+                    pivot: vec2(300., 480.),
+                    face,
+                    floor: Some(480.),
+                    light: None,
+                };
+                let (hand, tip) = i.anchors();
+                let d = (tip - hand).normalize();
+                let [back, end] = i.hammer(hand, tip);
+                let low = end.y + HEAD.x * d.x.abs() + HEAD.y * d.y.abs();
+                assert!(low <= 480.01, "{cell}: {low}");
+                i.floor = None;
+                let [from, to] = i.hammer(hand, tip);
+                assert_eq!(from, hand);
+                assert!(((end - back) - (to - from)).length() < 0.01, "{cell}");
+                // 손에서 빠져나갈 만큼 밀려 올라가지는 않는다.
+                assert!((to - end).length() < 20., "{cell}");
+                slid += u32::from(to != end);
+            }
+        }
+        assert!(slid > 40, "{slid}");
     }
     #[test]
     fn a_rope_coming_back_stays_in_the_raised_fist() {
@@ -1488,12 +1860,58 @@ mod tests {
             s.step(Default::default());
         }
         assert_eq!(landed, 1);
-        assert!(cells.windows(2).all(|w| w[0] <= w[1]));
+        // 공중의 여섯 칸 다음에 엉덩이가 닿는 두 칸을 지나 눕는다.
+        let order = |c: &usize| match c {
+            227..=228 => 1640 + c - 226,
+            c => c * 10,
+        };
+        assert!(cells.is_sorted_by_key(order), "{cells:?}");
+        assert!(cells.contains(&227) && cells.contains(&228));
         assert_eq!((cells[0], *cells.last().unwrap()), (159, 171));
         let f = fall.as_ref().unwrap();
         assert!((f.at.y - floor).abs() < 0.1 && f.at.x > rest.x + 40.);
         Fall::step(&mut fall, &s);
         assert!(fall.is_none());
+    }
+    /// 탐험의 발판은 칸에 맞지 않아도 그 위에 눕고, 가로줄은 지나 떨어진다.
+    #[test]
+    fn a_body_lies_on_a_ledge_and_falls_past_the_cable() {
+        use crate::{route::Room, scene::Scene, world::World};
+        for room in [Room::A, Room::C, Room::D, Room::Drill] {
+            let mut w = World::new(Scene::Explore);
+            w.route.room = room;
+            let b = w.route.ledge().unwrap();
+            for (x, up) in [
+                (b.x + 4., 0.),
+                (b.mid(), 60.),
+                (b.right() - 34., 0.),
+                (b.x - 120., 0.),
+            ] {
+                let mut p = crate::player::Player::new();
+                (p.body.x, p.body.y) = (x, b.y - p.body.h - up);
+                let push = if x < b.mid() { 5. } else { -5. };
+                (p.vx, p.vy, p.hp) = (push, -5., 0);
+                let mut s = Stage::street();
+                s.sync(&p, &[], &w.route, w.weapon, Default::default());
+                let mut fall = None;
+                for left in (1..=crate::tuning::FALL).rev() {
+                    s.hero.down = left;
+                    Fall::step(&mut fall, &s);
+                }
+                let f = fall.unwrap();
+                let foot = f.at + vec2(BODY.x * 0.5, BODY.y);
+                if f.floor > 0 {
+                    assert!([b.y, 480.].contains(&foot.y), "{room:?} {x} {foot}");
+                }
+                if foot.y == b.y {
+                    assert!(
+                        foot.x > b.x + 30. && foot.x < b.right() - 30.,
+                        "{room:?} {x} {foot}"
+                    );
+                }
+                assert_eq!(foot.y == b.y, x >= b.x, "{room:?} {x} {foot}");
+            }
+        }
     }
     #[test]
     fn a_body_at_the_brink_rests_on_the_floor_and_clear_of_walls() {
@@ -1613,6 +2031,19 @@ mod tests {
         assert_eq!((cells[0], cells[14]), (183, 186));
         assert_eq!((halt(0), halt(29)), (None, None));
     }
+    /// 피하는 몸은 한 칸씩만 넘어가고, 땅과 공중의 칸이 섞이지 않는다.
+    #[test]
+    fn a_dodge_never_skips_or_repeats_backwards() {
+        for (ground, row) in [(true, 71..=77), (false, 201..=204)] {
+            assert_eq!(dodge(ground, 0, 0), None);
+            let cells: Vec<_> = (1..=11)
+                .filter_map(|age| dodge(ground, age, 9_u8.saturating_sub(age)))
+                .collect();
+            assert!(cells.iter().all(|c| row.contains(c)), "{cells:?}");
+            assert!(cells.windows(2).all(|w| w[1] - w[0] <= 1), "{cells:?}");
+            assert_eq!((cells[0], cells[10]), (*row.start(), *row.end()));
+        }
+    }
     #[test]
     fn towing_uses_only_the_grounded_rows() {
         assert_eq!(tow_cell(None), 100);
@@ -1620,7 +2051,7 @@ mod tests {
         frames.dedup();
         assert_eq!(frames, (101..117).collect::<Vec<_>>());
         let sheet = include_bytes!("../../../assets/hook/cels.png");
-        assert_eq!(&sheet[16..20], &1920u32.to_be_bytes());
+        assert_eq!(&sheet[16..20], &2112u32.to_be_bytes());
         assert!(frames.last().copied().unwrap() < painted_cell(8, 0));
     }
     #[test]
@@ -1667,6 +2098,35 @@ mod tests {
             (seen[4], seen[13]),
             ((Hold::Hang, true), (Hold::Tow, false))
         );
+    }
+    /// 줄을 늘여 천천히 내려앉은 몸은 발끝으로 서고, 디딘 채 팔을 내린다. 공중의 다리로 서지 않는다.
+    #[test]
+    fn a_body_let_down_on_the_rope_plants_its_feet() {
+        for (tip, fast) in [(4., false), (-90., false), (60., true)] {
+            let mut s = Stage::new();
+            let core = s.hero.at + vec2(BODY.x * 0.5, BODY.y) + CORE;
+            s.rope = Rope::Stuck {
+                at: core + vec2(tip, -120.),
+                len: 200.,
+                foe: None,
+                crack: false,
+                age: 9,
+            };
+            s.hero.v.x = if fast { 9. } else { 0. };
+            let mut feet = Footing::default();
+            let seen: Vec<_> = (0..12)
+                .map(|t| {
+                    s.hero.ground = t >= 2;
+                    feet.step(&s);
+                    held_cell(&feet).or(on_toes(&feet))
+                })
+                .collect();
+            let toes = (!fast).then_some(TOES);
+            assert_eq!(seen[..3], [None; 3], "{tip}");
+            assert_eq!(seen[3..8], [toes; 5], "{tip}");
+            assert_eq!(seen[8..10], PLANT.map(Some), "{tip}");
+            assert_eq!(seen[10], None, "{tip}");
+        }
     }
     #[test]
     fn an_air_pose_lasts_at_least_seven_ticks() {
@@ -1919,9 +2379,49 @@ mod tests {
             aim: crate::hook::Aim {
                 at: core + vec2(200., 60.),
                 mark: crate::hook::Mark::Empty,
+                shot: Default::default(),
+                time: 5.,
             },
+            age: 0,
         };
         assert_eq!(hold(&s, &feet), Hold::Reach);
+    }
+    /// 줄을 쥔 채 베다 땅에 내려서면 줄은 머리 위의 손에서 허리로 몇 틱에 걸쳐 내려온다.
+    /// 땅에서 이어 베는 몸은 줄이 위에 있어도 다시 매달리지 않는다.
+    #[test]
+    fn the_rope_comes_down_to_the_waist_over_a_few_ticks() {
+        let mut s = Stage::with("#.P..#\n#....#\n#....#\n#....#\n#....#\n######");
+        s.hero.ground = false;
+        let core = s.hero.at + vec2(BODY.x * 0.5, BODY.y) + CORE;
+        s.rope = Rope::Stuck {
+            at: core + vec2(0., -160.),
+            len: 160.,
+            foe: None,
+            crack: false,
+            age: 9,
+        };
+        let mut feet = Footing::default();
+        let mut step = |s: &Stage| {
+            feet.step(s);
+            feet.grasped(s, 0.);
+            (hand(s, &feet, 0.), hangs(s, &feet))
+        };
+        for _ in 0..9 {
+            step(&s);
+        }
+        let mut last = step(&s).0;
+        s.hero.ground = true;
+        for (age, chain) in [(0..12, 1), (0..12, 2)]
+            .into_iter()
+            .flat_map(|(a, c)| a.map(move |a| (a, c)))
+        {
+            (s.hero.swing, s.hero.chain) = (Some(age), chain);
+            let (now, hung) = step(&s);
+            assert!((now - last).length() < 20., "{chain} {age} {last} {now}");
+            assert!(chain == 1 || !hung);
+            last = now;
+        }
+        assert_eq!(last, CORE);
     }
     #[test]
     fn the_hanging_cut_turns_on_the_same_tick_as_the_air_cut() {

@@ -3,7 +3,7 @@ use super::Event;
 use macroquad::audio::{load_sound_from_bytes, play_sound, PlaySoundParams, Sound};
 use std::f32::consts::TAU;
 const RATE: f32 = 22050.;
-fn wav(seconds: f32, mut f: impl FnMut(f32, f32) -> f32) -> Vec<u8> {
+pub(crate) fn wav(seconds: f32, mut f: impl FnMut(f32, f32) -> f32) -> Vec<u8> {
     let n = (RATE * seconds) as u32;
     let mut b = b"RIFF".to_vec();
     b.extend((36 + n * 2).to_le_bytes());
@@ -27,14 +27,17 @@ fn wav(seconds: f32, mut f: impl FnMut(f32, f32) -> f32) -> Vec<u8> {
     }
     b
 }
-struct Noise(u32, f32);
+pub(crate) struct Noise(u32, f32);
 impl Noise {
+    pub(crate) fn new(seed: u32) -> Self {
+        Self(seed, 0.)
+    }
     fn raw(&mut self) -> f32 {
         self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         (self.0 >> 8) as f32 / 8_388_608. - 1.
     }
     /// 낮을수록 둔하다.
-    fn soft(&mut self, k: f32) -> f32 {
+    pub(crate) fn soft(&mut self, k: f32) -> f32 {
         let r = self.raw();
         self.1 += (r - self.1) * k;
         self.1
@@ -62,6 +65,7 @@ const BREAK: usize = 11;
 const BELL: usize = 12;
 const READY: usize = 13;
 const TELL: usize = 14;
+const MISS: usize = 15;
 fn make(i: usize) -> Vec<u8> {
     let mut n = Noise(i as u32 * 977 + 5, 0.);
     match i {
@@ -130,6 +134,10 @@ fn make(i: usize) -> Vec<u8> {
             (t * TAU * 2350.).sin() * (-t * 120.).exp() * 0.5
                 + n.soft(0.8) * (-t * 190.).exp() * 0.5
         }),
+        // 빈손으로 끝난 짧은 헛바람. 걸리는 소리보다 낮고 작다.
+        MISS => wav(0.13, |t, k| {
+            (sweep(t, 300., 150., 0.12) * 0.5 + n.soft(0.25) * 0.5) * (1. - k).powi(2) * 0.6
+        }),
         _ => wav(0.11, |t, k| {
             (t * TAU * 1320.).sin().signum() * (1. - k) * 0.1
         }),
@@ -138,7 +146,7 @@ fn make(i: usize) -> Vec<u8> {
 impl Sounds {
     pub async fn load() -> Self {
         let mut all = vec![];
-        for i in 0..=TELL {
+        for i in 0..=MISS {
             all.push(load_sound_from_bytes(&make(i)).await.ok());
         }
         Self { all }
@@ -164,7 +172,8 @@ impl Sounds {
             Event::Crash(_, k) => (BOOM, k),
             Event::Bell(_) => (BELL, 0.9),
             Event::Tell(_) => (TELL, 0.5),
-            Event::Miss(_) | Event::Wake(_) | Event::Win => return,
+            Event::Miss(_) => (MISS, 0.5),
+            Event::Wake(_) | Event::Win => return,
         };
         if let Some(s) = &self.all[i] {
             play_sound(

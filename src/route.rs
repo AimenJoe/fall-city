@@ -56,7 +56,8 @@ pub struct Route {
     pub speed: f32,
     pub apex: f32,
     pub impact: f32,
-    spent: bool,
+    /// 바닥의 바람을 이미 탔다. 바람이 없는 땅에 서면 다시 탈 수 있다.
+    pub spent: bool,
     /// 방에 내릴 때 바로 곁의 문 쪽으로 누르고 있던 방향. 한 번 뗄 때까지 그 문을 받지 않는다.
     held: f32,
     pub checkpoint: Room,
@@ -883,27 +884,71 @@ mod tests {
         assert_eq!(w.player.attack_id, 1);
         assert_eq!(w.route.lifts, 1);
     }
+    /// 쓰러져 다시 설 때까지. 걸린 틱을 돌려준다.
+    fn revive(w: &mut World, a: Actions) -> u8 {
+        let mut n = 0;
+        while w.player.hp == 0 {
+            assert!(!w.player.can_be_hit() && n < 200);
+            w.step(a, Tuning::default());
+            n += 1;
+        }
+        // 마지막은 거점에 서는 틱이다.
+        n - 1
+    }
+    /// 함께 쓰러진 적은 이긴 것이 아니고, 쓰러지는 동안 문도 열리지 않는다. 전부터 그랬다.
+    #[test]
+    fn falling_with_the_last_foe_wins_nothing() {
+        for room in [B, D, F] {
+            let mut w = World::new(Scene::Explore);
+            w.enter(room, 480.);
+            w.route.checkpoint = B;
+            w.enemies.iter_mut().for_each(|e| e.hp = 0);
+            w.route.chime = 5;
+            w.player.hp = 0;
+            let (gate, chime) = (w.route.gate, w.route.chime);
+            for _ in 0..crate::tuning::FALL {
+                w.step(Actions::default(), Tuning::default());
+                assert_eq!((w.route.room, w.route.wins), (room, 0));
+                assert_eq!((w.route.gate, w.route.chime), (gate, chime));
+            }
+            w.step(Actions::default(), Tuning::default());
+            assert_eq!((w.route.room, w.route.wins, w.player.hp), (B, 0, 6));
+            assert!(!w.route.boss && w.enemies.iter().all(|e| e.hp > 0));
+        }
+    }
     #[test]
     fn respawn_keeps_progress_clears_damage_and_inputs() {
         let mut w = World::new(Scene::Explore);
         descend(&mut w);
         w.player.hp = 1;
         assert!(w.player.hurt_by(0.));
-        w.step(
-            Actions {
-                attack: true,
-                ..Default::default()
-            },
-            Tuning::default(),
-        );
+        // 쓰러지는 동안 줄곧 누른 것도 거점에서 튀어나오지 않는다.
+        let press = Actions {
+            attack: true,
+            jump: true,
+            dodge: true,
+            echo: true,
+            hook: true,
+            hook_held: true,
+            ..Default::default()
+        };
+        assert_eq!(revive(&mut w, press), crate::tuning::FALL);
         assert!(w.route.ability);
         assert_eq!(w.route.room, D);
         assert_eq!(w.player.hp, 6);
         assert_eq!(w.route.deaths, 1);
         assert!(w.projectiles.is_empty());
         assert_eq!(w.player.body.x, 140.);
-        w.step(Actions::default(), Tuning::default());
-        assert_eq!(w.player.attack_age, None);
+        w.step(
+            Actions {
+                hook_held: true,
+                ..Default::default()
+            },
+            Tuning::default(),
+        );
+        assert_eq!((w.player.attack_age, w.player.dash), (None, 0));
+        assert!(w.player.grounded && !w.line.focus.aiming());
+        assert_eq!(w.line.rope, crate::hook::Rope::Idle);
         assert!(!World::new(Scene::Explore).route.ability);
     }
     #[test]
@@ -960,7 +1005,7 @@ mod tests {
         drive(&mut w, 0., false, |w| w.player.grounded);
         drive(&mut w, -1., false, |w| w.route.room == A);
         w.player.hp = 0;
-        w.step(Actions::default(), Tuning::default());
+        revive(&mut w, Actions::default());
         assert!(w.route.shortcut && w.route.ability);
         drive(&mut w, -1., false, |w| w.route.room == D);
         assert!(w.route.return_tick > w.route.unlock_tick);

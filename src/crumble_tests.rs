@@ -130,7 +130,7 @@ fn mean(lazy: bool, ruined: bool) -> Life {
         speed: of(|l| l.speed),
         still: of(|l| l.still),
     };
-    println!("쉬는 손 {lazy}, 무너짐 {ruined}: {o:.2?}");
+    println!("lazy {lazy}, 무너지면 {ruined}: {o:.2?}");
     o
 }
 /// 다니는 손은 끊기거나 다치는 일이 드물고, 등 뒤에서 도시가 무너지는 것을 본다.
@@ -213,7 +213,7 @@ fn a_rewind_into_a_fallen_place_leaves_the_body_free() {
         });
         assert!(high < y - 4. || !w.player.grounded, "{k}");
     }
-    println!("조각 {count}, 떨어진 판 {fell}");
+    println!("{count} / {fell}");
     assert!(fell * 2 > count as u32);
 }
 /// 되돌아오는 돌은 몸도, 되짚을 자취도 덮지 않는다.
@@ -310,7 +310,7 @@ fn a_fallen_city_still_holds_the_hook_and_grows_back() {
         }
     }
     s.hero.at = home;
-    println!("모두 무너진 때 걸리는 비율 {:.3}", hit as f32 / all as f32);
+    println!("모두 무너지면 걸리는 수 {:.3}", hit as f32 / all as f32);
     assert!(hit * 10 > all * 8);
     run(&mut w, STILL, 1300);
     let near = |c: &Cell| {
@@ -378,7 +378,7 @@ fn a_trying_hand_is_seldom_tossed() {
     let rate = |n: u32| n as f32 / 120.;
     let tossed = rate(all.iter().map(|t| t.0).sum());
     let fought: u32 = all.iter().map(|t| t.1).sum();
-    println!("1분에 땅울림 {tossed:.2}번, 적 곁에서 {fought}번");
+    println!("60초에 땅이 울린 수 {tossed:.2}, 적 옆에서 {fought}");
     // 규칙을 고치기 전에는 4.4번과 68번이었다.
     assert!(tossed < 3. && fought <= 4);
 }
@@ -412,4 +412,24 @@ fn the_wall_over_the_first_gate_is_firm() {
         .pieces
         .iter()
         .any(|p| p.cells.contains(&Cell(9, 49))));
+}
+/// 예고가 뜬 채로 쓰러지면 떨림은 그치고, 떨어지던 돌은 마저 떨어진다.
+#[test]
+fn falling_down_ends_the_warning_but_not_the_stones() {
+    let mut w = city(true);
+    w.enemies.clear();
+    w.route.wins = u16::MAX;
+    put(&mut w, vec2(36., 54.) * TILE);
+    for _ in 0..400 {
+        run(&mut w, STILL, 1);
+        if ruin(&w).alarm.is_some() {
+            break;
+        }
+    }
+    assert!(ruin(&w).alarm.is_some());
+    w.line.ruin.as_mut().unwrap().pieces[0].state = State::Falling { drop: 0., v: 0. };
+    w.player.hp = 0;
+    run(&mut w, STILL, 12);
+    assert!(w.line.hero.down > 0 && ruin(&w).alarm.is_none());
+    assert!(!matches!(ruin(&w).pieces[0].state, State::Falling { drop, .. } if drop == 0.));
 }

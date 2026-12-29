@@ -75,6 +75,38 @@ impl World {
         }
         w
     }
+    /// 쓰러지는 한 틱. 다 쓰러졌으면 거짓. 규칙의 몸은 맞은 자리에 멈추고, 날아가 눕는 몸은 그림이 움직인다.
+    /// 줄과 쥔 적은 놓고, 적과 탄은 멈추지 않는다. 문과 종은 살아 있는 몸을 기다린다.
+    fn fall(&mut self, t: Tuning) -> bool {
+        let left = match self.line.hero.down {
+            0 => {
+                // 돌아갈 자취와 재현하던 잔상은 쓰러지는 순간 사라진다.
+                self.echo = Default::default();
+                crate::tuning::FALL
+            }
+            n => n - 1,
+        };
+        if left == 0 {
+            return false;
+        }
+        self.line.hero.down = left;
+        self.ticks += 1;
+        self.halted = false;
+        self.fight.timer = self.fight.timer.saturating_sub(1);
+        let t = self.weapon.tune(t);
+        self.player.hurt = self.player.hurt.saturating_sub(1);
+        self.tether(&mut Actions {
+            echo: true,
+            ..Default::default()
+        });
+        self.enemies_step();
+        self.resolve_combat(t);
+        self.line.ticks = self.ticks;
+        self.line
+            .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
+        self.crumble(t);
+        true
+    }
     pub fn step(&mut self, a: Actions, t: Tuning) {
         if a.hook || !self.pending.hook {
             self.pending.lean = a.lean;
@@ -100,9 +132,11 @@ impl World {
             return;
         }
         if self.player.hp == 0 && self.route.active() {
-            let axis = self.pending.axis;
-            self.respawn();
-            self.land(axis);
+            if !self.fall(t) {
+                let axis = self.pending.axis;
+                self.respawn();
+                self.land(axis);
+            }
             return;
         }
         if self.player.hp == 0 || self.cleared {
@@ -126,6 +160,7 @@ impl World {
                 ..Default::default()
             });
             self.enemies_step();
+            self.shade_step(t, true);
             self.toll(t);
             self.resolve_combat(t);
             self.line.ticks = self.ticks;
@@ -157,14 +192,17 @@ impl World {
         let stood = self.player.grounded;
         self.tether(&mut a);
         self.grip(&mut a);
+        self.chase(&mut a, t);
         let before = self.player.body.bottom();
         self.player.tick(a, t, self.route.ground(&self.line.map));
+        self.turn_to_foe(t);
         if self.route.active() {
             self.surface(t, before);
         }
         // Enemy state and motion are updated before hit resolution so telegraphs and danger share the same phase.
         self.enemies_step();
         self.record(t);
+        self.shade_step(t, false);
         self.toll(t);
         self.resolve_combat(t);
         self.line.ticks = self.ticks;

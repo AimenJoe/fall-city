@@ -147,7 +147,7 @@ fn the_shot_follows_the_mark_even_when_both_thumbs_lift() {
         };
         assert!((aim.at - mark.at).length() < 24., "{lift} {aim:?} {mark:?}");
     }
-    // 오래 놓고 있으면 앞 위로 돌아온다.
+    // 오래 놓고 있으면 보는 쪽으로 돌아온다.
     let mut l = hung();
     l.frame(up(10., -1.), Some(60), false);
     l.wait(20, up(10., -1.));
@@ -192,21 +192,21 @@ fn a_broken_press_is_dropped_without_a_shot() {
 #[test]
 fn ground_fills_focus_and_a_new_hook_in_the_air_gives_half() {
     let mut l = Live::new(Stage::with(&hall(60, 12, "....P")));
-    l.frame(Vec2::ZERO, Some(150), false);
-    l.wait(148, Vec2::ZERO);
+    l.frame(up(45., 1.), Some(150), false);
+    l.wait(148, up(45., 1.));
     // 땅에 선 채 눌러도 끝없이 느려지지 않는다.
     assert_eq!((l.s.focus.share(1.), l.s.pace()), (0., 1.));
     // 놓으면 줄에 끌려 뜨고, 걸린 몫만 찬다.
     l.s.hero.at.y -= 60.;
     l.s.hero.ground = false;
-    l.wait(16, Vec2::ZERO);
+    l.wait(16, up(45., 1.));
     assert!(l.s.hanging() && !l.s.hero.ground);
     assert_eq!(l.s.focus.share(1.), T.regain);
     let mut s = Stage::with(&hall(60, 12, "....P"));
     s.focus = Focus::default();
     let mut l = Live::new(s);
-    l.frame(Vec2::ZERO, Some(30), false);
-    l.wait(32, Vec2::ZERO);
+    l.frame(up(45., 1.), Some(30), false);
+    l.wait(32, up(45., 1.));
     assert!(l.s.focus.share(1.) == 1. || !l.s.hero.ground);
 }
 #[test]
@@ -272,7 +272,7 @@ fn both_hands_chain_more_than_five_hooks() {
             if again {
                 last = i;
             }
-            l.frame(up(44., 1.), again.then_some(hold), false);
+            l.frame(up(50., 1.), again.then_some(hold), false);
             if i > 30 && l.s.hero.ground {
                 break;
             }
@@ -314,12 +314,13 @@ fn roam(seed: u32, every: u32, hold: u32) -> (Option<u32>, usize, f32) {
     (over, l.s.rung(), path / 3600.)
 }
 /// 기준 4와 7. 두 손 모두 첫 벽을 넘고, 걷기만큼은 빠르게 다니고, 1분 안에 종 하나는 울린다.
-/// 빠른 손은 한계(4%)와 실제(3%)가 가까워, 판이 적으면 운에 따라 떨어진다. 그래서 세 배로 돌린다.
+/// 빠른 손은 한계(8%)와 실제(6%)가 가까워, 판이 적으면 운에 따라 떨어진다. 그래서 세 배로 돌린다.
+/// 갈고리가 떨어지지 않을 때는 3%였다.
 #[test]
 fn both_hands_get_over_the_wall_and_roam() {
     std::thread::scope(|scope| {
         for (every, hold, packs, dull) in
-            [(42, TAP, 3, 0.04), (60, TAP, 1, 0.25), (60, HOLD, 1, 0.25)]
+            [(42, TAP, 3, 0.08), (60, TAP, 1, 0.25), (60, HOLD, 1, 0.25)]
         {
             scope.spawn(move || {
                 let work: Vec<_> = (0..packs)

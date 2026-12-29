@@ -13,7 +13,7 @@ pub struct Pose {
     pub frame: Option<crate::hook::Imprint>,
     pub body: Aabb,
     pub hit: Option<Aabb>,
-    id: u64,
+    pub(crate) id: u64,
     pub(crate) face: f32,
     grounded: bool,
 }
@@ -42,6 +42,9 @@ pub struct Echo {
     replay: VecDeque<Pose>,
     pub ghost: Option<Pose>,
     pub uses: u32,
+    pub shade: crate::shade::Shade,
+    /// 이번에는 그림자가 적을 쫓으므로 제 박자의 재현은 하지 않는다.
+    hunting: bool,
     /// 앞 틱에 그린 돌아갈 자리와 재현하는 잔상. 느려진 동안 틱 사이를 잇는 데만 쓴다.
     was: [Option<Aabb>; 2],
 }
@@ -50,6 +53,10 @@ impl Echo {
         if let Some(p) = self.history.back_mut() {
             p.frame = Some(frame);
         }
+        self.shade.paint(frame);
+    }
+    pub fn newest(&self) -> Option<Pose> {
+        self.history.back().copied()
     }
     pub fn ready(&self) -> bool {
         self.history.len() == DELAY && self.replay.is_empty()
@@ -91,13 +98,24 @@ fn last_hit(poses: &VecDeque<Pose>, area: Aabb) -> Option<usize> {
 }
 impl Pose {
     /// 앞 틱의 자리에서 이 자세로 오는 길의 `alpha`만큼. 규칙에는 쓰지 않는다.
-    fn between(mut self, was: Option<Aabb>, alpha: f32) -> Self {
+    pub(crate) fn between(mut self, was: Option<Aabb>, alpha: f32) -> Self {
         if let Some(was) = was {
             let d = vec2(was.x - self.body.x, was.y - self.body.y) * (1. - alpha);
             self.body.x += d.x;
             self.body.y += d.y;
             self.frame = self.frame.map(|f| f.moved(d));
         }
+        self
+    }
+    /// 몸과 검과 그림을 함께 옮긴다.
+    pub(crate) fn moved(mut self, d: macroquad::math::Vec2) -> Self {
+        let shift = |b: &mut Aabb| {
+            b.x += d.x;
+            b.y += d.y;
+        };
+        shift(&mut self.body);
+        self.hit.iter_mut().for_each(shift);
+        self.frame = self.frame.map(|f| f.moved(d));
         self
     }
 }
@@ -132,12 +150,13 @@ impl World {
             return;
         }
         p.cancel();
+        self.drop_grip();
+        self.echo.hunting = self.send_shade(old.body);
         self.echo.rewind = Some(Rewind {
             poses: std::mem::take(&mut self.echo.history),
             age: 0,
         });
         self.echo.uses += 1;
-        self.drop_grip();
         self.events.push(Event::Rewind);
     }
     /// 한 틱 되짚어 간다. 다 닿으면 거짓을 돌려주고, 그 틱부터 다시 움직인다.
@@ -155,6 +174,9 @@ impl World {
         p.dash_invul = RETURN_GUARD + 1;
         self.echo.guard = RETURN_GUARD + 1;
         self.echo.replay = std::mem::take(&mut back.poses);
+        if self.echo.hunting {
+            self.echo.replay.clear();
+        }
         self.echo.rewind = None;
         false
     }
@@ -262,8 +284,11 @@ mod tests {
         assert!(w.echo.ghost.is_none());
         assert!(!w.echo.ready());
         w.player.hp = 0;
-        w.step(Actions::default(), t);
-        assert_eq!(w.echo.charge(), 0.);
+        for _ in 0..=crate::tuning::FALL {
+            w.step(Actions::default(), t);
+            assert_eq!(w.echo.charge(), 0.);
+        }
+        assert_eq!(w.player.hp, 6);
     }
     fn walked(scene: Scene) -> World {
         let mut w = World::new(scene);
@@ -404,6 +429,8 @@ mod tests {
     #[test]
     fn the_echo_still_faces_and_cuts_as_recorded() {
         let (mut w, t) = turned_right();
+        // 쫓을 적이 가까이 없을 때의 이야기다.
+        w.enemies[0].body.x = 900.;
         let told: Vec<_> = w
             .echo
             .history
@@ -429,5 +456,37 @@ mod tests {
             }
         }
         assert!(w.echo.ghost.is_none());
+    }
+    /// 돌아갈 자리가 막혔으면 쓰지 않은 것으로 친다. 적도 맞지 않고 기억한 베기도 남는다.
+    #[test]
+    fn a_blocked_return_spends_nothing() {
+        let (mut w, t) = turned_right();
+        w.step(
+            Actions {
+                attack: true,
+                ..Default::default()
+            },
+            t,
+        );
+        for _ in 0..20 {
+            w.step(Actions::default(), t);
+        }
+        let (hp, marks) = (w.enemies[0].hp, w.echo.shade.marks());
+        assert!(marks > 0);
+        let free = w.echo.history[1].body;
+        for blocked in [true, false] {
+            // 누른 틱에는 아직 기록하기 전이라 맨 앞이 돌아갈 자리다.
+            w.echo.history[0].body = if blocked {
+                Aabb { y: 460., ..free }
+            } else {
+                free
+            };
+            w.step(press(), t);
+            assert_eq!(w.echo.uses, u32::from(!blocked));
+            assert_eq!(w.echo.rewind().is_none(), blocked);
+            if blocked {
+                assert_eq!((w.enemies[0].hp, w.echo.shade.marks()), (hp, marks));
+            }
+        }
     }
 }
