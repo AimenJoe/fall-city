@@ -1,5 +1,5 @@
 //! 나는 적. 날개를 젓다가, 쏘기 전에 날개를 접어 화살처럼 가늘어진다.
-//! 예고는 색이 아니라 가늘어진 몸과 눈으로 조여드는 고리로 읽힌다.
+//! 예고는 색이 아니라 가늘어진 몸과 눈으로 조여드는 쐐기 넷으로 읽힌다.
 use super::{sheet, Sheet, Stance};
 use crate::enemy::{Enemy, Phase};
 use macroquad::prelude::*;
@@ -58,11 +58,12 @@ fn stance(phase: Phase, was: Phase, age: f32, tell: f32, time: f32) -> (usize, V
         }
         Phase::Recover => {
             let k = ((age - SPENT) / FOLD).clamp(0., 1.);
-            (LEVEL, bob, 0.05, vec2(1., 0.8 + 0.2 * k))
+            // 치켜들며 편다. 옆으로 펴면 맞는 자리 앞으로 두 배쯤 더 나온다.
+            (HIGH, bob, 0.05, vec2(1., 0.8 + 0.2 * k))
         }
         // 맞거나 쉰 뒤 다시 겨누기까지의 한 틱. 앞 자세를 이어 깜박이지 않는다.
         Phase::Approach if age < 1. && was == Phase::Stagger => (HURT, Vec2::ZERO, 0., Vec2::ONE),
-        Phase::Approach if age < 1. && was == Phase::Recover => (LEVEL, bob, 0.05, Vec2::ONE),
+        Phase::Approach if age < 1. && was == Phase::Recover => (HIGH, bob, 0.05, Vec2::ONE),
         Phase::Stagger => {
             let k = (1. - age / 12.).clamp(0., 1.);
             (HURT, vec2(-6. * k, 0.), -0.22 * k, Vec2::ONE)
@@ -91,6 +92,19 @@ fn fall(t: f32) -> (Vec2, f32, f32) {
     let k = (t / f32::from(GONE)).clamp(0., 1.);
     let solid = ((1. - k) / 0.55).clamp(0., 1.);
     (vec2(-1.2 * t, 0.16 * t * t), -0.22 - 0.9 * k, solid)
+}
+/// 눈으로 조여드는 쐐기 넷 가운데 하나. 비스듬히 돌며 들어와 눈에 닿는 순간 쏜다.
+/// 갈고리의 동그란 표적과도, 모서리만 있는 꺾쇠와도 다르게 속이 찬 조각이다.
+fn shutter(left: f32, i: u8, grow: f32) -> [Vec2; 3] {
+    let turn = (f32::from(i) + 0.5) * std::f32::consts::FRAC_PI_2 - 0.45 * left;
+    let (out, side) = (Vec2::from_angle(turn), Vec2::from_angle(turn).perp());
+    let near = 5.5 + 19. * left;
+    let far = near + 13. + grow;
+    [
+        out * (near - grow * 1.6),
+        out * far + side * (6. + grow),
+        out * far - side * (6. + grow),
+    ]
 }
 /// 규칙에는 없는, 그림만의 기억. 적마다 하나.
 #[derive(Clone, Copy)]
@@ -182,13 +196,17 @@ fn painted(sheet: &Sheet, art: &Texture2D, e: &Enemy, wing: Wing, time: f32, tar
         draw_ellipse(eye.x, eye.y, 1.6, 2.4, tilt, color_u8!(24, 20, 34, 255));
     }
     if e.phase == Phase::Tell {
-        // 고리가 눈으로 조여들어 닿는 순간 쏜다.
         let left = (1. - age / tell).clamp(0., 1.);
         let eye = at + vec2(sheet.eye.0 * sheet.faces * face, sheet.eye.1) * scale;
-        let r = 5. + 22. * left;
-        draw_circle_lines(eye.x, eye.y, r + 1., 4., color_u8!(8, 18, 30, 220));
-        draw_circle_lines(eye.x, eye.y, r, 2., color_u8!(255, 246, 214, 255));
-        draw_circle(eye.x, eye.y, 2. + 2.6 * (1. - left), WHITE);
+        for (grow, c) in [
+            (2.2, color_u8!(8, 18, 30, 235)),
+            (0., color_u8!(255, 246, 214, 255)),
+        ] {
+            for i in 0..4 {
+                let [tip, l, r] = shutter(left, i, grow).map(|p| eye + p);
+                draw_triangle(tip, l, r, c);
+            }
+        }
     }
 }
 /// 그림이 없을 때의 도형. 연습용 허수아비도 이 모습이다.
@@ -268,7 +286,7 @@ mod tests {
     }
     #[test]
     fn a_hurt_body_goes_straight_into_the_next_aim() {
-        for (was, pose) in [(Phase::Stagger, HURT), (Phase::Recover, LEVEL)] {
+        for (was, pose) in [(Phase::Stagger, HURT), (Phase::Recover, HIGH)] {
             for t in 0..26 {
                 assert_eq!(stance(Phase::Approach, was, 0., 36., t as f32).0, pose);
             }
@@ -300,5 +318,19 @@ mod tests {
         assert_eq!((w.gone, fall(f32::from(GONE)).2), (GONE, 0.));
         assert!(fall(12.).0.y > fall(6.).0.y * 2.);
         assert_eq!(Wing::new(&e).gone, GONE);
+    }
+    /// 예고는 조각 넷으로 끊겨 있고, 조여들며, 쏠 때 눈에 닿는다.
+    #[test]
+    fn four_wedges_close_on_the_lens() {
+        let tip = |left, i| shutter(left, i, 0.)[0].length();
+        for i in 0..4 {
+            assert!(tip(1., i) > tip(0.5, i) && tip(0.5, i) > tip(0., i));
+            assert!(tip(0., i) < 6.);
+        }
+        // 바깥 둘레의 절반 넘게 비어 있어 동그라미로 이어져 보이지 않는다.
+        for left in [0., 0.5, 1.] {
+            let [_, a, b] = shutter(left, 0, 2.2);
+            assert!(a.angle_between(b).abs() * 4. < std::f32::consts::PI);
+        }
     }
 }
