@@ -92,8 +92,12 @@ impl Play {
         }
     }
     pub fn tick(&mut self, w: &mut World, quiet: bool) {
+        // 거점에서 다시 서면 멀리서 가리키던 종은 잊는다.
+        if w.line.ticks == 0 {
+            self.show.goal = None;
+        }
         // 온 도시의 길을 재므로 1초에 세 번만 한다.
-        if w.ticks.is_multiple_of(20) || !w.route.room.open() {
+        if w.ticks.is_multiple_of(20) || self.show.goal.is_none() || !w.route.room.open() {
             self.show.goal = w.next_bell(self.show.goal);
         }
         let s = &mut w.line;
