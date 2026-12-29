@@ -277,8 +277,9 @@ fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
             x: p.body.x - p.vx * (1. - alpha),
             ..p.body
         };
-        rect(body, if p.reflected { SKYBLUE } else { ORANGE });
-        border(body, YELLOW);
+        let mid = vec2(body.mid(), body.y + body.h * 0.5);
+        let time = world.ticks as f32 + alpha;
+        painted::kit::bolt(mid, body.w, p.vx.signum(), p.reflected, time);
     }
     if let Some(old) = world.echo.seen_anchor(alpha) {
         if (old.body.x - body.x).abs() > 8. || (old.body.y - body.y).abs() > 10. {
@@ -473,6 +474,7 @@ fn overlay(world: &World, lab: &Lab, scene: Scene, camera: &mut Camera2D, offset
 fn rect(r: Aabb, c: Color) {
     draw_rectangle(r.x, r.y, r.w, r.h, c);
 }
+#[cfg(feature = "dev")]
 fn border(r: Aabb, c: Color) {
     draw_rectangle_lines(r.x, r.y, r.w, r.h, 2., c);
 }

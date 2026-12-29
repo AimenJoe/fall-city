@@ -1,0 +1,22 @@
+Generate a sprite sheet for a 2D side-view action game: one small jumping enemy, the Iron Cricket, in five poses.
+
+REFERENCE. The attached picture has two rows. The top row shows this same enemy twice: keep its flat-iron body, its brass hind legs and its coil spring, and take the striped handle from the left one. The bottom row shows the five poses as plain shadows, in the order of POSES below: match their outlines and proportions, and draw the full painted enemy, never a shadow.
+
+{style}
+{world}
+SHAPE. The outline alone must say "cricket". It has three big shapes and nothing else on top.
+1. The body: an old flat iron, a low navy enamel wedge with one closed, sharp nose pointing left and a thick brass sole plate. It has no jaws and no open mouth.
+2. The handle: one long, straight, horizontal bar of cream wood with two thin vermilion bands, held above the front half of the body by two short brass posts, with clear empty space between the bar and the body.
+3. The hind legs: one pair of very long, folding brass bars with big round bolts at the knees. They rise behind the body and bend backwards like a cricket's, and one thick coil spring joins the body to them. The far leg sits just behind the near one and is a darker brass.
+Two short, thin front legs support the nose. One narrow slanted eye and two upright vents in the side glow vermilion.
+
+LAYOUT. Aspect ratio 3:2, as three equal columns and two equal rows. There are exactly five drawings, and the bottom right space stays completely empty. Every drawing faces left and is seen straight from the side, with no perspective. The flat-iron body is exactly the same size in all five. On a 1536x1024 sheet every space is 512x512: keep at least 40 pixels of empty padding inside each one, so every foot, knee and handle stays well inside.
+
+POSES.
+Top left: standing. The sole plate is level, a little above the ground. The handle is up. The hind legs are folded behind the body, with the knees as high as the handle. All feet rest on one level line.
+Top middle: a small hop. The same body in the air, nose tipped slightly up, the hind legs half open behind it, the front legs reaching forward.
+Top right: about to pounce. The whole body has dropped flat, with its sole plate on the ground. The handle has folded back and lies flat on the body. The hind legs are squeezed tightly together and stand up straight behind it, so the knees are the highest point, more than twice as high as the body. The spring is crushed short. The eye and both vents are wide open and nearly white. The outline is one long, low slab in front and one tall, narrow post behind it.
+Bottom left: the pounce. The body flies up and to the left with its nose leading, the handle up again. Both hind legs are stretched out straight behind it in one long diagonal line, from the nose down to the feet at the lower right.
+Bottom middle: struck. The nose is thrown up, the hind legs have gone limp and trail loosely behind on the ground, the spring is stretched and bent. The eye and vents are dark.
+
+BACKGROUND. Fully transparent background, saved as a PNG with alpha, also between the handle and the body and between the legs. Each drawing floats alone with clean, hard edges, with no ground and no shadow under it, and the light stays inside the eye and the vents. A clean, wordless sheet with only the five drawings.
