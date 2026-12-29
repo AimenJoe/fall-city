@@ -27,8 +27,6 @@ mod sfx;
 mod shade;
 #[cfg(target_arch = "wasm32")]
 mod telemetry;
-/// 아직 화면이 쓰지 않는다. 화면을 옮길 때 시험 밖으로 나온다(0023).
-#[cfg(test)]
 mod text;
 mod tuning;
 mod view;
@@ -204,6 +202,9 @@ async fn main() {
             acc -= 1. / 60.;
         }
         hook.show.touch = panel.touch;
+        if paused {
+            hook.show.unsight();
+        }
         let alpha = world.alpha(acc * 60.);
         let t = world.weapon.tune(t);
         if real {
@@ -232,6 +233,7 @@ async fn main() {
             }
         }
         flash = (flash - get_frame_time()).max(0.);
+        panel.heed(&world, get_frame_time().min(0.1));
         if !paused && (world.cleared || (world.player.hp == 0 && !world.route.active())) {
             panel.open(Page::End);
         }

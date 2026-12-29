@@ -11,14 +11,20 @@
 //! | 놀이 중의 안내(`caption`) | 두 줄까지 자라고 버튼을 비킨다 | 시간을 두고 다음 장 |
 //! | 대사(`pages`) | 줄을 바꾼다 | 다음 장 |
 //! | 지도의 이름(`scatter`) | 둘레의 빈 곳으로 옮긴다 | 목록에 적는다 |
+mod pane;
 mod room;
 #[cfg(test)]
-mod tests;
+pub mod tests;
 mod tree;
 mod wrap;
-pub use room::{caption, lane, page_at, pages, scatter, Caption, Place, Scroll, Told};
-pub use tree::{lay, Laid, Node};
-pub use wrap::{narrowest, widest, wrap, wrap_even};
+pub use pane::Pane;
+#[cfg(test)]
+use room::pages;
+pub use room::{caption, lane, page_at, scatter, Caption, Place, Scroll, Told};
+#[cfg(test)]
+use tree::lay;
+pub use tree::{Level, Node, Pad};
+use wrap::{narrowest, widest, wrap, wrap_even};
 
 use macroquad::prelude::{Rect, Vec2};
 
@@ -31,7 +37,7 @@ pub const BELOW: f32 = 0.28;
 /// 소수 셈의 티끌. 화면의 100분의 1칸이다.
 const DUST: f32 = 0.01;
 
-/// 글자의 크기와 글꼴. `FLOOR`보다 작은 것은 빌드되지 않는다(상수로 둘 때).
+/// 글자의 크기와 글꼴. `FLOOR`보다 작게 달라고 해도 `FLOOR`로 놓는다. 칸이 글을 따라가므로 넘치지 않는다.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Type {
     size: u16,
@@ -39,9 +45,8 @@ pub struct Type {
 }
 impl Type {
     pub const fn body(size: u16) -> Self {
-        assert!(size >= FLOOR, "읽을 수 없게 작은 글자");
         Self {
-            size,
+            size: if size < FLOOR { FLOOR } else { size },
             ornate: false,
         }
     }
@@ -108,6 +113,8 @@ impl Line {
     pub fn rect(&self) -> Rect {
         self.rect
     }
+    /// 시험이 글자를 셀 때 뺀다.
+    #[cfg(test)]
     pub fn hyphen(&self) -> bool {
         self.hyphen
     }
@@ -118,6 +125,12 @@ impl Line {
     pub fn moved(mut self, by: Vec2) -> Self {
         self.rect = self.rect.offset(by);
         self
+    }
+}
+/// 넘친 글을 시험이 놓치지 않게 멈춘다. 놀 때는 멈추지 않고, 개발판만 그 자리에 붉은 테두리를 그린다.
+fn alarm(spilled: bool, what: &dyn std::fmt::Debug) {
+    if cfg!(test) {
+        assert!(!spilled, "글이 자리를 넘었다: {what:?}");
     }
 }
 /// 줄들이 차지하는 크기.

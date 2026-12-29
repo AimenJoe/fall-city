@@ -1,0 +1,9 @@
+# 글은 배치를 거쳐 자리가 정해진 줄만 그린다. 까닭은 docs/decisions/0023-text-layout.md.
+disallowed-methods = [
+  { path = "macroquad::text::draw_text", reason = "글은 src/text로 놓고 Letters::write로 그린다" },
+  { path = "macroquad::text::draw_text_ex", reason = "글은 src/text로 놓고 Letters::write로 그린다" },
+  { path = "macroquad::text::draw_multiline_text", reason = "글은 src/text로 놓고 Letters::write로 그린다" },
+  { path = "macroquad::text::draw_multiline_text_ex", reason = "글은 src/text로 놓고 Letters::write로 그린다" },
+  { path = "macroquad::text::measure_text", reason = "글자의 너비는 Letters가 Ruler로 답한다" },
+  { path = "macroquad::text::measure_multiline_text", reason = "글자의 너비는 Letters가 Ruler로 답한다" },
+]
