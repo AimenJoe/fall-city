@@ -77,7 +77,8 @@ impl Ease {
         *self = Self::default();
     }
     /// 공중에서는 몸을 옮기고, 땅에서는 발을 붙인 채 굽히고 기울인다.
-    pub(super) fn apply(&self, pose: &mut Pose, air: bool) {
+    /// `hung`는 머리 위의 줄에 매달려 있는가다.
+    pub(super) fn apply(&self, pose: &mut Pose, air: bool, hung: bool) {
         if air {
             pose.foot += self.off;
             pose.pivot = pose.foot + cel::CORE;
@@ -88,11 +89,13 @@ impl Ease {
             pose.pivot = pose.foot;
             pose.swing += (self.off.x / tall).clamp(-0.16, 0.16);
         }
-        self.about(pose, air);
+        self.about(pose, air, hung);
     }
     /// 공중에서 돌아설 때는 비껴선 몸, 앞을 보는 몸, 반대로 비껴선 몸을 거친다.
-    fn about(&self, pose: &mut Pose, air: bool) {
-        let first = match self.last {
+    fn about(&self, pose: &mut Pose, air: bool, hung: bool) {
+        // 줄을 쥔 팔은 도는 동안에도 줄이 있는 곳에 있다. 팔을 옮기던 칸은 그대로 두고 좁히기만 한다.
+        let first = match self.last.filter(|_| pose.held.is_none()) {
+            Some((2 | 4 | 12, ..)) if hung => 199,
             Some((2 | 4, ..)) => 197,
             Some((12, ..)) => 199,
             _ => {
@@ -201,6 +204,43 @@ mod tests {
             assert!((-2.2..-1.2).contains(&turns[0]), "{turns:?}");
             assert!(turns.windows(2).all(|w| w[0] < w[1]));
             assert!(turns[2] > -0.5 && turns[4] > -0.12);
+        }
+    }
+    #[test]
+    fn a_hanging_body_turns_with_its_arm_up() {
+        let body = |kind, face| cel::Body {
+            kind,
+            face,
+            neck: vec2(0., -50.),
+            lean: 0.,
+            ahead: false,
+        };
+        for (hung, cell) in [(true, 199), (false, 197)] {
+            let mut e = Ease::default();
+            e.step(&body(2, 1.), true, false);
+            e.step(&body(2, -1.), true, false);
+            let mut pose = Pose {
+                index: 64,
+                legs: 0,
+                turn: None,
+                hold: cel::Hold::Hang,
+                held: None,
+                stride: None,
+                face: -1.,
+                own: None,
+                foot: Vec2::ZERO,
+                pivot: Vec2::ZERO,
+                size: Vec2::ONE,
+                rewind: None,
+                lift: 0,
+                clasp: Vec2::ZERO,
+                grip: (0., false, Vec2::ONE),
+                stretch: Vec2::ONE,
+                swing: 0.,
+                tint: WHITE,
+            };
+            e.about(&mut pose, true, hung);
+            assert!(pose.turn.is_some_and(|c| (cell..=cell + 1).contains(&c)));
         }
     }
     #[test]
