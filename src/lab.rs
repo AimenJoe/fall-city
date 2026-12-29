@@ -1,6 +1,5 @@
 use crate::{input::Ui, tuning::Tuning};
 pub struct Lab {
-    pub enabled: bool,
     pub row: usize,
     pub tuning: Tuning,
     pub preset: char,
@@ -8,7 +7,6 @@ pub struct Lab {
 impl Lab {
     pub fn new() -> Self {
         Self {
-            enabled: true,
             row: 0,
             tuning: Tuning::default(),
             preset: 'A',
