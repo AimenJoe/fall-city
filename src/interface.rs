@@ -659,8 +659,15 @@ impl Panel {
                 // 시작을 누르는 프레임에 미리 잡은 이동 방향으로 다른 칸을 고르지 않는다.
                 self.choose(self.focus, ui);
             } else if looks {
-                self.town
-                    .pan(vec2(a.axis, ui.gaze), get_frame_time().min(0.1));
+                if turn {
+                    self.town.shift(ui.up, ui.down);
+                }
+                if !self.town.below {
+                    self.town
+                        .pan(vec2(a.axis, ui.gaze), get_frame_time().min(0.1));
+                } else if slide {
+                    self.steer(a.axis.signum() as i32, 0);
+                }
             } else if turn {
                 self.steer(0, if ui.up { -1 } else { 1 });
             } else if slide {
@@ -967,8 +974,7 @@ impl Panel {
         if self.page == Map && w.route.room.open() {
             self.town.drift(&w.route.trail);
         }
-        let (reach, towns) = self.town.known();
-        self.news = board::News::of(w, reach, towns, self.words());
+        self.news = board::News::of(w, &self.town, self.words());
         if self.page != Play || screen_height() > screen_width() {
             return;
         }

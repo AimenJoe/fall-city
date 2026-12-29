@@ -137,6 +137,7 @@ words! {
     here: Say,
     rung: Say,
     left: Say,
+    next: Say,
     home: Say,
     gate: Say,
     been: Say,

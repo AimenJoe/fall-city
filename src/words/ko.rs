@@ -124,6 +124,7 @@ pub static KO: Words = Words {
     here: "지금 자리",
     rung: "울린 종  {0} / {1}",
     left: "남은 종",
+    next: "다음 종",
     home: "거점",
     gate: "회랑 문",
     been: "가 본 곳  {0}%",
