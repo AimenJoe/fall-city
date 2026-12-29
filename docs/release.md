@@ -15,10 +15,9 @@ APK는 저장소 시크릿 ANDROID_DEBUG_KEYSTORE_B64의 디버그 키로 서명
 
 1. GitHub → Settings → Developer settings → Fine-grained tokens에서 이 저장소 하나에 Secrets: Read and write만 주는 토큰을 짧은 기한으로 만든다.
 2. 저장소의 Settings → Secrets and variables → Actions에 SECRETS_TOKEN이라는 이름으로 넣는다.
-3. Actions → Signing key의 마지막 실행을 Re-run all jobs로 돌린다. 시크릿이 이미 있으면 덮어쓰지 않고 끝난다.
+3. signing-key.yml을 넣는 PR을 합친다. Signing key가 한 번 돌고 요약에 "넣었다"가 나온다. 시크릿이 이미 있으면 덮어쓰지 않고 끝난다. 토큰보다 먼저 합치면 아무 일도 하지 않는다. 시크릿은 실행이 줄에 설 때 읽히므로 그 실행을 다시 돌리는 데 기대지 않는다.
 4. SECRETS_TOKEN 시크릿과 그 토큰을 지운다.
-5. Android dev와 Android web의 마지막 실행을 한 번씩 Re-run all jobs로 돌린다. 개발판 APK 둘이 새 키로 다시 올라간다. 키를 넣기 전에 깐 앱은 한 번 지우고 깔며, 그 뒤로는 덮어 깐다.
-6. 다 쓴 signing-key.yml과 위의 순서를 PR로 지운다.
+5. signing-key.yml과 이 순서를 지우는 PR에서 android-dev.yml과 android-web.yml도 함께 고친다. 합치면 두 앱의 새 실행이 생겨 개발판 APK 둘이 새 키로 다시 올라간다. 키를 넣기 전에 깐 앱은 한 번 지우고 깔며, 그 뒤로는 덮어 깐다.
 
 ## 개발판 APK
 

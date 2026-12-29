@@ -1,7 +1,7 @@
 name: Signing key
 # 한 번만 쓰는 워크플로. APK의 서명 키를 러너 안에서 만들어 저장소 시크릿 ANDROID_DEBUG_KEYSTORE_B64에 바로 넣는다.
 # 컴퓨터 없이 폰에서 하려고 둔다. 누르는 순서는 docs/release.md에 있고, 다 쓰면 이 파일을 지운다.
-# 이 파일이 release 갈래에 들어갈 때 한 번 돈다. 그때는 SECRETS_TOKEN이 없어 아무 일도 하지 않고, 넣은 뒤 그 실행을 다시 돌린다.
+# SECRETS_TOKEN을 먼저 넣고 이 파일을 release 갈래에 합치면 그때 한 번 돈다. 토큰이 없으면 아무 일도 하지 않는다.
 on:
   push:
     branches: ['release/**']
