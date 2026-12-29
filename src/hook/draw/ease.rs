@@ -6,10 +6,14 @@ use std::f32::consts::{PI, TAU};
 
 /// 한 틱마다 남는 몫.
 const KEEP: f32 = 0.6;
-/// 재주를 넘다 만 몸이 마저 도는 몫. 세 틱이면 바로 선다.
-const SPIN: f32 = 0.45;
+/// 재주를 넘다 만 몸이 한 틱에 도는 몫과 그 끝. 넘던 빠르기를 넘지 않아서 네 틱쯤이면 바로 선다.
+const SPIN: f32 = 0.55;
+const WHIRL: f32 = 1.;
+fn whirl(turn: f32) -> f32 {
+    turn - (turn * SPIN).clamp(-WHIRL, WHIRL)
+}
 /// 공중 베기의 갈래.
-const FLIP: u8 = 22;
+const FLIP: [u8; 2] = [22, 25];
 
 #[derive(Default)]
 pub(super) struct Ease {
@@ -43,14 +47,17 @@ impl Ease {
             }
             return;
         }
-        let keep = if self.spins { SPIN } else { KEEP };
-        let (off, turn) = (self.off * KEEP, self.turn * keep);
-        (self.off, self.turn) = (off, turn);
+        self.off *= KEEP;
+        self.turn = if self.spins {
+            whirl(self.turn)
+        } else {
+            self.turn * KEEP
+        };
         if let Some((kind, face, neck, lean)) = self.last {
             if kind != body.kind {
                 let gap = neck - body.neck;
                 let mut bend = lean - body.lean;
-                self.spins = kind == FLIP && air && bend.abs() >= 1.2;
+                self.spins = FLIP.contains(&kind) && bend.abs() >= 1.2;
                 // 재주를 넘는 중에는 이을 기울기가 없다.
                 let near = bend.abs() < 1.2;
                 self.off = gap.clamp_length_max(14.) * 0.7;
@@ -60,7 +67,7 @@ impl Ease {
                     if bend > 2. {
                         bend -= TAU;
                     }
-                    bend * face * 0.6
+                    bend * face - (bend * face).clamp(-WHIRL, WHIRL)
                 } else if near {
                     bend.clamp(-0.5, 0.5) * 0.7
                 } else {
@@ -122,6 +129,12 @@ impl Ease {
             }
             pose.pivot = pose.foot;
             pose.swing += (off.x / tall).clamp(-0.16, 0.16);
+            if self.spins {
+                // 재주를 넘다 내려앉은 몸은 바닥을 스치며 마저 돈다. 머리가 바닥에 묻히지 않게 뜬다.
+                pose.foot.y -= 14. * (turn * 0.5).sin().abs();
+                pose.pivot = pose.foot + cel::CORE;
+                pose.swing += turn;
+            }
         }
         self.about(pose, air, hung);
     }
@@ -219,8 +232,9 @@ mod tests {
     }
     #[test]
     fn a_flip_cut_short_turns_the_rest_of_the_way() {
-        // 거꾸로 선 채 줄을 던졌다. 돌던 쪽으로 세 틱에 마저 돌아 바로 선다.
-        for face in [-1., 1.] {
+        // 거꾸로 선 채 줄을 던졌다. 돌던 쪽으로 마저 돌아 바로 선다. 한 틱에 넘던 빠르기보다
+        // 많이 돌지 않는다.
+        for (face, flip) in [-1., 1.].into_iter().flat_map(|f| FLIP.map(|k| (f, k))) {
             let body = |kind, lean: f32| cel::Body {
                 kind,
                 face,
@@ -229,7 +243,7 @@ mod tests {
                 ahead: false,
             };
             let mut e = Ease::default();
-            e.step(&body(FLIP, -2.47), true, false);
+            e.step(&body(flip, -2.47), true, false);
             let turns: Vec<_> = (0..5)
                 .map(|_| {
                     e.step(&body(12, 0.1), true, false);
@@ -237,7 +251,10 @@ mod tests {
                 })
                 .collect();
             assert!((-2.2..-1.2).contains(&turns[0]), "{turns:?}");
-            assert!(turns.windows(2).all(|w| w[0] < w[1]));
+            assert!(turns[0] + 2.57 <= WHIRL + 0.01);
+            assert!(turns
+                .windows(2)
+                .all(|w| w[0] < w[1] && w[1] - w[0] <= WHIRL));
             assert!(turns[2] > -0.5 && turns[4] > -0.12);
         }
     }
