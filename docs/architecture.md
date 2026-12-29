@@ -13,6 +13,7 @@
 | 입력 | `input.rs`, `interface.rs`의 터치 | 장치를 `Actions`로 바꾼다 |
 | 앱 | `main.rs`, `save.rs`, `sfx.rs`, `hook/play.rs`, `hook/sound.rs` | 틱을 돌리고, 저장하고, 사건을 듣는다 |
 | 그리기 | `view.rs`, `art.rs`, `painted/`, `interface.rs`, `hook/draw/` | 월드를 읽어 그린다 |
+| 메뉴 | `interface/menu.rs`, `interface/title.rs`, `interface/chime.rs` | 칸의 자리와 고르기, 첫 화면의 장면, 메뉴의 소리 |
 | 시험용 | `golden.rs`, `telemetry.rs`, `lab.rs` | 규칙 고정, 브라우저 시험, 수치 창 |
 
 ## 새것을 더하는 곳
@@ -46,7 +47,7 @@
 | S6 | 사건 하나로: `world::Event`와 `hook::Event`를 합치고, `hook/play.rs`가 월드에 쓰지 않고 읽기만 하게 한다 | S5와 함께 |
 | S7 | 지형 하나로: 방이 제 칸 지도를 갖는다. `TERRAIN`과 흩어진 `480.`, `960.`을 없애고 카메라가 방 크기를 따른다 | 1단계의 첫 일. 구역을 맡은 작업이 한다 |
 | S8 | 시험만 쓰는 필드(`#[cfg(test)]`)와 옛 지형 걷기 | S7 뒤 |
-| S9 | `interface.rs`(2,021줄)를 메뉴, 터치, 화면 표시로 나누고 글을 표 하나로 모은다 | 2단계 전 |
+| S9 | `interface.rs`(2,021줄)를 메뉴, 터치, 화면 표시로 나누고 글을 표 하나로 모은다. 메뉴는 나눴다(0013) | 2단계 전 |
 | S10 | `hook/draw.rs`(2,798줄) 나누기 | 그 파일을 고치는 PR이 없을 때 |
 
 S5와 S7이 가장 값이 크다. S5가 없으면 새 동작마다 두 몸을 맞춰야 하고, S7이 없으면 갈고리가 놀 큰 구역을 만들 수 없다.

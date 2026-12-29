@@ -5,7 +5,7 @@ use crate::{
     combat,
     enemy::Kind,
     hook::Show,
-    interface::{Page, Panel},
+    interface::Panel,
     painted,
     route::{Room, PAD},
     tuning::Tuning,
@@ -38,8 +38,8 @@ pub fn frame(f: Frame) {
     let mut screen = Camera2D::from_display_rect(view);
     screen.zoom.y *= -1.;
     set_camera(&screen);
-    panel.background(world, alpha, vh);
-    if panel.page != Page::Title {
+    panel.background(world, show, alpha, vh);
+    if !panel.at_title() {
         let body = world.seen_body(alpha);
         let mut camera = Camera2D::from_display_rect(view);
         camera.zoom.y *= -1.;
@@ -57,7 +57,7 @@ pub fn frame(f: Frame) {
         camera.target.y += look * 52.;
         camera.target += show.shake(alpha);
         camera.target.y = camera.target.y.min(body.y + vh * 0.5 - 90.);
-        camera.target.y -= offset;
+        camera.target.y -= offset + panel.arrival();
         set_camera(&camera);
         let left = camera.target.x - width * 0.5;
         draw_rectangle(left, 480., width, 260., Color::from_rgba(7, 17, 29, 255));
