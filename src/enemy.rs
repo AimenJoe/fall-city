@@ -232,6 +232,16 @@ impl Enemy {
             hit
         })
     }
+    /// 예고 중이거나, 이번 공격에 맞을 틱이 남았는가. 헛치고 난 뒤의 빈틈은 아니다.
+    pub fn striking(&self, me: Aabb, ground: &dyn Ground) -> bool {
+        let mut e = self.clone();
+        self.phase == Phase::Tell
+            || (0..=self.attack_ticks()).any(|_| {
+                let left = e.phase == Phase::Attack && e.danger().is_some();
+                e.tick(me, ground);
+                left
+            })
+    }
     fn enter(&mut self, p: Phase) {
         self.phase = p;
         self.age = 0;

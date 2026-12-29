@@ -46,6 +46,8 @@ pub struct Player {
     pub(crate) slip: u8,
     /// 파고들거나 쳐내려 할 때 앞의 적까지 남은 거리. 적을 지나쳐 가지 않는다.
     pub(crate) leash: f32,
+    /// 앞의 문지기가 아직 치는 중이다. 다 물러난 뒤 그 자리에서 벤다.
+    pub(crate) wary: bool,
     pub link: bool,
     /// 띄우는 베기가 닿을 때까지 맡아 둔 점프.
     pub(crate) leap: bool,
@@ -88,6 +90,7 @@ impl Player {
             cornered: false,
             slip: 0,
             leash: f32::INFINITY,
+            wary: false,
             link: false,
             leap: false,
             spring: 0,
@@ -169,7 +172,8 @@ impl Player {
     }
     /// 물러나는 앞 절반. 이때 누른 공격은 다 물러날 때까지 맡아 둔다.
     fn recoils(&self, t: Tuning) -> bool {
-        self.evade == Evade::Back && self.dash > t.back_ticks / 2
+        let left = if self.wary { 0 } else { t.back_ticks / 2 };
+        self.evade == Evade::Back && self.dash > left
     }
     /// 회피한 바로 뒤. 물러났으면 파고들며 베고, 지나쳤으면 돌아서서 벤다.
     pub(crate) fn slips(&self) -> bool {
@@ -450,7 +454,8 @@ impl Player {
                 Evade::Carry => self.vx,
                 Evade::Lunge => {
                     let pace = t.lunge / f32::from(t.windup + t.active);
-                    self.face * pace.min(self.leash)
+                    let most = if self.wary { 0. } else { self.leash };
+                    self.face * pace.min(most)
                 }
             };
             self.vy = if self.evade == Evade::Carry {
