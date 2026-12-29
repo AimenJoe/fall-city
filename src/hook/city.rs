@@ -24,6 +24,14 @@ impl Stage {
         }
         s
     }
+    /// 바닥 없는 하늘. 첫 화면에 매달린 몸이 허공에 그림자를 드리우지 않는다.
+    pub fn sky() -> Self {
+        let mut s = Self::street();
+        for x in 0..24 {
+            s.map.set(Cell(x, 12), Tile::Air);
+        }
+        s
+    }
     fn project(&mut self, p: &Player, enemies: &[Enemy], route: &Route) {
         let h = &mut self.hero;
         h.at = vec2(p.body.mid() - BODY.x / 2., p.body.bottom() - BODY.y);

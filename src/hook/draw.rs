@@ -1664,6 +1664,11 @@ impl Show {
         }
         crate::art::afterimage(old, replay);
     }
+    /// 첫 화면에 세우는 몸과 줄. 조준점과 싸움의 표시는 없다.
+    pub fn figure(&self, s: &Stage, alpha: f32) {
+        self.rope(s, alpha);
+        self.hero(s, alpha);
+    }
     /// `view`는 화면에 보이는 자리의 왼쪽 위와 크기.
     pub fn actor(&self, s: &Stage, alpha: f32, view: (Vec2, Vec2)) {
         self.sight(s, alpha, view);
