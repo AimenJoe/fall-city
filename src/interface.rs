@@ -8,7 +8,9 @@ use macroquad::prelude::*;
 use std::{cell::RefCell, collections::HashSet};
 mod chime;
 mod menu;
+mod pen;
 mod title;
+pub mod town;
 pub use chime::Chime;
 const INK: Color = color_u8!(7, 20, 34, 224);
 const BRASS: Color = color_u8!(250, 211, 146, 255);
@@ -18,14 +20,15 @@ const LILAC: Color = color_u8!(207, 175, 255, 255);
 const BADGE: Rect = Rect::new(114., 5., 154., 28.);
 /// 거점에 닿은 순간 안내 아래에 잠깐 띄우는 말.
 const ARRIVED: &str = "거점 도착";
-/// 지도에 놓는 차례. 마지막 전망대만 윗줄이다.
-const PLACES: [(Room, &str); 6] = [
+/// 지도에 놓는 차례. 전망대와 도시는 윗줄이다.
+const PLACES: [(Room, &str); 7] = [
     (Room::A, "회랑"),
     (Room::B, "시장"),
     (Room::C, "동력실"),
     (Room::F, "종탑"),
     (Room::D, "수직로"),
     (Room::E, "전망대"),
+    (Room::City, "도시"),
 ];
 /// 기술의 이름. 싸울 때, 무기와 기술, 끝난 화면이 같은 말을 쓴다. 순서는 `combat::Move`와 같다.
 const SKILLS: [&str; 13] = [
@@ -48,6 +51,14 @@ fn place_name(room: Room) -> &'static str {
         .iter()
         .find(|p| p.0 == room)
         .map_or("연습실", |p| p.1)
+}
+/// 큰 도시에서는 도시 대신 지금 있는 동네를 부른다.
+fn whereat(w: &World, room: Room) -> &'static str {
+    if room.open() && w.route.room.open() {
+        let b = &w.player.body;
+        return town::quarter(vec2(b.mid(), b.y));
+    }
+    place_name(room)
 }
 #[derive(Copy, Clone, PartialEq, Debug)]
 #[repr(u32)]
@@ -72,6 +83,7 @@ pub struct Panel {
     parent: Page,
     focus: usize,
     parent_focus: usize,
+    pub town: town::Town,
     pub touch: bool,
     pad: bool,
     pub swapped: bool,
@@ -108,6 +120,11 @@ pub struct Panel {
 extern "C" {
     fn pointer_sample(k: u32) -> f32;
     fn has_touch() -> u32;
+}
+/// 글자를 화면에 나오는 크기로 뜬다. 큰 창에서 작은 글자를 늘리면 번진다.
+fn grain(size: u16) -> (u16, f32) {
+    let real = (size as f32 * (screen_height() / 540.).min(screen_width() / 960.).max(1.)).round();
+    (real as u16, size as f32 / real)
 }
 fn diamond(x: f32, y: f32, r: f32, c: Color) {
     draw_poly(x, y, 4, r, 0., c)
@@ -225,7 +242,7 @@ fn touch_shift(screen_x: f32, right: f32, margin: f32) -> f32 {
     }
     ease(screen_x - right + margin) - ease(216. + margin - screen_x)
 }
-#[cfg(test)]
+/// 도시처럼 카메라가 따라가는 곳에서, 화면의 `x`에 있는 몸이 엄지를 비키는 만큼.
 pub(crate) fn hook_shift(x: f32, width: f32) -> f32 {
     thumb_shift(x + 480. - width * 0.5, width, true)
 }
@@ -255,6 +272,11 @@ fn cover(view: Vec2, art: Vec2) -> Rect {
 }
 impl Panel {
     pub fn new() -> Self {
+        let sky = Image::from_file_with_format(
+            include_bytes!("../assets/descent.png"),
+            Some(ImageFormat::Png),
+        )
+        .unwrap();
         #[cfg(target_arch = "wasm32")]
         let touch = unsafe { has_touch() != 0 };
         #[cfg(not(target_arch = "wasm32"))]
@@ -284,15 +306,13 @@ impl Panel {
             nav: [false; 2],
             width: 960.,
             district: crate::district::Scene::new(),
-            sky: Texture2D::from_file_with_format(
-                include_bytes!("../assets/descent.png"),
-                Some(ImageFormat::Png),
-            ),
+            sky: Texture2D::from_image(&sky),
             serif: load_ttf_font_from_bytes(include_bytes!("../assets/type/serif.ttf")).unwrap(),
             body: load_ttf_font_from_bytes(include_bytes!("../assets/type/body.ttf")).unwrap(),
             inked: Default::default(),
             menu: Default::default(),
             scene: title::Scene::new(),
+            town: town::Town::new(&sky),
             chime: Default::default(),
         }
     }
@@ -348,6 +368,7 @@ impl Panel {
             To(page) => self.open(page),
             Back => self.open(self.parent),
             Sound => self.quiet = !self.quiet,
+            Near => self.town.near = !self.town.near,
             Tips => self.hide_tips = !self.hide_tips,
             Side => self.swapped = !self.swapped,
             Size => self.large = !self.large,
@@ -373,6 +394,11 @@ impl Panel {
     /// 화면에 놓인 터치 버튼의 수.
     fn keys(&self) -> usize {
         5
+    }
+    /// 오른쪽 터치 버튼들이 시작하는 자리.
+    pub fn wall(&self) -> f32 {
+        let (jump, r) = button(self.width, self.large, 1);
+        jump.x - r
     }
     pub fn thumb_shift(&self, x: f32) -> f32 {
         thumb_shift(x, self.width, self.large)
@@ -645,6 +671,7 @@ impl Panel {
     /// 글자의 크기를 재고 글꼴 판에 올린다. 판이 가득 차면 macroquad는 앞의 판을 지우고
     /// 두 배로 다시 만든다. 그 전에 그린 글자가 지운 판을 찾지 않게 먼저 화면에 내보낸다.
     fn measure(&self, s: &str, size: u16, ornate: bool) -> TextDimensions {
+        let (size, scale) = grain(size);
         let px = (size as f32 * screen_dpi_scale()).ceil() as u16;
         let mut inked = self.inked.borrow_mut();
         let old = inked.len();
@@ -653,13 +680,14 @@ impl Panel {
             unsafe { get_internal_gl() }.flush();
         }
         let font = if ornate { &self.serif } else { &self.body };
-        measure_text(s, Some(font), size, 1.)
+        measure_text(s, Some(font), size, scale)
     }
     fn label(&self, s: &str, p: Vec2, size: u16, c: Color, ornate: bool) {
         let m = self.measure(s, size, ornate);
         let font = if ornate { &self.serif } else { &self.body };
         let x = p.x - m.width * 0.5;
         let y = p.y + m.offset_y - m.height * 0.5;
+        let (size, scale) = grain(size);
         for (dy, col) in [(2., Color::new(0., 0., 0., 0.55 * c.a)), (0., c)] {
             draw_text_ex(
                 s,
@@ -668,6 +696,7 @@ impl Panel {
                 TextParams {
                     font: Some(font),
                     font_size: size,
+                    font_scale: scale,
                     color: col,
                     ..Default::default()
                 },
@@ -734,6 +763,12 @@ impl Panel {
         use Room::*;
         let r = &w.route;
         match r.room {
+            A if r.at_gate(w.player.body.mid()) => "위를 누르고 있으면 도시로 나갑니다",
+            // 막 들어선 사람에게는 돌아가는 법보다 종이 먼저다.
+            City if r.bell.is_some() && r.at_gate(w.player.body.mid()) => {
+                "위를 누르고 있으면 회랑으로 돌아갑니다"
+            }
+            City => "종을 울리면 거점이 됩니다",
             A if r.shortcut && w.player.body.y < 260. => "윗길을 따라 왼쪽 전망대로",
             A if r.shortcut => "금빛 바닥에 착지해 왼쪽 윗길로",
             A if w.player.body.x < 56. => "잠긴 지름길입니다. 오른쪽 시장으로",
@@ -900,6 +935,9 @@ impl Panel {
                 Some(4),
             );
         }
+        if w.route.room == Room::A && w.route.at_gate(w.player.body.mid()) {
+            return (Self::goal(w), Some(5));
+        }
         if w.route.room == Room::F
             && !w.route.gate
             && w.echo.ready()
@@ -979,7 +1017,7 @@ impl Panel {
         let x = self.width / 2.;
         if !matches!(
             w.route.room,
-            Room::A | Room::B | Room::C | Room::D | Room::E | Room::F
+            Room::A | Room::B | Room::C | Room::D | Room::E | Room::F | Room::City
         ) {
             self.label(
                 "연습 장면에서는 지도를 사용할 수 없습니다",
@@ -997,7 +1035,7 @@ impl Panel {
         let node = |i: usize| {
             vec2(
                 x - 340. + (i % 5) as f32 * 170.,
-                if i == 5 { 150. } else { 255. },
+                if i >= 5 { 150. } else { 255. },
             )
         };
         for i in 0..4 {
@@ -1010,6 +1048,9 @@ impl Panel {
                 }
             }
         }
+        if seen(6) {
+            line(node(0), node(6), 3., BRASS);
+        }
         if r.shortcut {
             let a = node(0);
             let d = node(4);
@@ -1021,7 +1062,7 @@ impl Panel {
             self.label("지름길 열림", vec2(x, 331.), 19, BRASS, false);
         }
         for (i, (_, name)) in PLACES.iter().enumerate() {
-            if i == 5 && !r.shortcut {
+            if i == 5 && !r.shortcut || i == 6 && !seen(6) {
                 continue;
             }
             let p = node(i);
@@ -1064,11 +1105,20 @@ impl Panel {
         }
         self.label(
             &format!(
-                "현재  {}     /     거점  {}     /     발견  {count} / 6",
+                "현재  {}     /     거점  {}     /     발견  {count} / 7",
                 PLACES[cur].1,
                 place_name(r.checkpoint)
             ),
-            vec2(if r.shortcut { x + 92. } else { x }, 151.),
+            vec2(
+                if seen(6) {
+                    x + 150.
+                } else if r.shortcut {
+                    x + 92.
+                } else {
+                    x
+                },
+                151.,
+            ),
             20,
             ICE,
             false,
@@ -1162,7 +1212,7 @@ impl Panel {
         }
         if arrived {
             self.pill(
-                &format!("{}   ·   {ARRIVED}", place_name(w.route.checkpoint)),
+                &format!("{}   ·   {ARRIVED}", whereat(w, w.route.checkpoint)),
                 vec2(x, 97.),
                 18,
                 BRASS,

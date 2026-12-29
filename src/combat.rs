@@ -1,11 +1,12 @@
 //! Fixed-tick combat. Only the live player's inputs can initiate a technique.
 use crate::{
-    collision::{move_body, Aabb},
+    collision::Aabb,
     enemy::{Enemy, Kind, Pattern, Phase},
     input::Actions,
     tuning::{Tuning, AIR_HITS, AIR_POP, FLAP, SPRING},
-    world::{Event, World, TERRAIN},
+    world::{Event, World},
 };
+use macroquad::math::vec2;
 #[derive(Default, Debug, PartialEq, Eq, Clone, Copy)]
 #[repr(u8)]
 pub enum Weapon {
@@ -182,6 +183,8 @@ impl World {
     // remains available for a follow-up without dealing passive contact damage.
     pub fn enemies_step(&mut self) {
         let p = self.player.body;
+        let ground = self.route.ground(&self.line.map);
+        let (left, right) = ground.span();
         for e in &mut self.enemies {
             if e.hp == 0 {
                 continue;
@@ -197,8 +200,10 @@ impl World {
                         e.send(Motion::Air, -self.player.face * 6., -4.);
                         continue;
                     }
-                    e.body.x = (p.mid() - e.body.w / 2.).clamp(0., 960. - e.body.w);
+                    e.body.x = (p.mid() - e.body.w / 2.).clamp(left, right - e.body.w);
+                    // 천장이 낮으면 들어 올린 적을 그만큼 내려 든다.
                     e.body.y = p.y - e.body.h - 5.;
+                    ground.settle(&mut e.body, &p);
                 }
                 Motion::Free => {
                     e.juggled = 0;
@@ -208,14 +213,14 @@ impl World {
                         e.hp = 0;
                         continue;
                     }
-                    if let Some(shot) = e.tick(p, &TERRAIN) {
+                    if let Some(shot) = e.tick(p, ground) {
                         self.projectiles.push(shot)
                     }
                 }
                 _ => {
                     e.age = e.age.wrapping_add(1);
                     e.vy = (e.vy + 0.5).min(18.);
-                    let (wall, _, floor) = move_body(&mut e.body, e.vx, e.vy, &TERRAIN);
+                    let (wall, _, floor) = ground.carry(&mut e.body, vec2(e.vx, e.vy));
                     if wall {
                         e.vx = 0.;
                     }
@@ -230,18 +235,20 @@ impl World {
                 }
             }
         }
+        let mut burst = vec![];
         for i in 0..self.enemies.len() {
             let e = &self.enemies[i];
             if e.hp == 0 || !e.flung() {
                 continue;
             }
             let b = e.body;
-            let slam = e.motion == Motion::Spike && b.bottom() >= 480.;
+            let landed = ground.stands(&b);
+            let slam = e.motion == Motion::Spike && landed;
             let wall = e.vx == 0.;
             let other = self.enemies.iter().enumerate().find_map(|(j, o)| {
                 (j != i && o.hp > 0 && o.motion != Motion::Held && o.body.overlaps(b)).then_some(j)
             });
-            if !slam && !wall && other.is_none() && b.bottom() < 480. {
+            if !slam && !wall && other.is_none() && !landed {
                 continue;
             }
             let e = &mut self.enemies[i];
@@ -256,7 +263,9 @@ impl World {
                 if j == i || o.hp == 0 || o.motion == Motion::Held {
                     continue;
                 }
-                if (slam && (o.body.mid() - b.mid()).abs() < 106. && o.body.bottom() > 440.)
+                if (slam
+                    && (o.body.mid() - b.mid()).abs() < 106.
+                    && (o.body.bottom() - b.bottom()).abs() < 40.)
                     || Some(j) == other
                 {
                     o.damage();
@@ -282,6 +291,16 @@ impl World {
             );
             self.events.push(Event::Hit);
             self.freeze = self.freeze.max(4);
+            burst.push(vec2(b.mid(), b.y + b.h / 2.));
+        }
+        // 도시의 벽돌은 던진 적에 터진다.
+        if self.line.ruin.is_none() {
+            return;
+        }
+        for at in burst {
+            for bell in self.line.blast(at, 78.) {
+                self.line.toll(bell);
+            }
         }
     }
     /// 띄우는 베기가 닿을 참이면 먼저 누른 점프를 맡아 두었다가, 닿은 다음 틱에 따라 뛴다.
@@ -331,6 +350,8 @@ impl World {
         }
     }
     pub fn resolve_combat(&mut self, t: Tuning) {
+        let ground = self.route.ground(&self.line.map);
+        let (left, right) = ground.span();
         let p = &mut self.player;
         let parry =
             !p.dash_cut && p.aim == 0 && p.attack_age.is_some_and(|age| age <= t.windup.min(6));
@@ -376,7 +397,7 @@ impl World {
                 self.echo.shade.struck(p.body, e.body, i);
                 self.events.push(Event::Hit);
                 self.line.events.push(crate::hook::Event::Hit(
-                    macroquad::math::vec2(e.body.mid(), e.body.y + e.body.h / 2.),
+                    vec2(e.body.mid(), e.body.y + e.body.h / 2.),
                     p.chain == 3,
                 ));
                 self.freeze = self.freeze.max(t.hitstop);
@@ -470,7 +491,7 @@ impl World {
                 self.freeze = self.freeze.max(2);
                 return false;
             }
-            shot.life > 0 && shot.body.x > 0. && shot.body.x < 960.
+            shot.life > 0 && shot.body.x > left && shot.body.x < right && ground.clear(&shot.body)
         });
         if p.hurt == 45 {
             self.drop_grip();

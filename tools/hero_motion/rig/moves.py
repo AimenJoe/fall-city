@@ -42,7 +42,22 @@ DRAG = ROUND + len(SWEEP)
 LAND = DRAG + 4
 # The hips meet the floor before the back does.
 SIT = LAND + 3
-COUNT = SIT + MEET
+# The blade on its way between the front and the back, over a standing body and then over
+# the first two poses of a jump.
+OVER = SIT + MEET
+TURNOVER = [
+    (0, (0.2, -0.16, -0.36), 62),
+    (0, (0.02, -0.22, -0.3), 96),
+    (0, (-0.17, -0.2, -0.42), 130),
+    (AIR, (0.16, -0.17, -0.46), 62),
+    (25, (-0.02, -0.2, -0.46), 98),
+    # A blade still overhead from the launching cut comes back over the shoulder.
+    (51, (-0.2, -0.2, 0.42), 245),
+    # From the first cut in the air down past the feet into the second.
+    (68, (0.2, -0.2, -0.4), 45),
+    (69, (-0.02, -0.22, -0.44), 104),
+]
+COUNT = OVER + len(TURNOVER)
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16
 
@@ -53,7 +68,21 @@ def trail(j, x, z, pitch):
     return boot(j, x - ankle.x, z - ankle.z, pitch)
 
 
+def carried(pose, spot, blade, moving=True):
+    """Another pose with the right glove and the blade put elsewhere."""
+    B = move(pose) if moving else alternate(pose)
+    shoulder = B["Arm.R"].translation
+    elbow, wrist = bend(shoulder, shoulder + V(spot), V((-0.69, -0.84, -1)), 0.319, 0.398)
+    B["Arm.R"] = link(shoulder, elbow)
+    B["Forearm.R"] = link(elbow, wrist)
+    B["Hand.R"] = at(wrist, -14, blade, 8)
+    return B
+
+
 def move(i):
+    if i >= OVER:
+        j = i - OVER
+        return carried(*TURNOVER[j], moving=j < 5)
     if i >= SIT:
         return tumble(LYING + i - SIT)
     if AIMS <= i < ROUND:
@@ -63,14 +92,7 @@ def move(i):
     if drag is not None or land is not None:
         i = 100
     if i >= ROUND:
-        pose, spot, blade = SWEEP[i - ROUND]
-        B = move(pose)
-        shoulder = B["Arm.R"].translation
-        elbow, wrist = bend(shoulder, shoulder + V(spot), V((-0.69, -0.84, -1)), 0.319, 0.398)
-        B["Arm.R"] = link(shoulder, elbow)
-        B["Forearm.R"] = link(elbow, wrist)
-        B["Hand.R"] = at(wrist, -14, blade, 8)
-        return B
+        return carried(*SWEEP[i - ROUND])
     soar = i - SOAR if i >= SOAR else None
     if soar is None and i >= HANG:
         pose, yaw = TURNS[i - HANG]
@@ -237,6 +259,7 @@ def move(i):
             ]
     if 30 <= i < 32:
         z, lean, x = [(0.49, 46, 0.087), (0.66, 23, 0.031)][i - 30]
+        pitch = [32, 40][i - 30]
     if carry:
         u = (i - 38) / 7 if i < 46 else 1
         if not run and not fly:
@@ -405,11 +428,11 @@ def move(i):
             pitch = [100, 82, 58][land]
         if stop is not None:
             target = shoulder + V(
-                [(-0.3, -0.22, -0.4), (-0.17, -0.2, -0.36), (0.14, -0.16, -0.37), (0.26, -0.13, -0.37)][stop]
+                [(-0.3, -0.22, -0.4), (-0.17, -0.2, -0.27), (0.12, -0.18, -0.27), (0.26, -0.13, -0.37)][stop]
                 if j < 0
                 else [(0.42, 0.24, 0.02), (0.44, 0.2, -0.1), (0.42, 0.15, -0.2), (0.4, 0.13, -0.19)][stop]
             )
-            pitch = [140, 122, 50, 40][stop]
+            pitch = [140, 108, 74, 40][stop]
         if soar is not None:
             target = shoulder + V(
                 [(-0.42, -0.2, -0.3), (-0.5, -0.2, -0.17), (-0.46, -0.2, -0.3), (-0.36, -0.2, -0.4)][soar]

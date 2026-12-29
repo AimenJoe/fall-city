@@ -183,6 +183,12 @@ pub(super) fn on_toes(footing: &Footing) -> Option<usize> {
     (footing.toes && matches!(footing.kept, Some((Hold::Hang, _)))).then_some(TOES)
 }
 
+/// 발이 바닥에 닿지 않게 매달렸는가. 발끝으로 선 몸은 고리를 등에서 꺼내지 않는다.
+/// 그 칸에는 디딘 발이 없다.
+pub(super) fn dangles(s: &Stage, footing: &Footing) -> bool {
+    hangs(s, footing) && on_toes(footing).is_none()
+}
+
 /// 매달렸던 줄을 놓은 뒤 팔이 내려오는 칸.
 pub(super) fn letting_go(footing: &Footing) -> Option<usize> {
     footing.freed.map(|a| LOWER[a].0)
@@ -617,6 +623,10 @@ impl Fall {
             floor: 0,
         }
     }
+    /// 등이 바닥에 놓인 만큼. 엉덩이부터 닿는 동안은 0이다.
+    pub(super) fn rests(&self) -> f32 {
+        (f32::from(self.floor.saturating_sub(4)) / 8.).min(1.)
+    }
     /// 규칙의 한 틱. 막 바닥에 닿았으면 참.
     pub(super) fn step(now: &mut Option<Self>, s: &Stage) -> bool {
         if s.hero.down == 0 {
@@ -965,6 +975,8 @@ pub(super) struct Pose {
     pub legs: u8,
     /// 공중에서 돌아서는 동안의 칸.
     pub turn: Option<usize>,
+    /// 무기가 앞뒤로 넘어가는 동안 지나는 칸.
+    pub pass: Option<usize>,
     pub hold: Hold,
     /// 벽을 짚거나 팔을 옮기는 중이면 그 칸.
     pub held: Option<usize>,
@@ -1288,7 +1300,11 @@ impl Frame {
             };
         }
         let index = pose.index;
-        let cut = h.swing.filter(|_| (128..160).contains(&index));
+        // 무기가 지나는 칸은 베기 첫 틱에도 먼저 보인다.
+        let pass = pose.pass.filter(|_| pose.turn.is_none());
+        let cut = h
+            .swing
+            .filter(|_| (128..160).contains(&index) && pass.is_none());
         let level = cut.filter(|_| !h.aloft() && h.swing_dir.y == 0.);
         let roped = (96..128).contains(&index);
         let swing = if roped && pose.hold == Hold::Tow {
@@ -1322,7 +1338,7 @@ impl Frame {
         }
         let cell = match pose.hold {
             _ if pose.turn.is_some() => pose.turn.unwrap_or_default(),
-            _ if !roped => pose.own.unwrap_or_else(|| painted_cell(index, 0)),
+            _ if !roped => pass.or(pose.own).unwrap_or_else(|| painted_cell(index, 0)),
             _ if pose.held.is_some() && h.swing.is_none() => pose.held.unwrap_or_default(),
             Hold::Tow => tow_cell(pose.stride),
             Hold::Reach => 32 + usize::from(pose.legs),
@@ -1387,6 +1403,12 @@ impl Body {
     }
 }
 
+/// 베는 칸에서 손과 검끝을 잇는 각도.
+#[cfg(test)]
+pub(super) fn cut_blade(cell: usize) -> f32 {
+    let [x, y, u, v] = cel_map::CUTGRIP[cell];
+    f32::from(v - y).atan2(f32::from(u - x))
+}
 /// 그 칸에서 손과 검끝을 잇는 각도. 보는 쪽이 앞이다.
 pub(super) fn blade(cell: usize) -> f32 {
     let [x, y, u, v] = cel_map::GRIP[cell];
@@ -1405,16 +1427,41 @@ pub(super) fn wielded(s: &Stage, pose: &Pose) -> (f32, Option<usize>) {
 fn front(cell: usize) -> bool {
     matches!(
         cell,
-        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191 | 218 | 220 | 226
+        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191 | 218 | 220 | 226 | 229 | 232
     )
+}
+
+/// 앞에 든 검과 뒤로 넘긴 검 사이를 지나는 칸. 몸의 자세가 가까운 것끼리만 잇는다.
+pub(super) fn between(cell: usize) -> &'static [usize] {
+    match cell {
+        0..=7 | 117..=140 | 183..=186 => &[229, 230, 231],
+        24..=29 | 187..=191 | 201..=204 | 232..=233 => {
+            &[24, 187, 25, 188, 26, 189, 27, 190, 28, 191, 29]
+        }
+        _ => &[],
+    }
+}
+/// 베기 시작한 첫 틱에 지나는 칸.
+pub(super) fn draws(ground: bool) -> &'static [usize] {
+    between(if ground { 0 } else { 24 })
+}
+
+/// 공중의 타로 들어가는 두 틱에 지나는 칸. 첫 타는 올려 벤 검을 머리 위에서 바로 등 뒤로
+/// 넘기고, 둘째 타는 앞에 뻗은 검을 발아래로 돌려 당긴다.
+pub(super) fn joins(flurry: u8) -> &'static [usize] {
+    match flurry {
+        1 => &[234],
+        2 => &[235, 236],
+        _ => &[],
+    }
 }
 
 /// 이어서 도는 칸들은 한 갈래다.
 fn kind(cell: usize) -> u8 {
     match cell {
-        0..=7 | 117..=140 => 0,
+        0..=7 | 117..=140 | 229..=231 => 0,
         8..=23 => 1,
-        24..=29 | 187..=191 | 197..=198 | 218..=219 => 2,
+        24..=29 | 187..=191 | 197..=198 | 218..=219 | 232..=233 => 2,
         30 | 31 => 3,
         32..=37 | 214..=217 => 4,
         38..=53 => 5,
@@ -1430,6 +1477,9 @@ fn kind(cell: usize) -> u8 {
         172..=174 => 15,
         175..=182 => 16,
         STOWED..=213 => 18,
+        // 공중의 두 타와 한 갈래다.
+        234 => 23,
+        235 | 236 => 24,
         _ => 17,
     }
 }
@@ -1606,7 +1656,7 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 229),
+            (Sheet::Moves, 237),
             (Sheet::Arc, 102),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),
@@ -2021,7 +2071,7 @@ mod tests {
             assert_eq!(painted_cell(i, 0), if i < 8 { i } else { 109 + i });
         }
         let sheet = include_bytes!("../../../assets/hook/cels.png");
-        assert_eq!(&sheet[20..24], &(192u32 * 21).to_be_bytes());
+        assert_eq!(&sheet[20..24], &(192u32 * 22).to_be_bytes());
         for i in 32..304 {
             // 줄을 쥔 칸(100~186)은 줄이 있을 때만 쓴다.
             let roped = (100..187).contains(&painted_cell(i, 5));
@@ -2182,7 +2232,10 @@ mod tests {
                 .map(|t| {
                     s.hero.ground = t >= 2;
                     feet.step(&s);
-                    held_cell(&feet).or(on_toes(&feet))
+                    let cell = held_cell(&feet).or(on_toes(&feet));
+                    // 디딘 동안에는 떠 있는 몸의 칸으로 고리를 꺼내지 않는다.
+                    assert!(cell.is_none() || !dangles(&s, &feet), "{tip} {t}");
+                    cell
                 })
                 .collect();
             let toes = (!fast).then_some(TOES);
@@ -2487,7 +2540,8 @@ mod tests {
         }
         assert_eq!(last, CORE);
     }
-    /// 가로, 올려, 돌려 베기. 닿는 틱에는 모두 검이 앞에 있고, 그다음에 저마다 딴 데로 간다.
+    /// 가로, 올려, 돌려 베기. 닿는 틱에 첫 타와 셋째 타는 검이 앞에 있고, 둘째 타는 이미 앞을
+    /// 지나 머리 위에 있어 빛이 세로로 선다. 그다음에 저마다 딴 데로 간다.
     #[test]
     fn three_air_cuts_part_ways_after_the_blow() {
         let tip = |cut: usize, age: usize| {
@@ -2495,10 +2549,11 @@ mod tests {
             vec2(x.into(), y.into())
         };
         let hip = -80.;
-        for cut in 0..3 {
-            let v = tip(cut, T.windup.into());
-            assert!(v.x > 90. && (v.y - hip).abs() < 45., "{cut} {v}");
+        let blow = |cut| tip(cut, T.windup.into());
+        for v in [blow(0), blow(2)] {
+            assert!(v.x > 90. && (v.y - hip).abs() < 45., "{v}");
         }
+        assert!(blow(1).x > 60. && blow(1).y < hip - 120., "{}", blow(1));
         // 등 뒤로 감고, 머리 위로 올라가고, 발밑으로 내려간다.
         assert!(tip(0, 6).x < -30. && (tip(0, 6).y - hip).abs() < 30.);
         assert!(tip(1, 5).y < hip - 100.);

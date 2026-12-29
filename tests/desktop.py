@@ -4,6 +4,7 @@ from functools import partial
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from threading import Thread
+from picture import picture
 from playwright.sync_api import sync_playwright
 import os
 import shutil
@@ -13,8 +14,8 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *_): pass
 server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=ROOT/"dist"))
 Thread(target=server.serve_forever,daemon=True).start()
-with sync_playwright() as p:
-    browser=p.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN") or shutil.which("chromium"),args=["--no-sandbox","--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist"])
+with sync_playwright() as p,picture('desktop') as watch:
+    browser=watch(p.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN") or shutil.which("chromium"),args=["--no-sandbox","--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist"]))
     page=browser.new_page(viewport={"width":960,"height":540})
     page.on("response",lambda r:print("bad response",r.url[:100]) if r.status>=400 else None)
     errors=[]
