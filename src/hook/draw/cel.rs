@@ -82,10 +82,24 @@ pub(super) fn hangs(s: &Stage, footing: &Footing) -> bool {
     }
 }
 
+/// 떠 있는 몸처럼 그리는가. 줄에 매달린 채 바닥을 스치는 몸은 아직 디디지 않았으니
+/// 가운데를 축으로 기운다. 발을 축으로 돌리면 주먹이 줄에서 떨어진다.
+pub(super) fn aloft(s: &Stage, footing: &Footing) -> bool {
+    !s.hero.ground || hangs(s, footing)
+}
+
 /// 땅에서 갈고리를 지나쳐 줄이 등 뒤로 넘어갔는가. 앞으로 뻗은 손에서 줄이 나오면
 /// 몸을 꿰뚫어 보이므로 허리에서 끌고 간다.
 pub(super) fn trails(s: &Stage, footing: &Footing) -> bool {
     hold(s, footing) == Hold::Tow && line(s).is_some_and(|d| d.x * s.hero.face < -14.)
+}
+
+/// 공중에서 앞으로 뻗은 손의 줄이 몸을 가로질러 발아래로 가는가.
+pub(super) fn crosses(s: &Stage, footing: &Footing) -> bool {
+    !s.hero.ground
+        && s.hero.swing.is_none()
+        && hold(s, footing) == Hold::Reach
+        && line(s).is_some_and(|d| d.y > d.x.abs() * 0.5)
 }
 
 /// 발에서 바로 아래 바닥까지. 멀면 80에서 그친다.
@@ -186,13 +200,17 @@ pub(super) struct Footing {
     cut: Option<(bool, u8)>,
 }
 /// 공중에서 한 번 잡은 자세를 지키는 틱.
-const KEEP: u8 = 4;
+const KEEP: u8 = 7;
 impl Footing {
     pub(super) fn step(&mut self, s: &Stage) {
         if s.hero.ground {
             self.on = self.on.saturating_add(1);
             self.off = 0;
-            self.set |= self.on > 2;
+            // 매달린 채 바닥을 스치면 더 오래 디뎌야 당기는 자세로 바꾼다. 곧 다시 떠오른다.
+            let hung = matches!(self.kept, Some((Hold::Hang, _)));
+            // 바늘이 아직 날아가면 걸리자마자 떠오르므로 그대로 기다린다.
+            let flies = matches!(s.rope, Rope::Fly { .. });
+            self.set |= self.on > if hung { 6 } else { 2 } && !(hung && flies);
         } else {
             self.on = 0;
             self.off = self.off.saturating_add(1);
@@ -213,6 +231,11 @@ impl Footing {
             let hung = same.or_else(|| (!s.hero.ground).then(|| hangs(s, self)))?;
             Some((hung, age))
         });
+        // 매달려 벤 몸은 베고 난 뒤에도 잠깐 매달린 채다. 베는 동안 가려진 자세가 한두
+        // 틱 튀어나왔다 돌아가지 않는다.
+        if let (Some((true, _)), Some((Hold::Reach, _))) = (self.cut, self.kept) {
+            self.kept = Some((Hold::Hang, 0));
+        }
     }
     fn planted(&self, s: &Stage) -> bool {
         self.set && !matches!(s.rope, Rope::Idle)
@@ -1087,13 +1110,35 @@ mod tests {
         assert_eq!(step(&mut s, true, 0.), Hold::Reach);
     }
     #[test]
-    fn an_air_pose_lasts_at_least_four_ticks() {
+    fn a_hanging_body_that_brushes_the_floor_still_leans_from_its_middle() {
+        let mut s = Stage::new();
+        let core = s.hero.at + vec2(BODY.x * 0.5, BODY.y) + CORE;
+        s.rope = Rope::Back {
+            tip: core + vec2(60., -90.),
+        };
+        let mut feet = Footing::default();
+        // 떠 있다 바닥을 스치는 동안은 매달린 몸이고, 디디고 나면 발로 선다.
+        let seen: Vec<_> = (0..14)
+            .map(|t| {
+                s.hero.ground = t >= 4;
+                feet.step(&s);
+                (hold(&s, &feet), aloft(&s, &feet))
+            })
+            .collect();
+        assert!(seen.iter().all(|(h, up)| *up == (*h == Hold::Hang)));
+        assert_eq!(
+            (seen[4], seen[13]),
+            ((Hold::Hang, true), (Hold::Tow, false))
+        );
+    }
+    #[test]
+    fn an_air_pose_lasts_at_least_seven_ticks() {
         let mut s = Stage::new();
         s.hero.ground = false;
         let core = s.hero.at + vec2(BODY.x * 0.5, BODY.y) + CORE;
         let mut feet = Footing::default();
         let mut seen = vec![];
-        // 고리가 옆과 위를 두 틱마다 오가도 몸은 네 틱보다 자주 바뀌지 않는다.
+        // 고리가 옆과 위를 두 틱마다 오가도 몸은 일곱 틱보다 자주 바뀌지 않는다.
         for t in 0..40 {
             let dir = if t / 2 % 2 == 0 { -1. } else { 1. };
             s.rope = Rope::Back {
@@ -1104,7 +1149,32 @@ mod tests {
         }
         let runs: Vec<_> = seen.chunk_by(|a, b| a == b).map(<[_]>::len).collect();
         assert!(runs.len() > 2);
-        assert!(runs[..runs.len() - 1].iter().all(|n| *n >= 4), "{runs:?}");
+        assert!(runs[..runs.len() - 1].iter().all(|n| *n >= 7), "{runs:?}");
+    }
+    #[test]
+    fn a_hanging_cut_does_not_flash_another_pose_when_it_ends() {
+        let mut s = Stage::new();
+        s.hero.ground = false;
+        let core = s.hero.at + vec2(BODY.x * 0.5, BODY.y) + CORE;
+        let mut feet = Footing::default();
+        // 매달려 베는 동안 고리가 옆으로 갔다가, 베기가 끝나자마자 다시 위로 온다.
+        let seen: Vec<_> = (0..30)
+            .map(|t| {
+                let aside = (4..14).contains(&t);
+                s.hero.swing = (2..12).contains(&t).then(|| t - 2);
+                s.rope = Rope::Back {
+                    tip: core
+                        + if aside {
+                            vec2(90., 20.)
+                        } else {
+                            vec2(20., -90.)
+                        },
+                };
+                feet.step(&s);
+                hold(&s, &feet)
+            })
+            .collect();
+        assert!(seen.iter().all(|h| *h == Hold::Hang), "{seen:?}");
     }
     #[test]
     fn a_body_close_to_the_floor_does_not_lie_down() {

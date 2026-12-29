@@ -242,8 +242,12 @@ impl Bits {
             match b.look {
                 Look::Chunk => {
                     let r = b.size * 0.5 * ((b.life - age) / SHRINK).clamp(0., 1.);
-                    draw_poly(at.x, at.y, 4, r + 1.6, b.turn.to_degrees(), INK);
-                    draw_poly(at.x, at.y, 4, r, b.turn.to_degrees(), b.color);
+                    if b.size >= 14. {
+                        rock(at, r, b.turn, b.color);
+                    } else {
+                        draw_poly(at.x, at.y, 4, r + 1.6, b.turn.to_degrees(), INK);
+                        draw_poly(at.x, at.y, 4, r, b.turn.to_degrees(), b.color);
+                    }
                 }
                 Look::Spark => {
                     let d = b.v.normalize_or_zero() * b.size * k;
@@ -287,6 +291,23 @@ impl Bits {
     }
 }
 
+/// 큰 돌 조각. 모가 고르지 않고, 위를 보는 면이 밝고 아래를 보는 면이 어둡다.
+fn rock(at: Vec2, r: f32, turn: f32, color: Color) {
+    const EDGE: [(f32, f32); 5] = [(0., 1.), (1.4, 0.78), (2.4, 1.), (3.7, 0.82), (5., 0.96)];
+    let point = |i: usize, more: f32| {
+        let (a, k) = EDGE[i % EDGE.len()];
+        Vec2::from_angle(turn + a) * (r * k + more)
+    };
+    for i in 0..EDGE.len() {
+        draw_triangle(at, at + point(i, 1.8), at + point(i + 1, 1.8), INK);
+    }
+    for i in 0..EDGE.len() {
+        let (p, q) = (point(i, 0.), point(i + 1, 0.));
+        let k = 0.82 - 0.2 * (p + q).normalize_or_zero().y;
+        let face = Color::new(color.r * k, color.g * k, color.b * k, color.a);
+        draw_triangle(at, at + p, at + q, face);
+    }
+}
 /// 가장자리가 풀어지는 먼지 한 덩이. 겹쳐도 테두리가 보이지 않고, 바닥에서는 납작하다.
 fn cloud(at: Vec2, r: f32, floor: f32, color: Color) {
     const N: u16 = 14;

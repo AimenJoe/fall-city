@@ -20,9 +20,9 @@ const LANES: [f32; 4] = [-1., -0.78, 0.8, 1.];
 const LATE: usize = 7;
 /// 천이 등에서 떨어져 있으려는 각.
 const CLEAR: f32 = 0.7;
-/// 돌아선 첫 틱에 천이 가 있는 각과, 넘어가는 동안 머리 위로 뜨는 각.
-const WHIP: f32 = 0.7;
-const OVER: f32 = 0.9;
+/// 돌아선 첫 틱에 천이 가 있는 각과, 넘어가는 동안 목 높이에 머무는 각.
+const WHIP: f32 = 1.15;
+const LEVEL: f32 = 0.05;
 /// 목에서 뒤로 뻗은 천의 길이.
 const REACH: f32 = 50.;
 /// 그림 한 장의 한 변. 가장 긴 자락이 어느 쪽으로 뻗어도 들어온다.
@@ -160,7 +160,7 @@ impl Tails {
         }
         self.neck = p.neck;
         if p.face != self.face {
-            // 몸이 돌면 천은 첫 틱부터 얼굴 앞을 떠나, 머리 뒤를 넘어 등으로 간다.
+            // 몸이 돌면 천은 첫 틱부터 얼굴 앞을 떠나, 목 뒤를 돌아 등으로 간다.
             self.face = p.face;
             for t in &mut self.trail {
                 t.0 = (PI - t.0).max(WHIP);
@@ -226,7 +226,12 @@ impl Tails {
                 };
                 // 돌아설 때는 처질 때보다 빨리 따라온다. 얼굴 앞에 남지 않는다.
                 let yaw = past(u * 2.5).0;
-                let pitch = past(u * LATE as f32).1 - OVER * yaw.sin().max(0.);
+                // 머리 위로 뜨면 투구 위에 뭉쳐 보인다. 목 높이에서 몸 뒤로 돈다.
+                let pitch = past(u * LATE as f32).1;
+                let deep = yaw.sin().max(0.);
+                let pitch = pitch + (LEVEL - pitch) * 0.95 * deep;
+                // 화면 안쪽을 지나는 마디는 굽이도 죽여, 끝이 직각으로 꺾여 보이지 않는다.
+                let flat = 1. - 0.9 * deep;
                 let down = (PI * 0.5 - pitch + PI).rem_euclid(TAU) - PI;
                 let pitch = pitch + down * self.droop;
                 let wave = self.wave - (4.3 - 0.62 * c) * u - 0.83 * c;
@@ -236,9 +241,12 @@ impl Tails {
                     + 8. * u * (2. * wave + 0.64 * c).sin();
                 let turn =
                     Mat3::from_rotation_z(yaw - (2. + 11. * c - 6. * u * wave.cos()).to_radians())
-                        * Mat3::from_rotation_y(pitch + bend.to_radians())
+                        * Mat3::from_rotation_y(pitch + bend.to_radians() * flat)
                         * Mat3::from_rotation_x((31. * u * (wave + 0.8).sin()).to_radians());
-                let wide = (0.068 - 0.024 * c) * (1. - 0.38 * (i as f32 / 8.).powi(3));
+                // 안쪽을 지나는 마디는 좁아져, 막 돌아 나온 짧은 자락도 끝이 뾰족하다.
+                let wide = (0.068 - 0.024 * c)
+                    * (1. - 0.38 * (i as f32 / 8.).powi(3))
+                    * (1. - 0.85 * deep);
                 for (v, w) in row.iter_mut().zip(LANES) {
                     let x = if i == JOINTS { len + 0.053 * w } else { 0. };
                     *v = at + turn * vec3(x, 0.016 * w * w, wide * w);
@@ -263,6 +271,9 @@ impl Tails {
             }
         }
         self.room += (goal.max(0.12) - self.room) * if goal < self.room { 0.6 } else { 0.2 };
+        for sheet in sheets.iter_mut() {
+            self.rest(p, sheet);
+        }
         for v in sheets.iter_mut().flatten().flatten() {
             let at = place(*v, self.room);
             v.x *= self.room;
@@ -278,6 +289,48 @@ impl Tails {
                 } else {
                     v.x *= 0.3;
                 }
+            }
+        }
+    }
+    /// 턱에 걸친 자락은 마디째 얹힌다. 얹힌 마디까지는 목에서 곧게 이어져, 벽 앞의 틈으로
+    /// 처지며 접히지 않는다.
+    fn rest(&self, p: &Pull, sheet: &mut Sheet) {
+        let blocked = |at: Vec2| p.map.get(Cell::at(at)).blocks();
+        let spot = |v: &Vec3| p.neck + vec2(v.x * p.face * self.room, -v.z) * METRE;
+        let low = |row: &[Vec3; 4]| row.iter().map(|v| spot(v).y).fold(f32::MIN, f32::max);
+        // 이 마디가 얹힐 턱의 높이.
+        let ledge = |row: &[Vec3; 4]| {
+            row.iter()
+                .map(spot)
+                .filter(|at| at.y > p.neck.y && blocked(*at))
+                .map(|at| (at, Cell::at(at).1 as f32 * TILE - 0.5))
+                .filter(|(at, top)| at.y - top < TILE * 0.8 && !blocked(vec2(at.x, *top)))
+                .map(|(_, top)| top)
+                .reduce(f32::min)
+        };
+        let Some((first, top)) = (1..ROWS).find_map(|i| ledge(&sheet[i]).map(|y| (i, y))) else {
+            return;
+        };
+        let start = low(&sheet[0]);
+        for (i, row) in sheet.iter_mut().enumerate().skip(1) {
+            let limit = if i < first {
+                // 늘어진 천처럼 가운데가 조금 처진다.
+                let k = i as f32 / first as f32;
+                start + (top - start) * k + 3. * (k * PI).sin()
+            } else {
+                match ledge(row) {
+                    Some(y) => y,
+                    None => continue,
+                }
+            };
+            let deep = low(row);
+            if deep <= limit {
+                continue;
+            }
+            for v in row.iter_mut() {
+                // 누운 천은 옆에서 얇아 보이지만 실처럼 되지는 않는다.
+                let y = limit - (deep - spot(v).y) * if i < first { 1. } else { 0.6 };
+                v.z = (p.neck.y - y) / METRE;
             }
         }
     }
