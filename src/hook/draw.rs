@@ -433,6 +433,8 @@ pub struct Show {
     dusk: f32,
     /// 피하기 시작하고 지난 틱과 남은 틱.
     dash: (u8, u8),
+    /// 마지막 회피가 뒤로 물러난 것이었다.
+    retreat: bool,
     /// 맞지 않는 동안 지나온 자리에 남은 모습과 지난 틱.
     wakes: Vec<(Imprint, u8)>,
     idle: u32,
@@ -644,6 +646,7 @@ impl Show {
             skid: 0,
             dusk: 0.,
             dash: (0, 0),
+            retreat: false,
             wakes: vec![],
             idle: 0,
             landing: 0,
@@ -1029,7 +1032,7 @@ impl Show {
             Event::Wake(_) => (self.wake, self.dusk) = (WAKE, 1.),
             Event::Win => self.cheer = 300,
             Event::Ready => self.ready = 0,
-            Event::Shoot | Event::Slash | Event::Tell(_) => {}
+            Event::Shoot | Event::Slash | Event::Tell(_) | Event::Glint(_) | Event::Dread(_) => {}
         }
     }
     /// 규칙의 틱마다 한 번. 멈춘 동안에도 흔들림과 조각은 흐른다.
@@ -1834,7 +1837,8 @@ impl Show {
         self.hero(s, alpha);
     }
     /// 방의 규칙이 센 피하기. `left`는 남은 틱, `safe`는 맞지 않는 동안인가다.
-    pub fn dodge(&mut self, s: &Stage, left: u8, safe: bool) {
+    /// `back`이면 보는 쪽은 그대로 두고 뒤로 간다.
+    pub fn dodge(&mut self, s: &Stage, left: u8, safe: bool, back: bool) {
         self.wakes.retain_mut(|w| {
             w.1 += 1;
             w.1 < SHADE
@@ -1846,10 +1850,15 @@ impl Show {
             0 if before == 0 => (0, 0),
             _ => (age.saturating_add(1), left),
         };
+        if fresh {
+            self.retreat = back;
+        }
         if fresh && s.hero.ground {
-            let heel = s.hero.at + vec2(BODY.x * 0.5 - 14. * s.hero.face, BODY.y);
+            // 나가는 쪽의 반대로 먼지를 찬다.
+            let kick = if back { s.hero.face } else { -s.hero.face };
+            let heel = s.hero.at + vec2(BODY.x * 0.5 + 14. * kick, BODY.y);
             let stone = color_u8!(150, 170, 180, 255);
-            self.bits.puff(heel, -s.hero.face, 7, 4., 10., stone);
+            self.bits.puff(heel, kick, 7, 4., 10., stone);
         }
         if safe && left > 0 && left % 2 == 1 {
             self.wakes.push((Imprint::new(s, &self.stance(s, 1.)), 0));
@@ -2193,7 +2202,8 @@ impl Show {
                     let (art, k) = self.sheet();
                     guard.draw(art, &self.guard_art, k == 1., alpha, tint);
                 }
-                if f.mood == Mood::Tell {
+                // 찍는 공격은 느낌표 대신 가위표가 뜬다(cue.rs).
+                if f.mood == Mood::Tell && f.way != Way::Drop {
                     self.alarm(p + vec2(f.face * 40., -158.), age, tell);
                 }
                 if f.mood == Mood::Tell && f.way == Way::Smash {
@@ -2274,13 +2284,8 @@ impl Show {
         };
         let s = pop;
         let at = at - vec2(0., 5. * last);
-        // 남은 틱으로 세어, 치기 바로 앞의 두 틱은 늘 희다.
-        let left = (tell - age).max(1.) as u32 - 1;
-        let hot = if last > 0.3 && left % 4 < 2 {
-            WHITE
-        } else {
-            HOT
-        };
+        // 흰빛은 쳐낼 때를 알리는 별(cue.rs)만 쓴다. 느낌표는 커지고 떨기만 한다.
+        let hot = HOT;
         draw_triangle(
             at + vec2(-9., -17.) * s,
             at + vec2(9., -17.) * s,
@@ -3038,7 +3043,12 @@ impl Show {
         };
         let soar = self.soar.filter(|_| (64..96).contains(&index));
         let (age, left) = self.dash;
-        let dodge = cel::dodge(h.ground, age, left)
+        let slide = if self.retreat {
+            cel::retreat
+        } else {
+            cel::dodge
+        };
+        let dodge = slide(h.ground, age, left)
             .filter(|_| index < 96 && h.hurt <= 40 && matches!(s.rope, Rope::Idle));
         let ready = (index < 96)
             .then(|| self.aims.cell(s, self.legs.frame, stride))
