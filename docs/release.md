@@ -11,14 +11,13 @@ Rust는 rust-toolchain.toml에 고정한다. Linux는 libasound2-dev, libudev-de
 ## 네이티브
 Native 워크플로는 release/** push와 수동 실행에서 운영 설정을 빌드한다. Windows zip, macOS universal app zip, Linux tar.gz, Android 테스트 APK와 iOS 미서명 IPA를 별도 Actions 아티팩트로 받고, Release에 붙일 모습 그대로 모은 것을 release-files로 받는다. main에서는 새 버전일 때만 Release 워크플로가 Native를 부른다. 배포용 인증서·스토어 업로드는 사용하지 않는다.
 
-APK는 저장소 시크릿 ANDROID_DEBUG_KEYSTORE_B64의 디버그 키로 서명한다. 시크릿이 없으면 빌드마다 키가 달라져 이전 앱을 지워야 설치된다. 한 번만 만든다.
+APK는 저장소 시크릿 ANDROID_DEBUG_KEYSTORE_B64의 디버그 키로 서명한다. 시크릿이 없으면 빌드마다 키가 달라져 이전 앱을 지워야 설치된다. 한 번만 만들고 바꾸지 않는다. 키는 GitHub의 러너 안에서 만들어져 시크릿에 바로 들어가므로 컴퓨터가 없어도 된다. 시크릿은 다시 꺼내 볼 수 없으니 지우지 않는다.
 
-```sh
-keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-base64 -w0 debug.keystore   # macOS는 base64 -i debug.keystore
-```
-
-나온 한 줄을 Settings → Secrets and variables → Actions에 넣는다. 키 파일은 저장소에 넣지 않고 따로 보관한다.
+1. GitHub → Settings → Developer settings → Fine-grained tokens에서 이 저장소 하나에 Secrets: Read and write만 주는 토큰을 짧은 기한으로 만든다.
+2. 저장소의 Settings → Secrets and variables → Actions에 SECRETS_TOKEN이라는 이름으로 넣는다.
+3. signing-key.yml을 넣는 PR을 합친다. Signing key가 한 번 돌고 요약에 "넣었다"가 나온다. 시크릿이 이미 있으면 덮어쓰지 않고 끝난다. 토큰보다 먼저 합치면 아무 일도 하지 않는다. 시크릿은 실행이 줄에 설 때 읽히므로 그 실행을 다시 돌리는 데 기대지 않는다.
+4. SECRETS_TOKEN 시크릿과 그 토큰을 지운다.
+5. signing-key.yml과 이 순서를 지우는 PR에서 android-dev.yml과 android-web.yml도 함께 고친다. 합치면 두 앱의 새 실행이 생겨 개발판 APK 둘이 새 키로 다시 올라간다. 키를 넣기 전에 깐 앱은 한 번 지우고 깔며, 그 뒤로는 덮어 깐다.
 
 ## 개발판 APK
 
