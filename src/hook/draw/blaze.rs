@@ -60,16 +60,22 @@ fn bow(at: Vec2, dir: Vec2, r: f32, wide: f32, c: Color) {
         last = next;
     }
 }
-/// 네 갈래의 긴 별. 보통 베기의 여섯 갈래와 다르다.
-fn star(at: Vec2, dir: Vec2, r: f32, c: Color) {
-    for (d, k) in [
-        (dir, 1.),
-        (-dir, 0.7),
-        (dir.perp(), 0.85),
-        (-dir.perp(), 0.85),
+/// 힘이 간 쪽으로만 부채처럼 터지는 조각. 흰 네 갈래 별은 쳐낼 때를 알리는 신호라, 닿은 자리에는 쓰지 않는다.
+fn shards(at: Vec2, dir: Vec2, r: f32, grow: f32, c: Color) {
+    for (deg, k) in [
+        (-64f32, 0.6),
+        (-37., 0.95),
+        (-12., 1.15),
+        (15., 1.25),
+        (40., 0.85),
+        (67., 0.55),
     ] {
-        let n = d.perp() * r * 0.13;
-        draw_triangle(at + n, at - n, at + d * r * k, c);
+        let d = dir.rotate(Vec2::from_angle(deg.to_radians()));
+        let (near, far) = (at + d * (r * 0.3 - grow), at + d * (r * k + grow * 1.6));
+        let n = d.perp() * (r * 0.1 + grow);
+        let mid = near.lerp(far, 0.35);
+        draw_triangle(near, mid + n, mid - n, c);
+        draw_triangle(far, mid + n, mid - n, c);
     }
 }
 impl Blaze {
@@ -136,19 +142,21 @@ impl Blaze {
         let (h, d) = (heft(self.weapon), self.feat.dir);
         let (at, age) = (self.feat.at, f32::from(self.age));
         let big = if self.feat.clean { 1.5 } else { 1. };
-        let burst = (1. - age / 11.).max(0.);
-        if burst > 0. {
-            let r = (46. + 26. * (1. - burst)) * big * h.long.sqrt();
-            star(at, d, (r + 7.) * (0.5 + 0.5 * burst), fade(INK, 0.95));
-            star(at, d, r * (0.5 + 0.5 * burst), WHITE);
-        }
-        // 힘이 간 쪽으로 활이 밀려간다. 딱 맞으면 겹이 는다.
-        let bows = if self.feat.clean { 3 } else { 1 };
         let push = if self.feat.trick == Trick::Bounce {
             -d
         } else {
             d
         };
+        let burst = (1. - age / 11.).max(0.);
+        if burst > 0. {
+            let r = (46. + 26. * (1. - burst)) * big * h.long.sqrt();
+            let r = r * (0.6 + 0.4 * burst);
+            shards(at, push, r, 3.5, fade(INK, 0.95));
+            shards(at, push, r, 0., HOT);
+            shards(at, push, r * 0.86, -r * 0.05, PALE);
+        }
+        // 힘이 간 쪽으로 활이 밀려간다. 딱 맞으면 겹이 는다.
+        let bows = if self.feat.clean { 3 } else { 1 };
         for i in 0..bows {
             let t = age - i as f32 * 3.;
             let k = 1. - t / 18.;
