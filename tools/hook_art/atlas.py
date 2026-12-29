@@ -43,7 +43,8 @@ def paint(n,rows,per,base,var,gap,seed,light=.16,jit=0):
             img=img*(1-ins[...,None])+colr*ins[...,None]
     return Image.fromarray(img.clip(0,255).astype('uint8')).convert('RGBA')
 stone=paint(4,8,4,(74,96,116),.13,2.5,11)
-brick=paint(4,16,8,(176,112,82),.17,2,23,jit=0)
+# 부술 수 있는 벽은 부술 수 없는 돌보다 뚜렷이 밝아, 색을 몰라도 갈린다. 색은 옅게 두어 주인공과 신호가 먼저 보인다.
+brick=paint(4,16,8,(190,140,114),.17,2,23,jit=0)
 back=paint(4,8,4,(34,56,76),.08,2,31,light=.06)
 def caps(base,moss,seed,W=4*P,H=34):
     r=random.Random(seed); i=Image.new('RGBA',(W*2,H*2),(0,0,0,0)); d=ImageDraw.Draw(i)
