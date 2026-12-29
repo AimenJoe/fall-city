@@ -33,6 +33,12 @@ fn facing(kind: Kind, gap: f32) -> World {
     let mut w = World::new(Scene::Patrol);
     w.enemies = vec![Enemy::new(kind, 300. + gap), Enemy::new(Kind::Dummy, 900.)];
     w.player.body.x = 300.;
+    if kind == Kind::Flyer {
+        // 톡 쏜 줄이 닿는 높이에 띄운다.
+        let e = &mut w.enemies[0];
+        e.body.y = w.player.body.y;
+        e.roost = e.body.y;
+    }
     w
 }
 /// 쏜 뒤 `press`틱째에 공격을 누르고, 몸짓이 나올 때까지 간다. 나온 틱을 돌려준다.
@@ -211,7 +217,14 @@ fn a_reeled_foe_flies_back_and_bowls_the_next() {
 /// 줄이 걸린 뒤 어느 틱에 누르든 한 번만 나가고, 닿기 다섯 틱 앞부터만 딱 맞춘 것이다.
 #[test]
 fn a_press_waits_for_the_touch() {
-    for (kind, gap) in [(Kind::Patrol, 260.), (Kind::Boss, 300.)] {
+    for (kind, gap) in [
+        (Kind::Patrol, 260.),
+        (Kind::Flyer, 260.),
+        (Kind::Boss, 300.),
+    ] {
+        // 앞에 떠서 기다리는 나는 적에게 늦게 누르면 이어 베기가 된다.
+        let late = if kind == Kind::Flyer { 0 } else { T.late };
+        let span = u32::from(T.clean + late) + 1;
         // 맨 나중에 눌러도 되는 틱을 먼저 찾는다.
         let last = (0..60)
             .rev()
@@ -224,16 +237,13 @@ fn a_press_waits_for_the_touch() {
             let f = w.tow.feat.unwrap_or_else(|| panic!("{kind:?} {n}/{last}"));
             assert!(f.trick != Trick::Bounce, "{kind:?} {n}");
             clean += u32::from(f.clean);
-            assert!(
-                f.clean == (last - n < clean_span() as usize),
-                "{kind:?} {n}/{last}"
-            );
+            assert!(f.clean == (last - n < span as usize), "{kind:?} {n}/{last}");
             for _ in 0..40 {
                 tick(&mut w, Default::default());
                 assert!(w.tow.feat.is_none_or(|g| g.id == f.id), "두 번 나갔다");
             }
         }
-        assert_eq!(clean, clean_span(), "{kind:?}");
+        assert_eq!(clean, span, "{kind:?}");
         // 처음부터 마구 두드리면 첫 누름만 세어 딱 맞지 않는다.
         let mut w = facing(kind, gap);
         tick(&mut w, hook());
@@ -251,9 +261,6 @@ fn a_press_waits_for_the_touch() {
             }
         }
     }
-}
-fn clean_span() -> u32 {
-    u32::from(T.clean + T.late) + 1
 }
 /// 누르지 않으면 예전처럼 작은 적은 손에 잡히고, 큰 적 앞에는 내려선다.
 #[test]
@@ -320,7 +327,8 @@ fn a_swinging_guard_turns_a_slow_ride_aside() {
         let hp = b.hp;
         w.run_through(0, vec2(v, 0.), clean, Tuning::default());
         let trick = w.tow.feat.unwrap().trick;
-        for _ in 0..16 {
+        // 두 번 휘두르기의 둘째까지, 그 공격이 다 끝나도록 가만히 있는다.
+        while w.enemies[0].phase == Phase::Attack {
             tick(&mut w, Default::default());
         }
         assert_eq!(w.player.hp, 6, "{v} {clean}");
@@ -330,6 +338,74 @@ fn a_swinging_guard_turns_a_slow_ride_aside() {
     assert_eq!(run(13., true), (Trick::Pierce, 3));
     assert_eq!(run(19., false), (Trick::Pierce, 3));
     assert_eq!(run(19., true), (Trick::Pierce, 4));
+}
+/// 튕겨 난 몸은 그 공격이 어느 틱이었든 끝날 때까지 다치지 않는다. 다음 공격과 다른 적의 것은 맞는다.
+#[test]
+fn a_bounced_body_is_safe_from_that_swing_alone() {
+    use crate::enemy::Pattern;
+    let mut other = 0;
+    for pattern in [Pattern::Rush, Pattern::Slam, Pattern::Double] {
+        for age in 0..pattern.timing().attack {
+            for near in [false, true] {
+                let mut w = facing(Kind::Boss, 70.);
+                let b = &mut w.enemies[0];
+                (b.phase, b.pattern, b.face, b.age) = (Phase::Attack, pattern, -1., age);
+                b.vx = if pattern == Pattern::Rush { -9. } else { 0. };
+                if near {
+                    // 등 뒤에서 막 휘두르기 시작하는 다른 적.
+                    let mut e = Enemy::new(Kind::Patrol, 235.);
+                    (e.phase, e.pattern, e.face) = (Phase::Tell, Pattern::Swipe, 1.);
+                    w.enemies.push(e);
+                }
+                w.run_through(0, vec2(13., 0.), false, Tuning::default());
+                assert_eq!(w.tow.feat.unwrap().trick, Trick::Bounce);
+                while w.enemies[0].phase == Phase::Attack {
+                    tick(&mut w, Default::default());
+                    assert!(near || w.player.hp == 6, "{pattern:?} {age}");
+                }
+                if near {
+                    (0..60).for_each(|_| tick(&mut w, Default::default()));
+                    other += u32::from(w.player.hp < 6);
+                } else {
+                    // 다음 공격부터는 다시 맞는다.
+                    let hurt = (0..400).any(|_| {
+                        tick(&mut w, Default::default());
+                        w.player.hp < 6
+                    });
+                    assert!(hurt, "{pattern:?} {age}");
+                }
+            }
+        }
+    }
+    assert!(other > 20, "{other}");
+}
+/// 줄을 쏘아 문지기에게 끌려가다 튕기고 가만히 있어도, 그 공격이 끝날 때까지 다치지 않는다.
+#[test]
+fn an_early_press_into_a_swinging_guard_never_costs_a_heart() {
+    use crate::enemy::Pattern;
+    let mut bounced = 0;
+    for pattern in [Pattern::Rush, Pattern::Slam, Pattern::Double] {
+        for gap in (80..=260).step_by(12) {
+            for lead in 0..40 {
+                let mut w = facing(Kind::Boss, gap as f32);
+                let b = &mut w.enemies[0];
+                (b.phase, b.pattern, b.face) = (Phase::Tell, pattern, -1.);
+                b.age = pattern.timing().tell.saturating_sub(lead);
+                b.target = 300.;
+                ride(&mut w, Some(1));
+                let hit = w.player.hp < 6;
+                if hit || w.tow.feat.is_none_or(|f| f.trick != Trick::Bounce) {
+                    continue;
+                }
+                bounced += 1;
+                while w.enemies[0].phase == Phase::Attack {
+                    tick(&mut w, Default::default());
+                }
+                assert_eq!(w.player.hp, 6, "{pattern:?} {gap} {lead}");
+            }
+        }
+    }
+    assert!(bounced > 30, "{bounced}");
 }
 /// 꿰뚫린 가벼운 적은 나란히 떠서 세 번 더 베인다. 같은 공중에서 또 꿰뚫으면 날아가 버린다.
 #[test]

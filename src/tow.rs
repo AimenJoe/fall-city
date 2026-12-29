@@ -223,6 +223,7 @@ impl World {
                     if let Some(age) = self.tow.press.take().filter(|_| here) {
                         self.send_back(i, from, age <= T.clean, t);
                     } else if self.enemies[i].motion == Motion::Held {
+                        // 앞에 뜬 나는 적은 늦은 누름을 받지 않는다. 그때의 누름은 이어 베기의 첫 베기다.
                         self.tow.missed = Some((Missed::Caught(i, from), 1));
                     }
                 }
@@ -340,12 +341,14 @@ impl World {
         self.line.rope = Rope::Idle;
         if shut && !clean && speed < T.through {
             self.feat(Trick::Bounce, false, dir, at, t);
-            self.enemies[i].last_attack = self.player.attack_id;
+            // 튕겨 낸 이 공격만 마저 비켜 간다. 두 번 휘두르기의 둘째도 이 공격이다.
+            let e = &mut self.enemies[i];
+            e.last_attack = self.player.attack_id;
+            (e.contacted, e.slipped) = (true, true);
             let p = &mut self.player;
             (p.vx, p.vy) = (-dir.x.signum() * 6., -7.);
             (self.line.hero.v.x, self.line.hero.v.y) = (p.vx, p.vy);
             p.grounded = false;
-            // 휘두르던 것이 끝날 때까지 물러난다.
             p.dash_invul = p.dash_invul.max(T.shield * 2);
             self.events.push(Event::Parry);
             self.fight.show(Move::Parry, self.enemies[i].body);

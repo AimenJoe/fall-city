@@ -2737,13 +2737,12 @@ impl Show {
     }
     fn rope(&self, s: &Stage, alpha: f32) {
         if let (Rope::Idle, Some(l)) = (&s.rope, self.line.loose()) {
-            // 쥐었던 손에서 등 뒤로 미끄러지며 감긴다. 몸이 줄 앞에 그려져 끝이 허공에 뜨지 않는다.
+            // 몸이 줄 앞에 그려져 뿌리가 허공에 뜨지 않는다.
             let at = mix(s.hero.was, s.hero.at, alpha);
             let back = cel::collar(s, &self.stance(s, alpha)).0 + vec2(-9. * s.hero.face, 13.);
-            // 매달려 뻗었던 몸이 바닥에 서면 옛 주먹 자리는 허공이다. 몸 앞까지만 떨어져 있는다.
-            let far = if s.hero.ground { 24. } else { 90. };
-            let grip = back + (at + l.grip - back).clamp_length_max(far);
-            let hand = mix(grip, back, l.slide(alpha));
+            // 매달려 뻗었던 몸이 바닥에 서거나 줄을 놓고 적을 치면 옛 주먹 자리는 허공이다.
+            let moved = s.hero.ground || s.hero.feat.is_some();
+            let hand = l.root(at, back, moved, alpha);
             let tip = l.tip(hand, alpha);
             let d = tip - hand;
             // 고리가 앞서 끌려오므로 바늘 끝은 늘 손의 반대쪽을 본다.

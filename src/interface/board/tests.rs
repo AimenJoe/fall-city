@@ -181,7 +181,11 @@ pub fn every(screen: (f32, f32, f32), words: &'static Words) -> Vec<Facts> {
                 f.titled = !much;
                 f.resume = much.then_some(words.towns[4]);
                 f.news.cleared = much;
-                f.news.skills = if much { 0xfff } else { 0 };
+                f.news.skills = if much {
+                    (2 << words.skills.len()) - 2
+                } else {
+                    0
+                };
                 match page {
                     Title | Pause => {
                         f.aside = words.saved;
@@ -267,6 +271,17 @@ fn check(pane: &Pane<Part>, what: &str) {
         assert!(inside(*r, all), "{what}: {part:?} {r:?} {all:?}");
         if solid(*part) {
             things.push((*r, format!("{part:?}")));
+        }
+    }
+    // 기술 칸은 제 이름을 품으므로 저희끼리만 본다.
+    let chips = pane
+        .within()
+        .iter()
+        .filter(|(_, p)| matches!(p, Part::Chip(_)));
+    let chips: Vec<_> = chips.map(|(r, p)| (*r, *p)).collect();
+    for (i, (r, a)) in chips.iter().enumerate() {
+        for (q, b) in &chips[i + 1..] {
+            assert!(!clash(*r, *q), "{what}: {a:?} {r:?} / {b:?} {q:?}");
         }
     }
     for (i, (r, a)) in things.iter().enumerate() {

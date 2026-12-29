@@ -24,7 +24,7 @@ pub(super) struct Loose {
     /// 빠질 때 늘어져 있던 길이.
     slack: f32,
     /// 놓는 순간 줄을 쥔 손. 몸에서 잰 자리다.
-    pub grip: Vec2,
+    grip: Vec2,
 }
 pub(super) struct Line {
     state: State,
@@ -142,8 +142,14 @@ impl Loose {
     fn share(&self, alpha: f32) -> f32 {
         ((self.age + alpha) / self.life).min(1.)
     }
+    /// 줄의 뿌리. 쥐었던 손에서 등 뒤로 미끄러진다. 자세가 바뀌었으면 옛 손까지 가지 않고 몸 앞에서 시작한다.
+    pub fn root(&self, at: Vec2, back: Vec2, moved: bool, alpha: f32) -> Vec2 {
+        let far = if moved { 24. } else { 90. };
+        let grip = back + (at + self.grip - back).clamp_length_max(far);
+        mix(grip, back, self.slide(alpha))
+    }
     /// 줄 뿌리가 손에서 등 뒤로 옮겨 간 몫.
-    pub fn slide(&self, alpha: f32) -> f32 {
+    fn slide(&self, alpha: f32) -> f32 {
         let k = ((self.age + alpha) / 5.).min(1.);
         k * k * (3. - 2. * k)
     }
@@ -230,5 +236,22 @@ mod tests {
         assert!(l.loose().is_some());
         l.tick(&stuck(tip), (hand, tip, 0., 0.), hand, false, false);
         assert!(l.loose().is_none());
+    }
+    /// 매달려 뻗었던 손에서 줄을 놓고 적을 치면, 멈춘 동안에도 줄의 뿌리는 바뀐 몸에 붙어 있다.
+    #[test]
+    fn a_line_let_go_for_a_strike_starts_at_the_body() {
+        let mut l = Line::default();
+        // 주먹은 등에서 여든쯤 위에 있었다.
+        let (body, back, hand) = (vec2(500., 300.), vec2(502., 320.), vec2(520., 242.));
+        let tip = vec2(700., 60.);
+        l.tick(&stuck(tip), (hand, tip, 0., 0.), body, false, false);
+        for still in [true; 9].into_iter().chain([false; 5]) {
+            l.tick(&Rope::Idle, (hand, hand, 0., 0.), body, false, still);
+            let w = l.loose().unwrap();
+            let far = |moved| (w.root(body, back, moved, 0.) - back).length();
+            assert!(far(true) <= 24.01, "{}", far(true));
+            // 매달린 자세 그대로 놓으면 그 주먹에서 빠진다.
+            assert!(!still || far(false) > 70., "{}", far(false));
+        }
     }
 }
