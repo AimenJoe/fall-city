@@ -63,7 +63,15 @@ impl Show {
         let end = left.y + size.y;
         let deep = s.map.size().y;
         if end > deep {
-            draw_rectangle(left.x, deep, size.x, end - deep, INK);
+            // 엄지 밑으로 더 비추는 자리에도 돌이 이어진다. 비우면 땅이 거기서 끊긴 것처럼 보인다.
+            let b = Cell::at(left + size);
+            for y in s.map.h..=b.1 {
+                let k = 1. - 0.18 * (y - s.map.h + 1) as f32;
+                for x in a.0..=b.0 {
+                    let at = vec2(x as f32, y as f32) * TILE;
+                    self.cell(sheet::STONE, Cell(x, y), at, Color::new(k, k, k, 1.));
+                }
+            }
         }
         let near = |p: Vec2| {
             let d = (p - left - size * 0.5).abs();

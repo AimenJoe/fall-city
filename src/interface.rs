@@ -50,6 +50,14 @@ fn place_name(room: Room) -> &'static str {
         .find(|p| p.0 == room)
         .map_or("연습실", |p| p.1)
 }
+/// 큰 도시에서는 도시 대신 지금 있는 동네를 부른다.
+fn whereat(w: &World, room: Room) -> &'static str {
+    if room.open() && w.route.room.open() {
+        let b = &w.player.body;
+        return town::quarter(vec2(b.mid(), b.y));
+    }
+    place_name(room)
+}
 #[derive(Copy, Clone, PartialEq, Debug)]
 #[repr(u32)]
 pub enum Page {
@@ -1191,7 +1199,7 @@ impl Panel {
         }
         if arrived {
             self.pill(
-                &format!("{}   ·   {ARRIVED}", place_name(w.route.checkpoint)),
+                &format!("{}   ·   {ARRIVED}", whereat(w, w.route.checkpoint)),
                 vec2(x, 97.),
                 18,
                 BRASS,

@@ -1,8 +1,8 @@
 //! 메뉴의 뼈대: 화면마다 무엇이 어디에 놓이고, 어떻게 고르고, 어떻게 움직이는가.
 //! 왼쪽의 줄 하나에 칸이 매달려 있고, 고른 칸에는 갈고리가 걸린다. 까닭은 docs/decisions/0013-menus.md.
 use super::{
-    chime::Note, diamond, emblem, line, place_name, ring, Page, Panel, BRASS, ICE, INK, LILAC,
-    PLACES, SKILLS,
+    chime::Note, diamond, emblem, line, place_name, ring, whereat, Page, Panel, BRASS, ICE, INK,
+    LILAC, PLACES, SKILLS,
 };
 use crate::{
     hook::{Play as Hook, Show},
@@ -1066,7 +1066,7 @@ impl Panel {
         let (place, goal) = if self.practice {
             ("연습실", "")
         } else {
-            (place_name(w.route.room), Self::goal(w))
+            (whereat(w, w.route.room), Self::goal(w))
         };
         // 제목과 같은 높이의 한 줄. 아래로 내리면 방마다 다른 줄과 고리에 겹친다.
         let told = match goal {

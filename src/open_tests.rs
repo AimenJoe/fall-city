@@ -445,3 +445,15 @@ fn the_map_opens_as_you_go() {
         }
     }
 }
+/// 종에 닿으면 그 동네의 이름이 나온다. 거리 밑은 지하다.
+#[test]
+fn every_bell_names_its_own_quarter() {
+    use crate::interface::town::quarter;
+    let w = World::new(Scene::City);
+    let mut seen = std::collections::BTreeMap::new();
+    for b in &w.line.bells {
+        *seen.entry(quarter(b.at)).or_insert(0) += 1;
+        assert_eq!(quarter(b.at) == "지하", b.at.y > 55. * TILE);
+    }
+    assert_eq!((seen.len(), seen["지하"]), (6, 4), "{seen:?}");
+}
