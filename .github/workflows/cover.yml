@@ -1,5 +1,5 @@
 name: cover
-on: {push: {branches: ['check/cover']}}
+on: {push: {branches: ['check/cover2']}}
 permissions: {contents: read, actions: read}
 jobs:
   cover:
@@ -10,8 +10,8 @@ jobs:
         with: {persist-credentials: false}
       - env: {GH_TOKEN: '${{ github.token }}'}
         run: |
-          gh run download 52557003136 -n fall-city-dev -D old && cp old/fall-city-dev.apk old.apk
-          curl -sSfL -o new.apk https://github.com/AimenJoe/fall-city/releases/download/dev/fall-city-dev.apk
+          gh run download 52557003094 -n fall-city-dev-web -D old && cp old/fall-city-dev-web.apk old.apk
+          curl -sSfL -o new.apk https://github.com/AimenJoe/fall-city/releases/download/dev/fall-city-dev-web.apk
           sha256sum old.apk new.apk; ! cmp -s old.apk new.apk
       - uses: actions/setup-node@v6
         with: {node-version: 24}
@@ -23,7 +23,7 @@ jobs:
           target: google_apis
           profile: Galaxy Nexus
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: node tools/check/cover.mjs
+          script: node tools/check/cover2.mjs
       - if: always()
         run: |
           pip install -q --break-system-packages pillow
