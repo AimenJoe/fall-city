@@ -3,7 +3,7 @@ use crate::{
     route::Room,
     save::Settings as Choices,
     text::{page_at, scatter, Caption, Node, Pad, Pane, Place, Scroll, Side, Type},
-    words::{self, Hands, Say, Words},
+    words::{self, Say, Words},
     world::World,
 };
 use board::{numbered, Board};
@@ -762,15 +762,15 @@ impl Panel {
         }
         &words::KO
     }
-    /// 손에 쥔 것에 맞는 글.
-    fn held(&self, h: Hands) -> Say {
-        h[if self.touch {
+    /// 손에 쥔 것. 차례는 터치, 패드, 자판이다.
+    fn hand(&self) -> usize {
+        if self.touch {
             0
         } else if self.pad {
             1
         } else {
             2
-        }]
+        }
     }
     fn goal(w: &World, t: &Words) -> Say {
         use Room::*;
@@ -900,24 +900,32 @@ impl Panel {
         first && w.line.hooks < 3 && w.line.focus.steady()
     }
     fn hint(&self, w: &World) -> (Say, Option<usize>) {
+        Self::told(w, &self.guide, self.words(), self.hand())
+    }
+    /// 지금 보일 안내와 빛날 버튼. `hand`는 손에 쥔 것이다.
+    fn told(
+        w: &World,
+        guide: &crate::guide::Guide,
+        t: &Words,
+        hand: usize,
+    ) -> (Say, Option<usize>) {
         use crate::guide::Step::*;
-        let t = self.words();
         if Self::first_aims(w) {
             // 처음 몇 번 겨누는 동안에는 쏘지 않고 거두는 법도 함께 보인다.
-            return (self.held(t.aiming), Some(4));
+            return (t.aiming[hand], Some(4));
         }
         let restart = (t.reset, None);
         if w.line.hero.down > 0 {
             return restart;
         }
         if w.line.hanging() {
-            return (self.held(t.let_go), Some(1));
+            return (t.let_go[hand], Some(1));
         }
         if w.holding() {
-            return (self.held(t.throw), Some(4));
+            return (t.throw[hand], Some(4));
         }
         // 거점에 선 까닭을 먼저 알린다. 방의 안내는 그다음이다.
-        if self.guide.step(w) == Return {
+        if guide.step(w) == Return {
             return restart;
         }
         // 세 번 맞힌 바로 그때 한 번 알려 준다. 써 보면 더 띄우지 않는다.
@@ -925,18 +933,18 @@ impl Panel {
             && w.fight.seen & (1 << crate::combat::Move::Shade as u32) == 0
             && w.echo_hunts()
         {
-            return (self.held(t.shade), Some(3));
+            return (t.shade[hand], Some(3));
         }
         // 첫 거리에서 배우는 동안에는 쳐내기나 못 막는 공격의 안내가 끼어들지 않는다. 회피는 누르는 버튼이 같다.
-        let step = self.guide.step(w);
+        let step = guide.step(w);
         let lesson = w.route.room.open() && !matches!(step, Route | Return);
-        let tip = Self::tip(w, self.guide.parries(w), t);
+        let tip = Self::tip(w, guide.parries(w), t);
         if let Some((tip, key)) = tip.filter(|_| !lesson) {
             return (tip, Some(key));
         }
         // 처음 한 번만 나오는 안내를 가리지 않게, 헛쏠 때마다 나오는 이것은 그 아래에 둔다.
-        if self.guide.high(w) {
-            return (self.held(t.high), Some(4));
+        if guide.high(w) {
+            return (t.high[hand], Some(4));
         }
         if w.route.room == Room::A && w.route.at_gate(&w.player.body, &w.line) {
             return (Self::goal(w, t), Some(5));
@@ -948,26 +956,26 @@ impl Panel {
             && (w.route.rung || w.player.body.x < 175.)
         {
             if w.route.chime > 0 && w.echo_would_open() {
-                return (self.held(t.echo_now), Some(3));
+                return (t.echo_now[hand], Some(3));
             }
             if w.player.body.x <= 300. {
                 return (Self::goal(w, t), Some(0));
             }
         }
-        match self.guide.step(w) {
-            Move => (self.held(t.learn_move), Some(5)),
-            Jump => (self.held(t.learn_jump), Some(1)),
+        match guide.step(w) {
+            Move => (t.learn_move[hand], Some(5)),
+            Jump => (t.learn_jump[hand], Some(1)),
             // 도시에서 베기를 묻는 것은 길을 막은 벽돌이다.
-            Attack if w.route.room.open() => (self.held(t.learn_brick), Some(0)),
-            Attack => (self.held(t.learn_cut), Some(0)),
-            Dodge => (self.held(t.learn_dodge), Some(2)),
-            Echo => (self.held(t.learn_echo), Some(3)),
-            Hook => (self.held(t.learn_hook), Some(4)),
-            Aim => (self.held(t.learn_aim), Some(4)),
+            Attack if w.route.room.open() => (t.learn_brick[hand], Some(0)),
+            Attack => (t.learn_cut[hand], Some(0)),
+            Dodge => (t.learn_dodge[hand], Some(2)),
+            Echo => (t.learn_echo[hand], Some(3)),
+            Hook => (t.learn_hook[hand], Some(4)),
+            Aim => (t.learn_aim[hand], Some(4)),
             Return => restart,
             // 첫 종을 울린 뒤로는 화살표만으로 충분하다. 할 일은 멈춘 화면에 있다.
             Route if w.route.room.open() && w.route.rang != 0 => ("", None),
-            Route if self.guide.between(w) => ("", None),
+            Route if guide.between(w) => ("", None),
             Route => (Self::goal(w, t), None),
         }
     }
