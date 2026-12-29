@@ -271,12 +271,8 @@ impl Player {
         } else {
             let target = a.axis * t.speed * if self.attack_age.is_some() { 0.65 } else { 1. };
             // Keep knockback and post-dash carry separate from normal steering.
-            let rate = if !t.modern || self.hurt > 40 || self.vx.abs() > t.speed {
-                if t.modern {
-                    1.3
-                } else {
-                    t.accel
-                }
+            let rate = if self.hurt > 40 || self.vx.abs() > t.speed {
+                1.3
             } else if self.grounded {
                 if target == 0. {
                     3.6
@@ -300,7 +296,7 @@ impl Player {
                 self.vy = -t.jump * t.cut_jump;
             }
             // Only normal jump arcs change. Keep lift, hit and ledge falls intact.
-            let g = if t.modern && self.jumping {
+            let g = if self.jumping {
                 if a.jump_held && self.vy.abs() < 1.25 {
                     // Give held jumps a short window to correct the landing.
                     0.38

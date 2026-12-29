@@ -75,10 +75,9 @@ impl Echo {
     }
 }
 impl Player {
-    /// 기록한 자세로 돌아간다. 속도와 하던 동작은 잇지 않는다.
+    /// 기록한 자리로 돌아간다. 속도와 하던 동작은 잇지 않고, 지금 보던 쪽은 그대로 둔다.
     pub fn resume_pose(&mut self, old: &Pose) {
         self.body = old.body;
-        self.face = old.face;
         self.vx = 0.;
         self.vy = 0.;
         self.grounded = old.grounded;
@@ -136,10 +135,10 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::input::Actions;
+    use crate::{input::Actions, scene::Scene};
     #[test]
     fn one_replay_hit_no_heal_or_recursive_copy() {
-        let mut w = World::new(0);
+        let mut w = World::new(Scene::Dummy);
         let t = Tuning::default();
         w.player.body.x = 270.;
         for i in 0..90 {
@@ -173,7 +172,7 @@ mod tests {
     }
     #[test]
     fn room_change_death_and_freeze() {
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         let t = Tuning::default();
         for _ in 0..90 {
             w.step(Actions::default(), t);
@@ -205,5 +204,76 @@ mod tests {
         w.player.hp = 0;
         w.step(Actions::default(), t);
         assert_eq!(w.echo.charge(), 0.);
+    }
+    /// 왼쪽을 보며 기다리다 오른쪽으로 돌아선다. 왼손 엄지를 뗀 터치에서는 스틱이 0으로 온다.
+    fn turned_right() -> (World, Tuning) {
+        let (mut w, t) = (World::new(Scene::Dummy), Tuning::default());
+        w.player.body.x = 400.;
+        let lean = |axis| Actions {
+            axis,
+            ..Default::default()
+        };
+        w.step(lean(-1.), t);
+        w.step(
+            Actions {
+                attack: true,
+                ..Default::default()
+            },
+            t,
+        );
+        while !w.echo.ready() {
+            w.step(lean(0.), t);
+        }
+        w.step(lean(1.), t);
+        w.step(lean(0.), t);
+        assert_eq!(w.player.face, 1.);
+        (w, t)
+    }
+    #[test]
+    fn recall_keeps_the_way_i_am_looking() {
+        for axis in [0., 1., -1.] {
+            let (mut w, t) = turned_right();
+            let back = w.echo.anchor().unwrap();
+            assert_eq!(back.face, -1.);
+            w.step(
+                Actions {
+                    echo: true,
+                    axis,
+                    ..Default::default()
+                },
+                t,
+            );
+            assert_eq!(w.echo.uses, 1);
+            assert!((w.player.body.x - back.body.x).abs() <= t.speed);
+            // 스틱을 밀고 있으면 민 쪽, 아니면 보던 쪽이다.
+            assert_eq!(w.player.face, if axis < 0. { -1. } else { 1. });
+        }
+    }
+    /// 몸이 보던 쪽을 지켜도 잔상은 그때 보던 쪽으로 그때 벤 자리를 벤다.
+    #[test]
+    fn the_echo_still_faces_and_cuts_as_recorded() {
+        let (mut w, t) = turned_right();
+        let told: Vec<_> = w
+            .echo
+            .history
+            .iter()
+            .map(|p| (p.face, p.hit.map(|h| h.x)))
+            .collect();
+        w.step(
+            Actions {
+                echo: true,
+                ..Default::default()
+            },
+            t,
+        );
+        for (face, hit) in told {
+            let g = w.echo.ghost.unwrap();
+            assert_eq!((g.face, g.hit.map(|h| h.x)), (face, hit));
+            w.step(Actions::default(), t);
+            while w.halted {
+                w.step(Actions::default(), t);
+            }
+        }
+        assert!(w.echo.ghost.is_none());
     }
 }

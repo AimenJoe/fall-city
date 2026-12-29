@@ -77,13 +77,10 @@ pub struct Ui {
     pub pad: bool,
     pub map: bool,
     pub reset: bool,
-    pub motion: bool,
     #[cfg(feature = "dev")]
     pub next: bool,
     #[cfg(feature = "dev")]
     pub prev: bool,
-    #[cfg(feature = "dev")]
-    pub toggle: bool,
     #[cfg(feature = "dev")]
     pub row: bool,
     #[cfg(feature = "dev")]
@@ -93,7 +90,7 @@ pub struct Ui {
     #[cfg(feature = "dev")]
     pub export: bool,
     #[cfg(feature = "dev")]
-    pub scenario: Option<usize>,
+    pub scenario: Option<crate::scene::Scene>,
 }
 pub struct Input {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -130,14 +127,11 @@ impl Input {
             back: is_key_pressed(KeyCode::Escape),
             pad: false,
             map: is_key_pressed(KeyCode::P),
-            motion: is_key_pressed(KeyCode::M),
             reset: cfg!(feature = "dev") && is_key_pressed(KeyCode::R),
             #[cfg(feature = "dev")]
             next: is_key_pressed(KeyCode::E),
             #[cfg(feature = "dev")]
             prev: is_key_pressed(KeyCode::Q),
-            #[cfg(feature = "dev")]
-            toggle: is_key_pressed(KeyCode::Tab),
             #[cfg(feature = "dev")]
             row: is_key_pressed(KeyCode::F),
             #[cfg(feature = "dev")]
@@ -160,7 +154,8 @@ impl Input {
                 KeyCode::Key0,
             ]
             .iter()
-            .position(|k| is_key_pressed(*k)),
+            .position(|k| is_key_pressed(*k))
+            .map(crate::scene::Scene::pick),
         };
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         {
@@ -213,7 +208,6 @@ impl Input {
                 a.hook_held |= pad.is_currently_pressed(Button::ActionUp);
                 ui.pad |= a.hook;
                 ui.map |= pad.is_just_pressed(Button::LeftStick);
-                ui.motion |= pad.is_just_pressed(Button::FrontLeftLower);
                 ui.back |= pad.is_just_pressed(Button::RightCenterCluster);
                 ui.up |= pad.is_just_pressed(Button::DPadUp);
                 ui.down |= pad.is_just_pressed(Button::DPadDown);

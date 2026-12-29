@@ -1,0 +1,422 @@
+//! 월드를 읽어 한 프레임을 그린다. 여기서는 규칙의 값을 바꾸지 않는다.
+use crate::{
+    art,
+    collision::Aabb,
+    combat,
+    enemy::{Kind, Phase},
+    hook::Show,
+    interface::{Page, Panel},
+    route::Room,
+    tuning::Tuning,
+    world::World,
+};
+#[cfg(feature = "dev")]
+use crate::{lab::Lab, scene::Scene};
+use macroquad::prelude::*;
+
+pub struct Frame<'a> {
+    pub world: &'a World,
+    pub tuning: Tuning,
+    pub panel: &'a Panel,
+    pub show: &'a Show,
+    /// 위아래로 살피는 정도.
+    pub look: f32,
+    /// 지난 틱과 이번 틱 사이에서 지금 그릴 때.
+    pub alpha: f32,
+    pub flash: f32,
+    #[cfg(feature = "dev")]
+    pub lab: Option<(&'a Lab, Scene)>,
+}
+pub fn frame(f: Frame) {
+    let (world, panel, show) = (f.world, f.panel, f.show);
+    let (t, look, flash, alpha) = (f.tuning, f.look, f.flash, f.alpha);
+    clear_background(Color::from_rgba(6, 16, 29, 255));
+    let width = panel.width;
+    let vh = screen_height() * width / screen_width().max(1.);
+    let view = Rect::new(0., (540. - vh) * 0.5, width, vh);
+    let mut screen = Camera2D::from_display_rect(view);
+    screen.zoom.y *= -1.;
+    set_camera(&screen);
+    panel.background(world);
+    if panel.page != Page::Title {
+        let body = world.seen_body(alpha);
+        let mut camera = Camera2D::from_display_rect(view);
+        camera.zoom.y *= -1.;
+        camera.target.x = 480.;
+        if panel.touch {
+            camera.target.y += 84.;
+            // Reserve thumb space at the room exits without shrinking the player.
+            camera.target.x += panel.thumb_shift(body.mid());
+        }
+        let offset = if world.route.active() && world.route.room != Room::Drill {
+            t.camera * ((432. - body.y) / 300.).clamp(0., 1.)
+        } else {
+            0.
+        };
+        camera.target.y += look * 52.;
+        camera.target += show.shake(alpha);
+        camera.target.y = camera.target.y.min(body.y + vh * 0.5 - 90.);
+        camera.target.y -= offset;
+        set_camera(&camera);
+        let left = camera.target.x - width * 0.5;
+        draw_rectangle(left, 480., width, 260., Color::from_rgba(7, 17, 29, 255));
+        art::viaduct(left, width);
+        show.street(&world.line, alpha);
+        if world.route.active() {
+            place(world, t, alpha);
+        }
+        show.cable(&world.line, alpha);
+        foes(world, show, alpha);
+        for p in &world.projectiles {
+            let body = Aabb {
+                x: p.body.x - p.vx * (1. - alpha),
+                ..p.body
+            };
+            rect(body, if p.reflected { SKYBLUE } else { ORANGE });
+            border(body, YELLOW);
+        }
+        if let Some(old) = world.echo.seen_anchor(alpha) {
+            if (old.body.x - body.x).abs() > 8. || (old.body.y - body.y).abs() > 10. {
+                show.ghost(old, false);
+            }
+        }
+        if let Some(ghost) = world.echo.seen_ghost(alpha) {
+            show.ghost(ghost, true);
+        }
+        if world.fight.timer > 30 {
+            let fight = &world.fight;
+            let col = if matches!(fight.last, combat::Move::Parry | combat::Move::Reflect) {
+                SKYBLUE
+            } else {
+                GOLD
+            };
+            draw_circle_lines(
+                fight.x,
+                fight.y,
+                20. + (43 - fight.timer) as f32 * 2.,
+                3.,
+                col,
+            );
+        }
+        let size = vec2(width, vh);
+        show.actor(&world.line, alpha, (camera.target - size * 0.5, size));
+        camera.target.y += offset;
+        set_camera(&camera);
+        if flash > 0. {
+            draw_rectangle(0., 0., 960., 540., Color::new(1., 1., 1., flash * 0.8));
+        }
+        #[cfg(feature = "dev")]
+        if let Some((lab, scene)) = f.lab {
+            overlay(world, lab, scene, &mut camera, offset);
+        }
+    }
+    set_camera(&screen);
+    panel.draw(world);
+}
+fn foes(world: &World, show: &Show, alpha: f32) {
+    for (i, e) in world.seen_enemies(alpha).iter().enumerate() {
+        if e.hp == 0 {
+            // 쓰러지는 몸은 규칙이 지운 뒤에도 마저 쓰러진다.
+            if e.kind == Kind::Boss {
+                show.city_foe(&world.line, i, alpha);
+            }
+            continue;
+        }
+        if let Some(r) = e.telegraph() {
+            rect(r, Color::new(1., 0.72, 0.25, 0.10));
+            border(r, ORANGE);
+        }
+        if let Some(r) = e.danger() {
+            rect(r, Color::new(1., 0.3, 0.3, 0.22));
+            border(r, RED);
+        }
+        let c = match e.kind {
+            Kind::Dummy => GRAY,
+            Kind::Patrol => Color::from_rgba(192, 105, 90, 255),
+            Kind::Leaper => VIOLET,
+            Kind::Flyer => GOLD,
+            Kind::Boss => Color::from_rgba(170, 91, 105, 255),
+        };
+        let b = e.body;
+        if e.flung() {
+            for i in 1..=3 {
+                let a = i as f32;
+                draw_line(
+                    b.mid(),
+                    b.y + 9. * a,
+                    b.mid() - e.vx * 3.,
+                    b.y + 9. * a - e.vy * 3.,
+                    2.,
+                    GOLD,
+                );
+            }
+        }
+        if matches!(e.kind, Kind::Patrol | Kind::Leaper | Kind::Boss) {
+            show.city_foe(&world.line, i, alpha);
+        } else {
+            let x = b.mid();
+            let bot = b.bottom();
+            let glow = if e.phase == Phase::Tell { YELLOW } else { c };
+            draw_triangle(
+                vec2(x, bot - b.h),
+                vec2(b.x - 4., bot),
+                vec2(b.right() + 4., bot),
+                color_u8!(18, 16, 34, 255),
+            );
+            draw_poly(x, b.y + b.h * 0.34, 6, b.w * 0.55, 30., glow);
+            draw_circle(x, b.y + b.h * 0.34, b.w * 0.4, color_u8!(29, 21, 35, 255));
+            for d in [-1., 1.] {
+                draw_triangle(
+                    vec2(x + d * b.w * 0.25, b.y + b.h * 0.32),
+                    vec2(x + d * b.w * 0.53, b.y - 5.),
+                    vec2(x + d * b.w * 0.49, b.y + b.h * 0.41),
+                    glow,
+                );
+            }
+            draw_line(x - 7., b.y + b.h * 0.36, x + 7., b.y + b.h * 0.36, 4., RED);
+        }
+        if e.motion == combat::Motion::Held {
+            continue;
+        }
+        // 문지기는 몸이 커서 머리 위에 띄운다.
+        let bar = if e.kind == Kind::Boss {
+            e.body.y - 104.
+        } else {
+            e.body.y - 12.
+        };
+        draw_rectangle(e.body.x, bar, e.body.w, 4., DARKGRAY);
+        draw_rectangle(
+            e.body.x,
+            bar,
+            e.body.w * e.hp as f32 / e.max_hp as f32,
+            4.,
+            SKYBLUE,
+        );
+    }
+}
+#[cfg(feature = "dev")]
+fn overlay(world: &World, lab: &Lab, scene: Scene, camera: &mut Camera2D, offset: f32) {
+    let p = &world.player;
+    if scene == Scene::Shaft {
+        let r = &world.route;
+        text(
+            &format!(
+                "Impact {:.1}   Launch {:.1}   Rise {:.0}px   Floor {}   Camera {:.0}",
+                r.impact, r.speed, r.apex, p.grounded, offset
+            ),
+            16.,
+            152.,
+            17.,
+            WHITE,
+        );
+        camera.target.y -= offset;
+        set_camera(camera);
+        border(p.body, GOLD);
+        if let Some(s) = r.ledge() {
+            border(s, GOLD);
+        }
+        camera.target.y += offset;
+        set_camera(camera);
+    }
+
+    draw_rectangle(684., 88., 266., 228., Color::from_rgba(12, 18, 26, 220));
+    text("Precision tuning", 695., 110., 18., WHITE);
+    for (i, (name, v)) in lab.rows().iter().enumerate() {
+        let y = 131. + i as f32 * 17.;
+        text(
+            &format!("{} {name}: {v}", if i == lab.row { ">" } else { " " }),
+            695.,
+            y,
+            17.,
+            if i == lab.row { YELLOW } else { LIGHTGRAY },
+        );
+    }
+    text(
+        "1-6 combat   7 lift   8 loop    Q/E or LB/RB cycle",
+        12.,
+        101.,
+        17.,
+        LIGHTGRAY,
+    );
+    text(
+        "F/Select: row  [] or R3+pad: tune  O: export",
+        12.,
+        122.,
+        17.,
+        LIGHTGRAY,
+    );
+}
+fn rect(r: Aabb, c: Color) {
+    draw_rectangle(r.x, r.y, r.w, r.h, c);
+}
+fn border(r: Aabb, c: Color) {
+    draw_rectangle_lines(r.x, r.y, r.w, r.h, 2., c);
+}
+fn text(s: &str, x: f32, y: f32, size: f32, c: Color) {
+    draw_text_ex(
+        s,
+        x,
+        y,
+        TextParams {
+            font_size: 24,
+            font_scale: size / 24.,
+            color: c,
+            ..Default::default()
+        },
+    );
+}
+fn place(w: &World, t: Tuning, alpha: f32) {
+    use Room::*;
+    let r = &w.route;
+    art::district(w);
+    let color = match r.room {
+        A => SKYBLUE,
+        B => ORANGE,
+        C => GOLD,
+        D => VIOLET,
+        E => PINK,
+        F => GOLD,
+        _ => LIME,
+    };
+    for (x, label) in [
+        (
+            12.,
+            match r.room {
+                A if r.shortcut => "D",
+                A => "LOCKED",
+                B => "A",
+                C => "B",
+                D => "F",
+                F => "C",
+                E => "BEACON",
+                _ => "",
+            },
+        ),
+        (
+            882.,
+            match r.room {
+                A => "B",
+                B => "C",
+                C => "F",
+                F => "D",
+                E => "EXIT",
+                _ => "",
+            },
+        ),
+    ] {
+        if label.is_empty() {
+            continue;
+        }
+        draw_rectangle(x, 382., 65., 98., Color::from_rgba(8, 15, 24, 255));
+        draw_circle(x + 32.5, 382., 32.5, color_u8!(8, 15, 24, 255));
+        draw_circle_lines(x + 32.5, 382., 32., 3., color);
+        for d in [0., 65.] {
+            draw_line(x + d, 382., x + d, 480., 3., color)
+        }
+        // Keep wayfinding above the mobile controls, even with large buttons.
+        let cx = x + 32.5;
+        draw_line(cx, 218., cx, 350., 2., color_u8!(35, 46, 58, 255));
+        draw_poly(cx, 195., 4, 24., 0., color);
+        draw_poly(cx, 195., 4, 21., 0., color_u8!(8, 15, 24, 255));
+        if label == "LOCKED" {
+            draw_circle_lines(cx, 192., 5., 3., color);
+            draw_rectangle(cx - 7., 193., 14., 9., color);
+        } else if label == "BEACON" {
+            draw_poly(cx, 195., 4, 9., 0., if r.reward { GOLD } else { PINK });
+        } else {
+            let d = if x > 400. { 1. } else { -1. };
+            for k in [-1., 1.] {
+                draw_line(cx + 5. * d, 195., cx - 4. * d, 195. + k * 9., 3., color);
+            }
+        }
+        if label == "LOCKED" {
+            for i in 0..4 {
+                draw_line(
+                    x + 10. + 14. * i as f32,
+                    383.,
+                    x + 10. + 14. * i as f32,
+                    480.,
+                    3.,
+                    GRAY,
+                );
+            }
+        }
+    }
+    if let Some(s) = r.ledge() {
+        rect(s, color_u8!(18, 34, 52, 255));
+        for j in 0..(s.w / 32.) as i32 {
+            let x = s.x + j as f32 * 32.;
+            draw_triangle(
+                vec2(x, s.y + 10.),
+                vec2(x + 32., s.y + 10.),
+                vec2(x + 16., s.y + 22.),
+                color_u8!(18, 34, 52, 255),
+            );
+            draw_rectangle(x + 1., s.y + 2., 30., 5., color_u8!(58, 91, 99, 255));
+            draw_poly(x + 16., s.y + 10., 4, 3., 0., GOLD);
+        }
+        draw_line(s.x, s.y, s.right(), s.y, 3., color);
+        for x in [s.x + 6., s.right() - 6.] {
+            draw_line(x, -5., x, s.y, 3., color_u8!(17, 30, 41, 255));
+            for n in 0..20 {
+                let y = s.y - n as f32 * 16.;
+                draw_circle_lines(x, y, 4., 1.5, color_u8!(169, 148, 104, 255));
+            }
+            draw_circle(x, s.y + 6., 6., GOLD);
+        }
+        if matches!(r.room, D) || r.room == A && r.shortcut {
+            text("<", s.x + 15., s.y - 14., 32., GOLD);
+        }
+    }
+    if r.room == Drill {
+        for x in [145., 815.] {
+            draw_line(x, 420., x, 480., 3., SKYBLUE);
+            draw_triangle(vec2(x, 420.), vec2(x + 24., 429.), vec2(x, 438.), GOLD);
+        }
+        for i in 0..19 {
+            let x = 30. + 50. * i as f32;
+            draw_line(x, 473., x, 480., 2., GRAY);
+        }
+        text("HOLD TO CLEAR", 390., 310., 22., WHITE);
+        text("M / LT   SWITCH OLD + NEW", 329., 181., 22., GOLD);
+    }
+    if r.pad() {
+        let c = if r.ability { GOLD } else { GRAY };
+        for i in 0..12 {
+            let x = 300. + i as f32 * 15.;
+            draw_line(x, 485., x + 9., 477., 5., c);
+        }
+        if r.ability {
+            for j in 0..3 {
+                for d in [-1., 1.] {
+                    let y = 442. + 10. * j as f32;
+                    draw_line(390., y, 390. + 12. * d, y + 8., 3., GOLD);
+                }
+            }
+        }
+        if w.player.rising {
+            let p = w.player.body;
+            for x in [p.x + 4., p.right() - 4.] {
+                draw_line(x, p.bottom(), x, p.bottom() + 26., 2., GOLD);
+            }
+        }
+    }
+    if r.room == C && !r.ability {
+        draw_poly(226., 438., 4, 21., 0., GOLD);
+        draw_circle_lines(226., 438., 30., 2., GOLD);
+    }
+    if r.room == F {
+        art::belfry(r, w.ticks as f32 - 1. + alpha, t);
+    }
+    if r.room == E {
+        draw_circle(
+            55.,
+            420.,
+            if r.reward { 24. } else { 9. },
+            if r.reward { GOLD } else { PINK },
+        );
+        if r.reward {
+            draw_circle_lines(55., 420., 35., 3., GOLD);
+        }
+    }
+}
