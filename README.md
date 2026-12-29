@@ -1,6 +1,6 @@
 # 추락하는 도시 · Fall City
 
-[CEL 길잡이 제작 안내](tools/hero_motion/README.md) · [다음 플레이 테스트 계획](docs/playtest-plan.md)
+[캐릭터 시트와 도시 설정집](docs/design/README.md) · [CEL 길잡이 제작 안내](tools/hero_motion/README.md) · [다음 플레이 테스트 계획](docs/playtest-plan.md)
 
 Rust + macroquad로 만든 2D 액션 탐험 게임. v0.1.9 · 시계탑 아래
 
