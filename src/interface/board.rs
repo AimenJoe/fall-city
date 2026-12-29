@@ -686,17 +686,16 @@ fn lesson(f: &Facts, m: &Loom, wide: f32) -> Knot {
     let [name, text] = t.styles[pick as usize];
     // 망치는 공중 한 번에 날린다. 검과 창은 세 번 이어진다.
     let chase = f.held(t.chases[usize::from(pick != Weapon::Hammer)]);
-    // 먼저 익힐 둘만 크게 둔다. 이름은 싸울 때 화면에 뜨는 기술 이름과 같다.
-    let big = [(t.chase, chase), (t.skills[3], t.parry)];
+    // 먼저 익힐 셋만 크게 둔다. 이 게임의 가운데인 갈고리가 맨 앞이다.
+    let big = [(t.tow, t.tow_how), (t.chase, chase), (t.skills[3], t.parry)];
     let big = big.map(|(name, how)| {
-        let two = vec![m.serif(name, 27, Tone::Cream), m.body(how, 21, Tone::White)];
+        let two = vec![m.serif(name, 25, Tone::Cream), m.body(how, 20, Tone::White)];
         dotted(Tone::Brass, 6., 14., column(Side::Left, 0., two))
     });
     let small = [
         (t.skills[5], f.held(t.grip)),
         (t.skills[6], t.toss),
         (t.skills[7], t.crash),
-        (t.tow, t.tow_how),
         (t.skills[2], f.held(t.bounce)),
         (t.riposte, t.riposte_how),
     ];
@@ -718,25 +717,26 @@ fn lesson(f: &Facts, m: &Loom, wide: f32) -> Knot {
         );
         hang(12., Level::First, name, m.body(how, 18, Tone::Faint))
     });
-    let [launch, parry] = big;
+    let [tow, launch, parry] = big;
     column(
         Side::Left,
         0.,
         vec![
-            gap(9.),
+            gap(5.),
             m.serif(name, 28, Tone::Brass),
-            gap(3.),
+            gap(1.),
             m.body(text, 20, Tone::White),
-            gap(10.),
+            gap(6.),
             spot(wide.min(400.), 1.6, Part::Rule(Tone::Brass)),
-            gap(8.),
+            gap(6.),
             m.body(t.first, 18, Tone::Brass),
+            tow,
             launch,
             parry,
-            gap(6.),
+            gap(4.),
             spot(wide.min(400.), 1.2, Part::Rule(Tone::Pale)),
-            gap(8.),
-            column(Side::Left, 2., small.into()),
+            gap(6.),
+            column(Side::Left, 1., small.into()),
         ],
     )
 }
