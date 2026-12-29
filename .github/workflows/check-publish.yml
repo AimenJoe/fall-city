@@ -1,0 +1,41 @@
+name: check publish
+on:
+  push:
+    branches: ['check/publish']
+permissions:
+  contents: write
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false, fetch-depth: 4}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          T=check-dev; new=$(git rev-parse HEAD); old=$(git rev-parse HEAD~1); R=repos/$GITHUB_REPOSITORY
+          push() { git -c credential.helper= -c credential.helper='!gh auth git-credential' push -f origin "$1:refs/tags/$T"; }
+          at() { echo "RES tag $(git ls-remote origin refs/tags/$T | cut -c1-7) (new ${new:0:7} old ${old:0:7})"; }
+          echo "RES 1 api create tip"; gh api -X POST $R/git/refs -f ref=refs/tags/$T -f sha=$new --silent 2>&1 | sed 's/^/RES /'; at
+          echo "RES 2 api patch non-tip"; gh api -X PATCH $R/git/refs/tags/$T -f sha=$old -F force=true --silent 2>&1 | sed 's/^/RES /'; at
+          push $new >/dev/null 2>&1
+          echo "RES 3 git push non-tip"; push $old 2>&1 | sed 's/^/RES /'; at
+          # 초안은 공개되지 않는다
+          gh release create $T --draft --prerelease --title check --notes check 2>&1 | sed 's/^/RES /'
+          mkdir dev; for f in fall-city-dev.apk fall-city-dev-licenses.zip fall-city-dev-web.apk; do echo $f > dev/$f; done
+          export DEV=$T
+          show() { gh release view $T --json name,isDraft,isPrerelease,body,assets --jq '"\(.name) draft=\(.isDraft) pre=\(.isPrerelease) \([.assets[]|.name+" => "+.label])\n\(.body)"' | sed 's/^/RES   /'; at; }
+          echo "RES 4 web old"; GITHUB_SHA=$old KEEP=false bash tools/android/publish_dev.sh dev/fall-city-dev-web.apk 2>&1 | sed 's/^/RES /'; show
+          echo "RES 5 native new"; KEEP=false MOVE=1 bash tools/android/publish_dev.sh dev/fall-city-dev.apk dev/fall-city-dev-licenses.zip 2>&1 | sed 's/^/RES /'; show
+          echo "RES 6 native old late"; GITHUB_SHA=$old MOVE=1 bash tools/android/publish_dev.sh dev/fall-city-dev.apk 2>&1 | sed 's/^/RES /'; show | head -1
+          echo "RES 7 native again"; KEEP=true MOVE=1 bash tools/android/publish_dev.sh dev/fall-city-dev.apk 2>&1 | sed 's/^/RES /'; show
+          true
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete check-dev --yes
+          gh api -X DELETE repos/$GITHUB_REPOSITORY/git/refs/tags/check-dev
+          echo "RES left: $(git ls-remote origin 'refs/tags/check-dev') $(gh release list | grep -c check-dev)"
