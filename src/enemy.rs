@@ -137,6 +137,8 @@ pub struct Enemy {
     /// 떠 있는 동안 체력이 다했다. 부딪히거나 떨어지면 쓰러진다.
     pub doomed: bool,
     pub contacted: bool,
+    /// 벽에 몰린 몸이 피해 냈다. 두 번 휘두르는 공격의 둘째도 닿지 않는다.
+    pub slipped: bool,
     pub target: f32,
     pub vx: f32,
     pub vy: f32,
@@ -162,6 +164,7 @@ impl Enemy {
             juggled: 0,
             doomed: false,
             contacted: false,
+            slipped: false,
             target: x,
             vx: 0.,
             vy: 0.,
@@ -190,6 +193,7 @@ impl Enemy {
         self.phase = p;
         self.age = 0;
         self.contacted = false;
+        self.slipped = false;
     }
     fn choose_pattern(&mut self) {
         self.pattern = match self.kind {
@@ -340,7 +344,7 @@ impl Enemy {
                     self.vy = 15.;
                 }
                 if self.pattern == Pattern::Double && self.age == 17 {
-                    self.contacted = false;
+                    self.contacted = self.slipped;
                 }
                 if self.age >= self.attack_ticks() {
                     self.enter(Phase::Recover);

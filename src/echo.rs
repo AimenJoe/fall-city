@@ -130,6 +130,7 @@ impl Player {
         self.jumping = false;
         self.rising = false;
         self.cancel();
+        self.slip = 0;
     }
 }
 impl World {

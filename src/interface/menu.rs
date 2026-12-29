@@ -1165,11 +1165,7 @@ impl Panel {
             thin(PALE, 0.4 * k),
             thin(PALE, 0.),
         );
-        let (down, air, dash) = (
-            "지상에서 아래 + 공격",
-            "공중에서 아래 + 공격 적중",
-            "회피 중 공격이나 점프",
-        );
+        let (down, air) = ("지상에서 아래 + 공격", "공중에서 아래 + 공격 적중");
         for (j, (name, how)) in [
             (
                 "들기",
@@ -1181,10 +1177,7 @@ impl Panel {
                 "아래 베기 도약",
                 self.device("공중에서 아래로 밀고 공격", air, air),
             ),
-            (
-                "회피 연계",
-                self.device("회피에서 공격이나 점프로 밀기", dash, dash),
-            ),
+            ("회피 반격", "회피한 뒤 바로 공격하면 적에게 돌진"),
         ]
         .into_iter()
         .enumerate()
@@ -1206,7 +1199,15 @@ impl Panel {
             ),
             (1, BUTTONS[1], self.device("위쪽 화살표", "A", "Space")),
             (0, BUTTONS[0], self.device("검", "X", "J")),
-            (2, BUTTONS[2], self.device("겹친 꺾쇠", "B", "K")),
+            (
+                2,
+                BUTTONS[2],
+                self.device(
+                    "겹친 꺾쇠, 밀면 미는 쪽으로",
+                    "B, 밀면 미는 쪽으로",
+                    "K, 밀면 미는 쪽으로",
+                ),
+            ),
             (
                 4,
                 BUTTONS[4],

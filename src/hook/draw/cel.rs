@@ -844,6 +844,23 @@ pub(super) fn dodge(ground: bool, age: u8, left: u8) -> Option<usize> {
     };
     Some(cell)
 }
+/// 물러나는 몸. 칼끝은 적에게 두고 윗몸을 젖힌 채 앞발을 들어 미끄러지고, 멈추며 자세를 낮춘다.
+pub(super) fn retreat(ground: bool, age: u8, left: u8) -> Option<usize> {
+    let cell = match (ground, age, left) {
+        (_, 0, _) => return None,
+        (true, 1, _) => 62,
+        (true, _, 5..) => 63,
+        (true, _, 3..) => 64,
+        (true, _, 2) => 65,
+        (true, _, 1) => 66,
+        (true, ..) => 67,
+        (false, 1, _) => 190,
+        (false, _, 3..) => 28,
+        (false, _, 1..) => 191,
+        (false, ..) => 29,
+    };
+    Some(cell)
+}
 /// 공중에서 던지는 여덟 장. 땅의 던지기와 같은 틱에 넘어간다.
 pub(super) fn hurl(s: &Stage, index: usize) -> Option<usize> {
     (!s.hero.ground && (200..208).contains(&index)).then(|| index - 200 + 175)
@@ -2069,6 +2086,20 @@ mod tests {
             assert!(cells.windows(2).all(|w| w[1] - w[0] <= 1), "{cells:?}");
             assert_eq!((cells[0], cells[10]), (*row.start(), *row.end()));
         }
+    }
+    /// 물러나는 몸도 한 칸씩 넘어가 멈춘다. 공중에서는 땅의 칸을 쓰지 않는다.
+    #[test]
+    fn a_retreat_leans_back_and_settles() {
+        let film = |ground| -> Vec<usize> {
+            (1..=12)
+                .filter_map(|age| retreat(ground, age, 11_u8.saturating_sub(age)))
+                .collect()
+        };
+        let mut cells = film(true);
+        cells.dedup();
+        assert_eq!(cells, (62..=67).collect::<Vec<_>>());
+        assert!(film(false).iter().all(|c| [190, 28, 191, 29].contains(c)));
+        assert_eq!(retreat(true, 0, 0), None);
     }
     #[test]
     fn towing_uses_only_the_grounded_rows() {
