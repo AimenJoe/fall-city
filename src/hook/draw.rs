@@ -1,6 +1,6 @@
 //! 갈고리 구간을 그린다. 규칙은 바꾸지 않고 읽기만 한다.
 use super::{
-    foe::{Foe, Kind, Mood},
+    foe::{Foe, Kind, Mood, Way},
     map::{Cell, Tile, TILE},
     sheet, Event, Mark, Rope, Stage, BODY, T,
 };
@@ -147,6 +147,8 @@ const RING: Vec2 = vec2(-31., 4.);
 const EMBER: u8 = 6;
 /// 다시 나올 때 실이 모이는 틱.
 const WAKE: u8 = 9;
+/// 피하며 지나온 자리의 모습이 사라지기까지.
+const SHADE: u8 = 10;
 /// 맞은 표시가 남는 틱.
 const SCAR: u8 = 12;
 /// 허공을 내려 벨 때 검끝에서 휘어 내려가는 빛의 크기.
@@ -350,6 +352,10 @@ pub struct Show {
     skid: u8,
     /// 쓰러진 동안 주인공 말고 모두를 덮는 어둠. 0에서 1까지.
     dusk: f32,
+    /// 피하기 시작하고 지난 틱과 남은 틱.
+    dash: (u8, u8),
+    /// 맞지 않는 동안 지나온 자리에 남은 모습과 지난 틱.
+    wakes: Vec<(Imprint, u8)>,
     idle: u32,
     landing: u8,
     grabbing: u8,
@@ -549,6 +555,8 @@ impl Show {
             pace: 0.,
             skid: 0,
             dusk: 0.,
+            dash: (0, 0),
+            wakes: vec![],
             idle: 0,
             landing: 0,
             grabbing: 0,
@@ -609,6 +617,8 @@ impl Show {
         self.pace = 0.;
         self.skid = 0;
         self.dusk = 0.;
+        self.dash = (0, 0);
+        self.wakes.clear();
         self.idle = 0;
         self.time = 0;
         self.lean = 0.;
@@ -944,7 +954,7 @@ impl Show {
         let still = h.ground && h.v.x.abs() <= 0.8 && h.swing.is_none();
         let away = !h.ground && h.v.x * h.face < 0. && h.down == 0;
         let hit = self.recoil == 11 && h.hurt > 0;
-        if hit && s.freeze == 5 {
+        if hit && s.freeze > 0 {
             self.lens.push(vec2(h.v.x.signum(), -0.3), 9.);
         }
         self.scar = self
@@ -1664,6 +1674,28 @@ impl Show {
         }
         crate::art::afterimage(old, replay);
     }
+    /// 방의 규칙이 센 피하기. `left`는 남은 틱, `safe`는 맞지 않는 동안인가다.
+    pub fn dodge(&mut self, s: &Stage, left: u8, safe: bool) {
+        self.wakes.retain_mut(|w| {
+            w.1 += 1;
+            w.1 < SHADE
+        });
+        let (age, before) = self.dash;
+        let fresh = left > before;
+        self.dash = match left {
+            _ if fresh => (1, left),
+            0 if before == 0 => (0, 0),
+            _ => (age.saturating_add(1), left),
+        };
+        if fresh && s.hero.ground {
+            let heel = s.hero.at + vec2(BODY.x * 0.5 - 14. * s.hero.face, BODY.y);
+            let stone = color_u8!(150, 170, 180, 255);
+            self.bits.puff(heel, -s.hero.face, 7, 4., 10., stone);
+        }
+        if safe && left > 0 && left % 2 == 1 {
+            self.wakes.push((self.imprint(s), 0));
+        }
+    }
     /// 되짚어 가는 몸. 갈 자리까지 자취를 잇고, 지나온 자리에 옅은 몸을 남긴다.
     pub fn rewind(&self, back: &crate::echo::Rewind) {
         let lilac = |a: f32| Color::new(0.72, 0.56, 1., a);
@@ -1711,6 +1743,12 @@ impl Show {
     }
     /// `view`는 화면에 보이는 자리의 왼쪽 위와 크기.
     pub fn actor(&self, s: &Stage, alpha: f32, view: (Vec2, Vec2)) {
+        // 갓 남긴 모습은 이번 틱의 자리다. 느려진 동안 틱 사이의 몸보다 앞서 보이지 않게 한 틱 뒤부터 그린다.
+        for (shape, age) in self.wakes.iter().filter(|w| w.1 > 0) {
+            let k = 1. - (*age as f32 + alpha) / SHADE as f32;
+            self.cel
+                .print(*shape, Color::new(0.75, 0.93, 1., 0.55 * k.max(0.)));
+        }
         self.sight(s, alpha, view);
         // 줄이 발아래로 뻗으면 몸 앞을 지난다. 뒤에 그리면 등이나 발에서 솟은 듯 보인다.
         let over = cel::crosses(s, &self.footing);
@@ -1953,6 +1991,8 @@ impl Show {
                 }
                 if f.mood == Mood::Tell {
                     self.alarm(p + vec2(f.face * 40., -158.), age, tell);
+                }
+                if f.mood == Mood::Tell && f.way == Way::Smash {
                     // 바닥을 타고 닿을 자리.
                     let x = if right {
                         at.x + size.x * 0.6
@@ -2532,7 +2572,9 @@ impl Show {
     /// 지금 몸을 어떤 자세로 어디에 그릴지.
     fn stance(&self, s: &Stage, alpha: f32) -> cel::Pose {
         let mut pose = self.bare(s, alpha);
-        self.ease.apply(&mut pose, cel::aloft(s, &self.footing));
+        let hung = cel::hangs(s, &self.footing) && s.hero.swing.is_none();
+        self.ease
+            .apply(&mut pose, cel::aloft(s, &self.footing), hung);
         pose.stretch *= Vec2::ONE + vec2(0.08, -0.12) * self.flinch.press(alpha);
         if self.wake > 0 {
             // 가늘고 길게 나타나 제 몸이 된다.
@@ -2608,14 +2650,18 @@ impl Show {
             _ => None,
         };
         let soar = self.soar.filter(|_| (64..96).contains(&index));
+        let (age, left) = self.dash;
+        let dodge = cel::dodge(h.ground, age, left)
+            .filter(|_| index < 96 && h.hurt <= 40 && matches!(s.rope, Rope::Idle));
         let own = fall
             .map(cel::Fall::cell)
+            .or(dodge)
             .or(skid)
             .or(cel::hurl(s, index))
             .or(cel::flung(self.tossed, self.righting, index))
             .or(soar.map(|f| f.cell()))
             .or(cel::letting_go(&self.footing).filter(|_| (64..96).contains(&index)));
-        let swing = if skid.is_some() { 0. } else { swing };
+        let swing = if skid.or(dodge).is_some() { 0. } else { swing };
         let swing = soar.map_or(swing, |f| swing + f.tilt * h.face);
         // 누운 몸은 잠깐 남았다가 실이 풀리듯 옅어진다.
         let (foot, pivot, swing, tint) = fall.map_or((foot, pivot, swing, tint), |f| {

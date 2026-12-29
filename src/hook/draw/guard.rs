@@ -1,6 +1,6 @@
 //! 문지기의 몸짓. 그림 두 장(몸, 팔)을 뼈대에 맞춰 휘어 그린다.
 //! 규칙은 읽기만 한다. 언제 때리고 어디가 아픈지는 `foe.rs`가 정한다.
-use super::super::foe::{Foe, Mood};
+use super::super::foe::{Foe, Mood, Way, AGAIN, DROPS};
 use super::super::sheet;
 use super::{ease::Flinch, half, mix, DENSE, INK};
 use macroquad::prelude::*;
@@ -186,6 +186,20 @@ fn ease(k: f32) -> f32 {
 fn toward(a: &mut f32, b: f32, step: f32) {
     *a += (b - *a).clamp(-step, step);
 }
+/// 몸짓이 따를 박자(기분, 지난 틱, 추가 닿는 틱). 뛰어 내려치면 닿는 틱이 알림보다 늦고,
+/// 두 번 치면 첫 타 뒤에 추를 다시 든다.
+fn beat(f: &Foe) -> (Mood, f32, f32) {
+    let (age, tell) = (f.age as f32, f.tell() as f32);
+    let (drops, again) = (f32::from(DROPS), f32::from(AGAIN));
+    match (f.way, f.mood) {
+        (Way::Drop, Mood::Tell) => (Mood::Tell, age, tell + drops),
+        (Way::Drop, Mood::Strike) if age < drops => (Mood::Tell, tell + age, tell + drops),
+        (Way::Twice, Mood::Strike) if (4. ..again).contains(&age) => {
+            (Mood::Tell, tell - again + age, tell)
+        }
+        _ => (f.mood, age, tell),
+    }
+}
 impl Guard {
     /// `roof`는 머리 위 천장의 높이. 든 추가 벽돌 위에 그려지지 않게 한다.
     pub fn tick(&mut self, f: &Foe, roof: f32) {
@@ -318,16 +332,25 @@ impl Guard {
                 1.
             };
         let home = |i: usize| foot.x + if i == 0 { -reach } else { reach };
+        // 밀고 달릴 때는 잰걸음으로 몸을 따라간다.
+        let charges = f.way == Way::Rush && matches!(f.mood, Mood::Strike | Mood::Rest);
+        let stride = if charges { 4. } else { STEP };
         for i in 0..2 {
             let b = &mut self.feet[i];
             b.at.y = foot.y;
+            if !f.ground {
+                // 뛴 몸의 발은 몸 밑으로 모인다.
+                b.at.x += (home(i) - b.at.x) * 0.5;
+                b.age = 0.;
+                continue;
+            }
             if b.age <= 0. {
                 continue;
             }
             b.age += 1.;
             // 걷는 동안에는 디딜 자리도 함께 나아간다.
-            b.to = home(i) + v.clamp(-2., 2.) * STEP * 0.75;
-            let k = (b.age / STEP).min(1.);
+            b.to = home(i) + v.clamp(-9., 9.) * stride * 0.75;
+            let k = (b.age / stride).min(1.);
             b.at.x = b.from + (b.to - b.from) * ease(k);
             b.at.y =
                 foot.y - (6. + (b.to - b.from).abs() * 0.3).min(13.) * (PI * k.powf(0.8)).sin();
@@ -339,7 +362,8 @@ impl Guard {
             }
         }
         let idle = self.feet.iter().all(|b| b.age <= 0.);
-        let settled = matches!(f.mood, Mood::Walk | Mood::Tell | Mood::Stunned) && f.ground;
+        let settled = matches!(f.mood, Mood::Walk | Mood::Tell | Mood::Stunned) || charges;
+        let settled = settled && f.ground;
         if idle && settled {
             // 걷는 쪽으로 앞서 디딘 발은 늦은 발이 아니다. 갓 디딘 발을 또 들지 않는다.
             let late = |i: usize| {
@@ -365,11 +389,28 @@ impl Guard {
         self.now.boots = [self.feet[0].at, self.feet[1].at];
     }
     fn act(&mut self, f: &Foe, old: Look, roof: f32) {
-        let age = f.age as f32;
-        let fall = f.tell() as f32 - FALL;
+        let (mood, age, tell) = beat(f);
+        let fall = tell - FALL;
+        let rush = f.way == Way::Rush;
+        // 둘째 타는 추를 빠르게 되들어 친다.
+        let again = f.way == Way::Twice && f.mood == Mood::Strike;
         let step = self.feet.iter().map(|b| b.age).fold(0., f32::max) / STEP;
         // 목표 자세(팔, 기울기, 밀기, 처짐)와 따라가는 빠르기.
-        let (arm, lean, push, dip, rate) = match f.mood {
+        let (arm, lean, push, dip, rate) = match mood {
+            Mood::Tell if rush => {
+                // 추를 뒤로 물리고 낮게 웅크려, 어깨로 밀고 나갈 채비를 한다.
+                let k = ease(age / (tell - 8.));
+                let shake = (age * 2.1).sin() * 0.03 * k;
+                (-1.5 - 0.5 * k + shake, -0.2 * k, -16. * k, 10. * k, 0.13)
+            }
+            Mood::Strike if rush => (-2.3, 0.5, 20., 9. + (age * 0.8).sin() * 2., 0.4),
+            Mood::Rest if rush => {
+                // 뒤꿈치를 박고 버티다 천천히 몸을 세운다.
+                let k = ease((age - 6.) / 24.);
+                let back = 1. - k;
+                (-0.95 - 1.1 * back, 0.24 * back, 8. * back, 8. * back, 0.2)
+            }
+            Mood::Tell if again && age < fall => (0.3, -0.1, -4., 2., 0.42),
             Mood::Tell if age < fall => {
                 let k = ease(age / (fall - 8.));
                 let shake = (age * 2.1).sin() * 0.025 * k;
@@ -473,17 +514,26 @@ impl Guard {
         }
         self.heave = (self.heave - n.sag * 0.2) * 0.84;
         n.sag = (n.sag + self.heave).clamp(-10., 10.);
-        self.chain(f, old, age, fall, roof);
+        self.chain(f, old, roof);
     }
     /// 추는 사슬 끝에서 흔들리고, 내려칠 때는 사슬이 풀려 바닥까지 닿는다.
-    fn chain(&mut self, f: &Foe, old: Look, age: f32, fall: f32, roof: f32) {
+    fn chain(&mut self, f: &Foe, old: Look, roof: f32) {
+        let (mood, age, tell) = beat(f);
+        let fall = tell - FALL;
+        let rush = f.way == Way::Rush;
+        // 되드는 추는 짧은 동안 멀리 올라가야 한다.
+        let haste = if f.mood == Mood::Strike && f.way == Way::Twice {
+            34.
+        } else {
+            22.
+        };
         let n = &mut self.now;
         let (tip, last) = (n.tip(), old.tip());
         let w = around(n.late);
         // 바닥에 박히는 자리. 규칙이 `Event::Slam`을 내는 곳과 같다.
         let down = n.foot + vec2(f.face * f.size().x * 0.9, LANDED);
-        match f.mood {
-            Mood::Tell => {
+        match mood {
+            Mood::Tell if !rush => {
                 // 어깨 너머로 넘겨 멨다가 앞으로 크게 돌려 내리친다.
                 // 천장이 낮으면 물레에 가리지 않게 머리 앞쪽에 든다.
                 let low = (roof - tip.y + 9.).clamp(0., 40.);
@@ -496,7 +546,7 @@ impl Guard {
                         .lerp(mid, (k * 2.).min(1.))
                         .lerp(over, (k * 2. - 1.).max(0.));
                     // 쉬다가 되받아칠 때도 추는 끌려 올라온다.
-                    let pull = ((goal - n.block) * 0.4).clamp_length_max(22.);
+                    let pull = ((goal - n.block) * 0.4).clamp_length_max(haste);
                     n.block += pull + (tip - last) * 0.6;
                     n.tilt += (-2.5 * k - n.tilt) * 0.3;
                 } else {
@@ -509,7 +559,7 @@ impl Guard {
                 }
                 (self.swing, self.spin) = (0., 0.);
             }
-            Mood::Strike => {
+            Mood::Strike if !rush => {
                 n.block = down;
                 n.tilt = 0.12;
             }
@@ -538,7 +588,7 @@ impl Guard {
                 n.block.x += (rest - n.block.x) * 0.12;
                 n.tilt += (0.1 - n.tilt) * 0.2;
             }
-            Mood::Rest if age < STUCK => {
+            Mood::Rest if age < STUCK && !rush => {
                 n.block.y = down.y;
                 n.tilt = 0.12;
             }
