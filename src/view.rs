@@ -93,17 +93,37 @@ pub fn frame(f: Frame) {
     if let Some(seen) = mark {
         look_at(seen);
         show.sight(&world.line, alpha, seen);
+        warnings(world, show, alpha);
     }
 }
 const INK: Color = Color::new(0.03, 0.04, 0.09, 0.85);
 const LIT: Color = Color::new(1., 0.93, 0.72, 1.);
-fn flyer(world: &World, show: &Show, i: usize, e: &Enemy, alpha: f32) {
+/// 그림만의 기억과 시각.
+fn beat(
+    world: &World,
+    show: &Show,
+    i: usize,
+    e: &Enemy,
+    alpha: f32,
+) -> (painted::flyer::Wing, f32) {
     // 첫 틱이 가기 전의 한 장에는 아직 기억이 없다.
     let wing = show.wings.get(i).copied();
     let wing = wing.unwrap_or_else(|| painted::flyer::Wing::new(e));
     // 여럿이 함께 젓지 않게 어긋나게 준다.
-    let time = world.ticks as f32 + alpha + i as f32 * 11.;
+    (wing, world.ticks as f32 + alpha + i as f32 * 11.)
+}
+fn flyer(world: &World, show: &Show, i: usize, e: &Enemy, alpha: f32) {
+    let (wing, time) = beat(world, show, i, e, alpha);
     painted::flyer::draw(e, wing, GOLD, time, world.seen_body(alpha).mid());
+}
+/// 조준점보다 위에 그리는 예고.
+fn warnings(world: &World, show: &Show, alpha: f32) {
+    for (i, e) in world.seen_enemies(alpha).iter().enumerate() {
+        if e.kind == Kind::Flyer {
+            let (wing, time) = beat(world, show, i, e, alpha);
+            painted::flyer::warn(e, wing, time, world.seen_body(alpha).mid());
+        }
+    }
 }
 /// 탄이 지날 길. 줄은 탄과 렌즈의 한가운데를 지난다.
 fn aim_line(r: Aabb, near: f32) {
@@ -315,6 +335,7 @@ fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
     } else {
         show.actor(&world.line, alpha, view);
     }
+    warnings(world, show, alpha);
     show.shade(&world.echo.shade, alpha);
     if world.echo.guard > 0 {
         let left = f32::from(world.echo.guard) / f32::from(crate::tuning::RETURN_GUARD);

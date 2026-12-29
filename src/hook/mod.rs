@@ -30,8 +30,12 @@ mod open_tests;
 #[cfg(test)]
 mod pilot;
 #[cfg(test)]
+mod roam_tests;
+#[cfg(test)]
 mod tests;
-use crate::tuning::HOOK as T;
+#[cfg(test)]
+mod wing_tests;
+use crate::tuning::{AIR_POP, HOOK as T};
 use focus::Focus;
 use foe::{Foe, Kind, Mood};
 use macroquad::math::{vec2, Vec2};
@@ -445,13 +449,22 @@ impl Stage {
         }
         // 조금 빗나가게 겨눈 적은 길을 굽혀 맞힌다. 그 길에 다른 것이 먼저 닿으면 잡지 않는다.
         let mut best: Option<(f32, Aim)> = None;
-        for f in self
+        for (i, f) in self
             .foes
             .iter()
-            .filter(|f| f.alive() && f.mood != Mood::Flung)
+            .enumerate()
+            .filter(|(_, f)| f.alive() && f.mood != Mood::Flung)
         {
             let d = f.mid() - from;
-            let (far, angle) = (d.length(), dir.angle_between(d).abs());
+            let (far, mut angle) = (d.length(), dir.angle_between(d).abs());
+            // 앞 화면에서 잡고 있던 적은 조금 더 벗어나야 놓는다. 끝에서 벽과 번갈아 잡히지 않게 한다.
+            let mark = match f.kind {
+                Kind::Crab => Mark::Crab(i),
+                Kind::Guard => Mark::Guard(i),
+            };
+            if self.holds(mark) {
+                angle = (angle - T.clutch).max(0.);
+            }
             if !(1. ..=T.range).contains(&far) || angle >= NEAR {
                 continue;
             }
@@ -618,8 +631,13 @@ impl Stage {
                 };
             }
             Rope::Yank { foe, age } => {
-                let up = self.hero.at + vec2(BODY.x * 0.5, -16.);
                 let f = &mut self.foes[foe];
+                let up = self.hero.at
+                    + if f.wings {
+                        BODY * 0.5 + vec2(self.hero.face * T.serve, -4.)
+                    } else {
+                        vec2(BODY.x * 0.5, -16.)
+                    };
                 if !f.alive() {
                     self.rope = Rope::Idle;
                     return;
@@ -629,7 +647,19 @@ impl Stage {
                 f.at += to * k.min(1.);
                 f.v = Vec2::ZERO;
                 f.mood = Mood::Pulled;
-                if age >= 11 || to.length() < 14. {
+                let here = age >= 11 || to.length() < 14.;
+                if here && f.wings {
+                    // 검이 닿는 앞에서 함께 살짝 떠오른다. 벤 뒤에 함께 떠 있는 것과 같은 세기라 바로 이어 벨 수 있다.
+                    // 땅에 서 있으면 검이 지나는 높이를 벗어나지 않게 조금만 뜬다.
+                    if self.hero.ground {
+                        f.v.y = -AIR_POP * 0.5;
+                    } else {
+                        f.v.y = -AIR_POP;
+                        self.hero.v.y = -AIR_POP;
+                    }
+                    self.rope = Rope::Idle;
+                    self.events.push(Event::Grab(up));
+                } else if here {
                     f.mood = Mood::Held;
                     f.age = 0;
                     self.hero.holding = Some(foe);

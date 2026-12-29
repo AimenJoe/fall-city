@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import Thread
 from zipfile import ZipFile
 
+from picture import picture
 from playwright.sync_api import sync_playwright
 
 root = Path(tempfile.mkdtemp())
@@ -46,9 +47,9 @@ class Handler(SimpleHTTPRequestHandler):
 server = ThreadingHTTPServer(('127.0.0.1', 0), lambda *a: Handler(*a, directory=root))
 Thread(target=server.serve_forever, daemon=True).start()
 url = f'http://127.0.0.1:{server.server_port}{play}'
-with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path=shutil.which('chromium') or pw.chromium.executable_path,
-                                 args=['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+with sync_playwright() as pw, picture('pwa-' + (play.strip('/') or 'dev')) as watch:
+    browser = watch(pw.chromium.launch(executable_path=shutil.which('chromium') or pw.chromium.executable_path,
+                                       args=['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']))
     context = browser.new_context(viewport=dict(width=844, height=390), has_touch=True, is_mobile=True)
     page = context.new_page()
     errors = []

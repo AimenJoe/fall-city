@@ -93,22 +93,24 @@ impl Stage {
         for (i, e) in enemies.iter().enumerate() {
             let foot = vec2(e.body.mid(), e.body.bottom());
             let light = e.light();
-            let kind = if light { Kind::Crab } else { Kind::Guard };
+            let wings = e.kind == crate::enemy::Kind::Flyer;
+            let kind = if light || wings {
+                Kind::Crab
+            } else {
+                Kind::Guard
+            };
             if i == self.foes.len() {
                 self.foes.push(Foe::new(kind, foot));
             }
             let f = &mut self.foes[i];
             f.kind = kind;
+            f.wings = wings;
             f.at = foot - f.size() * vec2(0.5, 1.);
             f.face = e.face;
             f.v = vec2(e.vx, e.vy);
             f.ground = ground.stands(&e.body);
             f.age = e.age.into();
-            f.mood = if e.hp == 0
-                || matches!(
-                    e.kind,
-                    crate::enemy::Kind::Dummy | crate::enemy::Kind::Flyer
-                ) {
+            f.mood = if e.hp == 0 || e.kind == crate::enemy::Kind::Dummy {
                 Mood::Dead
             } else if e.motion == Motion::Held {
                 h.holding = Some(i);
@@ -374,7 +376,13 @@ impl World {
                     e.send(Motion::Held, 0., 0.);
                     self.fight.show(crate::combat::Move::Grip, e.body);
                 } else {
-                    e.send(Motion::Air, 0., 0.);
+                    // 다 끌려온 나는 적은 살짝 떠올라 검을 기다린다. 도중에 놓친 적은 그대로 떨어진다.
+                    e.send(Motion::Air, f.v.x, f.v.y);
+                    if f.v.y < 0. && !p.grounded {
+                        p.jumping = false;
+                        p.rising = true;
+                        p.link = true;
+                    }
                 }
             } else if e.motion == Motion::Held && f.mood == Mood::Flung {
                 e.send(Motion::Thrown, f.v.x, f.v.y);
