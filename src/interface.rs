@@ -979,7 +979,7 @@ impl Panel {
         if self.guide.high(w) {
             return (
                 self.device(
-                    "높은 곳은 스틱을 위로 밀고 갈고리",
+                    "높은 곳은 왼쪽 원을 위로 밀고 갈고리",
                     "높은 곳은 스틱을 위로 밀고 Y",
                     "높은 곳은 위쪽을 누르고 I",
                 ),

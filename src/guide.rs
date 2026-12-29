@@ -10,6 +10,8 @@ pub struct Guide {
     echoed: bool,
     /// 위에 걸어 매달려 봤다.
     raised: bool,
+    /// 빈손으로 끝난 뒤 높은 곳으로 가는 법을 보일 남은 틱.
+    missed: u16,
     room: Option<Room>,
     deaths: u32,
     returning: bool,
@@ -43,16 +45,19 @@ impl Guide {
         self.attacked |= p.attack_age.is_some();
         self.dodged |= p.dash > 0;
         self.echoed |= w.echo.uses > 0;
-        self.raised |= w.line.hanging() && !p.grounded;
+        self.raised |= w.line.hung_from().is_some_and(|y| y < p.body.y);
+        self.missed = if w.line.missed() {
+            200
+        } else {
+            self.missed.saturating_sub(1)
+        };
     }
 
-    /// 첫 방에서 위로 걸어 보기 전까지, 높은 곳으로 가는 법을 다른 안내와 번갈아 보인다.
+    /// 위로 걸어 보기 전까지 높은 곳으로 가는 법을 보인다. 첫 방에서는 다른 안내와 번갈아, 어디서나 헛쏜 바로 뒤에.
     pub fn high(&self, w: &World) -> bool {
         let turn = w.ticks.checked_sub(100).is_some_and(|t| t % 480 < 240);
-        w.route.room == Room::A
-            && !self.raised
-            && !self.returning
-            && (turn || w.ticks >= 100 && self.step(w) == Step::Route)
+        let first = turn || w.ticks >= 100 && self.step(w) == Step::Route;
+        !self.raised && !self.returning && (self.missed > 0 || w.route.room == Room::A && first)
     }
     pub fn step(&self, w: &World) -> Step {
         use Step::*;
@@ -212,6 +217,17 @@ mod tests {
         wait(&mut g, &mut w, 1, tap(0.));
         assert!(wait(&mut g, &mut w, 480, none()) > 200);
         assert!(w.line.hooks > 0);
+        // 다른 방에서도, 공중에서 헛쏘면 바로 뒤에 보인다.
+        w.route.room = Room::C;
+        wait(&mut g, &mut w, 90, none());
+        assert_eq!(wait(&mut g, &mut w, 30, none()), 0);
+        w.player.body.x = 300.;
+        w.player.body.y -= 200.;
+        w.player.grounded = false;
+        wait(&mut g, &mut w, 1, tap(0.));
+        assert!(wait(&mut g, &mut w, 260, none()) > 180);
+        assert_eq!(wait(&mut g, &mut w, 60, none()), 0);
+        w.route.room = Room::A;
         wait(&mut g, &mut w, 1, tap(-1.));
         wait(&mut g, &mut w, 60, none());
         assert!(w.line.hanging());

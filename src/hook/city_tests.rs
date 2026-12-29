@@ -1067,3 +1067,24 @@ fn a_tap_drags_level_and_lets_go_before_the_line_gets_steep() {
         println!("끌려가는 줄의 가장 가파른 각도 {steep:.0}도");
     }
 }
+/// 공중에서 헛쏜 뒤 언제 다시 쳐도 그 틱에 새 갈고리가 나간다. 줄이 돌아오기를 기다리지 않는다.
+#[test]
+fn a_miss_never_makes_the_next_shot_wait() {
+    for wait in 1..=24 {
+        let mut l = Live::new(7);
+        l.w.player.body.x = 480.;
+        l.w.player.body.y = 330.;
+        l.w.player.vy = -6.;
+        l.go(Vec2::ZERO, Some(1), Default::default());
+        l.go(Vec2::ZERO, None, Default::default());
+        for _ in 0..wait {
+            l.go(up(80., 1.), None, Default::default());
+        }
+        l.go(up(80., 1.), Some(1), Default::default());
+        l.go(up(80., 1.), None, Default::default());
+        let Rope::Fly { aim, age, .. } = l.w.line.rope else {
+            panic!("{wait} {:?}", l.w.line.rope);
+        };
+        assert!(age <= 2 && aim.shot.v.y < -30., "{wait} {age} {aim:?}");
+    }
+}

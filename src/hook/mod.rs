@@ -349,6 +349,17 @@ impl Stage {
     pub fn rung(&self) -> usize {
         self.bells.iter().filter(|b| b.rung).count()
     }
+    /// 매달린 자리의 높이.
+    pub fn hung_from(&self) -> Option<f32> {
+        match self.rope {
+            Rope::Stuck { at, .. } => Some(at.y),
+            _ => None,
+        }
+    }
+    /// 빈손으로 끝난 줄이 돌아오는 중인가.
+    pub fn missed(&self) -> bool {
+        matches!(self.rope, Rope::Back { .. })
+    }
     pub fn hanging(&self) -> bool {
         matches!(self.rope, Rope::Stuck { .. })
     }

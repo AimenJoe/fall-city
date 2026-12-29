@@ -62,6 +62,7 @@ const BREAK: usize = 11;
 const BELL: usize = 12;
 const READY: usize = 13;
 const TELL: usize = 14;
+const MISS: usize = 15;
 fn make(i: usize) -> Vec<u8> {
     let mut n = Noise(i as u32 * 977 + 5, 0.);
     match i {
@@ -130,6 +131,10 @@ fn make(i: usize) -> Vec<u8> {
             (t * TAU * 2350.).sin() * (-t * 120.).exp() * 0.5
                 + n.soft(0.8) * (-t * 190.).exp() * 0.5
         }),
+        // 빈손으로 끝난 짧은 헛바람. 걸리는 소리보다 낮고 작다.
+        MISS => wav(0.13, |t, k| {
+            (sweep(t, 300., 150., 0.12) * 0.5 + n.soft(0.25) * 0.5) * (1. - k).powi(2) * 0.6
+        }),
         _ => wav(0.11, |t, k| {
             (t * TAU * 1320.).sin().signum() * (1. - k) * 0.1
         }),
@@ -138,7 +143,7 @@ fn make(i: usize) -> Vec<u8> {
 impl Sounds {
     pub async fn load() -> Self {
         let mut all = vec![];
-        for i in 0..=TELL {
+        for i in 0..=MISS {
             all.push(load_sound_from_bytes(&make(i)).await.ok());
         }
         Self { all }
@@ -164,7 +169,8 @@ impl Sounds {
             Event::Crash(_, k) => (BOOM, k),
             Event::Bell(_) => (BELL, 0.9),
             Event::Tell(_) => (TELL, 0.5),
-            Event::Miss(_) | Event::Wake(_) | Event::Win => return,
+            Event::Miss(_) => (MISS, 0.5),
+            Event::Wake(_) | Event::Win => return,
         };
         if let Some(s) = &self.all[i] {
             play_sound(
