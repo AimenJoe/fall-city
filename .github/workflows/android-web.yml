@@ -2,22 +2,7 @@ name: Android web
 # 웹뷰 개발판 APK. 게임은 켤 때마다 개발판 웹에서 받으므로 껍데기가 바뀔 때만 다시 만든다. docs/decisions/0020-dev-apks.md
 on:
   push:
-    branches: ['release/**']
-    paths:
-      - 'android-web/**'
-      - 'android/**'
-      - tools/android/webview_apk.sh
-      - .github/workflows/android-web.yml
-  pull_request:
-    paths:
-      - 'android-web/**'
-      - 'android/**'
-      - 'tools/android/**'
-      - web/shell.js
-      - web/sw.js
-      - .github/workflows/android-web.yml
-  # 손으로 돌리면 release 갈래에서만 올리고, 다른 갈래에서는 시험만 한다.
-  workflow_dispatch:
+    branches: ['check/notice']
 permissions:
   contents: read
 # 새 커밋이 오면 앞 실행의 빌드와 시험은 그만두고, 올리는 일은 끝까지 한다.
@@ -37,6 +22,12 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
         run: bash tools/android/signing_key.sh
+      - run: |
+          bt=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1); mkdir t
+          for f in assetsPaths resourcesUnused 0xd000ffff windowConfiguration grammaticalGender; do
+            sed "s/android:configChanges=\"[^\"]*\"/android:configChanges=\"$f\"/" android-web/AndroidManifest.xml | sed 's/android:icon="[^"]*"//' > t/AndroidManifest.xml
+            if $bt/aapt2 link -o t/a.apk -I $ANDROID_HOME/platforms/android-36/android.jar --manifest t/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 36 2>t/e; then echo "FLAG $f $($bt/aapt2 dump xmltree t/a.apk --file AndroidManifest.xml | grep configChanges)"; else echo "FLAG $f no $(head -1 t/e)"; fi
+          done
       - run: bash tools/android/webview_apk.sh dev/fall-city-dev-web.apk
       - run: WEB_URL=http://localhost:8382/ bash tools/android/webview_apk.sh test/local.apk
       - run: |
@@ -78,22 +69,16 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with: {name: android-web-shots, path: shots, if-no-files-found: ignore}
-  publish:
-    needs: smoke
-    if: startsWith(github.ref, 'refs/heads/release/') && github.event_name != 'pull_request'
-    concurrency:
-      group: android-web-publish
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with: {persist-credentials: false}
-      - uses: actions/download-artifact@v7
-        with: {name: fall-city-dev-web, path: dev}
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          KEEP: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 != '' }}
-        run: bash tools/android/publish_dev.sh dev/fall-city-dev-web.apk
+      - if: always()
+        run: |
+          pip install -q --break-system-packages pillow
+          python3 - <<'PY'
+          import base64,glob,io
+          from PIL import Image
+          for f in sorted(glob.glob('shots/web-0*.png')+glob.glob('shots/stopped.png')):
+              i=Image.open(f).convert('RGB');i.thumbnail((900,900));b=io.BytesIO();i.save(b,'JPEG',quality=75)
+              t=base64.b64encode(b.getvalue()).decode()
+              print('@@BEGIN',f.split('/')[-1])
+              for k in range(0,len(t),4000): print('@@'+t[k:k+4000])
+              print('@@END')
+          PY
