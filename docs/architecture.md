@@ -12,7 +12,7 @@
 | 규칙 | `world.rs`, `route.rs`, `combat.rs`, `player.rs`, `enemy.rs`, `echo.rs`, `collision.rs`, `hook/`의 `mod`·`city`·`focus`·`foe`·`map` | 고정 틱 하나를 계산하고 사건을 낸다 |
 | 입력 | `input.rs`, `interface.rs`의 터치 | 장치를 `Actions`로 바꾼다 |
 | 앱 | `main.rs`, `save.rs`, `sfx.rs`, `hook/play.rs`, `hook/sound.rs` | 틱을 돌리고, 저장하고, 사건을 듣는다 |
-| 그리기 | `view.rs`, `art.rs`, `interface.rs`, `hook/draw/` | 월드를 읽어 그린다 |
+| 그리기 | `view.rs`, `art.rs`, `painted/`, `interface.rs`, `hook/draw/` | 월드를 읽어 그린다 |
 | 시험용 | `golden.rs`, `telemetry.rs`, `lab.rs` | 규칙 고정, 브라우저 시험, 수치 창 |
 
 ## 새것을 더하는 곳
@@ -22,6 +22,7 @@
 | 개발 장면 | `Scene`의 끝에 이름, `Scene::spec`에 한 갈래 |
 | 방 | `Room`의 끝에 이름, `Room::spec`에 적·발판·거점·문, `save.rs`의 글자, `interface.rs`의 지도 이름 |
 | 적 | `Kind`에 이름, `Kind::spec`에 몸과 걸음, `Pattern::timing`에 공격 시간, 그림 |
+| 받은 그림 | `tools/painted/pieces.json`과 `prompt/`에 하나, `painted/`에 자세를 고르는 파일 하나. [바꾸는 순서](painted-art.md) |
 | 사건 | `world::Event`에 이름. 소리와 번쩍임은 컴파일러가 짚는다 |
 
 ## 안전망

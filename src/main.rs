@@ -12,6 +12,7 @@ mod hook;
 mod input;
 #[cfg(feature = "dev")]
 mod lab;
+mod painted;
 mod player;
 mod route;
 mod save;

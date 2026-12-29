@@ -3,9 +3,10 @@ use crate::{
     art,
     collision::Aabb,
     combat,
-    enemy::{Kind, Phase},
+    enemy::Kind,
     hook::Show,
     interface::{Page, Panel},
+    painted,
     route::{Room, PAD},
     tuning::Tuning,
     world::World,
@@ -164,27 +165,10 @@ fn foes(world: &World, show: &Show, alpha: f32) {
         }
         if matches!(e.kind, Kind::Patrol | Kind::Leaper | Kind::Boss) {
             show.city_foe(&world.line, i, alpha);
+        } else if e.kind == Kind::Flyer {
+            painted::flyer::draw(e, c, world.ticks as f32 + alpha + i as f32 * 11.);
         } else {
-            let x = b.mid();
-            let bot = b.bottom();
-            let glow = if e.phase == Phase::Tell { YELLOW } else { c };
-            draw_triangle(
-                vec2(x, bot - b.h),
-                vec2(b.x - 4., bot),
-                vec2(b.right() + 4., bot),
-                color_u8!(18, 16, 34, 255),
-            );
-            draw_poly(x, b.y + b.h * 0.34, 6, b.w * 0.55, 30., glow);
-            draw_circle(x, b.y + b.h * 0.34, b.w * 0.4, color_u8!(29, 21, 35, 255));
-            for d in [-1., 1.] {
-                draw_triangle(
-                    vec2(x + d * b.w * 0.25, b.y + b.h * 0.32),
-                    vec2(x + d * b.w * 0.53, b.y - 5.),
-                    vec2(x + d * b.w * 0.49, b.y + b.h * 0.41),
-                    glow,
-                );
-            }
-            draw_line(x - 7., b.y + b.h * 0.36, x + 7., b.y + b.h * 0.36, 4., RED);
+            painted::flyer::shape(e, c);
         }
         if e.motion == combat::Motion::Held {
             continue;

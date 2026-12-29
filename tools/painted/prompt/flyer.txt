@@ -1,0 +1,16 @@
+Generate a sprite sheet for a 2D side-view action game: one small flying enemy, the Sail Eye, in five poses.
+
+REFERENCE. The attached picture shows this same enemy twice, wings open on the left and wings folded on the right. Keep that design in every pose: a short brass and navy spyglass barrel with one round red lens at its front, two bat-like sailcloth wings with brass ribs and vermilion hems, two brass clothespins and one vermilion tassel hanging below. The top of the barrel is bare and smooth.
+
+{style}
+{world}
+LAYOUT. Aspect ratio 3:2, as three equal columns and two equal rows. There are exactly five drawings, and the bottom right space stays completely empty. Every drawing faces left, at the same scale, with the barrel the same size and at the centre of its own space. Wide empty margins keep every wing tip well inside its own space.
+
+POSES.
+Top left: gliding, both wings raised high in a V, tassel hanging down, lens calm with a small dark pupil.
+Top middle: the same body, both wings spread level to the sides.
+Top right: the same body, both wings swept down below the barrel, tassel lifted.
+Bottom left: taking aim. The wings are snapped shut into one narrow folded sail straight behind the barrel, the whole body is one long level arrow pointing left, and the lens is wide open with a large, nearly white core.
+Bottom middle: struck. The body is knocked back and tilted nose up, the wings are crumpled and uneven, and the lens is shut and dark.
+
+BACKGROUND. Fully transparent background, saved as a PNG with alpha. Each drawing floats alone with clean, hard edges, and the light stays inside the lens. A clean, wordless sheet with only the five drawings.
