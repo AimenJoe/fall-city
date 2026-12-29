@@ -53,11 +53,13 @@ impl Guide {
         };
     }
 
-    /// 위로 걸어 보기 전까지 높은 곳으로 가는 법을 보인다. 첫 방에서는 다른 안내와 번갈아, 어디서나 헛쏜 바로 뒤에.
+    /// 위로 걸어 보기 전까지 높은 곳으로 가는 법을 보인다. 첫 방에서는 다른 안내와 번갈아,
+    /// 도시의 첫 자리에서는 줄곧, 어디서나 헛쏜 바로 뒤에.
     pub fn high(&self, w: &World) -> bool {
         let turn = w.ticks.checked_sub(100).is_some_and(|t| t % 480 < 240);
         let first = turn || w.ticks >= 100 && self.step(w) == Step::Route;
-        !self.raised && !self.returning && (self.missed > 0 || w.route.room == Room::A && first)
+        let new = w.route.fresh(&w.line) || w.route.room == Room::A && first;
+        !self.raised && !self.returning && (self.missed > 0 || new)
     }
     pub fn step(&self, w: &World) -> Step {
         use Step::*;

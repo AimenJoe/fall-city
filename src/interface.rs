@@ -882,16 +882,6 @@ impl Panel {
                 Some(4),
             );
         }
-        if w.route.fresh(&w.line) {
-            return (
-                self.device(
-                    "위로 갈고리를 걸어 보세요",
-                    "위를 보고 Y를 눌러 갈고리를 걸어 보세요",
-                    "위를 보고 I를 눌러 갈고리를 걸어 보세요",
-                ),
-                Some(4),
-            );
-        }
         if w.route.room == Room::A && w.route.at_gate(w.player.body.mid()) {
             return (Self::goal(w), Some(5));
         }
