@@ -1,6 +1,10 @@
 //! 첫 화면의 장면. 원화를 겹으로 나눠 따로 움직이고, 길잡이가 등 걸이에 매달려 기다린다.
 //! 시작하면 줄을 놓고, 화면이 길잡이를 따라 도시로 떨어진다.
-use super::{circle, cover, line, Panel};
+use super::{
+    cover,
+    paint::{circle, line},
+    Panel,
+};
 use crate::{
     hook::{Play, Show, Stage},
     input::Actions,
@@ -26,6 +30,10 @@ const LAMPS: [(f32, f32, f32); 3] = [(48., 164., 74.), (328., 521., 56.), (1611.
 pub const NAME: Vec2 = vec2(470., 150.);
 /// 제목의 왼쪽 위. 로딩 화면(web/index.html의 #stage)과 같은 자리여야 글자가 움직이지 않는다.
 pub const NAME_AT: Vec2 = vec2(54., 92.);
+/// 제목이 차지하는 자리.
+pub fn place(left: f32) -> Rect {
+    Rect::new(left, NAME_AT.y, NAME.x, NAME.y)
+}
 /// 줄을 놓고 화면이 안개에 덮이기까지.
 pub const FALL: f32 = 0.95;
 /// 길잡이를 그리는 배율. 좁은 화면에서는 목도리가 가장자리에 잘리지 않게 줄인다.

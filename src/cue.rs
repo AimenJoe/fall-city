@@ -2,9 +2,12 @@
 //! 색보다 모양과 밝기, 움직임이 먼저다. 색을 못 가려도, 흑백이어도 둘이 갈린다.
 use crate::{
     collision::Aabb,
+    combat::Move,
     enemy::{Enemy, Kind, Pattern, Phase, Projectile, FLINCH},
     ground::Ground,
+    hook::Rope,
     tuning::{DEFLECT, GLINT},
+    world::World,
 };
 use macroquad::prelude::*;
 use std::f32::consts::TAU;
@@ -26,6 +29,15 @@ pub fn glint(e: &Enemy, me: Aabb, ground: &dyn Ground) -> Option<u8> {
         return None;
     }
     e.due(reach(me), GLINT, ground).map(|due| GLINT - due)
+}
+/// 화면에 띄울 별. 큰 적에게 처음 끌려가는 동안에는 "닿는 순간 공격"을 알리므로, 회피하라는 별은 참는다.
+/// 줄을 탄 공격은 적이 휘둘러도 맞지 않는다. 배운 뒤에는 둘 다 보고 고른다.
+pub fn beckons(w: &World, i: usize) -> Option<u8> {
+    let tow = matches!(w.line.rope, Rope::Stuck { foe: Some(f), .. } if f == i);
+    if tow && !w.fight.knows(Move::Pierce) {
+        return None;
+    }
+    glint(&w.enemies[i], w.player.body, w.route.ground(&w.line.map))
 }
 /// 앞의 공격이 피하는 동안 닿는가. 그림이 검을 앞에 겨눌지 정한다. 몸이 파고드는 만큼 앞까지 본다.
 pub fn nears(e: &Enemy, me: Aabb, face: f32, ground: &dyn Ground) -> bool {
