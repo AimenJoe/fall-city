@@ -30,6 +30,8 @@ const BRASS: Color = color_u8!(250, 200, 104, 255);
 const HOT: Color = color_u8!(255, 214, 120, 255);
 /// 갈고리를 누른 대답이 이어지는 틱.
 const READY: u8 = 8;
+/// 뗀 조준 표시가 옅어지며 남는 틱.
+const LINGER: u8 = 5;
 /// 망치는 검의 그림을 빌려 쓰지만 닿는 거리는 검보다 짧다. 내딛는 만큼을 이만큼 덜어
 /// 머리가 맞는 네모보다 한참 앞서 나가 보이지 않게 한다. 무거운 것을 끌어당겼다 치는 몸짓으로 읽힌다.
 const HEFT: f32 = 14.;
@@ -401,6 +403,8 @@ pub struct Show {
     worn: Option<(Vec2, f32, bool)>,
     /// 갈고리를 누른 뒤 지난 틱.
     ready: u8,
+    /// 마지막으로 보인 조준 표시와, 뗀 뒤 옅어지는 데 남은 틱.
+    trace: (Mark, Vec2, u8),
     /// 매달린 몸이 줄 쪽으로 기운 각도.
     sway: f32,
     sway_was: f32,
@@ -580,6 +584,11 @@ struct Star {
 fn fade(c: Color, a: f32) -> Color {
     Color::new(c.r, c.g, c.b, c.a * a)
 }
+/// 어두운 테를 두른 굵은 금.
+fn rimmed(a: Vec2, b: Vec2, c: Color, k: f32) {
+    draw_line(a.x, a.y, b.x, b.y, 8., fade(INK, k));
+    draw_line(a.x, a.y, b.x, b.y, 4., fade(c, k));
+}
 /// 지금 빠르기로 떨어지면 내려앉을 바닥의 높이와 그때까지의 틱. 화면이 미리 내려다보는 데만 쓴다.
 fn landing(s: &Stage) -> Option<(f32, f32)> {
     let (mut foot, mut v) = (s.hero.at + vec2(BODY.x * 0.5, BODY.y), s.hero.v);
@@ -637,6 +646,7 @@ impl Show {
             wield: Default::default(),
             worn: None,
             ready: READY,
+            trace: (Mark::Empty, Vec2::ZERO, 0),
             sway: 0.,
             sway_was: 0.,
             heft: 0.,
@@ -736,6 +746,7 @@ impl Show {
         self.wield = Default::default();
         (self.sway, self.sway_was) = (0., 0.);
         self.ready = READY;
+        self.trace.2 = 0;
         (self.heft, self.heft_was) = (0., 0.);
         self.fall = None;
         self.held = false;
@@ -1061,6 +1072,12 @@ impl Show {
         self.cheer = self.cheer.saturating_sub(1);
         self.squash *= 0.82;
         self.ready = (self.ready + 1).min(READY);
+        self.trace = if s.sighted() {
+            let aim = s.aim();
+            (aim.mark, aim.at, LINGER)
+        } else {
+            (self.trace.0, self.trace.1, self.trace.2.saturating_sub(1))
+        };
         self.grabbing = self.grabbing.saturating_sub(1);
         self.landing = if s.hero.ground {
             self.landing.saturating_sub(1)
@@ -1421,6 +1438,7 @@ impl Show {
                 loose: s.hanging() || windy,
                 below,
                 mark: (aim.at.y, aim.mark != Mark::Empty),
+                aiming: s.focus.aiming(),
             },
             edges,
             size.y,
@@ -2318,15 +2336,10 @@ impl Show {
             draw_poly(p.x, p.y, 4, 5.5, 0., HOT);
         }
     }
-    /// 누르기 전에 무엇이 걸리는지 보인다. 모양이 저마다 다르다.
+    /// 갈고리를 누르는 동안 무엇이 걸리는지 보인다. 모양이 저마다 다르다.
     pub fn sight(&self, s: &Stage, alpha: f32, (left, size): (Vec2, Vec2)) {
-        // 앞의 줄이 날아가는 동안에도 다음 자리를 겨눌 수 있다.
-        let hidden = match s.rope {
-            Rope::Fly { .. } => !s.focus.aiming(),
-            Rope::Yank { .. } => true,
-            _ => false,
-        };
-        if s.hero.down > 0 || hidden {
+        if !s.sighted() {
+            self.linger(s, alpha);
             return;
         }
         let aim = s.aim();
@@ -2395,64 +2408,23 @@ impl Show {
                 next += 24.;
             }
         }
-        let beat = 0.5 + 0.5 * (self.time as f32 * 0.16).sin();
-        let both = |a: Vec2, b: Vec2, w: f32, c: Color| {
-            draw_line(a.x, a.y, b.x, b.y, w + 4., INK);
-            draw_line(a.x, a.y, b.x, b.y, w, c);
-        };
-        // 새로 겨눈 자리에서 표시가 짧게 조여든다.
-        let wide = self.focus.wide(alpha) + self.nip(alpha);
-        match aim.mark {
-            Mark::Wall => {
-                draw_circle_lines(to.x, to.y, 11. + wide, 7., INK);
-                draw_circle_lines(to.x, to.y, 10. + wide, 3., PALE);
-                draw_circle(to.x, to.y, 3., PALE);
-            }
-            Mark::Crack => {
-                // 뜯어진다: 톱니 고리.
-                for i in 0..8 {
-                    let a = i as f32 * TAU / 8.;
-                    let (u, v) = (Vec2::from_angle(a), Vec2::from_angle(a + TAU / 16.));
-                    let (r, k) = (17. + 4. * beat + wide, 27. + 5. * beat + wide);
-                    both(to + u * r, to + v * k, 4., HOT);
-                    both(to + v * k, to + Vec2::from_angle(a + TAU / 8.) * r, 4., HOT);
-                }
-            }
-            Mark::Crab(i) | Mark::Guard(i) => {
-                let half = s.foes[i].size() * 0.5 + Vec2::splat(11. + 4. * beat + wide);
-                for (x, y) in [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.)] {
-                    let c = to + half * vec2(x, y);
-                    both(c, c - vec2(x * 15., 0.), 4., HOT);
-                    both(c, c - vec2(0., y * 15.), 4., HOT);
-                }
-                // 끌려오는 쪽을 화살표로: 작은 적은 나에게, 큰 적은 내가 간다.
-                if s.hero.holding.is_none() {
-                    let k = if matches!(aim.mark, Mark::Crab(_)) {
-                        -1.
-                    } else {
-                        1.
-                    };
-                    let c = from + n * (far * 0.5 + beat * 10. * k);
-                    let side = vec2(-n.y, n.x) * 9.;
-                    both(c + n * 8. * k, c - n * 5. * k + side, 4., HOT);
-                    both(c + n * 8. * k, c - n * 5. * k - side, 4., HOT);
-                }
-            }
-            Mark::Bell(i) => {
-                // 종틀에 건 종은 규칙의 자리보다 높이 걸린다. 표시는 보이는 종을 두른다.
-                let c = Self::peg(s, &s.bells[i]).0 + vec2(0., kit::BODY);
-                draw_circle_lines(c.x, c.y, 40. + 5. * beat + wide, 4., HOT);
-            }
-            Mark::Empty => {
-                // 빈손이 될 길의 끝. 밝은 하늘에서도 보이게 어두운 테를 두른다.
-                for (w, c) in [(8., INK), (3.6, PALE)] {
-                    for k in [-1., 1.] {
-                        let v = vec2(9.5, 9.5 * k) * (1. + wide * 0.06);
-                        draw_line(to.x - v.x, to.y - v.y, to.x + v.x, to.y + v.y, w, c);
-                    }
-                }
+        if let Mark::Crab(_) | Mark::Guard(_) = aim.mark {
+            // 끌려오는 쪽을 화살표로: 작은 적은 나에게, 큰 적은 내가 간다.
+            if s.hero.holding.is_none() {
+                let k = if matches!(aim.mark, Mark::Crab(_)) {
+                    -1.
+                } else {
+                    1.
+                };
+                let c = from + n * (far * 0.5 + self.beat() * 10. * k);
+                let side = vec2(-n.y, n.x) * 9.;
+                rimmed(c + n * 8. * k, c - n * 5. * k + side, HOT, 1.);
+                rimmed(c + n * 8. * k, c - n * 5. * k - side, HOT, 1.);
             }
         }
+        // 누른 순간과 새로 겨눈 자리에서 표시가 짧게 조여든다.
+        let wide = self.focus.wide(alpha) + self.nip(alpha);
+        self.sign(s, aim.mark, to, wide, 1.);
         let open = s.focus.shown();
         if open > 0. {
             let r = match aim.mark {
@@ -2473,6 +2445,71 @@ impl Show {
             }
             dial::draw(at, r, s.focus.share(alpha), open);
         }
+    }
+    /// 걸릴 자리의 표시. `a`는 짙기.
+    fn sign(&self, s: &Stage, mark: Mark, to: Vec2, wide: f32, a: f32) {
+        let beat = self.beat();
+        let both = |p: Vec2, q: Vec2| rimmed(p, q, HOT, a);
+        match mark {
+            Mark::Wall => {
+                draw_circle_lines(to.x, to.y, 11. + wide, 7., fade(INK, a));
+                draw_circle_lines(to.x, to.y, 10. + wide, 3., fade(PALE, a));
+                draw_circle(to.x, to.y, 3., fade(PALE, a));
+            }
+            Mark::Crack => {
+                // 뜯어진다: 톱니 고리.
+                for i in 0..8 {
+                    let t = i as f32 * TAU / 8.;
+                    let (u, v) = (Vec2::from_angle(t), Vec2::from_angle(t + TAU / 16.));
+                    let (r, k) = (17. + 4. * beat + wide, 27. + 5. * beat + wide);
+                    both(to + u * r, to + v * k);
+                    both(to + v * k, to + Vec2::from_angle(t + TAU / 8.) * r);
+                }
+            }
+            Mark::Crab(i) | Mark::Guard(i) => {
+                let half = s.foes[i].size() * 0.5 + Vec2::splat(11. + 4. * beat + wide);
+                for (x, y) in [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.)] {
+                    let c = to + half * vec2(x, y);
+                    both(c, c - vec2(x * 15., 0.));
+                    both(c, c - vec2(0., y * 15.));
+                }
+            }
+            Mark::Bell(i) => {
+                // 종틀에 건 종은 규칙의 자리보다 높이 걸린다. 표시는 보이는 종을 두른다.
+                let c = Self::peg(s, &s.bells[i]).0 + vec2(0., kit::BODY);
+                draw_circle_lines(c.x, c.y, 40. + 5. * beat + wide, 4., fade(HOT, a));
+            }
+            Mark::Empty => {
+                // 빈손이 될 길의 끝. 밝은 하늘에서도 보이게 어두운 테를 두른다.
+                for (w, c) in [(8., INK), (3.6, PALE)] {
+                    for k in [-1., 1.] {
+                        let v = vec2(9.5, 9.5 * k) * (1. + wide * 0.06);
+                        let (p, q) = (to - v, to + v);
+                        draw_line(p.x, p.y, q.x, q.y, w, fade(c, a));
+                    }
+                }
+            }
+        }
+    }
+    /// 떼거나 거둔 뒤 표시가 뚝 끊기지 않고 옅어진다. 길과 화살표는 날아가는 바늘이 이어받는다.
+    fn linger(&self, s: &Stage, alpha: f32) {
+        let (mark, at, left) = self.trace;
+        // 걸린 적은 곧바로 끌려오거나 쓰러진다. 그 뒤를 표시가 따라다니지 않는다.
+        let foe = |i: usize| s.foes.get(i).filter(|f| f.alive());
+        let to = match mark {
+            Mark::Crab(i) | Mark::Guard(i) => {
+                foe(i).map(|f| mix(f.was, f.at, alpha) + f.size() * 0.5)
+            }
+            _ => Some(at),
+        };
+        let pulled = matches!(s.rope, Rope::Yank { .. });
+        if let Some(to) = to.filter(|_| left > 0 && !pulled && s.hero.down == 0) {
+            let a = (f32::from(left) - alpha) / f32::from(LINGER);
+            self.sign(s, mark, to, 0., a.clamp(0., 1.));
+        }
+    }
+    fn beat(&self) -> f32 {
+        0.5 + 0.5 * (self.time as f32 * 0.16).sin()
     }
     /// 갈고리를 누른 순간 조준점이 벌어졌다 조여든다. 쏘는 것은 뗄 때라, 눌린 것을 먼저 알린다.
     fn nip(&self, alpha: f32) -> f32 {
