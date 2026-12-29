@@ -75,10 +75,9 @@ impl Echo {
     }
 }
 impl Player {
-    /// 기록한 자세로 돌아간다. 속도와 하던 동작은 잇지 않는다.
+    /// 기록한 자리로 돌아간다. 속도와 하던 동작은 잇지 않고, 지금 보던 쪽은 그대로 둔다.
     pub fn resume_pose(&mut self, old: &Pose) {
         self.body = old.body;
-        self.face = old.face;
         self.vx = 0.;
         self.vy = 0.;
         self.grounded = old.grounded;
