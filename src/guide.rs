@@ -85,11 +85,11 @@ impl Guide {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{input::Actions, tuning::Tuning};
+    use crate::{input::Actions, scene::Scene, tuning::Tuning};
     #[test]
     fn follows_actions_without_gating_the_exit() {
         let mut g = Guide::default();
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         assert_eq!(g.step(&w), Step::Move);
         for (a, expected) in [
             (
@@ -129,7 +129,7 @@ mod tests {
     #[test]
     fn combat_and_return_follow_the_world() {
         let mut g = Guide::default();
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         w.route.checkpoint = Room::B;
         w.wake();
         g.observe(&w);

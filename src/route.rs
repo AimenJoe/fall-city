@@ -60,18 +60,126 @@ pub struct Route {
     pub return_tick: u64,
     pub beacon_tick: u64,
 }
-impl Route {
-    pub fn new(s: usize) -> Self {
-        Self {
-            room: match s {
-                6 => Lab,
-                7 => A,
-                8 => Drill,
-                9 => F,
-                _ => Arena,
+/// 방 하나의 내용. 새 방은 `Room`에 이름을 더하고 `Room::spec`에 한 갈래를 채운다.
+pub struct Spec {
+    /// 이기기 전까지 서 있는 적.
+    foes: &'static [(Kind, f32)],
+    /// 아래에서 뚫고 올라서는 발판.
+    ledge: Option<Aabb>,
+    /// 능력을 얻으면 튀어 오르는 바닥이 있다.
+    pad: bool,
+    /// 들어서면 거점이 된다.
+    refuge: bool,
+    /// 위에서부터 먼저 맞는 문으로 나간다.
+    exits: &'static [Exit],
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Side {
+    Left,
+    Right,
+    /// 발판 왼쪽 끝.
+    Upper,
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Need {
+    Nothing,
+    Ability,
+    Shortcut,
+    /// 지름길을 열고 관측등까지 켰다.
+    Beacon,
+}
+struct Exit {
+    side: Side,
+    need: Need,
+    to: Room,
+    /// 다음 방에 서는 자리.
+    at: f32,
+}
+const fn exit(side: Side, need: Need, to: Room, at: f32) -> Exit {
+    Exit { side, need, to, at }
+}
+const WEST: f32 = 80.;
+const EAST: f32 = 850.;
+/// 거점에서 다시 서는 자리.
+const REST: f32 = 140.;
+const HIGH: Aabb = Aabb::new(185., 290., 385., 12.);
+const EMPTY: Spec = Spec {
+    foes: &[],
+    ledge: None,
+    pad: false,
+    refuge: false,
+    exits: &[],
+};
+impl Room {
+    pub const fn spec(self) -> Spec {
+        use Need::*;
+        use Side::*;
+        match self {
+            Arena => EMPTY,
+            Lab => Spec {
+                ledge: Some(HIGH),
+                pad: true,
+                ..EMPTY
             },
-            ability: s == 6,
-            checkpoint: if s == 6 { Lab } else { A },
+            Drill => Spec {
+                ledge: Some(Aabb::new(350., 390., 260., 10.)),
+                ..EMPTY
+            },
+            A => Spec {
+                ledge: Some(HIGH),
+                pad: true,
+                exits: const {
+                    &[
+                        exit(Upper, Shortcut, E, 360.),
+                        exit(Left, Shortcut, D, REST),
+                        exit(Right, Nothing, B, WEST),
+                    ]
+                },
+                ..EMPTY
+            },
+            B => Spec {
+                foes: &[(Kind::Patrol, 460.), (Kind::Leaper, 760.)],
+                refuge: true,
+                exits: const { &[exit(Left, Nothing, A, EAST), exit(Right, Nothing, C, WEST)] },
+                ..EMPTY
+            },
+            C => Spec {
+                foes: &[(Kind::Flyer, 770.)],
+                ledge: Some(Aabb::new(265., 320., 260., 12.)),
+                pad: true,
+                exits: const {
+                    &[
+                        exit(Left, Nothing, B, EAST),
+                        exit(Right, Ability, F, BELFRY_DOOR),
+                    ]
+                },
+                ..EMPTY
+            },
+            F => Spec {
+                exits: const { &[exit(Left, Nothing, C, EAST), exit(Right, Nothing, D, REST)] },
+                ..EMPTY
+            },
+            D => Spec {
+                foes: &[(Kind::Boss, 640.)],
+                ledge: Some(HIGH),
+                pad: true,
+                refuge: true,
+                exits: const { &[exit(Upper, Nothing, A, REST), exit(Left, Nothing, F, EAST)] },
+            },
+            E => Spec {
+                refuge: true,
+                exits: const { &[exit(Left, Beacon, A, REST)] },
+                ..EMPTY
+            },
+        }
+    }
+}
+impl Route {
+    pub fn new(room: Room) -> Self {
+        Self {
+            room,
+            ability: room == Lab,
+            checkpoint: if room == Lab { Lab } else { A },
             ..Self::default()
         }
     }
@@ -86,14 +194,17 @@ impl Route {
         self.room != Arena
     }
     pub fn pad(&self) -> bool {
-        matches!(self.room, Lab | A | C | D)
+        self.room.spec().pad
     }
     pub fn ledge(&self) -> Option<Aabb> {
-        match self.room {
-            A | D | Lab => Some(Aabb::new(185., 290., 385., 12.)),
-            Drill => Some(Aabb::new(350., 390., 260., 10.)),
-            C => Some(Aabb::new(265., 320., 260., 12.)),
-            _ => None,
+        self.room.spec().ledge
+    }
+    fn meets(&self, need: Need) -> bool {
+        match need {
+            Need::Nothing => true,
+            Need::Ability => self.ability,
+            Need::Shortcut => self.shortcut,
+            Need::Beacon => self.shortcut && self.reward,
         }
     }
 }
@@ -139,20 +250,13 @@ impl World {
         self.player.body.x = x;
         self.player.face = if x > 500. { -1. } else { 1. };
         self.player.hp = hp;
-        if r.checkpoint != room && matches!(room, B | D | E) {
+        if r.checkpoint != room && room.spec().refuge {
             r.checkpoint = room;
             self.player.hp = 6;
             r.notice = 90;
         }
         if r.wins & (1 << room as u16) == 0 {
-            let mob: &[(Kind, f32)] = match room {
-                B => &[(Kind::Patrol, 460.), (Kind::Leaper, 760.)],
-                C => &[(Kind::Flyer, 770.)],
-                D => &[(Kind::Boss, 640.)],
-                _ => &[],
-            };
-            self.enemies
-                .extend(mob.iter().map(|&(k, x)| Enemy::new(k, x)));
+            self.enemies = Enemy::squad(room.spec().foes);
         }
         self.line.sync(
             &self.player,
@@ -180,7 +284,7 @@ impl World {
     /// 체크포인트에서 다시 선다. 이어하기도 되살아날 때와 같은 규칙을 쓴다.
     pub fn wake(&mut self) {
         self.player.hp = 6;
-        self.enter(self.route.checkpoint, 140.);
+        self.enter(self.route.checkpoint, REST);
         self.route.notice = 90;
     }
     /// 종탑. 지금의 나와 잔상 누구의 검이든 종을 울린다.
@@ -311,48 +415,51 @@ impl World {
         let left = x <= 22. && a.axis < 0. && r.held == 0.;
         let right = x >= 938. && a.axis > 0. && r.held == 0.;
         let from = r.room;
-        match r.room {
-            D if upper => {
-                r.shortcut = true;
-                r.checkpoint = A;
-                if r.return_tick == 0 {
-                    r.return_tick = self.ticks;
-                }
-                self.events.push(Event::Unlock);
-                self.enter(A, 140.);
-                self.route.notice = 100;
-            }
-            A if upper && r.shortcut => self.enter(E, 360.),
-            A if left && r.shortcut => self.enter(D, 140.),
-            A if right => self.enter(B, 80.),
-            B if left => self.enter(A, 850.),
-            B if right => self.enter(C, 80.),
-            C if left => self.enter(B, 850.),
-            C if right && r.ability => self.enter(F, BELFRY_DOOR),
-            F if left => self.enter(C, 850.),
-            F if right => self.enter(D, 140.),
-            D if left => self.enter(F, 850.),
-            E if left && r.shortcut && r.reward => {
-                r.checkpoint = A;
-                self.enter(A, 140.);
-                self.route.notice = 90;
-            }
-            E if x < 110. && !r.reward => {
-                r.beacon_tick = self.ticks;
-                r.reward = true;
-                self.events.push(Event::Unlock);
-                // 바로 옆이 나가는 문이다. 등을 켜러 온 걸음 그대로 나가지 않게 한다.
-                self.land(steer);
-            }
-            E if right => {
-                self.cleared = true;
-                self.events.push(Event::Win);
-            }
-            _ => {}
-        }
-        if self.route.room != from {
+        // 먼저 켜고 나서야 나갈 수 있다. 문보다 앞서 본다.
+        if from == E && x < 110. && !r.reward {
+            r.beacon_tick = self.ticks;
+            r.reward = true;
+            self.events.push(Event::Unlock);
+            // 바로 옆이 나가는 문이다. 등을 켜러 온 걸음 그대로 나가지 않게 한다.
             self.land(steer);
+            return;
         }
+        if from == E && right {
+            self.cleared = true;
+            self.events.push(Event::Win);
+            return;
+        }
+        let door = from.spec().exits.iter().find(|e| {
+            let at = match e.side {
+                Side::Left => left,
+                Side::Right => right,
+                Side::Upper => upper,
+            };
+            at && r.meets(e.need)
+        });
+        let Some(door) = door else {
+            return;
+        };
+        // 수직로 위의 문은 회랑으로 돌아가는 지름길을 연다.
+        let opens = from == D && door.side == Side::Upper;
+        if opens {
+            r.shortcut = true;
+            if r.return_tick == 0 {
+                r.return_tick = self.ticks;
+            }
+            self.events.push(Event::Unlock);
+        }
+        let home = from == E && door.to == A;
+        if opens || home {
+            r.checkpoint = A;
+        }
+        self.enter(door.to, door.at);
+        if opens {
+            self.route.notice = 100;
+        } else if home {
+            self.route.notice = 90;
+        }
+        self.land(a.axis);
     }
 }
 /// 시험이 종탑을 지나는 길. 문까지 갔다가 돌아와 종을 치고, 잔상으로 문 앞에 돌아간다.
@@ -386,6 +493,7 @@ pub fn cross(w: &mut World, mut seen: impl FnMut(&World)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::Scene;
     fn descend(w: &mut World) {
         drive(w, 1., false, |w| w.route.room == F);
         cross(w, |_| {});
@@ -409,7 +517,7 @@ mod tests {
     #[test]
     fn route_from_inputs_and_optional_reward() {
         for reward in [false, true] {
-            let mut w = World::new(7);
+            let mut w = World::new(Scene::Explore);
             drive(&mut w, -1., false, |w| w.player.body.x == 0.);
             assert_eq!(w.route.room, A);
             drive(&mut w, 1., false, |w| w.route.room == B);
@@ -433,6 +541,29 @@ mod tests {
             assert!(w.route.shortcut);
         }
     }
+    /// 표에 적은 문만 따라가도 모든 방에 닿고, 내리는 자리는 어느 문턱에도 걸리지 않는다.
+    #[test]
+    fn every_door_leads_somewhere_safe() {
+        let mut seen = vec![A];
+        let mut next = 0;
+        while let Some(&room) = seen.get(next) {
+            next += 1;
+            for e in room.spec().exits {
+                let mid = e.at + Player::new().body.w / 2.;
+                assert!((23.0..937.).contains(&mid), "{room:?} -> {:?}", e.to);
+                if !seen.contains(&e.to) {
+                    seen.push(e.to);
+                }
+            }
+            for (kind, x) in room.spec().foes {
+                assert!(
+                    *x > 0. && x + kind.spec().size.0 < 960.,
+                    "{room:?} {kind:?}"
+                );
+            }
+        }
+        assert_eq!(seen.len(), 6, "{seen:?}");
+    }
     /// 왼쪽을 누른 채 방에 내리면 곁의 왼쪽 문은 한 번 뗄 때까지 열리지 않는다.
     #[test]
     fn arriving_with_the_door_held_waits_for_a_release() {
@@ -449,7 +580,7 @@ mod tests {
             }
             assert_eq!(w.player.body.x, 0.);
         };
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         descend(&mut w);
         drive(&mut w, 1., true, |w| w.player.rising);
         drive(&mut w, 0., false, |w| w.player.grounded);
@@ -472,7 +603,7 @@ mod tests {
     }
     #[test]
     fn beacon_can_return_to_the_market_without_erasing_moves() {
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         w.route.ability = true;
         w.route.shortcut = true;
         w.fight.seen = 64;
@@ -502,7 +633,7 @@ mod tests {
         for variable in [false, true] {
             let mut rises = vec![];
             for impact in [1., 8., 18.] {
-                let mut w = World::new(6);
+                let mut w = World::new(Scene::Shaft);
                 w.player.body.x = 360.;
                 w.player.body.y -= impact;
                 w.player.vy = impact;
@@ -529,7 +660,7 @@ mod tests {
     }
     #[test]
     fn top_only_once() {
-        let mut w = World::new(6);
+        let mut w = World::new(Scene::Shaft);
         let t = Tuning::default();
         drive(&mut w, 1., false, |w| w.player.body.x > 330.);
         assert_eq!(w.route.lifts, 0);
@@ -555,7 +686,11 @@ mod tests {
     }
     #[test]
     fn locked_and_ordinary_ground_ignore_lift() {
-        for (s, x) in [(7, 360.), (6, 100.), (0, 360.)] {
+        for (s, x) in [
+            (Scene::Explore, 360.),
+            (Scene::Shaft, 100.),
+            (Scene::Dummy, 360.),
+        ] {
             let mut w = World::new(s);
             w.player.body.x = x;
             for i in 0..60 {
@@ -574,7 +709,7 @@ mod tests {
     }
     #[test]
     fn auto_landing_keeps_attack() {
-        let mut w = World::new(6);
+        let mut w = World::new(Scene::Shaft);
         w.player.body.x = 330.;
         w.player.body.y -= 10.;
         w.player.vy = 2.;
@@ -593,7 +728,7 @@ mod tests {
     }
     #[test]
     fn respawn_keeps_progress_clears_damage_and_inputs() {
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         descend(&mut w);
         w.player.hp = 1;
         assert!(w.player.hurt_by(0.));
@@ -612,12 +747,12 @@ mod tests {
         assert_eq!(w.player.body.x, 140.);
         w.step(Actions::default(), Tuning::default());
         assert_eq!(w.player.attack_age, None);
-        assert!(!World::new(7).route.ability);
+        assert!(!World::new(Scene::Explore).route.ability);
     }
     #[test]
     fn deterministic_route_trace() {
         fn run() -> Vec<(Room, u32, u32, u8)> {
-            let mut w = World::new(7);
+            let mut w = World::new(Scene::Explore);
             (0..850)
                 .map(|i| {
                     w.step(
@@ -648,7 +783,7 @@ mod tests {
             ..Default::default()
         });
         l.push(Actions::default());
-        let mut w = World::new(6);
+        let mut w = World::new(Scene::Shaft);
         w.player.body.x = 365.;
         w.player.body.y -= 1.;
         w.player.vy = 2.;
@@ -662,7 +797,7 @@ mod tests {
     }
     #[test]
     fn upper_link_persists_after_respawn_and_opens_reverse_route() {
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         descend(&mut w);
         drive(&mut w, 1., true, |w| w.player.rising);
         drive(&mut w, 0., false, |w| w.player.grounded);
@@ -740,7 +875,7 @@ mod tests {
             .into_iter()
             .flat_map(|w| [(w, false), (w, true)])
         {
-            let mut w = World::new(9);
+            let mut w = World::new(Scene::EchoGate);
             w.weapon = weapon;
             for i in 0..1200 {
                 let near = w.player.body.x < BELL.right() + 30.;
@@ -765,7 +900,7 @@ mod tests {
             }
             assert!(w.route.rung);
         }
-        let mut w = World::new(9);
+        let mut w = World::new(Scene::EchoGate);
         cross(&mut w, |_| {});
         assert_eq!(w.echo.uses, 0); // 방을 옮겨 새 기록으로 시작했다.
         assert!(w.route.gate);
@@ -774,7 +909,7 @@ mod tests {
     #[test]
     fn belfry_forgives_a_late_echo() {
         let ok = |weapon, from_gate: bool, wait: i32| {
-            let mut w = World::new(9);
+            let mut w = World::new(Scene::EchoGate);
             w.weapon = weapon;
             let mut since = None;
             for i in 0..900 {
@@ -813,7 +948,7 @@ mod tests {
     }
     #[test]
     fn belfry_can_always_be_left_and_retried() {
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         drive(&mut w, 1., false, |w| w.route.room == F);
         drive(&mut w, 1., false, |w| w.player.body.right() == GATE.x);
         drive(&mut w, -1., false, |w| w.route.room == C);

@@ -135,10 +135,10 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::input::Actions;
+    use crate::{input::Actions, scene::Scene};
     #[test]
     fn one_replay_hit_no_heal_or_recursive_copy() {
-        let mut w = World::new(0);
+        let mut w = World::new(Scene::Dummy);
         let t = Tuning::default();
         w.player.body.x = 270.;
         for i in 0..90 {
@@ -172,7 +172,7 @@ mod tests {
     }
     #[test]
     fn room_change_death_and_freeze() {
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         let t = Tuning::default();
         for _ in 0..90 {
             w.step(Actions::default(), t);
@@ -207,7 +207,7 @@ mod tests {
     }
     /// 왼쪽을 보며 기다리다 오른쪽으로 돌아선다. 왼손 엄지를 뗀 터치에서는 스틱이 0으로 온다.
     fn turned_right() -> (World, Tuning) {
-        let (mut w, t) = (World::new(0), Tuning::default());
+        let (mut w, t) = (World::new(Scene::Dummy), Tuning::default());
         w.player.body.x = 400.;
         let lean = |axis| Actions {
             axis,

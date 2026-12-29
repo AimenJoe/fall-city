@@ -4,6 +4,7 @@ use crate::{
     combat::Motion,
     input::{Actions, Latch},
     route::Room,
+    scene::Scene,
     tuning::Tuning,
     world::World,
 };
@@ -17,7 +18,7 @@ struct Live {
 impl Live {
     fn new(scenario: usize) -> Self {
         Self {
-            w: World::new(scenario),
+            w: World::new(Scene::ALL[scenario]),
             latch: Latch::default(),
             acc: 0.,
             left: 0,

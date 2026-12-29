@@ -58,9 +58,8 @@ with sync_playwright() as p:
     press("r");wait("fallCityState.x===140&&fallCityState.grounded")
     press("k");wait("fallCityState.x>190");wait("fallCityState.dash===0")
     print("jump and dash",state())
-    press("Tab");wait("fallCityState.windup===7")
-    press("ArrowUp");assert state()["windup"]==7;press("]");wait("fallCityState.windup===8")
-    print("A/B and immediate tuning",state())
+    press("ArrowUp");assert state()["windup"]==5;press("]");wait("fallCityState.windup===6")
+    print("immediate tuning",state())
     # Inject a standard gamepad snapshot; this exercises browser plugin + action mapping,
     # not the physical device driver.
     press("r");wait("fallCityState.x===140")
@@ -74,8 +73,8 @@ with sync_playwright() as p:
     page.evaluate("padButtons[3]=true");page.wait_for_timeout(250)
     assert page.evaluate("fallCityHook.hooks===0&&fallCityHook.hanging===0")
     page.evaluate("padButtons[3]=false")
-    wait("fallCityHook.hanging===1&&fallCityState.windup===8")
-    press("Tab");wait("fallCityState.windup===5")
+    wait("fallCityHook.hanging===1&&fallCityState.windup===6")
+    press("[");wait("fallCityState.windup===5")
     print("synthetic browser gamepad",state())
     for number,hp in [(2,4),(3,4),(4,3),(5,20),(6,11)]:
         press(str(number));wait(f"fallCityState.scenario==={number-1}&&fallCityState.enemy_hp==={hp}")
