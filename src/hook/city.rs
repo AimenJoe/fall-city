@@ -33,6 +33,7 @@ impl Stage {
         h.ground = p.grounded;
         h.hurt = p.hurt;
         h.holding = None;
+        self.ledge = route.ledge();
         for y in 0..12 {
             self.map.set(
                 Cell(17, y),
@@ -301,6 +302,76 @@ mod tests {
         assert_eq!(w.route.room, crate::route::Room::B);
         assert_eq!(w.line.rope, Rope::Idle);
         assert_eq!(w.line.hero.at.x + 15., w.player.body.mid());
+    }
+    /// 매달리거나 겨누거나 적을 쥔 채 쓰러져도 줄과 적은 그 틱에 놓이고 시간은 제 속도로 간다.
+    #[test]
+    fn a_fall_lets_go_of_everything_at_once() {
+        let aim = |first| Actions {
+            hook: first,
+            hook_held: true,
+            ..Default::default()
+        };
+        for case in 0..3 {
+            let mut w = World::new(Scene::Explore);
+            match case {
+                0 | 1 => {
+                    let up = Actions {
+                        lean: vec2(0.72, -0.69),
+                        ..fire()
+                    };
+                    tick(&mut w, up);
+                    for _ in 0..25 {
+                        tick(&mut w, Default::default());
+                    }
+                    assert!(w.line.hanging());
+                    for i in 0..case * 20 {
+                        tick(&mut w, aim(i == 0));
+                    }
+                    assert_eq!(w.line.focus.aiming(), case == 1);
+                }
+                _ => {
+                    w = World::new(Scene::Patrol);
+                    w.route = crate::route::Route::new(crate::route::Room::B);
+                    w.enemies[0].body.x = w.player.body.x + 130.;
+                    tick(&mut w, fire());
+                    for _ in 0..40 {
+                        if w.enemies[0].motion == Motion::Held {
+                            break;
+                        }
+                        tick(&mut w, Default::default());
+                    }
+                    assert_eq!(w.enemies[0].motion, Motion::Held);
+                }
+            }
+            w.player.hp = 1;
+            w.player.hurt = 0;
+            w.projectiles.push(crate::enemy::Projectile {
+                body: w.player.body,
+                vx: 0.,
+                life: 9,
+                reflected: false,
+            });
+            let stays = w.player.body;
+            while w.player.hp > 0 {
+                tick(&mut w, aim(false));
+            }
+            while w.line.hero.down == 0 {
+                w.heed(&aim(false), 1. / 60., false);
+                tick(&mut w, aim(false));
+            }
+            for left in (1..=crate::tuning::FALL).rev() {
+                assert_eq!((w.line.hero.down, w.player.hp), (left, 0));
+                assert_eq!(w.line.rope, Rope::Idle);
+                assert_eq!(w.line.hero.holding, None);
+                assert!(!w.player.tethered && !w.line.focus.aiming());
+                assert_eq!(w.heed(&aim(false), 1. / 60., false), 1. / 60.);
+                assert!((w.player.body.x - stays.x).abs() < 20.);
+                // 이미 쥔 채로 누르고 있던 손도, 새로 누른 손도 시간을 늦추지 못한다.
+                tick(&mut w, aim(left % 7 == 0));
+            }
+            assert_eq!((w.line.hero.down, w.player.hp, w.route.deaths), (0, 6, 1));
+            assert!(!w.line.focus.aiming());
+        }
     }
     #[test]
     fn a_hook_does_not_bypass_the_belfry_or_outlive_recall() {

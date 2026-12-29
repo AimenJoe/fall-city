@@ -98,6 +98,7 @@ pub fn frame(f: Frame) {
                 col,
             );
         }
+        show.dusk(Rect::new(left, -540., width, 1620.));
         let size = vec2(width, vh);
         if let Some(back) = world.echo.rewind() {
             let wash = 0.2 * (back.progress() * std::f32::consts::PI).sin();
