@@ -905,11 +905,11 @@ impl Panel {
                         crate::enemy::Kind::Patrol | crate::enemy::Kind::Leaper
                     )
             }) {
-                if !learned(Move::Grip) && !learned(Move::Launch) {
-                    return Some(("적 가까이서 아래 + 공격으로 들기", 0));
-                }
                 if !learned(Move::Launch) {
-                    return Some(("위 + 공격으로 적 띄우기", 0));
+                    return Some(("위 + 공격으로 띄우고 바로 점프", 0));
+                }
+                if !learned(Move::Grip) {
+                    return Some(("적 가까이서 아래 + 공격으로 들기", 0));
                 }
                 if !learned(Move::Crash) {
                     return Some(("적을 다른 적 쪽으로 던져 보세요", 0));
@@ -1495,7 +1495,7 @@ impl Panel {
                     );
                     line(vec2(xx - 205., 197.), vec2(xx + 205., 197.), 1., BRASS);
                     for (j, s) in [
-                        "위 + 공격으로 띄운 뒤 점프하고 다시 공격",
+                        "위 + 공격으로 띄우고 따라 뛰어 세 번 베기",
                         "지상에서 아래 + 공격으로 가까운 적 들기",
                         "공격으로 던지기   /   위로 띄우거나 아래로 찍기",
                         "공격이 닿기 직전 정면 공격으로 쳐내기",

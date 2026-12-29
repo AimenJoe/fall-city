@@ -13,13 +13,13 @@
 57 Arena 268.70 432.00 0.00 0.00 hp6 chain1 atA | [1, 0, 0, 0, 0, 0] felt4 0 0 0 | Dummy/Approach/Free/Swipe hp98 310.00 424.00 | 39196
 114 Arena 268.70 432.00 0.00 0.00 hp6 chain1 atA | [2, 0, 0, 0, 0, 0] felt8 0 0 0 | Dummy/Approach/Free/Swipe hp97 310.00 424.00 | 77762
 171 Arena 339.08 334.10 -1.32 -7.00 hp6 chain0 atA | [3, 0, 0, 0, 0, 0] felt12 0 0 0 | Dummy/Approach/Free/Swipe hp96 310.00 424.00 | 126074
-228 Arena 334.24 432.00 0.00 0.00 hp6 chain1 atA | [4, 0, 0, 0, 0, 0] felt16 0 0 0 | Dummy/Approach/Free/Swipe hp95 310.00 424.00 | 169171
-282 Arena 200.04 298.20 2.92 -0.80 hp6 chain0 atA | [6, 0, 0, 0, 0, 0] felt24 0 0 0 | Dummy/Approach/Free/Swipe hp93 310.00 424.00 | 209209
-334 Arena 273.18 432.00 0.00 0.00 hp6 chain2 atA | [9, 0, 0, 0, 0, 0] felt35 0 0 0 | Dummy/Approach/Free/Swipe hp90 310.00 424.00 | 249132
-390 Arena 442.48 356.60 -2.92 4.50 hp6 chain0 atA | [10, 0, 0, 0, 0, 0] felt40 0 0 0 | Dummy/Approach/Free/Swipe hp89 310.00 424.00 | 291258
-444 Arena 359.91 432.00 0.00 0.00 hp6 chain3 atA | [12, 0, 0, 0, 0, 0] felt48 0 0 0 | Dummy/Approach/Free/Swipe hp87 310.00 424.00 | 339428
-500 Arena 359.91 432.00 0.00 0.00 hp6 chain0 atA | [14, 0, 0, 0, 0, 0] felt54 0 0 0 | Dummy/Approach/Free/Swipe hp85 310.00 424.00 | 383466
-552 Arena 359.91 432.00 0.00 0.00 hp6 chain1 atA | [16, 0, 0, 0, 0, 0] felt64 0 0 0 | Dummy/Approach/Free/Swipe hp83 310.00 424.00 | 430980
+228 Arena 334.24 432.00 0.00 0.00 hp6 chain0 atA | [4, 0, 0, 0, 0, 0] felt16 0 0 0 | Dummy/Approach/Free/Swipe hp95 310.00 424.00 | 169171
+282 Arena 229.51 298.20 2.92 -0.80 hp6 chain0 atA | [6, 0, 0, 0, 0, 0] felt24 0 0 0 | Dummy/Approach/Free/Swipe hp93 310.00 424.00 | 208795
+334 Arena 301.38 432.00 0.00 0.00 hp6 chain2 atA | [9, 0, 0, 0, 0, 0] felt35 0 0 0 | Dummy/Approach/Free/Swipe hp90 310.00 424.00 | 250429
+390 Arena 470.68 356.60 -2.92 4.50 hp6 chain0 atA | [10, 0, 0, 0, 0, 0] felt40 0 0 0 | Dummy/Approach/Free/Swipe hp89 310.00 424.00 | 294246
+444 Arena 358.85 432.00 0.00 0.00 hp6 chain3 atA | [12, 0, 0, 0, 0, 0] felt48 0 0 0 | Dummy/Approach/Free/Swipe hp87 310.00 424.00 | 343277
+500 Arena 358.85 432.00 0.00 0.00 hp6 chain0 atA | [14, 0, 0, 0, 0, 0] felt54 0 0 0 | Dummy/Approach/Free/Swipe hp85 310.00 424.00 | 387252
+552 Arena 358.85 432.00 0.00 0.00 hp6 chain1 atA | [16, 0, 0, 0, 0, 0] felt64 0 0 0 | Dummy/Approach/Free/Swipe hp83 310.00 424.00 | 434703
 # scene 0 Hook Sword
 60 Arena 263.90 206.75 0.00 -10.65 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt5 0 0 1 | Dummy/Approach/Free/Swipe hp99 310.00 424.00 | 36045
 120 Arena 762.88 320.34 5.76 -4.02 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt8 0 0 2 | Dummy/Approach/Free/Swipe hp99 310.00 424.00 | 72434
@@ -79,13 +79,13 @@
 60 Arena 315.50 432.00 2.92 0.00 hp6 chain1 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Leaper/Tell/Free/Leap hp4 453.25 438.00 | 39673
 118 Arena 332.62 401.24 0.00 10.00 hp5 chain0 atA | [0, 1, 0, 0, 0, 0] felt0 0 0 0 | Leaper/Recover/Free/Leap hp4 285.25 438.00 | 81806
 171 Arena 263.70 365.82 -4.50 -9.48 hp5 chain0 atA | [2, 1, 0, 0, 0, 0] felt6 192 0 0 | Leaper/Stagger/Free/Leap hp2 75.62 438.00 | 126409
-228 Arena 125.92 432.00 0.00 0.00 hp5 chain0 atA | [4, 1, 0, 1, 0, 0] felt11 192 0 0 | Leaper/Stagger/Free/Leap hp0 75.62 438.00 | 159203
-228 Arena 125.92 432.00 0.00 0.00 hp5 chain0 atA | [4, 1, 0, 1, 0, 0] felt71 192 0 0 | Leaper/Stagger/Free/Leap hp0 75.62 438.00 | 192678
-228 Arena 125.92 432.00 0.00 0.00 hp5 chain0 atA | [4, 1, 0, 1, 0, 0] felt131 192 0 0 | Leaper/Stagger/Free/Leap hp0 75.62 438.00 | 226153
-228 Arena 125.92 432.00 0.00 0.00 hp5 chain0 atA | [4, 1, 0, 1, 0, 0] felt191 192 0 0 | Leaper/Stagger/Free/Leap hp0 75.62 438.00 | 259628
-228 Arena 125.92 432.00 0.00 0.00 hp5 chain0 atA | [4, 1, 0, 1, 0, 0] felt251 192 0 0 | Leaper/Stagger/Free/Leap hp0 75.62 438.00 | 293103
-228 Arena 125.92 432.00 0.00 0.00 hp5 chain0 atA | [4, 1, 0, 1, 0, 0] felt311 192 0 0 | Leaper/Stagger/Free/Leap hp0 75.62 438.00 | 326579
-228 Arena 125.92 432.00 0.00 0.00 hp5 chain0 atA | [4, 1, 0, 1, 0, 0] felt371 192 0 0 | Leaper/Stagger/Free/Leap hp0 75.62 438.00 | 360054
+228 Arena 125.92 432.00 0.00 0.00 hp5 chain0 atA | [4, 1, 0, 0, 0, 0] felt11 194 0 0 | Leaper/Stagger/Air/Leap hp1 75.62 438.00 | 159203
+273 Arena 17.55 348.72 0.00 -8.24 hp5 chain0 atA | [4, 1, 0, 1, 0, 0] felt14 194 0 0 | Leaper/Stagger/Free/Leap hp0 50.87 438.00 | 187132
+273 Arena 17.55 348.72 0.00 -8.24 hp5 chain0 atA | [4, 1, 0, 1, 0, 0] felt14 194 0 0 | Leaper/Stagger/Free/Leap hp0 50.87 438.00 | 209109
+273 Arena 17.55 348.72 0.00 -8.24 hp5 chain0 atA | [4, 1, 0, 1, 0, 0] felt14 194 0 0 | Leaper/Stagger/Free/Leap hp0 50.87 438.00 | 231085
+273 Arena 17.55 348.72 0.00 -8.24 hp5 chain0 atA | [4, 1, 0, 1, 0, 0] felt14 194 0 0 | Leaper/Stagger/Free/Leap hp0 50.87 438.00 | 253061
+273 Arena 17.55 348.72 0.00 -8.24 hp5 chain0 atA | [4, 1, 0, 1, 0, 0] felt14 194 0 0 | Leaper/Stagger/Free/Leap hp0 50.87 438.00 | 275037
+273 Arena 17.55 348.72 0.00 -8.24 hp5 chain0 atA | [4, 1, 0, 1, 0, 0] felt14 194 0 0 | Leaper/Stagger/Free/Leap hp0 50.87 438.00 | 297013
 # scene 2 Hook Sword
 60 Arena 263.90 206.75 0.00 -10.65 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt5 0 0 1 | Leaper/Tell/Free/Leap hp4 436.05 438.00 | 36045
 120 Arena 762.88 320.34 5.76 -4.02 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt8 0 0 2 | Leaper/Attack/Free/Leap hp4 268.05 395.50 | 72434
@@ -244,13 +244,13 @@
 60 A 315.50 432.00 2.92 0.00 hp6 chain1 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 |  | 39673
 120 A 534.74 432.00 2.92 0.00 hp6 chain1 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 |  | 87844
 180 A 852.96 334.10 4.50 -7.00 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 |  | 157473
-240 B 203.60 432.00 2.92 0.00 hp6 chain2 atB | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 376.15 432.00, Leaper/Approach/Free/Swipe hp4 676.15 438.00 | 204609
-293 B 497.30 305.12 2.92 -3.28 hp6 chain0 atB | [2, 0, 0, 0, 0, 0] felt4 384 0 0 | Patrol/Tell/Free/Swipe hp2 575.45 432.00, Leaper/Tell/Free/Leap hp3 603.05 438.00 | 250301
-342 B 578.37 432.00 0.00 0.00 hp6 chain2 atB | [7, 0, 0, 1, 0, 0] felt23 384 0 0 | Patrol/Stagger/Free/Swipe hp0 575.45 432.00, Leaper/Stagger/Free/Leap hp0 603.05 438.00 | 307641
-401 B 893.66 356.60 2.92 4.50 hp6 chain0 atB | [7, 0, 0, 1, 0, 0] felt24 384 0 0 | Patrol/Stagger/Free/Swipe hp0 575.45 432.00, Leaper/Stagger/Free/Leap hp0 603.05 438.00 | 373074
-461 C 239.15 432.00 2.92 0.00 hp6 chain3 atC | [7, 0, 0, 1, 0, 1] felt24 384 0 0 | Flyer/Approach/Free/Swipe hp3 681.80 350.00 | 415967
-521 C 449.76 416.50 2.92 -15.50 hp6 chain0 atC | [7, 0, 0, 1, 1, 1] felt24 384 0 0 | Flyer/Attack/Free/Shot hp3 642.20 350.00 | 458868
-578 C 606.44 359.50 0.00 13.00 hp6 chain0 atC | [8, 0, 0, 1, 1, 1] felt28 384 0 0 | Flyer/Stagger/Free/Shot hp2 642.20 350.00 | 506911
+240 B 203.60 432.00 2.92 0.00 hp6 chain0 atB | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 376.15 432.00, Leaper/Approach/Free/Swipe hp4 676.15 438.00 | 204609
+293 B 506.75 305.12 2.92 -3.28 hp6 chain0 atB | [2, 0, 0, 0, 0, 0] felt4 384 0 0 | Patrol/Tell/Free/Swipe hp2 579.75 432.00, Leaper/Tell/Free/Leap hp3 605.20 438.00 | 250722
+342 B 585.58 432.00 0.00 0.00 hp6 chain2 atB | [7, 0, 0, 1, 0, 0] felt23 384 0 0 | Patrol/Stagger/Free/Swipe hp0 579.75 432.00, Leaper/Stagger/Free/Leap hp0 605.20 438.00 | 308532
+401 B 900.87 356.60 2.92 4.50 hp6 chain0 atB | [7, 0, 0, 1, 0, 0] felt24 384 0 0 | Patrol/Stagger/Free/Swipe hp0 579.75 432.00, Leaper/Stagger/Free/Leap hp0 605.20 438.00 | 374396
+461 C 233.75 432.00 2.92 0.00 hp6 chain3 atC | [7, 0, 0, 1, 0, 1] felt24 384 0 0 | Flyer/Approach/Free/Swipe hp3 676.40 350.00 | 414640
+521 C 444.36 416.50 2.92 -15.50 hp6 chain0 atC | [7, 0, 0, 1, 1, 1] felt24 384 0 0 | Flyer/Attack/Free/Shot hp3 636.80 350.00 | 457217
+578 C 601.04 359.50 0.00 13.00 hp6 chain0 atC | [8, 0, 0, 1, 1, 1] felt28 384 0 0 | Flyer/Stagger/Free/Shot hp2 636.80 350.00 | 504936
 # scene 7 Hook Sword
 60 A 263.90 206.75 0.00 -10.65 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt5 0 0 1 |  | 36045
 120 A 762.88 320.34 5.76 -4.02 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt8 0 0 2 |  | 72434
@@ -376,24 +376,24 @@
 60 A 315.50 432.00 2.92 0.00 hp6 chain1 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 |  | 39673
 120 A 518.99 432.00 2.92 0.00 hp6 chain1 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 |  | 87513
 180 A 837.21 334.10 4.50 -7.00 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 |  | 156198
-240 B 176.60 432.00 2.92 0.00 hp6 chain2 atB | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 389.05 432.00, Leaper/Approach/Free/Swipe hp4 689.05 438.00 | 206657
-300 B 294.05 298.20 0.00 -0.80 hp6 chain0 atB | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Attack/Free/Swipe hp4 335.30 432.00, Leaper/Approach/Free/Swipe hp4 560.05 438.00 | 246154
-354 B 294.05 432.00 0.00 0.00 hp6 chain2 atB | [2, 0, 0, 0, 0, 0] felt8 0 0 0 | Patrol/Stagger/Free/Swipe hp2 335.30 432.00, Leaper/Tell/Free/Leap hp4 474.05 438.00 | 288058
-406 B 521.24 359.10 -2.92 4.00 hp5 chain0 atB | [4, 1, 0, 0, 0, 0] felt16 0 0 0 | Patrol/Stagger/Free/Swipe hp0 335.30 432.00, Leaper/Attack/Free/Leap hp4 306.05 388.50 | 332923
-460 B 363.29 432.00 -2.92 0.00 hp5 chain2 atB | [6, 1, 0, 0, 0, 0] felt24 0 0 0 | Patrol/Stagger/Free/Swipe hp0 335.30 432.00, Leaper/Stagger/Free/Leap hp2 306.05 438.00 | 384629
-513 B 339.34 392.82 2.92 12.20 hp5 chain0 atB | [8, 1, 0, 1, 0, 0] felt28 128 0 0 | Patrol/Stagger/Free/Swipe hp0 335.30 432.00, Leaper/Stagger/Free/Leap hp0 40.05 438.00 | 426096
-573 B 517.99 432.00 2.92 0.00 hp5 chain1 atB | [8, 1, 0, 1, 0, 0] felt28 128 0 0 | Patrol/Stagger/Free/Swipe hp0 335.30 432.00, Leaper/Stagger/Free/Leap hp0 40.05 438.00 | 477743
+240 B 176.60 432.00 2.92 0.00 hp6 chain0 atB | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 389.05 432.00, Leaper/Approach/Free/Swipe hp4 689.05 438.00 | 206657
+293 B 471.88 305.12 2.92 -3.28 hp6 chain0 atB | [2, 0, 0, 0, 0, 0] felt4 384 0 0 | Patrol/Approach/Free/Swipe hp2 575.45 432.00, Leaper/Tell/Free/Leap hp3 607.35 438.00 | 250795
+344 B 566.61 432.00 0.00 0.00 hp6 chain2 atB | [6, 0, 0, 0, 0, 0] felt20 384 0 0 | Patrol/Stagger/Free/Swipe hp0 569.00 432.00, Leaper/Stagger/Free/Leap hp1 607.35 438.00 | 306442
+401 B 858.51 356.60 2.92 4.50 hp6 chain0 atB | [7, 0, 0, 1, 0, 0] felt24 384 0 0 | Patrol/Stagger/Free/Swipe hp0 569.00 432.00, Leaper/Stagger/Free/Leap hp0 607.35 438.00 | 369870
+461 C 205.63 432.00 2.92 0.00 hp6 chain2 atB | [7, 0, 0, 1, 0, 0] felt24 384 0 0 | Flyer/Approach/Free/Swipe hp3 703.40 350.00 | 420657
+521 C 408.36 416.50 2.92 -15.50 hp6 chain0 atC | [7, 0, 0, 1, 1, 1] felt24 384 0 0 | Flyer/Tell/Free/Shot hp3 647.60 350.00 | 461453
+578 C 581.39 359.50 2.92 13.00 hp6 chain0 atC | [8, 0, 0, 1, 1, 1] felt28 384 0 0 | Flyer/Stagger/Free/Shot hp2 647.60 350.00 | 506746
 # room A Fight Hammer
 60 A 315.50 432.00 2.92 0.00 hp6 chain3 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 |  | 39673
 120 A 505.85 432.00 2.92 0.00 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 |  | 87221
 180 A 831.95 334.10 4.50 -7.00 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 |  | 154696
-240 B 188.08 432.00 2.92 0.00 hp6 chain1 atB | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 393.35 432.00, Leaper/Approach/Free/Swipe hp4 693.35 438.00 | 206907
-300 B 302.15 298.20 0.00 -0.80 hp6 chain0 atB | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Attack/Free/Swipe hp4 343.90 432.00, Leaper/Approach/Free/Swipe hp4 564.35 438.00 | 246971
-353 B 378.20 432.00 2.92 0.00 hp6 chain1 atB | [2, 0, 0, 0, 0, 0] felt4 384 0 0 | Patrol/Tell/Free/Swipe hp1 459.15 432.00, Leaper/Tell/Free/Leap hp3 495.55 438.00 | 290482
-403 B 665.90 341.60 5.50 2.50 hp6 chain0 atB | [5, 0, 0, 1, 0, 0] felt12 384 0 0 | Patrol/Stagger/Free/Swipe hp0 459.15 432.00, Leaper/Stagger/Free/Leap hp0 761.55 438.00 | 342618
-463 B 844.25 432.00 2.92 0.00 hp6 chain2 atB | [5, 0, 0, 1, 0, 0] felt12 384 0 0 | Patrol/Stagger/Free/Swipe hp0 459.15 432.00, Leaper/Stagger/Free/Leap hp0 761.55 438.00 | 413280
-523 C 184.03 432.00 2.92 0.00 hp6 chain3 atB | [5, 0, 0, 1, 0, 0] felt12 384 0 0 | Flyer/Approach/Free/Swipe hp3 707.00 350.00 | 465015
-583 C 494.37 432.00 2.92 0.00 hp6 chain2 atC | [5, 0, 0, 1, 0, 1] felt12 384 0 0 | Flyer/Recover/Free/Shot hp3 681.80 350.00 | 514349
+240 B 188.08 432.00 2.92 0.00 hp6 chain0 atB | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 393.35 432.00, Leaper/Approach/Free/Swipe hp4 693.35 438.00 | 206907
+300 B 304.40 298.20 0.00 -0.80 hp6 chain0 atB | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Attack/Free/Swipe hp4 343.90 432.00, Leaper/Approach/Free/Swipe hp4 564.35 438.00 | 247111
+353 B 380.45 432.00 2.92 0.00 hp6 chain1 atB | [2, 0, 0, 0, 0, 0] felt4 384 0 0 | Patrol/Tell/Free/Swipe hp1 461.30 432.00, Leaper/Tell/Free/Leap hp3 497.70 438.00 | 290757
+403 B 668.15 341.60 5.50 2.50 hp6 chain0 atB | [5, 0, 0, 1, 0, 0] felt12 384 0 0 | Patrol/Stagger/Free/Swipe hp0 461.30 432.00, Leaper/Stagger/Free/Leap hp0 763.70 438.00 | 343028
+463 B 846.50 432.00 2.92 0.00 hp6 chain2 atB | [5, 0, 0, 1, 0, 0] felt12 384 0 0 | Patrol/Stagger/Free/Swipe hp0 461.30 432.00, Leaper/Stagger/Free/Leap hp0 763.70 438.00 | 413825
+523 C 184.03 432.00 2.92 0.00 hp6 chain3 atB | [5, 0, 0, 1, 0, 0] felt12 384 0 0 | Flyer/Approach/Free/Swipe hp3 707.00 350.00 | 465614
+583 C 494.37 432.00 2.92 0.00 hp6 chain2 atC | [5, 0, 0, 1, 0, 1] felt12 384 0 0 | Flyer/Recover/Free/Shot hp3 681.80 350.00 | 514948
 # room A Hook Sword
 60 A 263.90 206.75 0.00 -10.65 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt5 0 0 1 |  | 36045
 120 A 762.88 320.34 5.76 -4.02 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt8 0 0 2 |  | 72434
@@ -432,12 +432,12 @@
 117 B 381.04 432.00 0.00 0.00 hp6 chain0 atB | [1, 0, 0, 0, 0, 0] felt4 2 0 0 | Patrol/Stagger/Air/Swipe hp2 367.70 333.00, Leaper/Tell/Free/Leap hp4 560.05 438.00 | 84386
 172 B 381.04 334.10 0.00 -7.00 hp6 chain0 atB | [1, 0, 1, 0, 0, 0] felt4 18 0 0 | Patrol/Tell/Free/Swipe hp2 385.85 432.00, Leaper/Tell/Free/Leap hp4 392.05 438.00 | 132579
 227 B 373.84 432.00 0.00 0.00 hp5 chain0 atB | [2, 1, 1, 0, 0, 0] felt8 18 0 0 | Patrol/Recover/Free/Swipe hp2 385.85 432.00, Leaper/Attack/Free/Leap hp2 376.71 346.00 | 176882
-284 B 507.26 298.20 2.92 -0.80 hp5 chain0 atB | [4, 1, 1, 1, 0, 0] felt16 18 0 0 | Patrol/Stagger/Free/Swipe hp0 385.85 432.00, Leaper/Stagger/Free/Leap hp0 376.04 438.00 | 226059
-344 B 690.64 432.00 2.92 0.00 hp5 chain1 atB | [4, 1, 1, 1, 0, 0] felt16 18 0 0 | Patrol/Stagger/Free/Swipe hp0 385.85 432.00, Leaper/Stagger/Free/Leap hp0 376.04 438.00 | 286203
-404 C 121.70 432.00 2.92 0.00 hp5 chain1 atB | [4, 1, 1, 1, 0, 0] felt16 18 0 0 | Flyer/Approach/Free/Swipe hp3 750.20 350.00 | 349105
-464 C 297.20 432.00 2.92 0.00 hp5 chain3 atB | [4, 1, 1, 1, 0, 0] felt16 18 0 0 | Flyer/Approach/Free/Swipe hp3 642.20 350.00 | 387679
-524 C 490.70 432.00 2.92 0.00 hp5 chain0 atB | [4, 1, 1, 1, 0, 0] felt16 18 0 0 | Flyer/Recover/Free/Shot hp3 638.60 350.00 | 433928
-584 C 600.95 432.00 0.00 0.00 hp5 chain2 atB | [4, 1, 1, 1, 0, 0] felt16 18 0 0 | Flyer/Attack/Free/Shot hp3 638.60 350.00 | 493936
+281 B 373.84 296.62 0.00 -8.50 hp5 chain0 atB | [7, 1, 1, 1, 0, 0] felt24 286 0 0 | Patrol/Stagger/Free/Swipe hp0 407.65 365.50, Leaper/Stagger/Free/Leap hp0 397.84 371.50 | 223427
+337 B 540.79 432.00 2.92 0.00 hp5 chain1 atB | [7, 1, 1, 1, 0, 0] felt24 286 0 0 | Patrol/Stagger/Free/Swipe hp0 407.65 365.50, Leaper/Stagger/Free/Leap hp0 397.84 371.50 | 269237
+397 B 859.01 356.60 2.92 4.50 hp5 chain0 atB | [7, 1, 1, 1, 0, 0] felt24 286 0 0 | Patrol/Stagger/Free/Swipe hp0 407.65 365.50, Leaper/Stagger/Free/Leap hp0 397.84 371.50 | 332591
+457 C 198.65 432.00 2.92 0.00 hp5 chain2 atB | [7, 1, 1, 1, 0, 0] felt24 286 0 0 | Flyer/Approach/Free/Swipe hp3 698.00 350.00 | 380836
+517 C 392.15 416.50 2.92 -15.50 hp5 chain0 atB | [7, 1, 1, 1, 1, 0] felt24 286 0 0 | Flyer/Tell/Free/Shot hp3 640.40 350.00 | 421156
+577 C 575.52 401.50 2.92 14.50 hp5 chain0 atB | [7, 1, 1, 1, 1, 0] felt24 286 0 0 | Flyer/Tell/Free/Shot hp3 640.40 350.00 | 465817
 # room B Hook Sword
 60 B 263.90 206.75 0.00 -10.65 hp6 chain0 atB | [0, 0, 0, 0, 0, 0] felt5 0 0 1 | Patrol/Tell/Free/Swipe hp4 343.90 432.00, Leaper/Approach/Free/Swipe hp4 631.00 438.00 | 36045
 120 B 762.88 320.34 5.76 -4.02 hp6 chain0 atB | [0, 0, 0, 0, 0, 0] felt8 0 0 2 | Patrol/Recover/Free/Swipe hp4 343.90 432.00, Leaper/Tell/Free/Leap hp4 557.90 438.00 | 72434
@@ -464,24 +464,24 @@
 60 C 315.50 432.00 2.92 0.00 hp6 chain1 atC | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Flyer/Approach/Free/Swipe hp3 662.00 350.00 | 39673
 120 C 518.99 211.50 2.92 -5.50 hp6 chain0 atC | [0, 0, 0, 0, 1, 0] felt0 0 0 0 | Flyer/Recover/Free/Shot hp3 658.40 350.00 | 84702
 177 C 622.51 244.50 0.00 3.00 hp6 chain0 atC | [1, 0, 0, 0, 1, 0] felt4 8 0 0 | Flyer/Tell/Free/Shot hp2 658.40 350.00 | 134452
-237 C 622.51 432.00 0.00 0.00 hp6 chain1 atC | [1, 0, 0, 0, 1, 0] felt4 8 0 0 | Flyer/Recover/Free/Shot hp2 658.40 350.00 | 195363
-291 C 631.29 288.30 2.92 -7.50 hp6 chain0 atC | [3, 0, 0, 1, 1, 0] felt12 8 0 0 | Flyer/Stagger/Free/Shot hp0 658.40 350.00 | 256846
-351 C 808.36 432.00 2.92 0.00 hp6 chain0 atC | [3, 0, 0, 1, 1, 0] felt12 8 0 0 | Flyer/Stagger/Free/Shot hp0 658.40 350.00 | 319846
-411 F 391.97 432.00 2.92 0.00 hp6 chain0 atC | [3, 0, 0, 1, 1, 0] felt12 8 0 0 |  | 383281
-471 F 567.47 432.00 2.92 0.00 hp6 chain3 atC | [3, 0, 0, 1, 1, 0] felt12 8 0 0 |  | 438072
-531 F 646.00 432.00 0.00 0.00 hp6 chain0 atC | [3, 0, 0, 1, 1, 0] felt12 8 0 0 |  | 498402
-591 F 646.00 432.00 0.00 0.00 hp6 chain1 atC | [3, 0, 0, 1, 1, 0] felt12 8 0 0 |  | 563082
+237 C 622.51 432.00 0.00 0.00 hp6 chain0 atC | [1, 0, 0, 0, 1, 0] felt4 8 0 0 | Flyer/Recover/Free/Shot hp2 658.40 350.00 | 195363
+294 C 720.31 298.20 -2.92 -0.80 hp6 chain0 atC | [2, 0, 0, 0, 1, 0] felt8 8 0 0 | Flyer/Attack/Free/Shot hp1 658.40 350.00 | 261524
+354 C 683.94 432.00 0.00 0.00 hp6 chain2 atC | [2, 0, 0, 0, 1, 0] felt8 8 0 0 | Flyer/Tell/Free/Shot hp1 658.40 350.00 | 327066
+414 C 514.64 356.60 2.92 4.50 hp6 chain0 atC | [2, 0, 0, 0, 1, 0] felt8 8 0 0 | Flyer/Tell/Free/Shot hp1 658.40 350.00 | 389277
+474 C 619.94 432.00 0.00 0.00 hp6 chain2 atC | [2, 0, 0, 0, 1, 0] felt8 8 0 0 | Flyer/Recover/Free/Shot hp1 658.40 350.00 | 450154
+531 C 684.29 405.86 2.92 13.04 hp6 chain0 atC | [3, 0, 0, 1, 1, 0] felt12 8 0 0 | Flyer/Stagger/Free/Shot hp0 658.40 350.00 | 510176
+591 C 864.51 432.00 2.92 0.00 hp6 chain1 atC | [3, 0, 0, 1, 1, 0] felt12 8 0 0 | Flyer/Stagger/Free/Shot hp0 658.40 350.00 | 582612
 # room C Fight Hammer
 60 C 315.50 432.00 2.92 0.00 hp6 chain3 atC | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Flyer/Approach/Free/Swipe hp3 662.00 350.00 | 39673
 120 C 505.85 211.50 2.92 -5.50 hp6 chain0 atC | [0, 0, 0, 0, 1, 0] felt0 0 0 0 | Flyer/Recover/Free/Shot hp3 658.40 350.00 | 84411
 178 C 705.67 357.32 2.40 -4.00 hp5 chain0 atC | [0, 1, 0, 0, 1, 0] felt0 0 0 0 | Flyer/Attack/Free/Shot hp3 658.40 350.00 | 141041
 238 C 706.77 432.00 0.00 0.00 hp5 chain2 atC | [0, 1, 0, 0, 1, 0] felt0 0 0 0 | Flyer/Tell/Free/Shot hp3 658.40 350.00 | 207659
-295 C 706.77 302.46 0.00 -9.00 hp5 chain0 atC | [1, 1, 0, 0, 1, 0] felt4 8 0 0 | Flyer/Stagger/Free/Shot hp1 658.40 350.00 | 274178
-355 C 706.77 432.00 0.00 0.00 hp5 chain1 atC | [1, 1, 0, 0, 1, 0] felt4 8 0 0 | Flyer/Recover/Free/Shot hp1 658.40 350.00 | 335465
-415 C 876.07 356.60 -2.92 4.50 hp5 chain0 atC | [1, 1, 0, 0, 1, 0] felt4 8 0 0 | Flyer/Tell/Free/Shot hp1 658.40 350.00 | 403606
-475 C 710.25 432.00 0.00 0.00 hp5 chain2 atC | [1, 1, 0, 0, 1, 0] felt4 8 0 0 | Flyer/Tell/Free/Shot hp1 658.40 350.00 | 475978
-530 C 766.05 432.00 2.92 0.00 hp4 chain0 atC | [2, 2, 0, 1, 1, 0] felt8 8 0 0 | Flyer/Stagger/Free/Shot hp0 658.40 350.00 | 542610
-590 F 326.42 432.00 2.92 0.00 hp4 chain1 atC | [2, 2, 0, 1, 1, 0] felt8 8 0 0 |  | 592356
+295 C 706.77 296.62 0.00 -8.50 hp5 chain0 atC | [1, 1, 0, 0, 1, 0] felt4 8 0 0 | Flyer/Stagger/Free/Shot hp1 658.40 350.00 | 274181
+355 C 706.77 432.00 0.00 0.00 hp5 chain1 atC | [1, 1, 0, 0, 1, 0] felt4 8 0 0 | Flyer/Recover/Free/Shot hp1 658.40 350.00 | 335725
+415 C 876.07 356.60 -2.92 4.50 hp5 chain0 atC | [1, 1, 0, 0, 1, 0] felt4 8 0 0 | Flyer/Tell/Free/Shot hp1 658.40 350.00 | 403866
+475 C 710.25 432.00 0.00 0.00 hp5 chain2 atC | [1, 1, 0, 0, 1, 0] felt4 8 0 0 | Flyer/Tell/Free/Shot hp1 658.40 350.00 | 476238
+530 C 766.05 432.00 2.92 0.00 hp4 chain0 atC | [2, 2, 0, 1, 1, 0] felt8 8 0 0 | Flyer/Stagger/Free/Shot hp0 658.40 350.00 | 542869
+590 F 326.42 432.00 2.92 0.00 hp4 chain1 atC | [2, 2, 0, 1, 1, 0] felt8 8 0 0 |  | 592616
 # room C Hook Sword
 60 C 263.90 206.75 0.00 -10.65 hp6 chain0 atC | [0, 0, 0, 0, 0, 0] felt5 0 0 1 | Flyer/Approach/Free/Swipe hp3 662.00 350.00 | 36045
 120 C 762.88 320.34 5.76 -4.02 hp6 chain0 atC | [0, 0, 0, 0, 0, 0] felt8 0 0 2 | Flyer/Tell/Free/Shot hp3 613.40 350.00 | 72434
