@@ -13,7 +13,7 @@ use macroquad::prelude::*;
 /// 원화의 크기. 겹은 모두 이 좌표를 쓴다.
 const ART: Vec2 = vec2(1672., 941.);
 /// 등 걸이의 끝. 길잡이의 줄이 여기 걸린다.
-const PEG: Vec2 = vec2(1556., 122.);
+const PEG: Vec2 = vec2(1548., 122.);
 /// 떠 있는 탑. 원화에서의 자리. tools/menu_art/layers.py의 표와 같다.
 const DRIFT: [Rect; 3] = [
     Rect::new(1480., 172., 122., 168.),
@@ -28,8 +28,10 @@ pub const NAME: Vec2 = vec2(470., 150.);
 pub const NAME_AT: Vec2 = vec2(54., 92.);
 /// 줄을 놓고 화면이 안개에 덮이기까지.
 pub const FALL: f32 = 0.95;
-/// 길잡이를 그리는 배율.
-const SCALE: f32 = 1.4;
+/// 길잡이를 그리는 배율. 좁은 화면에서는 목도리가 가장자리에 잘리지 않게 줄인다.
+fn scale(width: f32) -> f32 {
+    1.24 + 0.2 * ((width - 960.) / 210.).clamp(0., 1.)
+}
 const DEEP: Color = color_u8!(0, 36, 73, 255);
 const MURK: Color = color_u8!(10, 38, 56, 255);
 
@@ -100,7 +102,7 @@ impl Scene {
         while self.stage.ticks < 150 {
             self.tick(play, None, calm);
         }
-        if calm && fall.is_none() {
+        if calm {
             return;
         }
         self.part = (self.part + dt * 60.).min(6.);
@@ -127,6 +129,8 @@ impl Scene {
         };
         a.jump = fall.is_some() && w.line.hanging();
         w.step(a, Tuning::default());
+        // 늘 도시 쪽을 바라본다. 흔들릴 때마다 돌아서면 부산하다.
+        w.player.face = -1.;
         if fall.is_some() {
             // 방의 바닥은 여기서는 없다. 화면이 따라 내려가므로 몸은 그 자리에서 계속 떨어진다.
             w.player.body.y = w.player.body.y.min(300.);
@@ -271,11 +275,12 @@ impl Scene {
         let k = (fall * 1.25).min(1.);
         let k = k * k * (3. - 2. * k);
         let body = vec2(self.stage.player.body.mid(), self.stage.player.body.y + 20.);
-        let hung = peg - self.hold * SCALE;
-        let goal = vec2(panel.width * 0.62, 300. - 90. * fall) - body * SCALE;
+        let scale = scale(panel.width);
+        let hung = peg - self.hold * scale;
+        let goal = vec2(panel.width * 0.62, 300. - 90. * fall) - body * scale;
         let shift = if fall > 0. { hung.lerp(goal, k) } else { hung };
-        let from = (edge - shift) / SCALE;
-        let view = Rect::new(from.x, from.y, size.x / SCALE, size.y / SCALE);
+        let from = (edge - shift) / scale;
+        let view = Rect::new(from.x, from.y, size.x / scale, size.y / scale);
         let mut camera = Camera2D::from_display_rect(view);
         camera.zoom.y *= -1.;
         set_camera(&camera);

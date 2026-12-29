@@ -632,9 +632,10 @@ impl Panel {
             thin(shade, 0.),
         );
         let k = if m.fresh { 1. } else { k };
+        let up = if m.calm { 0. } else { gone };
         self.scene
-            .name(left, gone * 70. + (1. - k) * 14., (1. - gone) * k);
-        self.list(1. - gone, -gone * 40.);
+            .name(left, up * 70. + (1. - k) * 14., (1. - gone) * k);
+        self.list(1. - gone, -up * 40.);
         let a = 1. - gone;
         let hint = self.whisper();
         if !hint.is_empty() {
@@ -709,7 +710,7 @@ impl Panel {
             let heat = if bit {
                 1.
             } else if sunk {
-                0.6
+                0.8
             } else {
                 0.
             };
