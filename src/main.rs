@@ -730,3 +730,6 @@ fn scene(w: &World, t: tuning::Tuning) {
 
 #[cfg(test)]
 mod motion_tests;
+
+#[cfg(test)]
+mod golden;
