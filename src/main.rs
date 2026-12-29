@@ -1,5 +1,6 @@
 mod art;
 mod combat;
+mod district;
 mod guide;
 mod interface;
 use interface::Page;

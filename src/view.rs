@@ -37,7 +37,7 @@ pub fn frame(f: Frame) {
     let mut screen = Camera2D::from_display_rect(view);
     screen.zoom.y *= -1.;
     set_camera(&screen);
-    panel.background(world);
+    panel.background(world, alpha, vh);
     if panel.page != Page::Title {
         let body = world.seen_body(alpha);
         let mut camera = Camera2D::from_display_rect(view);
@@ -326,12 +326,7 @@ fn place(w: &World, t: Tuning, alpha: f32) {
         if label.is_empty() {
             continue;
         }
-        draw_rectangle(x, 382., 65., 98., Color::from_rgba(8, 15, 24, 255));
-        draw_circle(x + 32.5, 382., 32.5, color_u8!(8, 15, 24, 255));
-        draw_circle_lines(x + 32.5, 382., 32., 3., color);
-        for d in [0., 65.] {
-            draw_line(x + d, 382., x + d, 480., 3., color)
-        }
+        art::portal(x, color);
         // Keep wayfinding above the mobile controls, even with large buttons.
         let cx = x + 32.5;
         draw_line(cx, 218., cx, 350., 2., color_u8!(35, 46, 58, 255));
