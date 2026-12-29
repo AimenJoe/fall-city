@@ -2,17 +2,17 @@
 <html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>고리 아래 공방 · 추락하는 도시</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#0a1524;color:#fff1cc;font:16px system-ui}main{max-width:1000px;margin:auto}header,nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px}header{justify-content:space-between}h1{font-size:18px;margin:0}small{color:#dab579}button{font:inherit;font-size:14px;border:1px solid #ab874e;border-radius:6px;background:#152a40;color:inherit;min-height:44px;padding:0 12px;touch-action:manipulation}button[aria-pressed=true]{background:#edcb85;color:#10182c}canvas{width:100%;display:block;max-height:calc(100dvh - 65px);object-fit:contain}p{margin:5px 12px;font-size:14px;line-height:1.6}@media(max-height:500px){header,p{display:none}nav{padding:6px}}
+*{box-sizing:border-box}body{margin:0;background:#0a1524;color:#fff1cc;font:16px system-ui}main{max-width:1000px;margin:auto}header,nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px}header{justify-content:space-between}h1{font-size:18px;margin:0}small{color:#dab579}button{font:inherit;font-size:14px;border:1px solid #ab874e;border-radius:6px;background:#152a40;color:inherit;min-height:44px;padding:0 12px;touch-action:manipulation}button[aria-pressed=true]{background:#edcb85;color:#10182c}canvas{width:100%;display:block;max-height:calc(100dvh - 65px);object-fit:contain}#hint{display:none}p{margin:5px 12px;font-size:14px;line-height:1.6}@media(max-height:500px){header,p{display:none}nav{padding:6px;flex-wrap:nowrap}button{flex:none}#hint{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;flex:1;min-width:0;margin-left:6px;font-size:13px;line-height:1.35}}
 </style>
 <main><header><h1>고리 아래 공방</h1><small>첫 도시 · 소품 동작 시안</small></header>
-<nav><button>회랑</button><button>시장</button><button>종탑</button><button>장비</button><button id="stop">멈춤</button></nav>
+<nav><button>회랑</button><button>시장</button><button>종탑</button><button>장비</button><button id="stop">멈춤</button><small id="hint"></small></nav>
 <canvas width="1688" height="780" aria-label="에셋 동작 비교"></canvas><p id="caption"></p></main>
 <script>
 const canvas=document.querySelector('canvas'),c=canvas.getContext('2d'),buttons=[...document.querySelectorAll('button')],stopButton=document.querySelector('#stop')
-const captions=['회랑  ·  기운 천과 빨랫줄 감개, 문 안에 들어가는 쇠창살','시장  ·  집게의 턱과 훈련 인형의 피격, 발판과 사슬','종탑  ·  고리에 매단 종, 빛나는 마름모와 회전축','장비  ·  위는 게임 크기 추정치, 아래는 3배 확대. 왼쪽부터 창, 망치, 날아오는 탄과 반사탄']
+const captions=['회랑  ·  기운 천과 빨랫줄 감개, 문 안에 들어가는 쇠창살','시장  ·  집게의 턱과 훈련 인형의 피격, 발판과 사슬','종탑  ·  고리에 매단 종, 빛나는 마름모와 회전축','장비  ·  위는 게임 크기 추정치, 아래는 3배 확대. 왼쪽부터 창, 망치, 날아오는 탄, 반사탄, 나침반']
 let scene=0,t=0,last=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,data
 const atlas=new Image(),city=new Image()
-atlas.src='atlas.png';city.src='../sky-district/plates.png'
+atlas.src='atlas.webp';city.src='../sky-district/plates.png'
 function sprite(id,x,y,k=1,a=0,flip=1){
  const {rect:r,pivot:[u,v]}=data.sprites[id]
  c.save();c.translate(x,y);c.rotate(a);c.scale(flip*k/3,k/3)
@@ -64,11 +64,15 @@ function update(){
  buttons.slice(0,4).forEach((b,i)=>b.setAttribute('aria-pressed',String(scene===i)))
  stopButton.textContent=paused?'재생':'멈춤'
  document.querySelector('#caption').textContent=captions[scene]
+ document.querySelector('#hint').textContent='고리 아래 공방 · '+captions[scene].replace(/\s+·\s+/,': ')
  render()
 }
 function loop(now){if(!paused){t+=Math.min((now-last)/1000,.05);render()}last=now;requestAnimationFrame(loop)}
 Promise.all([atlas.decode(),city.decode(),fetch('atlas.json').then(r=>r.json())]).then(([,,d])=>{
  data=d;buttons.forEach((b,i)=>b.onclick=()=>{if(i===4)paused=!paused;else scene=i;update()})
  update();requestAnimationFrame(loop)
+}).catch(()=>{
+ // 파일로 바로 열면 브라우저가 좌표를 읽지 못한다. 까닭 없이 검은 화면으로 두지 않는다.
+ for(const id of ['#caption','#hint'])document.querySelector(id).textContent='그림이나 좌표를 읽지 못했습니다. 파일을 바로 열지 말고, 자료실 README처럼 서버로 열어 주세요.'
 })
 </script></html>

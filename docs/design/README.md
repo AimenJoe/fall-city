@@ -4,9 +4,9 @@
 
 ## 06　고리 아래 공방
 
-[![종과 집게 동작 시안](rigging/review/motion.gif)](rigging/README.md)
+[![종과 집게 동작 시안](rigging/review/motion.webp)](rigging/README.md)
 
-[원화 네 장과 투명 시트](rigging/README.md) · [장비 크기 비교](rigging/review/3.png)
+[원화 네 장과 투명 시트](rigging/README.md) · [장비 크기 비교](rigging/review/3.webp)
 
 ## 05　돛눈 · 비행 적 시안
 

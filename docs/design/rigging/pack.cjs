@@ -8,7 +8,7 @@ const sheets={
 }
 const pieces=[]
 for(const [sheet,rows] of Object.entries(sheets)){
- const file='original/'+sheet+'.png'
+ const file='original/'+sheet+'.webp'
  const bounds=run('convert',[file,'-alpha','extract','-threshold','49%','-crop','512x512','+repage','-format','%@ ','info:']).toString().trim().split(' ')
  if(bounds.length!==6)throw Error(file)
  rows.forEach(([id,width,px,py],i)=>{
@@ -34,7 +34,7 @@ for(const p of pieces.sort((a,b)=>b.H-a.H)){
  args.push('(',file,'-crop',cw+'x'+ch+'+'+cx+'+'+cy,'+repage','-channel','A','-level','12%,100%','+channel','-resize',W+'x'+H+'!',')','-geometry','+'+x+'+'+y,'-composite')
  used.push([x,y,x+W,y+H])
 }
-run('convert',[...args,'-strip','-define','png:exclude-chunks=date,time','PNG32:atlas.png'])
+run('convert',[...args,'-strip','-define','webp:lossless=true','-define','webp:exact=true','atlas.webp'])
 fs.writeFileSync('atlas.json',JSON.stringify({density:3,sprites:data},null,2)+'\n')
 console.log(Object.keys(data).length,Math.max(...used.map(r=>r[3])))
 // 축이 잘려 나가거나 보간 시 이웃한 그림이 번지지 않도록 확인한다.
