@@ -91,3 +91,5 @@
 - 봇은 손맛을 모른다. 실제 폰에서는 아직 아무도 해 보지 않았다.
 
 다시 재기: `cargo test --release shade_bench -- --ignored --nocapture`
+- `hook::city_tests::no_stop_ever_leaves_the_street_slow`는 이 바탕(#56 + 되감기 + 공중 콤보)에서 이 시안 없이도 떨어진다(멈춤 1447, 기준 1500). 되감기 PR에서 볼 일이다.
+- 움직이는 시안을 찍을 때 `link`의 적은 체력 14, `hook`은 12로 올렸다(실제 순찰병은 4). 적 셋과 문지기는 실제 체력이다.

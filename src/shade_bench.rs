@@ -121,7 +121,7 @@ fn link(s: Option<Style>, walk: f32, late: u32, back: u32, then: Then) -> Link {
     for i in 0..call + back + if then == Then::Once { 16 } else { 90 } {
         w.player.hp = 6;
         let again = i >= call + back
-            && (i - call - back) % 14 == 0
+            && (i - call - back).is_multiple_of(14)
             && (then != Then::Once || i == call + back);
         let up = then == Then::Launch;
         live(
@@ -271,8 +271,11 @@ fn boss(s: Option<Style>, seed: u32) -> (u32, u32, bool) {
                 }
             }
         }
-        if s.is_some() && (busy == 0 || a.attack) && ready(&w) {
-            let good = good(&w, s.unwrap(), e.body, crate::shade::MARKS);
+        if let Some(s) = s
+            && (busy == 0 || a.attack)
+            && ready(&w)
+        {
+            let good = good(&w, s, e.body, crate::shade::MARKS);
             if good {
                 a.echo = true;
                 a.attack = false;
