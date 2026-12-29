@@ -11,14 +11,9 @@ Rust는 rust-toolchain.toml에 고정한다. Linux는 libasound2-dev, libudev-de
 ## 네이티브
 Native 워크플로는 release/** push와 수동 실행에서 운영 설정을 빌드한다. Windows zip, macOS universal app zip, Linux tar.gz, Android 테스트 APK와 iOS 미서명 IPA를 별도 Actions 아티팩트로 받고, Release에 붙일 모습 그대로 모은 것을 release-files로 받는다. main에서는 새 버전일 때만 Release 워크플로가 Native를 부른다. 배포용 인증서·스토어 업로드는 사용하지 않는다.
 
-APK는 저장소 시크릿 ANDROID_DEBUG_KEYSTORE_B64의 디버그 키로 서명한다. 시크릿이 없으면 빌드마다 키가 달라져 이전 앱을 지워야 설치된다. 한 번만 만든다.
+APK는 저장소 시크릿 ANDROID_DEBUG_KEYSTORE_B64의 디버그 키로 서명한다. 시크릿이 없으면 빌드마다 키가 달라져 이전 앱을 지워야 설치된다. 한 번만 만들고 바꾸지 않는다. 시크릿은 다시 꺼내 볼 수 없으니 지우지 않는다. 키는 컴퓨터 없이 GitHub의 러너 안에서 만들어 바로 넣었다. 그 워크플로는 PR #101에 있고 다 써서 지웠다.
 
-```sh
-keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-base64 -w0 debug.keystore   # macOS는 base64 -i debug.keystore
-```
-
-나온 한 줄을 Settings → Secrets and variables → Actions에 넣는다. 키 파일은 저장소에 넣지 않고 따로 보관한다.
+릴리스 갈래의 빌드 기록에 나오는 "인증서"가 서명 키의 지문이다. 판이 바뀌어도, 두 앱 사이에도 같아야 한다. PR의 빌드는 그때만 쓰는 키라 매번 다르다.
 
 ## 개발판 APK
 

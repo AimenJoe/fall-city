@@ -8,14 +8,14 @@ dev=${DEV:-dev}
 repo=$GITHUB_REPOSITORY
 title="개발판 (${GITHUB_REF_NAME#release/})"
 
-# 올라가 있는 파일의 커밋. 파일의 이름표 "이름 (커밋)"에 적어 둔다.
+# 다 올라가 있는 파일의 커밋. 파일의 이름표 "이름 (커밋)"에 적어 둔다.
 commit_of() {
-  gh release view "$dev" --json assets --jq ".assets[] | select(.name == \"$1\") | .label" | sed -nE 's/.*\(([0-9a-f]{7,40})\)$/\1/p'
+  gh release view "$dev" --json assets --jq ".assets[] | select(.state == \"uploaded\" and .name == \"$1\") | .label" | sed -nE 's/.*\(([0-9a-f]{7,40})\)$/\1/p'
 }
 # 설명에는 실제로 올라가 있는 파일만 적는다.
 notes() {
   local files
-  files=$(gh release view "$dev" --json assets --jq '.assets[].name' 2>/dev/null || true)
+  files=$(gh release view "$dev" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' 2>/dev/null || true)
   echo "개발 중인 판입니다. 정식판은 [Latest 릴리스](https://github.com/$repo/releases/latest)에 있습니다."
   echo
   if grep -qx fall-city-dev.apk <<<"$files"; then
@@ -38,8 +38,11 @@ notes() {
   echo "정식판과 따로 깔리고 저장도 따로입니다. Android 8 이상, 64비트 ARM 기기에서 됩니다."
 }
 
-# 늦게 끝났거나 다시 돌린 옛 실행이 새 판을 덮지 않는다.
-now=$(commit_of "$(basename "$1")" 2>/dev/null || true)
+# 늦게 끝났거나 다시 돌린 옛 실행이 새 판을 덮지 않는다. 함께 올리는 zip이 아니라 앱의 이름표로 본다.
+for file in "$@"; do
+  if [[ "$file" == *.apk ]]; then apk=$(basename "$file"); fi
+done
+now=$(commit_of "$apk" 2>/dev/null || true)
 if [[ -n "$now" ]] && [[ $(gh api "repos/$repo/compare/$now...$GITHUB_SHA" --jq .status || true) == behind ]]; then
   echo "::notice::이미 더 새로운 판($now)이 올라가 있어 ${GITHUB_SHA:0:7}은 올리지 않는다."
   exit 0
