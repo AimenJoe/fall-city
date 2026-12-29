@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><link rel="icon" href="data:," /><title>추락하는 도시 · 세 가지 얼굴</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #071522;
+      color: #fff5dd;
+      font:
+        16px/1.6 system-ui,
+        sans-serif;
+      word-break: keep-all;
+    }
+    main {
+      max-width: 1080px;
+      margin: auto;
+      padding: 28px 16px;
+    }
+    small {
+      color: #8edccc;
+      letter-spacing: 2px;
+    }
+    h1,
+    h2 {
+      font-family: serif;
+      font-weight: 500;
+      margin: 0.35em 0;
+    }
+    p {
+      color: #b4cad1;
+      margin: 0.5em 0 1.2em;
+    }
+    img {
+      display: block;
+      width: 100%;
+    }
+    button,
+    select {
+      background: #112938;
+      border: 1px solid #456071;
+      color: #fff4de;
+      border-radius: 5px;
+      font: inherit;
+      padding: 9px 12px;
+      cursor: pointer;
+    }
+    button[aria-pressed="true"] {
+      background: #fed188;
+      color: #102536;
+      border-color: #fed188;
+    }
+    section {
+      margin-bottom: 32px;
+    }
+    nav {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 12px 0;
+    }
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+    #grid button {
+      padding: 7px 1px;
+      font-size: clamp(12px, 2.8vw, 17px);
+    }
+    #grid img {
+      max-height: 160px;
+      object-fit: contain;
+      background: #284658;
+      margin-bottom: 6px;
+    }
+    #preview {
+      position: relative;
+      overflow: hidden;
+      background: #06101d;
+      margin: auto;
+    }
+    #lane {
+      position: absolute;
+      overflow: hidden;
+      background: #104059 url("development/sky.png") 68% var(--level) / auto
+        313% no-repeat;
+      width: 100%;
+    }
+    #guy {
+      position: absolute;
+      z-index: 2;
+    }
+    #joy {
+      position: absolute;
+      border: 2px solid #a6e5d7;
+      border-radius: 50%;
+      background: #060f1d80;
+      z-index: 4;
+    }
+    #joy:before {
+      content: "";
+      position: absolute;
+      inset: 32%;
+      border-radius: 50%;
+      border: 1px solid #81e4cc;
+    }
+    #ground {
+      position: absolute;
+      background: #07111e;
+      border-top: 2px solid #d6b372;
+      bottom: 0;
+      width: 100%;
+    }
+    #stats {
+      display: block;
+      color: #fed188;
+      padding-top: 12px;
+    }
+    figure {
+      margin: 0;
+      background: #183249;
+    }
+    summary {
+      cursor: pointer;
+      padding: 12px 0;
+      color: #ffdc9e;
+    }
+    h2 {
+      border-top: 1px solid #315160;
+      padding-top: 16px;
+    }
+    #caption {
+      min-height: 3.2em;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    input {
+      width: 20px;
+      height: 20px;
+      accent-color: #ffd68f;
+    }
+
+    #matrix {
+      display: grid;
+      gap: 3px;
+      background: #071522;
+    }
+    .street {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-evenly;
+      position: relative;
+      isolation: isolate;
+      background-image: url("development/sky.png");
+      background-size: 105% 313%;
+      background-position: center var(--level);
+      aspect-ratio: 4.5;
+      border-bottom: 3px solid #c19151;
+    }
+    .street::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      height: 5%;
+      background: repeating-linear-gradient(
+        105deg,
+        #152738 0 30px,
+        #091b2a 31px 34px
+      );
+      z-index: -1;
+      border-top: 1px solid #ffdf9b;
+    }
+    .street button {
+      position: relative;
+      background: none;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      width: 29%;
+      height: 100%;
+      display: grid;
+      place-items: end center;
+    }
+    .street button[hidden] {
+      display: none;
+    }
+    .street button img {
+      position: absolute;
+      bottom: -8%;
+      height: 94%;
+      width: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 1px 1px #0513215e);
+    }
+    .street button[aria-pressed="true"] {
+      box-shadow:
+        inset 0 0 0 3px #fff4d5,
+        inset 0 0 0 5px #071522;
+    }
+    .street button[aria-pressed="true"]::after {
+      content: "✓";
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      background: #071522;
+      color: #fff4d5;
+      line-height: 1.3;
+      width: 1.4em;
+      border-radius: 50%;
+    }
+    #matrix.monochrome,
+    #preview.monochrome {
+      filter: grayscale(1);
+    }
+    #pick {
+      color: #ffdc9e;
+      display: block;
+      margin-top: 10px;
+    }
+    #portrait {
+      margin-top: 16px;
+    }
+    @media (max-width: 500px) {
+      #poses {
+        gap: 4px;
+      }
+      #poses button {
+        padding: 8px 12px;
+      }
+      .street {
+        aspect-ratio: 3.65;
+        background-size: 125% 313%;
+      }
+    }
+  </style>
+  <main>
+    <small>FALL CITY　 /　 STUDY 02</small>
+    <h1>누구와 첫 도시를 건널까</h1>
+    <p>
+      세 후보의 무기와 동작 조건은 같습니다. 마음에 드는 모습을 골라 아래의 화면
+      비교에서 확인하세요. 선택은 이 페이지에만 적용됩니다.
+    </p>
+
+    <nav id="poses" aria-label="동작 선택"></nav>
+    <p>
+      왼쪽부터 길잡이, 등불지기, 돛 수선공입니다. 마음에 드는 인물과 배경이
+      만나는 칸을 누르세요.
+    </p>
+    <div id="matrix" role="group" aria-label="세 배경과 세 인물의 조합"></div>
+    <output id="pick" aria-live="polite"></output>
+    <nav>
+      <label><input id="mono" type="checkbox" />흑백으로 보기</label>
+      <label><input id="solo" type="checkbox" />고른 인물만 보기</label>
+    </nav>
+    <div id="grid"></div>
+    <p id="caption"></p>
+    <details>
+      <summary>선택한 인물의 일상과 돌진 자세</summary>
+      <img id="portrait" alt="선택한 인물의 원화" />
+    </details>
+    <p>
+      위의 그림은 실루엣 비교용 확대본입니다. 아래에서 실제 회랑의 크기와 스틱
+      위치를 확인하세요.
+    </p>
+    <h2>화면에서 차지하는 크기</h2>
+    <nav>
+      <select aria-label="화면 크기" id="size"></select
+      ><select aria-label="캐릭터 배율" id="zoom">
+        <option value="1">현재 몸 높이 기준</option>
+        <option value="1.15">115% 시안</option>
+        <option value="1.3">130% 시안</option></select
+      ><label><input id="center" type="checkbox" />화면 중앙에 두기</label>
+    </nav>
+    <div id="preview">
+      <div id="lane"></div>
+      <div id="ground"></div>
+      <img alt="후보 캐릭터" id="guy" />
+      <div id="joy"></div>
+    </div>
+    <output id="stats"></output>
+    <p>
+      선택한 배경 위에 첫 회랑의 시작 좌표와 기본 스틱을 재현한 시안입니다.
+      갈고리 연습장의 카메라와 크기는 다릅니다. 몸 판정 28 × 48을 기준으로
+      합니다. 점프 자세는 모양 비교용입니다. 배율은 그림에만 적용되며 화면이
+      좁으면 비교판 전체를 축소합니다.
+    </p>
+    <h2>튜토리얼 PR #10 · v0.1.9</h2>
+    <img id="actual" alt="v0.1.9 첫 회랑 실제 캡처" />
+    <p>
+      PR #10을 같은 해상도로 실행한 Chromium 캡처입니다. 처음 네 크기는 터치,
+      나머지는 키보드로 시작했습니다. 이 캡처는 첫 회랑 기준입니다. 별도의
+      갈고리 실험 구간은 길잡이 임시 그림을 씁니다.
+    </p>
+    <h2>동작별 원화</h2>
+    <p>갈고리 줄과 모자, 손과 집게 사이의 틈이 보이는지 비교해 보세요.</p>
+    <img src="development/hook.png" alt="갈고리 이동" />
+    <img src="development/grip.png" alt="집게 들어 올리기" />
+    <img src="art/00-choices.png" alt="달리기와 올려베기" />
+    <img src="art/00-direction.png" alt="세 후보의 원래 배경" />
+  </main>
+  <script>
+    const figs = [
+        ["art/06-idle.svg", "art/lamp-idle.svg", "art/sail-idle.svg"],
+        ["art/07-run.svg", "art/lamp-run.svg", "art/sail-run.svg"],
+        ["art/08-rise.svg", "art/lamp-rise.svg", "art/sail-rise.svg"],
+      ],
+      dims = [
+        "844x390",
+        "568x320",
+        "812x375",
+        "1024x768",
+        "1280x720",
+        "1280x800",
+        "1920x1080",
+        "2560x1080",
+      ],
+      photos = [
+        "screens/mobile-844x390.png",
+        "screens/mobile-568x320.png",
+        "screens/mobile-812x375.png",
+        "screens/mobile-1024x768.png",
+        "screens/desk-1280x720.png",
+        "screens/desk-1280x800.png",
+        "screens/desk-1920x1080.png",
+        "screens/desk-2560x1080.png",
+      ],
+      el = (id) => document.getElementById(id);
+    const people = ["A 길잡이", "B 등불지기", "C 돛 수선공"];
+    const settings = ["A 강풍의 회랑", "B 빗속의 종탑", "C 아침 시장"];
+    const portraits = ["guide", "lamp", "sail"];
+    let i = 1,
+      j = 0,
+      scene = 0;
+    // The three strips in sky.png have narrow seams between them.
+    const streets = settings.map((name, row) => {
+      const strip = document.createElement("div");
+      strip.className = "street";
+      strip.style.setProperty("--level", ["1%", "50%", "99%"][row]);
+      people.forEach((person, column) => {
+        const cell = document.createElement("button");
+        cell.setAttribute("aria-label", person + " / " + name);
+        const img = new Image();
+        img.alt = "";
+        cell.append(img);
+        cell.onclick = () => {
+          j = column;
+          scene = row;
+          render();
+        };
+        strip.append(cell);
+      });
+      el("matrix").append(strip);
+      return strip;
+    });
+    function buttons(id, words, key) {
+      words.forEach((w, n) => {
+        let b = document.createElement("button");
+        b.textContent = w;
+        b.onclick = () => {
+          if (key) i = n;
+          else j = n;
+          render();
+        };
+        if (!key) b.prepend(new Image());
+        el(id).appendChild(b);
+      });
+    }
+    buttons("poses", ["대기", "달리기", "올려베기"], true);
+    buttons("grid", people, false);
+    dims.forEach((s, n) =>
+      el("size").add(
+        new Option(s.replace("x", " × ") + (n < 4 ? " 터치" : " PC"), n),
+      ),
+    );
+    function render() {
+      el("matrix").classList.toggle("monochrome", el("mono").checked);
+      el("preview").classList.toggle("monochrome", el("mono").checked);
+      el("lane").style.setProperty(
+        "--level",
+        streets[scene].style.getPropertyValue("--level"),
+      );
+      streets.forEach((strip, row) => {
+        Array.from(strip.children).forEach((cell, column) => {
+          cell.hidden = el("solo").checked && column !== j;
+          cell.setAttribute("aria-pressed", row === scene && column === j);
+          cell.firstChild.src = figs[i][column];
+        });
+      });
+      el("pick").textContent =
+        "인물 " +
+        people[j] +
+        "  /  배경 " +
+        settings[scene] +
+        "  /  " +
+        el("poses").children[i].textContent;
+      el("portrait").src = "development/" + portraits[j] + ".png";
+      for (let k = 0; k < 3; k++) {
+        el("poses").children[k].setAttribute("aria-pressed", k == i);
+        let box = el("grid").children[k];
+        box.setAttribute("aria-pressed", k == j);
+        box.firstChild.src = figs[i][k];
+      }
+      el("caption").textContent = [
+        "A　챙은 앞을, 목도리는 뒤를 가리킵니다. 급반전할 때 목도리가 적의 불빛을 가리는지 살펴보세요.",
+        "B　등불과 망토가 몸의 중심을 잡습니다. 가만히 있을 때도 어느 쪽을 보는지 살펴보세요.",
+        "C　접은 모자와 실타래로 수선공의 일이 보입니다. 위로 벨 때 모자와 칼의 간격을 살펴보세요.",
+      ][j];
+      const n = +el("size").value,
+        [w, h] = dims[n].split("x").map(Number),
+        t = n < 4,
+        z = +el("zoom").value,
+        s = Math.min(w / 960, h / 540),
+        y = (h - 540 * s) / 2,
+        base = y + (t ? 396 : 480) * s,
+        x = el("center").checked ? w / 2 : w / 2 - 326 * s;
+      let box = el("preview");
+      box.style.maxWidth = w + "px";
+      box.style.aspectRatio = w + "/" + h;
+      const place = (id, a, b, u, v) =>
+        Object.assign(el(id).style, {
+          left: (a / w) * 100 + "%",
+          top: (b / h) * 100 + "%",
+          width: (u / w) * 100 + "%",
+          height: (v / h) * 100 + "%",
+        });
+      place("lane", 0, y, w, 540 * s);
+      place("ground", 0, base, w, h - base);
+      place("joy", 26 * s, y + 347 * s, 188 * s, 188 * s);
+      el("joy").hidden = !t;
+      el("guy").src = figs[i][j];
+      place("guy", x - 48 * s * z, base - 68 * s * z, 96 * s * z, 80 * s * z);
+      el("stats").textContent =
+        "기준 높이 " +
+        (48 * s * z).toFixed(1) +
+        " px　·　화면 높이의 " +
+        ((4800 * s * z) / h).toFixed(1) +
+        "%　·　" +
+        (t ? "터치" : "키보드");
+      if (el("actual").dataset.index != n) {
+        el("actual").src = photos[n];
+        el("actual").dataset.index = n;
+      }
+    }
+    document
+      .querySelectorAll("select,input")
+      .forEach((e) => (e.onchange = render));
+    render();
+  </script>
+</html>
