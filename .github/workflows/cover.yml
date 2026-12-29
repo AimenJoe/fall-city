@@ -1,0 +1,39 @@
+name: cover
+on: {push: {branches: ['check/cover']}}
+permissions: {contents: read, actions: read}
+jobs:
+  cover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          gh run download 52557003136 -n fall-city-dev -D old && cp old/fall-city-dev.apk old.apk
+          curl -sSfL -o new.apk https://github.com/AimenJoe/fall-city/releases/download/dev/fall-city-dev.apk
+          sha256sum old.apk new.apk; ! cmp -s old.apk new.apk
+      - uses: actions/setup-node@v6
+        with: {node-version: 24}
+      - run: bash tools/android/kvm.sh
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: Galaxy Nexus
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: node tools/check/cover.mjs
+      - if: always()
+        run: |
+          pip install -q --break-system-packages pillow
+          python3 - <<'PY'
+          import base64,glob,io
+          from PIL import Image
+          for f in sorted(glob.glob('shots/*.png')):
+              i=Image.open(f).convert('RGB');i.thumbnail((640,640));b=io.BytesIO();i.save(b,'JPEG',quality=70)
+              t=base64.b64encode(b.getvalue()).decode()
+              print('@@BEGIN',f.split('/')[-1])
+              for k in range(0,len(t),4000): print('@@'+t[k:k+4000])
+              print('@@END')
+          PY
