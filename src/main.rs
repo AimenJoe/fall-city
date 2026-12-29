@@ -16,6 +16,7 @@ mod route;
 mod save;
 mod scene;
 mod sfx;
+mod shade;
 #[cfg(target_arch = "wasm32")]
 mod telemetry;
 mod tuning;

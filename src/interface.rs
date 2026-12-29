@@ -956,6 +956,20 @@ impl Panel {
                 Some(4),
             );
         }
+        // 세 번 맞힌 바로 그때 한 번 알려 준다. 써 보면 더 띄우지 않는다.
+        if w.echo.shade.marks() == crate::shade::MARKS
+            && w.fight.seen & (1 << crate::combat::Move::Shade as u32) == 0
+            && w.echo_hunts()
+        {
+            return (
+                self.device(
+                    "지금 겹친 고리! 잔상이 적을 추격해 다시 공격합니다",
+                    "지금 RT! 잔상이 적을 추격해 다시 공격합니다",
+                    "지금 L! 잔상이 적을 추격해 다시 공격합니다",
+                ),
+                Some(3),
+            );
+        }
         if let Some((tip, key)) = Self::tip(w) {
             return (tip, Some(key));
         }
@@ -1069,7 +1083,7 @@ impl Panel {
                 "회피 중 공격 또는 점프로 연계",
                 "회피 중 공격 또는 점프로 연계",
             ),
-            "잔상은 이전 위치로 돌아가 공격을 반복합니다",
+            "잔상은 이전 위치로 돌아가는 동안 적을 추격해 공격을 반복합니다",
         ]
         .iter()
         .enumerate()
@@ -1202,6 +1216,15 @@ impl Panel {
     fn arrived(w: &World) -> bool {
         w.route.notice > 0 && w.route.room == w.route.checkpoint
     }
+    /// 잔상이 이어 줄 베기의 수. 맞힌 것이 있을 때만 나오고, 채운 것과 빈 것으로 읽힌다.
+    fn marks(w: &World, p: Vec2, gap: f32) {
+        let n = w.echo.shade.marks();
+        for k in 0..if n > 0 { crate::shade::MARKS } else { 0 } {
+            let x = p.x + (k as f32 - 1.) * gap;
+            diamond(x, p.y, 9., INK);
+            diamond(x, p.y, 7., if k < n { WHITE } else { DARKGRAY });
+        }
+    }
     fn hud(&self, w: &World) {
         let width = self.width;
         let x = width * 0.5;
@@ -1252,6 +1275,7 @@ impl Panel {
             crate::combat::Move::Reflect => "되받아치기",
             crate::combat::Move::Bounce => "아래 베기 도약",
             crate::combat::Move::Parry => "쳐내기",
+            crate::combat::Move::Shade => "잔상 추격",
             _ => "",
         };
         let (hint, key) = self.hint(w);
@@ -1282,6 +1306,9 @@ impl Panel {
         let pulse = 0.5 + 0.5 * (w.ticks as f32 * 0.1).sin();
         if w.echo.ready() {
             ring(v, 37., 2., LILAC);
+        }
+        if !self.touch {
+            Self::marks(w, v + vec2(0., 50.), 17.);
         }
         if !self.touch {
             return;
@@ -1331,6 +1358,9 @@ impl Panel {
                     Color::new(0.02, 0.07, 0.12, 0.46)
                 },
             );
+            if act == 3 {
+                Self::marks(w, p + vec2(0., r + 13.), 22.);
+            }
             if show && key == Some(act) {
                 ring(p, r - 2., 2. + pulse * 3., WHITE);
             }
