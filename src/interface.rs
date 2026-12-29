@@ -333,7 +333,7 @@ impl Panel {
                 0..=2 => self.weapon = crate::combat::Weapon::ALL[i],
                 3 if self.parent == Title => {
                     ui.train = true;
-                    self.open(Play)
+                    self.train()
                 }
                 _ => self.open(self.parent),
             },
@@ -718,7 +718,7 @@ impl Panel {
             keys
         }
     }
-    fn goal_line(w: &World) -> &'static str {
+    fn goal(w: &World) -> &'static str {
         use Room::*;
         let r = &w.route;
         match r.room {
@@ -871,7 +871,7 @@ impl Panel {
                 );
             }
             if w.player.body.x <= 300. {
-                return (Self::goal_line(w), Some(0));
+                return (Self::goal(w), Some(0));
             }
         }
         match self.guide.step(w) {
@@ -916,7 +916,7 @@ impl Panel {
                 Some(3),
             ),
             Return => ("마지막 거점에서 다시 시작합니다", None),
-            Route => (Self::goal_line(w), None),
+            Route => (Self::goal(w), None),
         }
     }
     pub fn tilt(&self, a: &Actions) -> Vec2 {
@@ -1027,7 +1027,7 @@ impl Panel {
             ICE,
             false,
         );
-        self.label(Self::goal_line(w), vec2(x, 394.), 24, WHITE, false);
+        self.label(Self::goal(w), vec2(x, 394.), 24, WHITE, false);
     }
     fn caption(&self, hint: &str, x: f32, y: f32) {
         self.pill(hint, vec2(x, y), 22, WHITE);
@@ -1223,17 +1223,6 @@ impl Panel {
 mod tests {
     use super::*;
     #[cfg(feature = "dev")]
-    #[test]
-    fn menu_navigation_follows_columns() {
-        for n in [4, 5] {
-            assert_eq!(menu_step(Title, 0, n, false, false, 1.), n - 1);
-            assert_eq!(menu_step(Title, n - 1, n, false, true, 0.), n - 1);
-            assert_eq!(menu_step(Title, n - 1, n, false, false, -1.), 0);
-        }
-        assert_eq!(menu_step(Lab, 2, 13, false, true, 0.), 5);
-        assert_eq!(menu_step(Lab, 11, 13, false, true, 0.), 12);
-        assert_eq!(menu_step(Lab, 12, 13, false, true, 0.), 0);
-    }
     #[test]
     fn a_held_direction_does_not_swallow_the_other() {
         assert_eq!(pressed([false, true], [true, true]), [true, false]);

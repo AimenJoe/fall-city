@@ -136,18 +136,18 @@ with sync_playwright() as p:
     page.goto(f"http://127.0.0.1:{server.server_port}");wait("document.querySelector('#cover.done')&&fallCityState.menu===1")
     before=saved()
     page.locator("#glcanvas").focus()
-    # Right column, only row, and focus restored when leaving the lab.
+    # The lab is the last row, one step up from the first, and keeps the focus on return.
     def navigate(key):
         # Sample both the press and the neutral state even on a slow GPU.
         for event in (page.keyboard.down, page.keyboard.up):
             event(key)
             page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
-    navigate("ArrowRight");navigate("ArrowDown");navigate("Enter")
+    navigate("ArrowUp");navigate("Enter")
     wait("fallCityState.menu===5")
     navigate("Escape");wait("fallCityState.menu===1")
     navigate("Enter");wait("fallCityState.menu===5")
     navigate("Escape");wait("fallCityState.menu===1")
-    page.mouse.click(335,288)
+    page.mouse.click(150,282)
     def hook(expr):
         page.wait_for_function("() => window.fallCityHook && ("+expr+")",timeout=15000)
     hook("fallCityHook.tick>20&&fallCityHook.ground===1&&fallCityHook.hp===6")
@@ -196,13 +196,13 @@ with sync_playwright() as p:
     page.on("pageerror",lambda e:errors.append(str(e)))
     page.goto(f"http://127.0.0.1:{server.server_port}")
     wait("document.querySelector('#cover.done')&&fallCityState.menu===1&&fallCityState.touch===1")
-    page.mouse.click(335,304);wait("fallCityState.menu===0&&fallCityState.touch===0")
+    page.mouse.click(150,282);wait("fallCityState.menu===0&&fallCityState.touch===0")
     cdp=page.context.new_cdp_session(page)
     def tap(x,y):
         cdp.send("Input.synthesizeTapGesture",{"x":x,"y":y,"gestureSourceType":"touch"})
         page.wait_for_timeout(600)
     tap(888,60);assert state()["menu"]==2 and state()["touch"]==1,state()
-    tap(278,140);assert state()["menu"]==0 and state()["touch"]==1,state()
+    tap(150,130);assert state()["menu"]==0 and state()["touch"]==1,state()
     page.mouse.click(888,60);wait("fallCityState.menu===2&&fallCityState.touch===0")
     print("mouse on a touch laptop",state())
     assert not errors, errors

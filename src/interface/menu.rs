@@ -1,6 +1,9 @@
 //! 메뉴의 뼈대: 화면마다 무엇이 어디에 놓이고, 어떻게 고르고, 어떻게 움직이는가.
 //! 왼쪽의 줄 하나에 칸이 매달려 있고, 고른 칸에는 갈고리가 걸린다. 까닭은 docs/decisions/0012-menus.md.
-use super::{chime::Note, diamond, emblem, line, ring, place_name, Page, Panel, BRASS, ICE, INK, LILAC, PLACES};
+use super::{
+    chime::Note, diamond, emblem, line, place_name, ring, Page, Panel, BRASS, ICE, INK, LILAC,
+    PLACES,
+};
 use crate::{
     hook::{Play as Hook, Show},
     input::{Begin, Ui},
@@ -119,7 +122,7 @@ fn step(rows: &[Rect], i: usize, dx: i32, dy: i32) -> usize {
         return same[(at + dx).rem_euclid(same.len() as i32) as usize];
     }
     let ahead = |r: &Rect| (r.center().y - here.center().y) * dy as f32;
-    let far = |r: &Rect| (r.center().x - here.center().x).abs();
+    let far = |r: &Rect| (r.x - here.x).abs();
     // 가는 쪽에서 가장 가까운 줄. 없으면 반대쪽 끝에서 다시 시작한다.
     let next = (0..rows.len())
         .filter(|&j| ahead(&rows[j]) > 4.)
@@ -137,18 +140,83 @@ fn step(rows: &[Rect], i: usize, dx: i32, dy: i32) -> usize {
         .min_by(|&a, &b| far(&rows[a]).total_cmp(&far(&rows[b])))
         .unwrap_or(i)
 }
+/// 화면마다의 자리. `foot`은 맨 아래에서 옆으로 나란한 드문 칸의 수다.
+/// 가장 작은 폰(높이 375pt)에서도 줄 하나가 41pt, 자주 쓰는 첫 줄은 47pt를 넘는다.
+fn layout(page: Page, n: usize, foot: usize, left: f32, width: f32) -> Vec<Rect> {
+    let cx = width * 0.5;
+    let column = |top: f32, wide: f32, first: f32, pitch: f32, gap: f32| {
+        let tall = n - foot;
+        let y = |i: usize| match i {
+            0 => top,
+            _ => top + first + (i - 1) as f32 * pitch,
+        };
+        let side = 150.;
+        (0..n)
+            .map(|i| match i.checked_sub(tall) {
+                None => Rect::new(left, y(i), wide, if i == 0 { first } else { pitch }),
+                Some(j) => Rect::new(left + j as f32 * side, y(tall) + gap, side, 60.),
+            })
+            .collect()
+    };
+    let abreast = |y: f32, wide: f32, tall: f32| {
+        let span = wide + 20.;
+        let start = cx - span * n as f32 * 0.5 + 10.;
+        (0..n)
+            .map(|i| Rect::new(start + i as f32 * span, y, wide, tall))
+            .collect()
+    };
+    match page {
+        Title => column(248., 330., 68., 60., 8.),
+        Pause => column(96., 330., 68., 60., 18.),
+        Armory => column(96., 330., 62., 62., 0.),
+        Settings => column(104., 560., 66., 66., 0.),
+        Lab => (0..n)
+            .map(|i| {
+                let (x, y) = ((i % 3) as f32, (i / 3) as f32);
+                Rect::new(cx - 312. + x * 208., 112. + y * 74., 200., 62.)
+            })
+            .collect(),
+        Map | Guide => vec![Rect::new(left, 452., 330., 62.)],
+        End => abreast(276., 300., 64.),
+        Confirm => abreast(316., 250., 66.),
+        Play => vec![],
+    }
+}
 impl Panel {
     pub(super) fn choices(&self) -> Vec<&'static str> {
         let dev = cfg!(feature = "dev");
         let mut all: Vec<&'static str> = match self.page {
-            Pause => vec!["계속하기", "지도", "무기와 기술", "조작 안내", "설정", "첫 화면", "처음부터"],
+            Pause => vec![
+                "계속하기",
+                "지도",
+                "무기와 기술",
+                "조작 안내",
+                "설정",
+                "첫 화면",
+                "처음부터",
+            ],
             Title if self.resume.is_some() => vec!["이어하기", "설정", "무기와 연습", "처음부터"],
             Title => vec!["탐험 시작", "설정", "무기와 연습"],
             Armory => vec!["검", "창", "망치"],
-            Settings => vec!["공격과 점프 위치", "터치 버튼 크기", "효과음", "플레이 안내", "돌아가기"],
+            Settings => vec![
+                "공격과 점프 위치",
+                "터치 버튼 크기",
+                "효과음",
+                "플레이 안내",
+                "돌아가기",
+            ],
             Lab => vec![
-                "훈련 인형", "순찰자", "도약수", "감시자", "문지기", "혼합 전투", "탄성 바닥", "탐험", "이동 연습",
-                "종탑", "돌아가기",
+                "훈련 인형",
+                "순찰자",
+                "도약수",
+                "감시자",
+                "문지기",
+                "혼합 전투",
+                "탄성 바닥",
+                "탐험",
+                "이동 연습",
+                "종탑",
+                "돌아가기",
             ],
             Confirm => vec!["취소", "처음부터 시작"],
             Map | Guide => vec!["돌아가기"],
@@ -174,42 +242,20 @@ impl Panel {
         self.width - (self.menu.inset[1] + 26.).max(54.)
     }
     /// 누를 수 있는 자리. 그림과 판정이 같은 네모를 쓴다.
-    /// 가장 작은 폰(높이 375pt)에서도 줄 하나가 41pt, 자주 쓰는 첫 줄은 47pt를 넘는다.
     pub(super) fn rows(&self) -> Vec<Rect> {
-        let n = self.choices().len();
-        let (left, cx) = (self.left(), self.width * 0.5);
-        // 줄 하나에 매달린 세로 칸들과, 맨 아래에서 옆으로 나란한 드문 것들.
-        let column = |top: f32, wide: f32, first: f32, pitch: f32, foot: usize, gap: f32| {
-            let tall = n - foot;
-            (0..n)
-                .map(|i| {
-                    let y = |i: usize| top + if i == 0 { 0. } else { first + (i - 1) as f32 * pitch };
-                    if i < tall {
-                        Rect::new(left, y(i), wide, if i == 0 { first } else { pitch })
-                    } else {
-                        let w = 150.;
-                        Rect::new(left + (i - tall) as f32 * w, y(tall) + gap, w, 60.)
-                    }
-                })
-                .collect()
-        };
         let dev = usize::from(cfg!(feature = "dev"));
-        match self.page {
-            Title => column(248., 330., 68., 60., dev + usize::from(self.resume.is_some()), 8.),
-            Pause => column(96., 330., 68., 60., 2 + dev, 18.),
-            Armory => column(96., 330., 62., 62., 0, 0.),
-            Settings => column(104., 560., 66., 66., 0, 0.),
-            Lab => (0..n)
-                .map(|i| {
-                    let (x, y) = (i % 3, i / 3);
-                    Rect::new(cx - 312. + x as f32 * 208., 112. + y as f32 * 74., 200., 62.)
-                })
-                .collect(),
-            Map | Guide => vec![Rect::new(left, 452., 330., 62.)],
-            End => (0..n).map(|i| Rect::new(cx - 310. + i as f32 * 320., 276., 300., 64.)).collect(),
-            Confirm => (0..n).map(|i| Rect::new(cx - 260. + i as f32 * 270., 316., 250., 66.)).collect(),
-            Play => vec![],
-        }
+        let foot = match self.page {
+            Title => dev + usize::from(self.resume.is_some()),
+            Pause => 2 + dev,
+            _ => 0,
+        };
+        layout(
+            self.page,
+            self.choices().len(),
+            foot,
+            self.left(),
+            self.width,
+        )
     }
     /// 첫 화면의 장면 위에 떠 있는가. 거기서 연 설정과 무기도 그렇다.
     pub fn at_title(&self) -> bool {
@@ -227,7 +273,11 @@ impl Panel {
         m.age = 0.;
         m.press = None;
         m.bite = None;
-        m.shut = if self.page == Play && from == Pause { SHUT } else { 0. };
+        m.shut = if self.page == Play && from == Pause {
+            SHUT
+        } else {
+            0.
+        };
         if self.page == Title && !matches!(from, Settings | Lab | Confirm | Armory | Title) {
             self.scene.reset();
         }
@@ -235,11 +285,13 @@ impl Panel {
             m.notes.push(Note::Halt);
         }
         // 갈고리는 새 화면의 칸에서 시작한다. 앞 화면의 자리에서 날아오지 않는다.
-        self.menu.rail = self.goal();
+        self.menu.rail = self.mark();
         self.menu.speed = Vec2::ZERO;
     }
-    fn goal(&self) -> Vec2 {
-        self.rows().get(self.focus).map_or(Vec2::ZERO, |r| vec2(r.x, r.center().y))
+    fn mark(&self) -> Vec2 {
+        self.rows()
+            .get(self.focus)
+            .map_or(Vec2::ZERO, |r| vec2(r.x, r.center().y))
     }
     /// 고른 칸을 문다. 값만 바꾸는 칸은 그 자리에서 바뀐다.
     pub(super) fn choose(&mut self, i: usize, ui: &mut Ui) {
@@ -283,6 +335,11 @@ impl Panel {
         self.open(Play);
         self.menu.clear = CLEAR;
         self.menu.fresh = false;
+    }
+    /// 연습은 떨어지지 않고 안개만 걷고 연다.
+    pub(super) fn train(&mut self) {
+        self.open(Play);
+        self.menu.clear = CLEAR;
     }
     /// 떨어지는 중이면 새 누름은 모두 건너뛰기다.
     pub(super) fn skip(&mut self, ui: &mut Ui) -> bool {
@@ -388,7 +445,7 @@ impl Panel {
                 self.land(how, ui);
             }
         }
-        let goal = self.goal();
+        let goal = self.mark();
         let m = &mut self.menu;
         if m.calm || m.rail == Vec2::ZERO {
             m.rail = goal;
@@ -476,7 +533,11 @@ impl Panel {
     fn dim(&self, k: f32) {
         let (w, h) = (self.width, 1400.);
         let mid = self.left() + 300.;
-        let (a, b, c) = (thin(NIGHT, 0.93 * k), thin(NIGHT, 0.82 * k), thin(NIGHT, 0.34 * k));
+        let (a, b, c) = (
+            thin(NIGHT, 0.93 * k),
+            thin(NIGHT, 0.82 * k),
+            thin(NIGHT, 0.34 * k),
+        );
         across(Rect::new(-20., -400., mid + 20., h), a, b);
         across(Rect::new(mid, -400., 260., h), b, c);
         across(Rect::new(mid + 260., -400., w - mid - 240., h), c, c);
@@ -515,11 +576,21 @@ impl Panel {
         };
         if matches!(self.page, Confirm | End) {
             let y = if self.page == Confirm { 150. } else { 74. };
-            self.label(title, vec2(self.width * 0.5, y + slide * 0.5), 40, thin(CREAM, k), true);
+            self.label(
+                title,
+                vec2(self.width * 0.5, y + slide * 0.5),
+                40,
+                thin(CREAM, k),
+                true,
+            );
         } else {
             let wide = self.say(title, vec2(left + slide, 58.), 38, thin(CREAM, k), true);
             let x = left + wide + 22. + slide;
-            across(Rect::new(x, 58., 190., 1.6), thin(BRASS, 0.8 * k), thin(BRASS, 0.));
+            across(
+                Rect::new(x, 58., 190., 1.6),
+                thin(BRASS, 0.8 * k),
+                thin(BRASS, 0.),
+            );
             diamond(x, 58.8, 4., thin(BRASS, k));
         }
         match self.page {
@@ -535,7 +606,13 @@ impl Panel {
         self.list(k, slide);
         if self.practice && !matches!(self.page, Lab | Settings | Confirm | Armory) {
             let x = self.right() - 120.;
-            self.label("연습 중에는 저장하지 않습니다", vec2(x, 30.), 18, LILAC, false);
+            self.label(
+                "연습 중에는 저장하지 않습니다",
+                vec2(x, 30.),
+                18,
+                LILAC,
+                false,
+            );
         }
     }
     /// 첫 화면. 제목은 로딩 화면에서부터 그 자리에 있던 것이라 처음에는 움직이지 않는다.
@@ -544,20 +621,45 @@ impl Panel {
         let gone = m.fall.map_or(0., |f| ease(f.1 / 0.22));
         let left = self.left();
         let shade = thin(NIGHT, 0.84 * (1. - gone));
-        across(Rect::new(-20., -400., left + 260., 1400.), shade, thin(shade, 0.72));
-        across(Rect::new(left + 240., -400., 420., 1400.), thin(shade, 0.72), thin(shade, 0.));
+        across(
+            Rect::new(-20., -400., left + 260., 1400.),
+            shade,
+            thin(shade, 0.72),
+        );
+        across(
+            Rect::new(left + 240., -400., 420., 1400.),
+            thin(shade, 0.72),
+            thin(shade, 0.),
+        );
         let k = if m.fresh { 1. } else { k };
-        self.scene.name(left, gone * 70. + (1. - k) * 14., (1. - gone) * k);
+        self.scene
+            .name(left, gone * 70. + (1. - k) * 14., (1. - gone) * k);
         self.list(1. - gone, -gone * 40.);
         let a = 1. - gone;
         let hint = self.whisper();
         if !hint.is_empty() {
             let low = self.rows().iter().map(|r| r.bottom()).fold(0., f32::max);
-            self.say(hint, vec2(left + 34., (low + 18.).min(522.)), 18, thin(PALE, 0.86 * a), false);
+            self.say(
+                hint,
+                vec2(left + 34., (low + 18.).min(522.)),
+                18,
+                thin(PALE, 0.86 * a),
+                false,
+            );
         }
-        let build = if cfg!(feature = "dev") { "0.1.9   DEV" } else { "0.1.9" };
+        let build = if cfg!(feature = "dev") {
+            "0.1.9   DEV"
+        } else {
+            "0.1.9"
+        };
         let wide = self.measure(build, 18, false).width;
-        self.say(build, vec2(self.right() - wide, 520.), 18, thin(PALE, 0.8 * a), false);
+        self.say(
+            build,
+            vec2(self.right() - wide, 520.),
+            18,
+            thin(PALE, 0.8 * a),
+            false,
+        );
     }
     /// 고른 칸을 설명하는 한 줄.
     fn whisper(&self) -> &'static str {
@@ -589,14 +691,28 @@ impl Panel {
         for (i, name) in names.iter().enumerate() {
             let r = rows[i];
             // 켜고 처음에는 위에서부터 하나씩 걸린다.
-            let late = if m.fresh && self.page == Title { 0.25 + i as f32 * 0.07 } else { i as f32 * 0.018 };
-            let own = if m.calm { 1. } else { ease((m.age - late) / 0.22) };
+            let late = if m.fresh && self.page == Title {
+                0.25 + i as f32 * 0.07
+            } else {
+                i as f32 * 0.018
+            };
+            let own = if m.calm {
+                1.
+            } else {
+                ease((m.age - late) / 0.22)
+            };
             let a = k * own;
             let r = r.offset(vec2(slide + (own - 1.) * 18., 0.));
             let on = i == self.focus;
             let sunk = m.press.is_some_and(|(_, j, on)| j == i && on);
             let bit = m.bite.is_some_and(|(j, _)| j == i);
-            let heat = if bit { 1. } else if sunk { 0.6 } else { 0. };
+            let heat = if bit {
+                1.
+            } else if sunk {
+                0.6
+            } else {
+                0.
+            };
             let danger = name.starts_with("처음부터");
             if plates {
                 self.plate(r, name, (on, heat, danger), a);
@@ -617,14 +733,32 @@ impl Panel {
         if on {
             let c = mix(TEAL, color_u8!(66, 170, 176, 255), heat);
             let band = Rect::new(r.x + 8., r.y + 5., r.w - 8., r.h - 10.);
-            across(band, thin(c, 0.95 * a), thin(c, if foot { 0.5 * a } else { 0. }));
+            across(
+                band,
+                thin(c, 0.95 * a),
+                thin(c, if foot { 0.5 * a } else { 0. }),
+            );
             for y in [band.y, band.bottom() - 2.] {
-                across(Rect::new(band.x, y, band.w, 2.), thin(BRASS, a), thin(BRASS, 0.));
+                across(
+                    Rect::new(band.x, y, band.w, 2.),
+                    thin(BRASS, a),
+                    thin(BRASS, 0.),
+                );
             }
         } else if foot && r.x > self.left() + 40. {
-            across(Rect::new(r.x + 10., r.y + 14., 1.6, r.h - 28.), thin(PALE, 0.35 * a), thin(PALE, 0.35 * a));
+            across(
+                Rect::new(r.x + 10., r.y + 14., 1.6, r.h - 28.),
+                thin(PALE, 0.35 * a),
+                thin(PALE, 0.35 * a),
+            );
         }
-        let size = if first { 32 } else if foot { 21 } else { 25 };
+        let size = if first {
+            32
+        } else if foot {
+            21
+        } else {
+            25
+        };
         let ink = match (on, danger) {
             (true, _) => mix(CREAM, WHITE, heat),
             (_, true) => EMBER,
@@ -636,7 +770,13 @@ impl Panel {
         match (self.page, i) {
             (Title, 0) => {
                 if let Some(room) = self.resume {
-                    self.say(place_name(room), vec2(x + wide + 18., mid + 4.), 20, thin(BRASS, a), false);
+                    self.say(
+                        place_name(room),
+                        vec2(x + wide + 18., mid + 4.),
+                        20,
+                        thin(BRASS, a),
+                        false,
+                    );
                 }
             }
             (Armory, 0..=2) if i == self.weapon as usize => {
@@ -644,10 +784,30 @@ impl Panel {
                 diamond(at.x - 14., at.y, 7., thin(BRASS, a));
                 self.say("장착", at, 20, thin(BRASS, a), false);
             }
-            (Settings, 0) => self.toggle(["기본", "전환"], usize::from(self.swapped), vec2(r.right() - 220., mid), a),
-            (Settings, 1) => self.toggle(["보통", "크게"], usize::from(self.large), vec2(r.right() - 220., mid), a),
-            (Settings, 2) => self.toggle(["끔", "켬"], usize::from(!self.quiet), vec2(r.right() - 220., mid), a),
-            (Settings, 3) => self.toggle(["끔", "켬"], usize::from(!self.hide_tips), vec2(r.right() - 220., mid), a),
+            (Settings, 0) => self.toggle(
+                ["기본", "전환"],
+                usize::from(self.swapped),
+                vec2(r.right() - 220., mid),
+                a,
+            ),
+            (Settings, 1) => self.toggle(
+                ["보통", "크게"],
+                usize::from(self.large),
+                vec2(r.right() - 220., mid),
+                a,
+            ),
+            (Settings, 2) => self.toggle(
+                ["끔", "켬"],
+                usize::from(!self.quiet),
+                vec2(r.right() - 220., mid),
+                a,
+            ),
+            (Settings, 3) => self.toggle(
+                ["끔", "켬"],
+                usize::from(!self.hide_tips),
+                vec2(r.right() - 220., mid),
+                a,
+            ),
             _ => {}
         }
     }
@@ -657,7 +817,13 @@ impl Panel {
         for (i, s) in names.into_iter().enumerate() {
             let r = Rect::new(at.x + i as f32 * W, at.y - 18., W, 36.);
             let on = i == pick;
-            draw_rectangle(r.x, r.y, r.w, r.h, thin(if on { BRASS } else { NIGHT }, if on { a } else { 0.7 * a }));
+            draw_rectangle(
+                r.x,
+                r.y,
+                r.w,
+                r.h,
+                thin(if on { BRASS } else { NIGHT }, if on { a } else { 0.7 * a }),
+            );
             if on {
                 self.ink(s, r.center(), 19, thin(NIGHT, a));
             } else {
@@ -672,24 +838,61 @@ impl Panel {
     /// 네모난 단추. 묻는 창과 연습실에서 쓴다.
     fn plate(&self, r: Rect, name: &str, (on, heat, danger): (bool, f32, bool), a: f32) {
         let r = r.offset(vec2(0., heat * 2.));
-        let c = if on { mix(TEAL, color_u8!(66, 170, 176, 255), heat) } else { INK };
+        let c = if on {
+            mix(TEAL, color_u8!(66, 170, 176, 255), heat)
+        } else {
+            INK
+        };
         draw_rectangle(r.x, r.y, r.w, r.h, thin(c, if on { 0.96 * a } else { a }));
-        let edge = if on { BRASS } else if danger { EMBER } else { PALE };
-        draw_rectangle_lines(r.x, r.y, r.w, r.h, if on { 5. } else { 2. }, thin(edge, if on { a } else { 0.55 * a }));
+        let edge = if on {
+            BRASS
+        } else if danger {
+            EMBER
+        } else {
+            PALE
+        };
+        draw_rectangle_lines(
+            r.x,
+            r.y,
+            r.w,
+            r.h,
+            if on { 5. } else { 2. },
+            thin(edge, if on { a } else { 0.55 * a }),
+        );
         if on {
             for x in [r.x, r.right()] {
                 diamond(x, r.center().y, 9., thin(NIGHT, a));
                 diamond(x, r.center().y, 6., thin(BRASS, a));
             }
         }
-        let ink = if on { CREAM } else if danger { EMBER } else { PALE };
-        self.label(name, r.center(), if self.page == Lab { 22 } else { 25 }, thin(ink, a), true);
+        let ink = if on {
+            CREAM
+        } else if danger {
+            EMBER
+        } else {
+            PALE
+        };
+        self.label(
+            name,
+            r.center(),
+            if self.page == Lab { 22 } else { 25 },
+            thin(ink, a),
+            true,
+        );
     }
     /// 고른 칸에 걸린 갈고리. 누르면 안으로 문다.
     fn claw(&self, at: Vec2, a: f32) {
         let m = &self.menu;
-        let bite = if m.bite.is_some() || m.press.is_some_and(|p| p.2) { 5. } else { 0. };
-        let breath = if m.calm { 0. } else { (m.clock * 3.2).sin() * 1.2 };
+        let bite = if m.bite.is_some() || m.press.is_some_and(|p| p.2) {
+            5.
+        } else {
+            0.
+        };
+        let breath = if m.calm {
+            0.
+        } else {
+            (m.clock * 3.2).sin() * 1.2
+        };
         let at = at + vec2(bite + breath, 0.);
         // 탐험의 갈고리 버튼과 같은 꼴: 줄에 낀 고리와 앞을 향한 바늘.
         for (grow, c) in [(4.5, thin(NIGHT, a)), (0., thin(BRASS, a))] {
@@ -710,7 +913,7 @@ impl Panel {
         let (place, goal) = if self.practice {
             ("연습실", "")
         } else {
-            (place_name(w.route.room), Self::goal_line(w))
+            (place_name(w.route.room), Self::goal(w))
         };
         let wide = self.measure(place, 27, true).width;
         self.say(place, vec2(right - wide, 58.), 27, thin(CREAM, k), true);
@@ -718,7 +921,11 @@ impl Panel {
             return;
         }
         let wide = self.measure(goal, 20, false).width;
-        across(Rect::new(right - wide - 90., 79., wide + 90., 34.), thin(NIGHT, 0.), thin(NIGHT, 0.8 * k));
+        across(
+            Rect::new(right - wide - 90., 79., wide + 90., 34.),
+            thin(NIGHT, 0.),
+            thin(NIGHT, 0.8 * k),
+        );
         self.say(goal, vec2(right - wide - 12., 96.), 20, thin(ICE, k), false);
         diamond(right - wide - 28., 96., 5., thin(ICE, k));
     }
@@ -732,7 +939,12 @@ impl Panel {
         draw_rectangle(r.x, r.y, r.w, r.h, thin(NIGHT, 0.75 * k));
         draw_rectangle_lines(r.x, r.y, r.w, r.h, 3., thin(PALE, 0.6 * k));
         let s = S;
-        let at = |p: Vec2| vec2(r.right() - (self.width - p.x) * s, r.bottom() - (540. - p.y) * s);
+        let at = |p: Vec2| {
+            vec2(
+                r.right() - (self.width - p.x) * s,
+                r.bottom() - (540. - p.y) * s,
+            )
+        };
         for i in 0..self.keys() {
             let (p, radius) = self.key(i);
             let act = self.action(i);
@@ -743,19 +955,36 @@ impl Panel {
             let name = ["공격", "점프", "회피", "잔상", "줄"][act];
             self.label(name, p, 18, thin(c, k), false);
         }
-        self.label("터치 버튼", vec2(r.center().x, r.bottom() + 20.), 18, thin(PALE, k), false);
+        self.label(
+            "터치 버튼",
+            vec2(r.center().x, r.bottom() + 20.),
+            18,
+            thin(PALE, k),
+            false,
+        );
     }
     fn lesson(&self, k: f32) {
         let x = self.left() + 392.;
-        let pick = if self.focus < 3 { self.focus } else { self.weapon as usize };
+        let pick = if self.focus < 3 {
+            self.focus
+        } else {
+            self.weapon as usize
+        };
         let (name, text) = [
             ("검   /   빠른 연계", "빠르게 베고 점프로 추격하세요"),
             ("창   /   긴 사거리", "먼저 찔러 적과 거리를 유지하세요"),
-            ("망치   /   강한 타격", "두 배 피해를 주고 일반 적을 날립니다"),
+            (
+                "망치   /   강한 타격",
+                "두 배 피해를 주고 일반 적을 날립니다",
+            ),
         ][pick];
         self.say(name, vec2(x, 124.), 28, thin(BRASS, k), true);
         self.say(text, vec2(x, 160.), 20, thin(WHITE, k), false);
-        across(Rect::new(x, 184., 420., 1.6), thin(BRASS, 0.8 * k), thin(BRASS, 0.));
+        across(
+            Rect::new(x, 184., 420., 1.6),
+            thin(BRASS, 0.8 * k),
+            thin(BRASS, 0.),
+        );
         for (j, s) in [
             "위 + 공격으로 띄운 뒤 점프하고 다시 공격",
             "지상에서 아래 + 공격으로 가까운 적 들기",
@@ -780,11 +1009,23 @@ impl Panel {
         let x = self.left() + 8.;
         let wide = ((self.right() - x) * 0.5).min(440.);
         let entries = [
-            (usize::MAX, "이동", self.device("왼쪽 원을 밀기", "왼쪽 스틱", "A / D 또는 방향키")),
-            (1, "높은 점프", self.device("위쪽 화살표 길게", "A 길게", "Space 길게")),
+            (
+                usize::MAX,
+                "이동",
+                self.device("왼쪽 원을 밀기", "왼쪽 스틱", "A / D 또는 방향키"),
+            ),
+            (
+                1,
+                "높은 점프",
+                self.device("위쪽 화살표 길게", "A 길게", "Space 길게"),
+            ),
             (0, "공격", self.device("검", "X", "J")),
             (2, "회피", self.device("겹친 꺾쇠", "B", "K")),
-            (4, "갈고리", self.device("고리와 화살표", "Y", "I / 오른쪽 마우스")),
+            (
+                4,
+                "갈고리",
+                self.device("고리와 화살표", "Y", "I / 오른쪽 마우스"),
+            ),
             (3, "잔상", self.device("겹친 고리", "RT", "L")),
         ];
         for (i, (act, name, how)) in entries.into_iter().enumerate() {
@@ -794,8 +1035,18 @@ impl Panel {
             draw_circle_lines(p.x, p.y, 23., 2., thin(BRASS, 0.8 * k));
             if act == usize::MAX {
                 for d in [-1., 1.] {
-                    line(p + vec2(d * 15., 0.), p + vec2(d * 8., -6.), 3., thin(WHITE, k));
-                    line(p + vec2(d * 15., 0.), p + vec2(d * 8., 6.), 3., thin(WHITE, k));
+                    line(
+                        p + vec2(d * 15., 0.),
+                        p + vec2(d * 8., -6.),
+                        3.,
+                        thin(WHITE, k),
+                    );
+                    line(
+                        p + vec2(d * 15., 0.),
+                        p + vec2(d * 8., 6.),
+                        3.,
+                        thin(WHITE, k),
+                    );
                 }
                 diamond(p.x, p.y, 4., thin(ICE, k));
             } else {
@@ -804,7 +1055,11 @@ impl Panel {
             self.say(name, at + vec2(62., -11.), 22, thin(CREAM, k), true);
             self.say(how, at + vec2(62., 14.), 19, thin(ICE, k), false);
         }
-        across(Rect::new(x, 282., wide * 1.8, 1.6), thin(BRASS, 0.8 * k), thin(BRASS, 0.));
+        across(
+            Rect::new(x, 282., wide * 1.8, 1.6),
+            thin(BRASS, 0.8 * k),
+            thin(BRASS, 0.),
+        );
         for (i, s) in [
             "위 + 공격   /   공중에서 아래 + 공격",
             "갈고리 누른 채 방향 정하고 떼기 / 회피로 취소",
@@ -828,7 +1083,9 @@ impl Panel {
     fn small(&self, act: usize, at: Vec2, c: Color) {
         let gl = unsafe { get_internal_gl() }.quad_gl;
         let s = 0.62;
-        gl.push_model_matrix(Mat4::from_translation(at.extend(0.)) * Mat4::from_scale(vec3(s, s, 1.)));
+        gl.push_model_matrix(
+            Mat4::from_translation(at.extend(0.)) * Mat4::from_scale(vec3(s, s, 1.)),
+        );
         emblem(act, Vec2::ZERO, c);
         gl.pop_model_matrix();
     }
@@ -846,7 +1103,13 @@ impl Panel {
             thin(if practice { WHITE } else { EMBER }, k),
             false,
         );
-        self.label("조작과 소리 설정은 유지됩니다", vec2(x, 258.), 20, thin(ICE, k), false);
+        self.label(
+            "조작과 소리 설정은 유지됩니다",
+            vec2(x, 258.),
+            20,
+            thin(ICE, k),
+            false,
+        );
     }
     fn results(&self, w: &World) {
         let x = self.width * 0.5;
@@ -882,13 +1145,25 @@ impl Panel {
         }
         self.label("이번에 해 본 기술", vec2(x, 392.), 20, BRASS, true);
         for (j, n) in [
-            "띄우기", "공중 추격", "재도약", "쳐내기", "반사", "들기", "던지기", "충돌", "벽 타격", "찍기",
+            "띄우기",
+            "공중 추격",
+            "재도약",
+            "쳐내기",
+            "반사",
+            "들기",
+            "던지기",
+            "충돌",
+            "벽 타격",
+            "찍기",
         ]
         .iter()
         .enumerate()
         {
             let done = w.fight.seen & (1 << (j + 1)) != 0;
-            let p = vec2(x - 260. + (j % 5) as f32 * 130., 432. + (j / 5) as f32 * 38.);
+            let p = vec2(
+                x - 260. + (j % 5) as f32 * 130.,
+                432. + (j / 5) as f32 * 38.,
+            );
             let c = if done { ICE } else { GRAY };
             let half = self.measure(n, 20, false).width * 0.5;
             // 해 본 것은 색뿐 아니라 찬 마름모로도 알린다.
@@ -898,5 +1173,82 @@ impl Panel {
             }
             self.label(n, p, 20, c, false);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const PAGES: [(Page, usize, usize); 14] = [
+        (Title, 3, 0),
+        (Title, 4, 1),
+        (Title, 5, 2),
+        (Pause, 7, 2),
+        (Pause, 8, 3),
+        (Armory, 4, 0),
+        (Armory, 5, 0),
+        (Settings, 5, 0),
+        (Lab, 11, 0),
+        (Map, 1, 0),
+        (Guide, 1, 0),
+        (Confirm, 2, 0),
+        (End, 2, 0),
+        (Play, 0, 0),
+    ];
+    #[test]
+    fn every_row_is_big_enough_for_a_thumb_and_touches_no_other() {
+        // 16:9, 19.5:9, 21:9. 노치가 없을 때와 왼쪽을 가릴 때.
+        for (width, left) in [(960., 54.), (1170., 54.), (1170., 108.), (1260., 120.)] {
+            for (page, n, foot) in PAGES {
+                let rows = layout(page, n, foot, left, width);
+                assert_eq!(rows.len(), n, "{page:?}");
+                for (i, r) in rows.iter().enumerate() {
+                    assert!(r.x >= left.min(width * 0.5 - 330.), "{page:?} {i}");
+                    assert!(
+                        r.right() <= width - 54. && r.bottom() <= 516.,
+                        "{page:?} {i} {r:?}"
+                    );
+                    // 폰 높이 375pt에서 41pt.
+                    assert!(
+                        r.h * 375. / 540. >= 41. && r.w >= 150.,
+                        "{page:?} {i} {r:?}"
+                    );
+                    for q in &rows[i + 1..] {
+                        let hit = r.intersect(*q).is_some_and(|c| c.w > 0.5 && c.h > 0.5);
+                        assert!(!hit, "{page:?} {i} {r:?} {q:?}");
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn starting_over_keeps_away_from_the_rows_used_most() {
+        let rows = layout(Pause, 7, 2, 54., 960.);
+        // 계속하기에서 가장 멀고, 바로 위 칸과도 틈이 있다.
+        assert!(rows[6].y - rows[4].bottom() >= 18.);
+        assert!(rows[6].x >= rows[5].right());
+    }
+    #[test]
+    fn steps_follow_what_is_on_the_screen() {
+        let pause = layout(Pause, 8, 3, 54., 960.);
+        assert_eq!(step(&pause, 0, 0, 1), 1);
+        // 끝에서 돌면 맨 아래 왼쪽부터.
+        assert_eq!(step(&pause, 0, 0, -1), 5);
+        assert_eq!(step(&pause, 4, 0, 1), 5);
+        assert_eq!(step(&pause, 5, 1, 0), 6);
+        assert_eq!(step(&pause, 7, 1, 0), 5);
+        assert_eq!(step(&pause, 7, 0, -1), 4);
+        assert_eq!(step(&pause, 7, 0, 1), 0);
+        // 옆에 아무것도 없으면 그 자리.
+        assert_eq!(step(&pause, 2, 1, 0), 2);
+        let lab = layout(Lab, 11, 0, 54., 960.);
+        assert_eq!(step(&lab, 2, 0, 1), 5);
+        assert_eq!(step(&lab, 8, 0, 1), 10);
+        assert_eq!(step(&lab, 10, 0, 1), 1);
+        assert_eq!(step(&lab, 5, 1, 0), 3);
+        let ask = layout(Confirm, 2, 0, 54., 960.);
+        assert_eq!(step(&ask, 0, 1, 0), 1);
+        assert_eq!(step(&ask, 0, 0, 1), 0);
+        assert_eq!(step(&[], 0, 0, 1), 0);
     }
 }

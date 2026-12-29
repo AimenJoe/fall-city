@@ -52,7 +52,8 @@ fn make(note: Note) -> Vec<u8> {
         }),
         Note::Fall => wav(1.15, |t, k| {
             // 놓는 순간의 딸깍, 먼 종 하나, 점점 거세지는 바람.
-            let bell = ring(t, 392., 2.6) * 0.3 + ring(t, 470., 3.6) * 0.16 + ring(t, 784., 5.) * 0.14;
+            let bell =
+                ring(t, 392., 2.6) * 0.3 + ring(t, 470., 3.6) * 0.16 + ring(t, 784., 5.) * 0.14;
             let snap = n.soft(0.6) * (-t * 70.).exp() * 0.5;
             let wind = n.soft(0.05 + 0.3 * k) * (k * PI).sin().powi(2) * (0.5 + k) * 0.9;
             bell + snap + wind

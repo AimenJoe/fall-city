@@ -118,7 +118,11 @@ impl Scene {
             hook_held: (4..8).contains(&n),
             hook: n == 4,
             lean: if n < 9 { vec2(0., -1.) } else { Vec2::ZERO },
-            axis: if n > 60 && fall.is_none() { sway * 0.16 } else { 0. },
+            axis: if n > 60 && fall.is_none() {
+                sway * 0.16
+            } else {
+                0.
+            },
             ..Default::default()
         };
         a.jump = fall.is_some() && w.line.hanging();
@@ -227,7 +231,11 @@ impl Scene {
             let n = i as f32 * 1.9;
             let flame = 0.8 + 0.12 * (t * 3.1 + n).sin() + 0.08 * (t * 7.7 + n * 3.).sin();
             for (grow, a) in [(2.2, 0.26), (0.9, 0.5)] {
-                blob(p, Vec2::splat(r * k * 2. * grow), Color::new(1., 0.72, 0.36, a * flame));
+                blob(
+                    p,
+                    Vec2::splat(r * k * 2. * grow),
+                    Color::new(1., 0.72, 0.36, a * flame),
+                );
             }
         }
         self.hero(panel, show, at(PEG, close), fall);
@@ -241,7 +249,12 @@ impl Scene {
             circle(vec2(x, y), depth * 1.5, Color::new(1., 0.84, 0.56, glow));
             if drop > 0.05 {
                 let tail = vec2(x, y + 210. * drop * depth);
-                line(vec2(x, y), tail, depth * 1.6, Color::new(1., 0.9, 0.74, 0.4 * drop));
+                line(
+                    vec2(x, y),
+                    tail,
+                    depth * 1.6,
+                    Color::new(1., 0.9, 0.74, 0.4 * drop),
+                );
             }
         }
         if fall > 0. {
@@ -312,6 +325,12 @@ impl Scene {
     }
     /// 들어선 직후 걷히는 안개. `left`는 1에서 0.
     pub fn clear(&self, width: f32, left: f32) {
-        draw_rectangle(-20., -400., width + 40., 1400., tint(MURK, left * left * (3. - 2. * left)));
+        draw_rectangle(
+            -20.,
+            -400.,
+            width + 40.,
+            1400.,
+            tint(MURK, left * left * (3. - 2. * left)),
+        );
     }
 }
