@@ -1,0 +1,23 @@
+{
+  "made_with": "ChatGPT 이미지 생성",
+  "reference": "../../sail-eye/flyer.png",
+  "format": "1254×1254 PNG → WebP quality 95",
+  "files": {
+    "stone": {
+      "sha256": "69e0cf7d03bc234eae72158253b32e8a8623c2a2b2a50315b1ad970ce600bac5",
+      "bytes": 1143862
+    },
+    "hoist": {
+      "sha256": "172ba6792042364afc4461dfcd6d2dc918a2d0158105553e771db52ea6b2624f",
+      "bytes": 1377484
+    },
+    "market": {
+      "sha256": "8f79a3276d12b07d06006903939210382e7025e3612cb9fa5b5d75d42e50361a",
+      "bytes": 1502142
+    },
+    "loft": {
+      "sha256": "68bd47834e6ddbeef2e43539015f6c845ce4e05b45905c33d7a6a03cebfab080",
+      "bytes": 1454967
+    }
+  }
+}
