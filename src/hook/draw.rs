@@ -1754,6 +1754,51 @@ impl Show {
             self.wakes.push((self.imprint(s), 0));
         }
     }
+    /// 되짚어 가는 몸. 갈 자리까지 자취를 잇고, 지나온 자리에 옅은 몸을 남긴다.
+    pub fn rewind(&self, back: &crate::echo::Rewind) {
+        let lilac = |a: f32| Color::new(0.72, 0.56, 1., a);
+        let at = back.index();
+        let mid = |i: usize| {
+            let b = back.poses[i].body;
+            vec2(b.mid(), b.y + b.h * 0.5)
+        };
+        for i in 0..at {
+            let (a, b) = (mid(i), mid(i + 1));
+            draw_line(a.x, a.y, b.x, b.y, 3., lilac(0.55));
+        }
+        self.ghost(back.poses[0], false);
+        for step in (1..=5).rev() {
+            let old = at + step * 5;
+            if let Some(frame) = back.poses.get(old).and_then(|p| p.frame) {
+                self.cel.print(frame, lilac(0.6 - 0.1 * step as f32));
+            }
+        }
+        if let Some(frame) = back.poses[at].frame {
+            self.cel.print(frame, Color::new(0.88, 0.8, 1., 1.));
+        }
+        // 시계 반대로 도는 바늘 셋이 몸으로 모인다.
+        let (c, k) = (mid(at), back.progress());
+        let r = 52. - 18. * k;
+        for arm in 0..3 {
+            let turn = -k * 7. + arm as f32 * std::f32::consts::TAU / 3.;
+            for i in 0..7 {
+                let a = c + Vec2::from_angle(turn + i as f32 * 0.16) * r;
+                let b = c + Vec2::from_angle(turn + (i + 1) as f32 * 0.16) * r;
+                draw_line(a.x, a.y, b.x, b.y, 3., lilac(0.25 + 0.1 * i as f32));
+            }
+        }
+    }
+    /// 돌아온 뒤 맞지 않는 동안 몸을 두른 고리. 남은 만큼만 남는다.
+    pub fn guard(&self, body: crate::collision::Aabb, left: f32) {
+        let c = vec2(body.mid(), body.y + body.h * 0.5);
+        for i in 0..(24. * left).ceil() as usize {
+            let turn =
+                |i: usize| i as f32 * std::f32::consts::TAU / 24. - std::f32::consts::FRAC_PI_2;
+            let a = c + Vec2::from_angle(turn(i)) * 36.;
+            let b = c + Vec2::from_angle(turn(i + 1)) * 36.;
+            draw_line(a.x, a.y, b.x, b.y, 3., Color::new(0.8, 0.66, 1., 0.9));
+        }
+    }
     /// `view`는 화면에 보이는 자리의 왼쪽 위와 크기.
     pub fn actor(&self, s: &Stage, alpha: f32, view: (Vec2, Vec2)) {
         // 갓 남긴 모습은 이번 틱의 자리다. 느려진 동안 틱 사이의 몸보다 앞서 보이지 않게 한 틱 뒤부터 그린다.
