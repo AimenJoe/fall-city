@@ -31,5 +31,5 @@ fn every_picture_fits_the_texture_limit_of_a_phone() {
         .iter()
         .filter(|(_, size)| size.iter().any(|n| *n > LIMIT))
         .collect();
-    assert!(over.is_empty(), "한 변이 {LIMIT}을 넘는다: {over:?}");
+    assert!(over.is_empty(), "{LIMIT} < {over:?}");
 }
