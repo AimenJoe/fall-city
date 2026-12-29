@@ -254,8 +254,11 @@ mod tests {
         assert!(w.echo.ghost.is_none());
         assert!(!w.echo.ready());
         w.player.hp = 0;
-        w.step(Actions::default(), t);
-        assert_eq!(w.echo.charge(), 0.);
+        for _ in 0..=crate::tuning::FALL {
+            w.step(Actions::default(), t);
+            assert_eq!(w.echo.charge(), 0.);
+        }
+        assert_eq!(w.player.hp, 6);
     }
     fn walked(scene: Scene) -> World {
         let mut w = World::new(scene);

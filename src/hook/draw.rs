@@ -149,6 +149,8 @@ const RING: Vec2 = vec2(-31., 4.);
 const EMBER: u8 = 6;
 /// 다시 나올 때 실이 모이는 틱.
 const WAKE: u8 = 9;
+/// 누운 몸이 옅어지는 마지막 틱.
+const FADE: f32 = 10.;
 /// 피하며 지나온 자리의 모습이 사라지기까지.
 const SHADE: u8 = 10;
 /// 되짚어 온 몸이 지금의 자세로 먼저 서는 틱.
@@ -953,7 +955,8 @@ impl Show {
                 self.jolt(0.3);
             }
             // 흩어졌던 실이 모여 몸이 된다. 조작은 첫 틱부터 된다.
-            Event::Wake(_) => self.wake = WAKE,
+            // 쓰러져 어두워진 세상이 다시 밝아지며 깨어난다.
+            Event::Wake(_) => (self.wake, self.dusk) = (WAKE, 1.),
             Event::Win => self.cheer = 300,
             Event::Ready => self.ready = 0,
             Event::Shoot | Event::Slash | Event::Tell(_) => {}
@@ -2700,6 +2703,13 @@ impl Show {
         }
         draw_circle(at.x, at.y, 4.2 * burst, THREAD);
     }
+    /// 쓰러진 동안 몸 뒤의 세상을 덮는 어둠.
+    pub fn dusk(&self, area: Rect) {
+        if self.dusk > 0. {
+            let shade = Color::new(0.01, 0.03, 0.07, 0.55 * self.dusk);
+            draw_rectangle(area.x, area.y, area.w, area.h, shade);
+        }
+    }
     /// 다시 나온 몸이 다 모인 몫.
     fn waking(&self, alpha: f32) -> f32 {
         let k = ((WAKE - self.wake) as f32 + alpha) / WAKE as f32;
@@ -2864,7 +2874,7 @@ impl Show {
         let (foot, pivot, swing, tint) = fall.map_or((foot, pivot, swing, tint), |f| {
             // 달리던 기울기는 두고, 등이 땅에 묻히지 않게 놓는다.
             let foot = mix(f.was, f.at, alpha) + vec2(BODY.x * 0.5, BODY.y - f.bed());
-            (foot, foot, 0., fade(WHITE, (h.down as f32 / 12.).min(1.)))
+            (foot, foot, 0., fade(WHITE, (h.down as f32 / FADE).min(1.)))
         });
         let hold = cel::hold(s, &self.footing);
         cel::Pose {
