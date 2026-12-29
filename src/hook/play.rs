@@ -10,7 +10,8 @@ use crate::{
     enemy::{Enemy, Kind, Pattern, Phase},
     world::World,
 };
-use macroquad::math::vec2;
+use macroquad::math::{vec2, Vec2};
+use std::f32::consts::{PI, TAU};
 /// 방의 적에게서 앞 틱에 본 것. 맞고 쓰러지는 그림은 규칙이 지운 뒤에도 이어진다.
 #[derive(Clone, Copy, Debug, Default)]
 struct Seen {
@@ -41,6 +42,7 @@ fn cast(seen: &mut Vec<Seen>, enemies: &[Enemy], s: &mut Stage) -> Vec<Event> {
     }
     for ((e, f), old) in enemies.iter().zip(&mut s.foes).zip(seen) {
         f.notice = e.tell_ticks().into();
+        f.springs = e.kind == Kind::Leaper;
         f.way = match e.pattern {
             Pattern::Rush => Way::Rush,
             Pattern::Slam => Way::Drop,
@@ -86,6 +88,11 @@ fn cast(seen: &mut Vec<Seen>, enemies: &[Enemy], s: &mut Stage) -> Vec<Event> {
     }
     events
 }
+/// 주인공에게서 `to`가 있는 쪽의 각도.
+fn bearing(w: &World, to: Vec2) -> f32 {
+    let b = &w.player.body;
+    (to - vec2(b.mid(), b.y + 20.)).to_angle()
+}
 impl Play {
     pub async fn new(s: &Stage) -> Self {
         Self {
@@ -101,7 +108,15 @@ impl Play {
         }
         // 온 도시의 길을 재므로 1초에 세 번만 한다.
         if w.ticks.is_multiple_of(20) || self.show.goal.is_none() || !w.route.room.open() {
-            self.show.goal = w.next_bell(self.show.goal);
+            let old = self.show.goal;
+            self.show.goal = w.way(old.map(|g| g.bell));
+            if old.is_none() {
+                self.show.point = self.show.goal.map_or(0., |g| bearing(w, g.turn));
+            }
+        }
+        if let Some(g) = self.show.goal {
+            let gap = (bearing(w, g.turn) - self.show.point + PI).rem_euclid(TAU) - PI;
+            self.show.point += gap * 0.12;
         }
         let s = &mut w.line;
         s.freeze = w.freeze;

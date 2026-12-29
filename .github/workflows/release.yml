@@ -83,5 +83,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.tag.outputs.tag }}
         run: |
-          gh release create "$TAG" release/* --verify-tag --title "$TAG" --notes-file "docs/releases/$TAG.md" --generate-notes
+          # 바뀐 것은 앞의 정식판부터 센다. 미리 보기 릴리스 dev를 앞의 판으로 잡지 않게 적어 준다.
+          last=$(gh release view --json tagName --jq .tagName)
+          gh release create "$TAG" release/* --verify-tag --title "$TAG" --notes-file "docs/releases/$TAG.md" --generate-notes --notes-start-tag "$last"
           echo "### $TAG Release를 열었다" >> "$GITHUB_STEP_SUMMARY"

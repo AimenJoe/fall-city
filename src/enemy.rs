@@ -158,6 +158,8 @@ pub struct Enemy {
     pub roost: f32,
     /// 제 몸을 못 가누는 중인가. 나는 적은 갈고리에 끌린 뒤 제 높이로 돌아올 때까지만 작은 적처럼 가볍다.
     pub loose: bool,
+    /// 갈고리에 다 끌려와 검 앞에 떠 있는가. 위 베기로 띄운 몸과 안내가 다르다.
+    pub reeled: bool,
     pub motion: crate::combat::Motion,
 }
 impl Enemy {
@@ -190,6 +192,7 @@ impl Enemy {
             cycle: 0,
             roost: y,
             loose: false,
+            reeled: false,
             motion: Default::default(),
         }
     }

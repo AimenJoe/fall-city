@@ -1,5 +1,5 @@
 //! 줄을 탄 공격 둘. 끌려오는 적은 후려쳐 온 쪽으로 되날리고, 끌려가는 몸은 적을 꿰뚫고 지나간다.
-//! 누름은 일찍 받아 두었다가 닿는 틱에 쓴다. 딱 맞추면 더 세다. docs/decisions/0020-tow-strikes.md
+//! 누름은 일찍 받아 두었다가 닿는 틱에 쓴다. 딱 맞추면 더 세다. docs/decisions/0022-tow-strikes.md
 use crate::{
     collision::Aabb,
     combat::{Motion, Move, Weapon},

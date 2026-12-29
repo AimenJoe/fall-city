@@ -78,6 +78,8 @@ const NUDGE: [f32; 4] = [6., 12., 18., 24.];
 const LEAN: [f32; 6] = [6., -6., 12., -12., 18., -18.];
 /// 적이 사람을 알아보는 거리.
 const SIGHT: Vec2 = vec2(430., 110.);
+/// 처음 배우는 거리(칸). 돌이 무너지지 않고, 땅이 울리지 않고, 마지막 체력을 잃지 않는다.
+const NURSERY: (Vec2, Vec2) = (vec2(0., 42.), vec2(66., 62.));
 /// 종과 첫 문에서 이만큼은 쉼터다. 적이 걸어 들어오지 않고, 밖에서는 안의 사람을 알아보지 못한다.
 const HAVEN: Vec2 = vec2(240., 160.);
 fn mid(b: &Aabb) -> Vec2 {
@@ -89,6 +91,13 @@ fn haven(m: &Map, p: Vec2) -> Option<Vec2> {
     m.bells.iter().copied().chain([m.start]).find(near)
 }
 
+impl Map {
+    /// 처음 배우는 거리인가.
+    pub fn nursery(&self, p: Vec2) -> bool {
+        let p = p / TILE;
+        p.cmpge(NURSERY.0).all() && p.cmplt(NURSERY.1).all()
+    }
+}
 /// 이어진 도시.
 impl Ground for Map {
     fn carry(&self, b: &mut Aabb, v: Vec2) -> Hit {

@@ -46,17 +46,22 @@ with sync_playwright() as pw,picture():
  def pick(name):
   x,y,w,h=row(name)
   press(max((x+w*k for k in (.15,.5,.85)),key=lambda at:abs(at-last[0])),y+h/2)
- # Starting over lives on the title only. Without a saved run the first row already starts afresh.
+ # A new run starts in the city. The rooms are tested from a run saved in the hall, as an old
+ # save would open, on a device that has learned nothing yet. The next page writes that itself
+ # before the game starts: the old page still runs until the reload, and a skill it learns in
+ # its last frames would put back the lessons erased here.
+ p.add_init_script('''(()=>{const seed=sessionStorage.getItem('seed');if(!seed)return;
+  sessionStorage.removeItem('seed');const [run,text]=JSON.parse(seed),kept=run.replace('save','settings');
+  localStorage.setItem(run,text);
+  localStorage.setItem(kept,(localStorage.getItem(kept)||'v=1\\n').replace(/^learned=.*\\n?/m,''))})()''')
  def start_over():
-  tap(792,43);menu(2);pick('첫 화면');menu(1)
-  if p.evaluate('k=>localStorage.getItem(k)',KEY) is None:pick('탐험 시작')
-  else:pick('처음부터');menu(6);pick('처음부터 시작')
-  menu(0)
+  p.evaluate("seed=>sessionStorage.setItem('seed',JSON.stringify(seed))",[KEY,'v=1\nat=a\n'])
+  p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===2&&fallCityState.x===140')
  # The loading cover takes taps until the first frame is on screen.
  def menu(i):wait('document.querySelector("#cover.done")&&fallCityState.menu==='+str(i))
  menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
- assert state()['version']=='0.1.9' and state()['dev']==int('dev' in sys.argv)
+ assert state()['version']=='0.2.0' and state()['dev']==int('dev' in sys.argv)
  # Neither edition offers a separate hook mode.
  tap(611,217);p.wait_for_timeout(500)
  assert state()['menu']==1 and p.evaluate('window.fallCityHook===undefined')
@@ -68,12 +73,23 @@ with sync_playwright() as pw,picture():
  p.reload();menu(1);wait('fallCityState.swap===1&&fallCityState.size===1&&fallCityState.tips===0');pick('설정');menu(4)
  pick('공격과 점프 위치');pick('터치 버튼 크기');wait('fallCityState.swap===0&&fallCityState.size===0')
  pick('플레이 안내');wait('fallCityState.tips===1')
+ # Only the development edition has the stand-in for a longer language.
+ assert ('긴 이름 보기' in rows())==('dev' in sys.argv)
  pick('돌아가기');menu(1);pick('탐험 시작');menu(0)
- wait('fallCityState.lesson===1')
+ wait('fallCityState.room===9&&fallCityState.lesson===1')
  canvas=p.locator('canvas')
  def finger(kind,i,x,y):
   canvas.dispatch_event('pointer'+kind,dict(pointerType='touch',pointerId=16777216+i,clientX=x,clientY=y))
  def contact(kind,i,x,y):finger(kind,i,*point(x,y))
+ # The first street asks for one thing at a time. Pause can end the lessons, and they stay ended.
+ contact('down',1,126,318);wait('fallCityState.lesson===2');contact('up',1,126,318)
+ tap(696,335);wait('fallCityState.lesson!==2&&fallCityState.grounded')
+ tap(792,43);menu(2);pick('안내 마치기');menu(0);wait('fallCityState.lesson===0')
+ assert p.evaluate('k=>localStorage.getItem(k)',KEY) is None
+ tap(792,43);menu(2);assert '안내 마치기' not in rows();pick('첫 화면');menu(1)
+ pick('탐험 시작');menu(0);wait('fallCityState.room===9&&fallCityState.lesson===0')
+ print('a new run learns in the city, and skipping lasts OK',flush=True)
+ start_over()
  # The hook flies where the stick points: straight up to the rail.
  contact('down',1,87,273);wait('fallCityState.look===-1')
  tap(783,218);wait('fallCityHook.hanging===1&&!fallCityHook.ground')
@@ -289,9 +305,9 @@ with sync_playwright() as pw,picture():
  # Starting over asks first, and then the old run must not come back.
  tap(792,43);menu(2);pick('첫 화면');menu(1)
  pick('처음부터');menu(6);pick('취소');menu(1);assert 'at=b' in saved()
- pick('처음부터');menu(6);pick('처음부터 시작');menu(0);wait('fallCityState.room===2&&fallCityState.flags===0')
+ pick('처음부터');menu(6);pick('처음부터 시작');menu(0);wait('fallCityState.room===9&&fallCityState.flags===0')
  assert saved() is None and state()['moves']==0,saved()
- p.reload();menu(1);pick('탐험 시작');menu(0);wait('fallCityState.room===2&&fallCityState.flags===0')
+ p.reload();menu(1);pick('탐험 시작');menu(0);wait('fallCityState.room===9&&fallCityState.flags===0')
  print('settings and run survive reload, start over clears it OK',flush=True)
  # Weapons change from pause, stay on the device and leave the run alone.
  def armory():

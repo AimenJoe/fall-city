@@ -134,7 +134,8 @@ fn aim_line(r: Aabb, near: f32) {
     draw_rectangle(r.x, y - 1.5, r.w, 3., LIT);
 }
 /// 곧 맞을 자리. 바닥에 밝은 받침을 깔고 그 위를 옅게 채운다. 색을 빼고 봐도 갈리게 어두운 테를 두른다.
-/// 뛰어넘을 높이가 읽히게 위의 두 모서리만 꺾쇠로 짚는다. 위를 다 이으면 디딜 바닥처럼 보인다.
+/// 뛰어넘을 높이가 읽히게 위의 두 모서리만 깎아 두른다. 위를 다 이으면 디딜 바닥처럼 보이고,
+/// 꺾쇠로 짚으면 겨눈 자리와 섞인다.
 fn omen(r: Aabb, near: f32) {
     let c = Color::new(1., 0.8, 0.4, 0.1 + 0.16 * near);
     draw_rectangle(r.x, r.y, r.w, r.h, c);
@@ -142,12 +143,22 @@ fn omen(r: Aabb, near: f32) {
     for (out, c) in [(2., INK), (0., LIT)] {
         let wide = 3. + out * 2.;
         draw_rectangle(r.x - out, foot - 3. - out, r.w + out * 2., wide, c);
-        for (x, side) in [(r.x, 0.), (r.right() - 3., -9.)] {
+        for x in [r.x, r.right() - 3.] {
             draw_rectangle(x - out, foot - tick - out, wide, tick + out * 2., c);
-            // 납작한 자리는 받침만으로 높이가 다 보인다.
+        }
+        // 납작한 자리는 받침만으로 높이가 다 보인다.
+        for (x, side) in [(r.x + 1.5, 1.), (r.right() - 1.5, -1.)] {
             if r.h > 40. {
-                draw_rectangle(x - out, r.y - out, wide, 12. + out * 2., c);
-                draw_rectangle(x + side - out, r.y - out, 12. + out * 2., wide, c);
+                let y = r.y + 1.5;
+                let bend = [(0., 24. + out), (0., 10.), (10., 0.), (24. + out, 0.)];
+                let bend = bend.map(|(a, b)| vec2(x + a * side, y + b));
+                for (i, a) in bend.into_iter().enumerate().take(3) {
+                    let b = bend[i + 1];
+                    draw_line(a.x, a.y, b.x, b.y, wide, c);
+                    if i > 0 {
+                        draw_circle(a.x, a.y, wide * 0.5, c);
+                    }
+                }
             }
         }
     }
@@ -168,7 +179,9 @@ fn look_at((at, size): (Vec2, Vec2)) {
 }
 /// 겨눈 자리가 터치 버튼 밑에 드는가. 그러면 버튼을 그린 뒤 그 위에 다시 그린다.
 fn under_thumb(f: &Frame, seen: (Vec2, Vec2)) -> bool {
-    f.world.echo.rewind().is_none() && f.panel.covers(on_panel(f, seen, f.world.line.aim().at))
+    let s = &f.world.line;
+    let shown = f.world.echo.rewind().is_none() && s.sighted();
+    shown && f.panel.covers(on_panel(f, seen, s.aim().at))
 }
 /// 세계의 `p`가 메뉴와 버튼을 그리는 화면(너비 `width`, 높이 540)의 어디인가. 태블릿은 위아래가 더 보인다.
 fn on_panel(f: &Frame, (left, size): (Vec2, Vec2), p: Vec2) -> Vec2 {
@@ -200,9 +213,10 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
 }
 /// 화면 밖의 가장 가까운 새 종을 가장자리에서 가리킨다. 종이 보이면 사라진다.
 fn pointer(f: &Frame, seen: (Vec2, Vec2)) {
-    let Some(bell) = f.show.goal else {
+    let Some(goal) = f.show.goal else {
         return;
     };
+    let bell = goal.bell;
     let screen = vec2(f.panel.width, 540.);
     let body = f.world.seen_body(f.alpha);
     let me = on_panel(f, seen, vec2(body.mid(), body.y));
@@ -220,12 +234,14 @@ fn pointer(f: &Frame, seen: (Vec2, Vec2)) {
     let shown = (to - half).abs().cmplt(half - vec2(24., 30.)).all();
     // 위의 안내 글 바로 밑. 거점 알림이 뜬 동안에는 그 밑으로 내린다.
     let top = if f.world.route.notice > 0 { 140. } else { 112. };
-    let p = edge(me, to, screen, wall, top);
+    // 종이 아니라 거기로 가는 길모퉁이 쪽을 가리킨다.
+    let ahead = me + Vec2::from_angle(f.show.point) * 2000.;
+    let p = edge(me, ahead, screen, wall, top);
     // 버튼에 가린 종은 안 보이는 것으로 치되, 화살표 바로 곁이면 겹치므로 거둔다.
     if shown && (!f.panel.covers(to) || (to - p).length() < 190.) {
         return;
     }
-    let d = (to - me).normalize_or_zero();
+    let d = Vec2::from_angle(f.show.point);
     let side = d.perp();
     let at = |q: Vec2| left + q * k;
     let beat = (f.world.ticks as f32 * 0.09).sin() * 3.;
@@ -297,8 +313,9 @@ fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
             x: p.body.x - p.vx * (1. - alpha),
             ..p.body
         };
-        rect(body, if p.reflected { SKYBLUE } else { ORANGE });
-        border(body, YELLOW);
+        let mid = vec2(body.mid(), body.y + body.h * 0.5);
+        let time = world.ticks as f32 + alpha;
+        painted::kit::bolt(mid, body.w, p.vx.signum(), p.reflected, time);
     }
     if let Some(old) = world.echo.seen_anchor(alpha) {
         if (old.body.x - body.x).abs() > 8. || (old.body.y - body.y).abs() > 10. {
@@ -496,9 +513,12 @@ fn overlay(world: &World, lab: &Lab, scene: Scene, camera: &mut Camera2D, offset
 fn rect(r: Aabb, c: Color) {
     draw_rectangle(r.x, r.y, r.w, r.h, c);
 }
+#[cfg(feature = "dev")]
 fn border(r: Aabb, c: Color) {
     draw_rectangle_lines(r.x, r.y, r.w, r.h, 2., c);
 }
+/// 연습 장면의 표지와 개발용 숫자판의 영어. 옮기지 않는 글이라 배치를 거치지 않는다.
+#[allow(clippy::disallowed_methods)]
 fn text(s: &str, x: f32, y: f32, size: f32, c: Color) {
     draw_text_ex(
         s,

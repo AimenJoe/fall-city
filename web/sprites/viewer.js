@@ -264,8 +264,8 @@ function render(k, f) {
     scarf(cutneck[cell], sample, extra === 13);
     c.drawImage(
       sheets.arc,
-      (cell % 6) * 288,
-      Math.floor(cell / 6) * 224,
+      (cell % cols[1]) * 288,
+      Math.floor(cell / cols[1]) * 224,
       288,
       224,
       -144 * scale,
@@ -279,11 +279,12 @@ function render(k, f) {
     const cell = hit === 3 ? 17 + age : age;
     const height = hit === 1 ? 192 : 224;
     const scale = 2.4 * 0.76;
+    const row = cols[hit === 1 ? 2 : 3];
     scarf(comboneck[hit === 1 ? cell : 17 + cell], sample);
     c.drawImage(
       hit === 1 ? sheets.palm : sheets.followups,
-      (cell % 6) * 288,
-      Math.floor(cell / 6) * height,
+      (cell % row) * 288,
+      Math.floor(cell / row) * height,
       288,
       height,
       -144 * scale,
@@ -301,8 +302,8 @@ function render(k, f) {
     c.scale(2.4, 2.4);
     c.drawImage(
       sheets.cels,
-      (cell % 11) * 192,
-      Math.floor(cell / 11) * 192,
+      (cell % cols[0]) * 192,
+      Math.floor(cell / cols[0]) * 192,
       192,
       192,
       -96,

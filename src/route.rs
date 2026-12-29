@@ -253,17 +253,12 @@ impl Route {
             &TERRAIN
         }
     }
-    /// 도시에 처음 들어와 아직 첫 자리에 있는가.
-    pub fn fresh(&self, line: &Stage) -> bool {
-        self.room.open() && self.rang == 0 && (line.hero.at - line.map.start).length() < 420.
-    }
     /// 위로 난 문 앞에 서 있는가.
-    pub fn at_gate(&self, x: f32) -> bool {
-        self.room
-            .spec()
-            .exits
-            .iter()
-            .any(|e| matches!(e.side, Side::Gate(g) if (x - g).abs() < STEP))
+    pub fn at_gate(&self, b: &Aabb, line: &Stage) -> bool {
+        // 도시에서는 문 위아래로도 다른 땅이 있다.
+        let level = !self.room.open() || (b.bottom() - line.map.start.y).abs() < 60.;
+        let near = |e: &Exit| matches!(e.side, Side::Gate(g) if (b.mid() - g).abs() < STEP);
+        level && self.room.spec().exits.iter().any(near)
     }
     pub fn active(&self) -> bool {
         self.room != Arena
@@ -358,55 +353,6 @@ impl World {
             self.weapon.tune(Tuning::default()),
         );
         self.line.hero.was = self.line.hero.at;
-    }
-    /// 아직 울린 적 없는 종 가운데 가는 길이 가장 짧은 것. 벽 너머의 종은 돌아가는 만큼 멀다.
-    ///
-    /// 가리키던 종(`old`)은 새 종까지의 길이 그 절반보다 짧고 여덟 칸 넘게 가까울 때만 바꾼다. 두 종 사이에서 화살표가 뒤집히지 않는다.
-    pub fn next_bell(&self, old: Option<Vec2>) -> Option<Vec2> {
-        let map = &self.line.map;
-        let all: Vec<_> = (0..self.line.bells.len())
-            .filter(|i| self.route.room.open() && self.route.rang & (1 << i) == 0)
-            .map(|i| (Cell::at(self.line.bells[i].at), self.line.bells[i].at))
-            .collect();
-        if all.is_empty() {
-            return None;
-        }
-        let b = &self.player.body;
-        let mut seen = vec![false; (map.w * map.h) as usize];
-        let old = old.filter(|p| all.iter().any(|b| b.1 == *p));
-        // 처음 찾은 종과 거기까지의 칸 수.
-        let mut first: Option<(Vec2, i32)> = None;
-        let start = Cell::at(vec2(b.mid(), b.y + 8.));
-        let mut next = std::collections::VecDeque::from([(start, 0)]);
-        while let Some((c, n)) = next.pop_front() {
-            if let Some((at, _)) = first.filter(|f| f.1 * 2 < n && f.1 + 8 < n) {
-                return Some(at);
-            }
-            let inside = c.0 >= 0 && c.1 >= 0 && c.0 < map.w && c.1 < map.h;
-            if !inside || map.get(c).blocks() {
-                continue;
-            }
-            if std::mem::replace(&mut seen[(c.1 * map.w + c.0) as usize], true) {
-                continue;
-            }
-            if let Some(hit) = all.iter().find(|b| b.0 == c) {
-                if old.is_none_or(|p| p == hit.1) {
-                    return Some(hit.1);
-                }
-                first = first.or(Some((hit.1, n)));
-            }
-            let near = [(1, 0), (0, -1), (0, 1), (-1, 0)];
-            next.extend(near.map(|d| (Cell(c.0 + d.0, c.1 + d.1), n + 1)));
-        }
-        if let Some((at, _)) = first {
-            return Some(at);
-        }
-        // 벽돌로 막힌 방의 종만 남았으면 곧은 거리로 고른다.
-        let me = vec2(b.mid(), b.y);
-        let far = |p: Vec2| (p - me).length();
-        all.iter()
-            .map(|b| b.1)
-            .min_by(|a, b| far(*a).total_cmp(&far(*b)))
     }
     /// 발을 `foot`에 놓는다.
     pub(crate) fn stand(&mut self, foot: Vec2) {
@@ -503,11 +449,14 @@ impl World {
         self.route.trail.walk(at);
         let near = self.line.bell_near(self.player.body);
         let r = &mut self.route;
+        // 떨어진 돌이나 폭발이 울린 종도 울린 것이다.
+        for (k, b) in self.line.bells.iter().enumerate() {
+            r.rang |= u32::from(b.rung) << k;
+        }
         let came = !std::mem::replace(&mut r.at_bell, near.is_some());
         let Some(i) = near else {
             return;
         };
-        r.rang |= 1 << i;
         let fresh = r.bell != Some(i as u8);
         if fresh || came && self.player.hp < 6 {
             r.bell = Some(i as u8);
@@ -517,6 +466,7 @@ impl World {
             // 울렸던 종도 쉬게 해 줄 때는 다시 울린다.
             self.line.bells[i].rung = false;
         }
+        self.route.rang |= 1 << i;
         self.line.toll(i);
     }
     pub fn surface(&mut self, t: Tuning, before: f32) {
@@ -575,6 +525,7 @@ impl World {
         let p = &self.player;
         let x = p.body.mid();
         let raised = p.grounded && p.look() < 0.;
+        let gate = raised && self.route.at_gate(&p.body, &self.line);
         let r = &mut self.route;
         if !self.enemies.is_empty()
             && self.enemies.iter().all(|e| e.hp == 0)
@@ -623,7 +574,7 @@ impl World {
                 Side::Left => left,
                 Side::Right => right,
                 Side::Upper => upper,
-                Side::Gate(g) => up && (x - g).abs() < STEP,
+                Side::Gate(_) => up && gate,
             };
             at && r.meets(e.need)
         });

@@ -641,7 +641,9 @@ impl Fall {
         // 꼭대기를 지나면 무겁게 떨어져, 높은 데서 맞아도 옅어지기 전에 눕는다.
         let heavy = if f.v.y < 0. { T.gravity_down } else { 1.1 };
         f.v.y = (f.v.y + heavy).min(24.);
-        let (hx, hy, mut ground) = s.map.slide(&mut f.at, BODY, f.v, false);
+        // 도시의 널빤지는 딛는 땅이다. 방의 가로줄은 머리 위를 지날 뿐이다.
+        let planks = s.ruin.is_some();
+        let (hx, hy, mut ground) = s.map.slide(&mut f.at, BODY, f.v, planks);
         if let Some(b) = s.ledge {
             let (was, now) = (f.was.y + BODY.y, f.at.y + BODY.y);
             if f.v.y >= 0. && was <= b.y && now >= b.y && over(b, f.at.x) {
@@ -1347,7 +1349,7 @@ impl Frame {
                 sheet,
                 cell,
                 size,
-                cols: 6,
+                cols: cel_map::COLS[sheet as usize],
                 base,
                 scale: pose.stretch * 0.76,
                 swing,
@@ -1365,7 +1367,7 @@ impl Frame {
             sheet: Sheet::Moves,
             cell,
             size: Vec2::splat(192.),
-            cols: 11,
+            cols: cel_map::COLS[Sheet::Moves as usize],
             base: 41.,
             scale: pose.size * 1.2 * pose.stretch,
             swing,
@@ -1460,6 +1462,8 @@ pub(super) fn between(cell: usize) -> &'static [usize] {
 }
 /// 줄을 쥐고 달리는 칸. 검이 앞에서 뒤까지 고루 있다.
 pub(super) const PULLS: &[usize] = &[103, 104, 105, 106, 112, 113, 114, 115];
+/// 머리 위의 검이 뒤로 넘어가기 전에 지나는 칸. 웅크려 앞에 든다.
+pub(super) const LOWERS: &[usize] = &[31];
 /// 베기 시작한 첫 틱에 지나는 칸.
 pub(super) fn draws(ground: bool) -> &'static [usize] {
     between(if ground { 0 } else { 24 })
@@ -1480,8 +1484,8 @@ fn kind(cell: usize) -> u8 {
     match cell {
         0..=7 | 117..=140 | 229..=231 => 0,
         8..=23 => 1,
-        24..=29 | 187..=191 | 197..=198 | 218..=219 | 232..=233 => 2,
-        30 | 31 => 3,
+        24..=29 | 187..=191 | 197..=198 | 218..=219 | 232..=233 | 238 => 2,
+        30 | 31 | 239 => 3,
         32..=37 | 214..=217 => 4,
         38..=53 => 5,
         54..=61 => 6,
@@ -1491,7 +1495,7 @@ fn kind(cell: usize) -> u8 {
         94..=99 | 192..=196 => 10,
         100..=116 | 220..=223 => 11,
         141..=146 | 199..=200 => 12,
-        147..=158 => 13,
+        147..=158 | 237 => 13,
         159..=171 | 227..=228 => 14,
         172..=174 => 15,
         175..=182 => 16,
@@ -1516,7 +1520,7 @@ pub(super) fn lead(s: &Stage, pose: &Pose) -> (Option<Vec2>, Vec2) {
     let fist = match f.cell {
         _ if f.sheet != Sheet::Moves => None,
         32..=37 | 100..=116 | 220..=223 => Some(REACH),
-        187 => Some(LOWER[0].1),
+        187 | 238 => Some(LOWER[0].1),
         188 => Some(LOWER[1].1),
         // 공중에서 돌아서는 동안에도 고리를 놓지 않는다.
         197 => Some(ABOUT[0]),
@@ -1675,7 +1679,7 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 237),
+            (Sheet::Moves, 240),
             (Sheet::Arc, 102),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),
@@ -1693,7 +1697,7 @@ mod tests {
                         sheet,
                         cell,
                         size: Vec2::ZERO,
-                        cols: 6,
+                        cols: cel_map::COLS[sheet as usize],
                         base: 41.,
                         scale: Vec2::ONE,
                         swing: 0.,
@@ -1799,7 +1803,7 @@ mod tests {
                         sheet: Sheet::Moves,
                         cell,
                         size: vec2(192., 192.),
-                        cols: 11,
+                        cols: cel_map::COLS[Sheet::Moves as usize],
                         base: 41.,
                         scale: Vec2::splat(1.2),
                         swing: 0.,
@@ -1965,7 +1969,8 @@ mod tests {
             assert!(cells.windows(2).all(|w| w[0] != w[1]), "{cells:?}");
         }
         let sheet = include_bytes!("../../../assets/hook/arc.png");
-        assert_eq!(&sheet[20..24], &(224u32 * 17).to_be_bytes());
+        assert_eq!(&sheet[16..20], &(288u32 * 12).to_be_bytes());
+        assert_eq!(&sheet[20..24], &(224u32 * 9).to_be_bytes());
     }
     #[test]
     fn the_last_blow_lays_the_body_on_its_back() {
@@ -2085,6 +2090,31 @@ mod tests {
             }
         }
     }
+    /// 도시의 널빤지 위에서 쓰러지면 그 위에 눕는다.
+    #[test]
+    fn a_body_lies_on_the_planks_of_the_city() {
+        let mut s = Stage::city();
+        let plank = |c: &Cell| {
+            let row = |y: i32| (-3..=3).map(move |x| Cell(c.0 + x, c.1 + y));
+            row(0).all(|c| s.map.get(c) == crate::hook::Tile::Plank)
+                && (1..4).all(|y| row(-y).all(|c| !s.map.get(c).blocks()))
+        };
+        let all = (0..s.map.w * s.map.h).map(|i| Cell(i % s.map.w, i / s.map.w));
+        let all: Vec<Cell> = all.filter(plank).collect();
+        assert!(all.len() > 10);
+        for c in all {
+            let top = c.1 as f32 * crate::hook::TILE;
+            s.hero.at = vec2(c.mid().x - BODY.x * 0.5, top - BODY.y - 20.);
+            s.hero.v = vec2(3., -4.);
+            let mut fall = None;
+            for left in (1..=crate::tuning::FALL).rev() {
+                s.hero.down = left;
+                Fall::step(&mut fall, &s);
+            }
+            let foot = fall.unwrap().at.y + BODY.y;
+            assert!((foot - top).abs() < 0.1, "{c:?} {foot} {top}");
+        }
+    }
     #[test]
     fn a_body_at_the_brink_rests_on_the_floor_and_clear_of_walls() {
         let rows = [
@@ -2129,7 +2159,7 @@ mod tests {
             assert_eq!(painted_cell(i, 0), if i < 8 { i } else { 109 + i });
         }
         let sheet = include_bytes!("../../../assets/hook/cels.png");
-        assert_eq!(&sheet[20..24], &(192u32 * 22).to_be_bytes());
+        assert_eq!(&sheet[20..24], &(192u32 * 12).to_be_bytes());
         for i in 32..304 {
             // 줄을 쥔 칸(100~186)은 줄이 있을 때만 쓴다.
             let roped = (100..187).contains(&painted_cell(i, 5));
@@ -2237,7 +2267,7 @@ mod tests {
         frames.dedup();
         assert_eq!(frames, (101..117).collect::<Vec<_>>());
         let sheet = include_bytes!("../../../assets/hook/cels.png");
-        assert_eq!(&sheet[16..20], &2112u32.to_be_bytes());
+        assert_eq!(&sheet[16..20], &(192u32 * 20).to_be_bytes());
         assert!(frames.last().copied().unwrap() < painted_cell(8, 0));
     }
     #[test]
