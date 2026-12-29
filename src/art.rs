@@ -1,4 +1,5 @@
 use crate::{
+    painted::kit,
     route::{Route, BELL, GATE},
     tuning::Tuning,
     world::World,
@@ -50,7 +51,6 @@ pub fn viaduct(left: f32, width: f32) {
 pub fn belfry(r: &Route, time: f32, t: Tuning) {
     let ink = color_u8!(8, 18, 30, 255);
     let brass = color_u8!(206, 160, 92, 255);
-    let wood = color_u8!(48, 61, 72, 255);
     if !r.gate {
         let l = crate::route::LATCH;
         draw_line(l.mid(), l.y, GATE.x, l.y, 2., brass);
@@ -63,50 +63,14 @@ pub fn belfry(r: &Route, time: f32, t: Tuning) {
     let x = BELL.mid();
     let left = f32::from(r.chime) / f32::from(t.gate.max(1));
     let lit = r.gate || r.chime > 0;
-    // 종을 매단 틀. 종은 치면 흔들리다 잦아든다.
-    for d in [-34., 34.] {
-        draw_rectangle(x + d - 4., 372., 8., 108., wood);
-        draw_line(x + d * 0.4, 368., x + d, 392., 4., wood);
+    // 종은 치면 흔들리다 잦아든다.
+    let top = vec2(x, 480. - kit::FRAME.drop());
+    if !lit {
+        kit::call(top, time);
     }
-    draw_rectangle(x - 44., 362., 88., 10., wood);
-    draw_line(x - 44., 362., x + 44., 362., 2., brass);
-    let swing = (time * 0.7).sin() * 9. * left;
-    let top = vec2(x, 376.);
-    let at = |u: f32, v: f32| top + vec2(u + swing * v / 80., v);
-    draw_line(top.x, 370., at(0., 28.).x, at(0., 28.).y, 3., ink);
-    for (grow, c) in [(3., ink), (0., if lit { GOLD } else { brass })] {
-        let (a, b) = (at(-9. - grow, 28. - grow), at(9. + grow, 28. - grow));
-        let (d, e) = (at(-17. - grow, 84. + grow), at(17. + grow, 84. + grow));
-        draw_triangle(a, b, d, c);
-        draw_triangle(b, d, e, c);
-        draw_circle(at(0., 29.).x, at(0., 29.).y, 9. + grow, c);
-    }
-    draw_line(
-        at(-15., 74.).x,
-        at(0., 74.).y,
-        at(15., 74.).x,
-        at(0., 74.).y,
-        2.,
-        ink,
-    );
-    // 종의 테와 햇빛이 닿은 면도 진자에 붙인다.
-    let glint = color_u8!(255, 235, 158, 255);
-    let dark = color_u8!(111, 62, 37, 255);
-    let stripe = |u, v, s, t, w, c| {
-        let a = at(u, v);
-        let b = at(s, t);
-        draw_line(a.x, a.y, b.x, b.y, w, c);
-    };
-    stripe(-5., 28., -12., 72., 4., dark);
-    stripe(5., 31., 10., 70., 3., glint);
-    for (y, r) in [(33., 10.), (38., 11.), (68., 15.), (81., 18.)] {
-        stripe(-r, y, r, y, 3., dark);
-        stripe(-r, y - 1., r, y - 1., 1., glint);
-    }
-    let seal = at(0., 53.);
-    draw_poly(seal.x, seal.y, 4, 8., 0., dark);
-    draw_poly(seal.x, seal.y, 4, 5., 0., glint);
-    draw_circle(at(0., 90.).x, at(0., 90.).y, 5., brass);
+    kit::FRAME.draw(top, 0., Vec2::ONE, WHITE);
+    let swing = -(time * 0.7).sin() * 0.16 * left;
+    kit::bell(top, swing, lit, time);
     if r.chime > 0 {
         let spread = 1. - left;
         draw_circle_lines(
