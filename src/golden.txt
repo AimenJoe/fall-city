@@ -362,38 +362,38 @@
 538 Arena 932.00 247.83 0.00 -7.00 hp5 chain0 atA | [0, 1, 0, 0, 0, 0] felt42 0 0 11 | Patrol/Approach/Free/Swipe hp4 283.25 432.00, Patrol/Approach/Free/Swipe hp4 372.25 432.00, Flyer/Recover/Free/Shot hp3 390.60 350.00 | 378105
 598 Arena 910.76 215.26 4.88 3.66 hp5 chain0 atA | [0, 1, 0, 0, 0, 0] felt45 0 0 12 | Patrol/Approach/Free/Swipe hp4 412.25 432.00, Patrol/Approach/Free/Swipe hp4 501.25 432.00, Flyer/Approach/Free/Shot hp3 444.60 350.00 | 444671
 # scene 11 Roam Sword
-60 City 331.00 2112.00 0.00 0.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 590.40 2112.00 | 140958
-120 City 331.00 2073.20 0.00 9.50 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 538.80 2112.00 | 282372
-180 City 331.00 2014.10 0.00 -7.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 487.20 2112.00 | 424832
-240 City 331.00 2112.00 0.00 0.00 hp6 chain0 atCity | [0, 0, 0, 0, 1, 0] felt0 0 1 0 | Patrol/Approach/Free/Swipe hp4 444.30 2112.00 | 565989
-300 City 263.05 2012.22 -4.50 7.16 hp6 chain0 atCity | [0, 0, 0, 0, 1, 0] felt0 0 1 0 | Patrol/Approach/Free/Swipe hp4 495.90 2112.00 | 708885
-360 City 102.75 2032.00 4.50 0.00 hp6 chain0 atCity | [0, 0, 0, 0, 1, 0] felt0 0 1 0 | Patrol/Approach/Free/Swipe hp4 547.50 2112.00 | 839991
-420 City 330.84 2112.00 2.92 0.00 hp6 chain0 atCity | [0, 0, 0, 0, 1, 0] felt0 0 1 0 | Patrol/Approach/Free/Swipe hp4 599.10 2112.00 | 972622
-480 City 331.00 2083.02 0.00 10.00 hp6 chain0 atCity | [0, 0, 0, 0, 2, 0] felt0 0 2 0 | Patrol/Approach/Free/Swipe hp4 650.70 2112.00 | 1108338
-540 City 331.00 1978.20 0.00 -0.80 hp6 chain0 atCity | [0, 0, 0, 0, 2, 0] felt0 0 2 0 | Patrol/Approach/Free/Swipe hp4 702.30 2112.00 | 1253075
-600 City 331.00 2012.22 0.00 7.16 hp6 chain0 atCity | [0, 0, 0, 0, 2, 0] felt0 0 2 0 | Patrol/Approach/Free/Swipe hp4 753.89 2112.00 | 1394960
+60 City 357.32 2112.00 2.92 0.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 830.40 2112.00 | 141089
+120 City 717.70 2073.20 4.50 9.50 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 1378.80 312.00, Patrol/Tell/Free/Swipe hp4 770.20 2112.00, Leaper/Approach/Free/Swipe hp4 1577.80 2118.00 | 294162
+180 City 877.20 2014.10 4.50 -7.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 1327.20 312.00, Patrol/Recover/Free/Swipe hp4 770.20 2112.00, Leaper/Approach/Free/Swipe hp4 1526.20 2118.00 | 464060
+240 City 677.20 2112.00 0.00 0.00 hp6 chain0 atCity | [0, 0, 0, 0, 1, 0] felt0 0 1 0 | Patrol/Approach/Free/Swipe hp4 1375.36 312.00, Patrol/Attack/Free/Swipe hp4 771.06 2112.00, Leaper/Approach/Free/Swipe hp4 1474.60 2118.00 | 633356
+300 City 789.88 2112.00 -4.50 0.00 hp6 chain0 atCity | [0, 0, 0, 0, 1, 0] felt0 0 1 0 | Patrol/Approach/Free/Swipe hp4 1426.96 312.00, Patrol/Tell/Free/Swipe hp4 771.06 2112.00, Leaper/Approach/Free/Swipe hp4 1423.00 2118.00 | 804152
+360 City 629.59 2112.00 4.50 0.00 hp6 chain0 atCity | [0, 0, 0, 0, 1, 0] felt0 0 1 0 | Patrol/Approach/Free/Swipe hp4 1478.56 312.00, Patrol/Approach/Free/Swipe hp4 753.86 2112.00, Leaper/Approach/Free/Swipe hp4 1371.41 2118.00 | 967683
+420 City 839.75 2112.00 2.92 0.00 hp6 chain1 atCity | [0, 0, 0, 0, 1, 0] felt0 0 1 0 | Patrol/Approach/Free/Swipe hp4 1530.16 312.00, Patrol/Recover/Free/Swipe hp4 740.96 2112.00, Leaper/Approach/Free/Swipe hp4 1410.96 2118.00 | 1135590
+480 City 801.50 2076.52 4.50 10.00 hp6 chain0 atCity | [0, 0, 0, 0, 2, 0] felt0 0 2 0 | Patrol/Approach/Free/Swipe hp4 1581.76 312.00, Patrol/Recover/Free/Swipe hp4 740.10 2112.00, Leaper/Approach/Free/Swipe hp4 1462.56 2118.00 | 1302655
+540 City 1041.57 1978.20 4.50 -0.80 hp6 chain0 atCity | [0, 0, 0, 0, 2, 0] felt0 0 2 0 | Patrol/Approach/Free/Swipe hp4 1633.36 312.00, Patrol/Approach/Free/Swipe hp4 786.54 2112.00, Leaper/Approach/Free/Swipe hp4 1514.16 2118.00 | 1482914
+600 City 1279.85 2847.66 2.92 18.00 hp6 chain0 atCity | [0, 0, 0, 0, 2, 0] felt0 0 2 0 | Patrol/Approach/Free/Swipe hp4 1592.08 312.00, Leaper/Approach/Free/Swipe hp4 2125.73 958.00, Patrol/Approach/Free/Swipe hp4 854.91 2112.00, Leaper/Approach/Free/Swipe hp4 1479.33 2118.00, Leaper/Approach/Free/Swipe hp4 2194.82 2118.00 | 1693066
 # scene 11 Fight Sword
-60 City 331.00 2112.00 0.00 0.00 hp6 chain1 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 590.40 2112.00 | 143971
-120 City 331.00 2112.00 0.00 0.00 hp6 chain1 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 538.80 2112.00 | 287075
-180 City 331.00 2014.10 0.00 -7.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 487.20 2112.00 | 433066
-240 City 331.00 2112.00 0.00 0.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 444.30 2112.00 | 576759
-300 City 331.00 1978.20 0.00 -0.80 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 495.90 2112.00 | 721522
-360 City 331.00 2112.00 0.00 0.00 hp6 chain2 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 547.50 2112.00 | 866443
-420 City 331.00 2012.22 0.00 7.16 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 599.10 2112.00 | 1009987
-480 City 331.00 2112.00 0.00 0.00 hp6 chain3 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 650.70 2112.00 | 1156127
-540 City 331.00 2112.00 0.00 0.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 702.30 2112.00 | 1299231
-600 City 331.00 2112.00 0.00 0.00 hp6 chain1 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 753.89 2112.00 | 1445811
+60 City 381.50 2112.00 2.92 0.00 hp6 chain1 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 830.40 2112.00 | 144433
+120 City 615.20 2112.00 2.92 0.00 hp6 chain1 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 1378.80 312.00, Patrol/Approach/Free/Swipe hp4 728.49 2112.00 | 298087
+180 City 773.30 2014.10 0.00 -7.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 1327.20 312.00, Patrol/Recover/Free/Swipe hp4 724.19 2112.00, Leaper/Approach/Free/Swipe hp4 1526.20 2118.00 | 469752
+238 City 770.45 2089.50 0.00 -0.50 hp5 chain0 atCity | [0, 1, 0, 0, 0, 0] felt0 0 0 0 | Patrol/Approach/Free/Swipe hp4 1373.64 312.00, Patrol/Recover/Free/Swipe hp4 721.61 2112.00, Leaper/Approach/Free/Swipe hp4 1476.32 2118.00 | 639522
+291 City 535.25 1985.12 -2.92 -3.28 hp5 chain0 atCity | [2, 1, 0, 0, 0, 0] felt4 128 0 0 | Patrol/Approach/Free/Swipe hp4 1419.22 312.00, Patrol/Approach/Free/Swipe hp2 456.47 2112.00, Leaper/Approach/Free/Swipe hp4 1430.74 2118.00 | 804965
+348 City 460.40 2112.00 0.00 0.00 hp5 chain2 atCity | [3, 1, 0, 0, 0, 0] felt8 128 0 0 | Patrol/Tell/Free/Swipe hp1 466.79 2112.00, Leaper/Approach/Free/Swipe hp4 1381.73 2118.00 | 957807
+406 City 283.90 2036.60 2.92 4.50 hp4 chain0 atCity | [3, 2, 0, 0, 0, 0] felt8 128 0 0 | Patrol/Approach/Free/Swipe hp1 445.29 2112.00 | 1106751
+462 City 419.20 2112.00 2.92 0.00 hp4 chain1 atCity | [4, 2, 0, 0, 0, 0] felt10 1216 0 0 | Patrol/Stagger/Free/Swipe hp0 367.10 2112.00 | 1254431
+522 City 629.81 2112.00 2.92 0.00 hp4 chain0 atCity | [4, 2, 0, 0, 0, 0] felt10 1216 0 0 | Patrol/Stagger/Free/Swipe hp0 367.10 2112.00, Leaper/Approach/Free/Swipe hp4 1498.68 2118.00 | 1408950
+582 City 827.36 2112.00 2.92 0.00 hp4 chain1 atCity | [4, 2, 0, 0, 0, 0] felt10 1216 0 0 | Patrol/Approach/Free/Swipe hp4 1607.56 312.00, Patrol/Stagger/Free/Swipe hp0 367.10 2112.00, Leaper/Approach/Free/Swipe hp4 1550.28 2118.00 | 1579518
 # scene 11 Hook Sword
-60 City 316.00 1893.51 0.00 -10.22 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt5 0 0 1 | Patrol/Approach/Free/Swipe hp4 590.40 2112.00 | 140660
-120 City 294.10 1646.50 -1.28 4.84 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt8 0 0 2 | Patrol/Approach/Free/Swipe hp4 538.80 2112.00 | 263124
-180 City 328.62 1714.16 -0.95 11.48 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt14 0 0 4 | Patrol/Approach/Free/Swipe hp4 487.20 2112.00 | 383321
-240 City 41.00 1860.11 0.00 -3.74 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt18 0 0 5 | Patrol/Approach/Free/Swipe hp4 444.30 2112.00 | 516009
-300 City 41.00 1661.65 0.00 9.97 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt23 0 0 6 | Patrol/Approach/Free/Swipe hp4 495.90 2112.00 | 619194
-360 City 91.76 1193.01 2.02 -5.59 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt29 0 0 8 | Patrol/Approach/Free/Swipe hp4 547.50 2112.00 | 711365
-420 City 134.43 1001.52 -4.22 -4.59 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt32 0 0 9 | Patrol/Approach/Free/Swipe hp4 599.10 2112.00 | 790531
-480 City 331.00 833.61 0.00 -15.49 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt36 0 0 10 | Patrol/Approach/Free/Swipe hp4 650.70 2112.00 | 868229
-540 City 631.88 814.45 2.50 -7.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt43 0 0 12 | Patrol/Approach/Free/Swipe hp4 702.30 2112.00, Leaper/Approach/Free/Swipe hp4 1514.16 2118.00 | 946215
-600 City 474.12 733.00 1.94 6.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt46 0 0 13 | Patrol/Approach/Free/Swipe hp4 753.89 2112.00 | 1024976
+60 City 316.00 1893.51 0.00 -10.22 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt5 0 0 1 | Patrol/Approach/Free/Swipe hp4 830.40 2112.00 | 140660
+120 City 294.10 1646.50 -1.28 4.84 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt8 0 0 2 | Patrol/Approach/Free/Swipe hp4 778.80 2112.00 | 263124
+180 City 328.62 1714.16 -0.95 11.48 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt14 0 0 4 | Patrol/Approach/Free/Swipe hp4 727.20 2112.00 | 383321
+240 City 72.28 1923.20 -16.98 -5.24 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt18 0 0 5 | Patrol/Approach/Free/Swipe hp4 638.19 2112.00 | 518721
+300 City 41.00 2032.00 0.00 0.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt23 0 0 5 | Patrol/Approach/Free/Swipe hp4 586.59 2112.00 | 635065
+360 City 43.22 1752.00 -1.72 0.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt29 0 0 7 | Patrol/Approach/Free/Swipe hp4 534.99 2112.00 | 747112
+420 City 91.77 1379.59 -1.15 -13.42 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt32 0 0 8 | Patrol/Approach/Free/Swipe hp4 483.40 2112.00 | 851664
+480 City 331.00 1044.36 0.00 -6.30 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt37 0 0 10 | Patrol/Approach/Free/Swipe hp4 431.80 2112.00 | 935060
+540 City 331.00 984.57 0.00 -7.00 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt42 0 0 11 | Patrol/Approach/Free/Swipe hp4 380.20 2112.00 | 1010327
+600 City 50.15 793.89 1.09 -12.78 hp6 chain0 atCity | [0, 0, 0, 0, 0, 0] felt45 0 0 12 | Patrol/Approach/Free/Swipe hp4 328.60 2112.00 | 1081152
 # room A Roam Sword
 60 A 376.10 432.00 2.92 0.00 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 |  | 37820
 120 A 728.97 393.20 4.50 9.50 hp6 chain0 atA | [0, 0, 0, 0, 0, 0] felt0 0 0 0 |  | 90919

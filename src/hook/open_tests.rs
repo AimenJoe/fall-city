@@ -245,3 +245,45 @@ fn a_fluent_hand_links_every_landmark() {
     );
     assert!(lost.len() * 50 <= trips.len() && (15. ..30.).contains(&across));
 }
+/// 하늘 길. 땅에 내려가지 않고도 양쪽 끝을 오간다.
+#[test]
+fn the_sky_road_goes_both_ways() {
+    let mut s = Stage::with(CITY);
+    s.foes.clear();
+    let end = |left: bool| {
+        let side = |x: f32| if left { -x } else { x };
+        (0..s.bells.len())
+            .filter(|&i| s.bells[i].at.y < 8. * TILE)
+            .max_by(|&a, &b| side(s.bells[a].at.x).total_cmp(&side(s.bells[b].at.x)))
+            .unwrap()
+    };
+    let ends = [end(true), end(false)];
+    let all: Vec<_> = std::thread::scope(|scope| {
+        let runs: Vec<_> = (0..12)
+            .map(|k| {
+                let mut s = s.clone();
+                let (from, to) = (ends[k % 2], ends[1 - k % 2]);
+                scope.spawn(move || {
+                    let foot = s.bells[from].at + vec2(k as f32 * 6. - 30., TILE * 0.5);
+                    s.hero = Hero::new(foot);
+                    let mut p = Pilot::high(&s, to, 20);
+                    let mut n = 0;
+                    while !s.bells[to].rung && n < 60 * 90 {
+                        let a = p.next(&s);
+                        s.step(a);
+                        s.events.clear();
+                        n += 1;
+                    }
+                    (k % 2 == 0, n as f32 / 60.)
+                })
+            })
+            .collect();
+        runs.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    for right in [true, false] {
+        let mut t: Vec<f32> = all.iter().filter(|r| r.0 == right).map(|r| r.1).collect();
+        t.sort_by(f32::total_cmp);
+        println!("하늘 길 오른쪽으로 {right}: {t:.0?}초");
+        assert!(t[t.len() - 1] < 45.);
+    }
+}
