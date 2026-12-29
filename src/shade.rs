@@ -424,4 +424,41 @@ mod tests {
             (hp - 1, Motion::Free)
         );
     }
+    /// 돌아올 길이 벽에 막힌 적은 벽으로 던지지 않고 그 자리에서 띄우기만 한다.
+    #[test]
+    fn a_foe_cut_off_from_home_only_pops_up() {
+        for gate in [false, true] {
+            let mut w = fight(20);
+            let home = w.player.body;
+            // 문이 있는 방의 오른쪽에서 부르고, 닿을 자리는 문 왼쪽이다.
+            w.route.room = crate::route::Room::F;
+            w.route.gate = gate;
+            w.player.body.x = crate::route::GATE.right() + 30.;
+            w.enemies[0].body.x = w.player.body.x + 50.;
+            assert!(w.send_shade(home));
+            for _ in 0..30 {
+                w.shade_step(Tuning::default(), true);
+            }
+            let e = &w.enemies[0];
+            assert_eq!((e.hp, e.motion), (14, Motion::Air));
+            assert!(e.vy < 0. && (e.vx < 0.) == gate, "{gate} {}", e.vx);
+        }
+    }
+    /// 방을 옮기거나 되살아나면 적의 차례가 바뀐다. 기억한 베기와 하던 추격을 함께 버린다.
+    #[test]
+    fn a_new_room_forgets_the_cuts() {
+        for called in [false, true] {
+            let mut w = fight(20);
+            if called {
+                go(&mut w, 3, CALL);
+                assert!(!w.echo.shade.pack.is_empty());
+            } else {
+                assert_eq!(w.echo.shade.marks(), 3);
+            }
+            w.respawn();
+            let s = &w.echo.shade;
+            assert!(s.marks() == 0 && s.pack.is_empty() && s.ghosts.is_empty());
+            assert!(w.echo.rewind().is_none() && !w.echo_hunts());
+        }
+    }
 }

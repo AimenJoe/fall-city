@@ -446,4 +446,36 @@ mod tests {
         }
         assert!(w.echo.ghost.is_none());
     }
+    /// 돌아갈 자리가 막혔으면 쓰지 않은 것으로 친다. 적도 맞지 않고 기억한 베기도 남는다.
+    #[test]
+    fn a_blocked_return_spends_nothing() {
+        let (mut w, t) = turned_right();
+        w.step(
+            Actions {
+                attack: true,
+                ..Default::default()
+            },
+            t,
+        );
+        for _ in 0..20 {
+            w.step(Actions::default(), t);
+        }
+        let (hp, marks) = (w.enemies[0].hp, w.echo.shade.marks());
+        assert!(marks > 0);
+        let free = w.echo.history[1].body;
+        for blocked in [true, false] {
+            // 누른 틱에는 아직 기록하기 전이라 맨 앞이 돌아갈 자리다.
+            w.echo.history[0].body = if blocked {
+                Aabb { y: 460., ..free }
+            } else {
+                free
+            };
+            w.step(press(), t);
+            assert_eq!(w.echo.uses, u32::from(!blocked));
+            assert_eq!(w.echo.rewind().is_none(), blocked);
+            if blocked {
+                assert_eq!((w.enemies[0].hp, w.echo.shade.marks()), (hp, marks));
+            }
+        }
+    }
 }
