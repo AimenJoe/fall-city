@@ -57,6 +57,11 @@ const PUSH: f32 = STRIDE * 12. / 16.;
 const LANDS: u8 = 5;
 /// 줄을 쥐고 달리는 칸 가운데 겨누는 몸과 가장 비슷한 칸.
 const AIMED: f32 = HAUL * 12.5 / 32.;
+/// 다 휘두른 베기에서 딴 몸짓으로 넘어갔으면(`was`는 그때의 틱) 그 베기가 끝날 때까지 넘어간 채다.
+/// 새로 베기 시작하면 틱이 처음으로 돌아간다.
+fn settles(was: Option<u8>, swing: Option<u8>, leaves: bool) -> bool {
+    swing.is_some_and(|age| leaves || was.is_some_and(|was| age >= was))
+}
 /// 첫 타를 다 휘두른 틱. 이때부터 다시 달릴 수 있다.
 const FIRST: u8 = 13;
 
@@ -443,6 +448,8 @@ pub struct Show {
     threw: bool,
     /// 앞 틱에 벤 나이. 다 거둔 뒤로는 마지막 칸에 머문다.
     cutting: u8,
+    /// 다 휘두른 베기를 그만 그리고 딴 몸짓으로 넘어갔다. 그 베기의 그림으로는 돌아가지 않는다.
+    settled: bool,
     /// 이번 타를 이은 틱에 보이던 앞 타의 칸.
     linked: u8,
     /// 달리다 멈출 때 뒤꿈치를 박은 뒤로 지난 틱.
@@ -678,6 +685,7 @@ impl Show {
             facing: 1.,
             threw: false,
             cutting: 16,
+            settled: false,
             linked: 0,
             halt: 0,
             drag: 0,
@@ -1103,11 +1111,17 @@ impl Show {
         if h.swing == Some(0) {
             self.linked = self.cutting;
         }
+        let (last, was) = (self.cutting, self.settled);
         self.cutting = h.swing.unwrap_or(16);
+        let departs = h.swing.is_some_and(|age| self.departs(s, age));
+        let lands = self.landing == 8 && h.swing.is_some_and(|age| self.lands_after(s, age));
+        self.settled = settles(was.then_some(last), h.swing, departs || lands);
         // 달려 나간 몸이 다음 타를 이으면 검은 아직 뒤에 있다.
-        if h.swing.is_some_and(|age| self.departs(s, age)) {
+        if departs {
             self.cutting = FIRST - 1;
         }
+        let departs = departs && !was && s.freeze == 0;
+        let cuts = self.cuts(s).is_some();
         let still = h.ground && h.v.x.abs() <= 0.8 && h.swing.is_none();
         let away = !h.ground && h.v.x * h.face < 0. && h.down == 0;
         let hit = self.recoil == 11 && h.hurt > 0;
@@ -1181,7 +1195,6 @@ impl Show {
         let pace = if h.ground { h.v.x * h.face } else { 0. };
         // 앞에 든 검은 달리는 다리와 함께 세 틱에 걸쳐 뒤로 넘긴다. 내려앉는 틱에는 먼저
         // 웅크려 받고, 곧바로 멈추는 몸이면 검을 앞에 둔 채 일어선다.
-        let cuts = h.swing.is_some_and(|age| !self.lands_after(s, age));
         let runs = pace > 0.8 && !cuts && h.holding.is_none();
         let runs = runs && matches!(s.rope, Rope::Idle);
         // 머리 위까지 벤 검은 앞을 지나 내려온다. 등 뒤로 한 장에 넘어가지 않는다.
@@ -1200,7 +1213,6 @@ impl Show {
             n => n.saturating_sub(u8::from(s.freeze == 0)),
         };
         // 내려앉는 발이 곧바로 딛는 발이 된다.
-        let departs = h.swing == Some(FIRST) && self.departs(s, FIRST) && s.freeze == 0;
         if self.gather == LANDS - 1 || departs {
             self.travel = PUSH;
         } else if h.ground && self.landing == 8 {
@@ -1219,7 +1231,7 @@ impl Show {
             s.map.get(Cell::at(toe)).blocks()
         };
         self.drag = self.wield.drag(self.drag, s);
-        self.halt = if rises || !h.ground || h.swing.is_some() {
+        self.halt = if rises || !h.ground || cuts {
             0
         } else if stops {
             31
@@ -1232,16 +1244,12 @@ impl Show {
             0
         };
         self.pace = pace;
-        self.idle = if h.ground
-            && h.v.x.abs() <= 0.8
-            && h.swing.is_none()
-            && h.holding.is_none()
-            && !s.hanging()
-        {
-            (self.idle + 1) % BREATH
-        } else {
-            0
-        };
+        self.idle =
+            if h.ground && h.v.x.abs() <= 0.8 && !cuts && h.holding.is_none() && !s.hanging() {
+                (self.idle + 1) % BREATH
+            } else {
+                0
+            };
         // 줄을 감는 동안 다리를 접었다 차며 한 손씩 올라간다.
         let len = match s.rope {
             Rope::Stuck { len, .. } => Some(len),
@@ -1296,8 +1304,7 @@ impl Show {
         self.sway = cel::sway(s, &self.footing, self.sway, kick);
         let roped = cel::hangs(s, &self.footing);
         self.footing.duck(s, self.sway);
-        self.soar = if roped || h.ground || h.swing.is_some() || h.hurt > 40 || h.holding.is_some()
-        {
+        self.soar = if roped || h.ground || cuts || h.hurt > 40 || h.holding.is_some() {
             None
         } else if self.roped && h.v.length() > T.rush {
             Some(cel::Soar::new(h.v, h.face))
@@ -1390,7 +1397,7 @@ impl Show {
         if lay && self.fall.is_none() {
             self.cloth.drop();
         }
-        let free = h.holding.is_none() && h.swing.is_none() && h.thrown == 0 && h.down == 0;
+        let free = h.holding.is_none() && !cuts && h.thrown == 0 && h.down == 0;
         let hurt = h.hurt > 40 || self.recoil > 0 || self.tossed > 0;
         let hung = cel::dangles(s, &self.footing).then_some(self.sway);
         self.aims.step(s, free && !hurt && self.dash.1 == 0, hung);
@@ -1407,7 +1414,7 @@ impl Show {
         }
         if let wield::Way::Stride(c) = self.wield.step(
             &s.rope,
-            self.aims.fresh(),
+            self.aims.fresh() || self.aims.on() && self.footing.lifts(),
             cell.filter(|_| free && !hurt),
             cell.map_or(0., |c| goal - cel::blade(c)),
             h.face,
@@ -2831,9 +2838,11 @@ impl Show {
     /// 공중에서 다 벤 뒤에 내려앉는 중이다. 맞는 네모가 이미 없으니 벌떡 서지 않고
     /// 웅크려 받는다. 벨 수 있는 동안에는 규칙을 따라 땅에서 베는 그림이 된다.
     fn lands_after(&self, s: &Stage, age: u8) -> bool {
-        let h = &s.hero;
-        let since = 8_u8.saturating_sub(self.landing);
-        h.ground && self.landing > 0 && age > since && age >= h.windup() + T.active
+        s.hero.ground && age >= s.hero.windup() + T.active
+    }
+    /// 베는 그림을 그릴 틱. 다 휘두르고 딴 몸짓으로 넘어간 뒤에는 없다.
+    fn cuts(&self, s: &Stage) -> Option<u8> {
+        s.hero.swing.filter(|_| !self.settled)
     }
     /// 첫 타를 다 휘두른 뒤 계속 달린다. 검이 이미 뒤에 있으니 멈춘 채 미끄러지지 않고
     /// 거두는 동안 다리가 먼저 달려 나간다.
@@ -2868,10 +2877,7 @@ impl Show {
                 && !cel::trails(s, &self.footing)
         {
             96 + t * 32 / 40 % 32
-        } else if let Some(age) = h
-            .swing
-            .filter(|age| !self.lands_after(s, *age) && !self.departs(s, *age))
-        {
+        } else if let Some(age) = self.cuts(s) {
             128 + age as usize * 32 / h.duration() as usize
         } else if self.recoil > 0 {
             208 + 11_usize.saturating_sub(self.recoil.into()) * 15 / 11
@@ -3075,9 +3081,7 @@ impl Show {
             _ if !free || self.parry.cell().is_some() => &[],
             // 고리를 들었거나 줄을 놓고 내려오는 손은 제자리를 지킨다.
             Some(187 | 188) if self.aims.on() || cel::letting_go(&self.footing).is_some() => &[],
-            Some(c) if h.swing.is_none() || self.lands_after(s, h.swing.unwrap_or(0)) => {
-                cel::between(c)
-            }
+            Some(c) if self.cuts(s).is_none() => cel::between(c),
             None if h.aloft() && h.flurry > 0 => {
                 cel::joins(h.flurry * u8::from(h.swing.is_some_and(|t| t < 2)))
             }
@@ -3407,6 +3411,23 @@ mod touch_tests {
             assert!(!up || was - w.player.body.x < far * 0.04);
         }
         assert_eq!(stood, 3);
+    }
+    /// 내려앉거나 달려 나가며 거둔 베기의 그림은 한두 장 뒤에 되돌아오지 않는다.
+    #[test]
+    fn a_settled_cut_never_comes_back() {
+        let mut was = None;
+        // 열 틱째에 내려앉고, 그 뒤로 끝까지 간 다음 새로 벤다.
+        let ages = (0..=16).chain(0..3).map(Some).chain([None]);
+        let seen: Vec<_> = ages
+            .enumerate()
+            .map(|(t, age)| {
+                let now = settles(was, age, t == 10);
+                was = now.then_some(age).flatten();
+                now
+            })
+            .collect();
+        assert!(!seen[9] && seen[10..=16].iter().all(|s| *s));
+        assert!(seen[17..].iter().all(|s| !*s), "{seen:?}");
     }
     /// 낮은 데서 돈 빛은 바닥에서 잘리고, 벼랑 너머와 벽 속에서는 그대로다.
     #[test]
