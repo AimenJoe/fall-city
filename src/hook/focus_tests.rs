@@ -314,17 +314,24 @@ fn roam(seed: u32, every: u32, hold: u32) -> (Option<u32>, usize, f32) {
     (over, l.s.rung(), path / 3600.)
 }
 /// 기준 4와 7. 두 손 모두 첫 벽을 넘고, 걷기만큼은 빠르게 다니고, 1분 안에 종 하나는 울린다.
+/// 빠른 손은 한계(4%)와 실제(3%)가 가까워, 판이 적으면 운에 따라 떨어진다. 그래서 세 배로 돌린다.
 #[test]
 fn both_hands_get_over_the_wall_and_roam() {
     std::thread::scope(|scope| {
-        for (every, hold, dull) in [(42, TAP, 40), (60, TAP, 250), (60, HOLD, 250)] {
+        for (every, hold, packs, dull) in
+            [(42, TAP, 3, 0.04), (60, TAP, 1, 0.25), (60, HOLD, 1, 0.25)]
+        {
             scope.spawn(move || {
-                let runs: Vec<_> = (0..1000).map(|k| roam(k, every, hold)).collect();
-                let late = runs.iter().filter(|r| r.0.is_none()).count();
-                let quiet = runs.iter().filter(|r| r.1 == 0).count();
-                let speed = runs.iter().map(|r| r.2).sum::<f32>() / 1000.;
-                println!("{every}장마다 {hold}장: 벽 못 넘은 판 {late}, 종 못 울린 판 {quiet} / 1000, 속도 {speed:.1}");
-                assert!(late <= 10 && quiet <= dull && speed > T.run, "{every} {hold} {late} {quiet} {speed}");
+                let work: Vec<_> = (0..packs)
+                    .map(|n| scope.spawn(move || (n * 1000..(n + 1) * 1000).map(|k| roam(k, every, hold)).collect::<Vec<_>>()))
+                    .collect();
+                let runs: Vec<_> = work.into_iter().flat_map(|w| w.join().unwrap()).collect();
+                let all = runs.len() as f32;
+                let late = runs.iter().filter(|r| r.0.is_none()).count() as f32 / all;
+                let quiet = runs.iter().filter(|r| r.1 == 0).count() as f32 / all;
+                let speed = runs.iter().map(|r| r.2).sum::<f32>() / all;
+                println!("{every}장마다 {hold}장({all}판): 벽 못 넘음 {late:.3}, 종 못 울림 {quiet:.3}, 속도 {speed:.1}");
+                assert!(late <= 0.01 && quiet <= dull && speed > T.run, "{every} {hold} {late} {quiet} {speed}");
             });
         }
     });

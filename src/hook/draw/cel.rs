@@ -911,18 +911,18 @@ impl Imprint {
             tip + axis * long,
         ]
     }
-    /// 손 뒤로 나온 창자루. 몸 앞에 얹어, 손이 창의 가운데를 쥔 것으로 읽힌다.
+    /// 손 뒤로 나온 창자루. 몸보다 먼저 그려, 얼굴을 가리지 않고 어깨 뒤로 나온다.
     fn butt(self, tint: Color) {
         let (hand, tip) = self.anchors();
         let [back, ..] = self.spear(hand, tip);
         let d = (tip - hand).normalize_or_zero();
-        if (hand - back).length() < 8. {
+        if (hand - back).length() < 2. {
             return;
         }
         let paint = |r, g, b| Color::new(r * tint.r, g * tint.g, b * tint.b, tint.a);
         let line = |a: Vec2, b: Vec2, w, c| draw_line(a.x, a.y, b.x, b.y, w, c);
-        line(hand - d * 5., back - d * 2., 8., paint(0.04, 0.07, 0.14));
-        line(hand - d * 5., back, 4., paint(0.25, 0.44, 0.59));
+        line(hand, back - d * 2., 8., paint(0.04, 0.07, 0.14));
+        line(hand, back, 4., paint(0.25, 0.44, 0.59));
         line(back, back + d * 4., 4., paint(1., 0.67, 0.22));
     }
     fn equipment(self, tint: Color) {
@@ -1147,6 +1147,9 @@ impl Cel {
             Sheet::Palm => &self.palm,
             Sheet::Followups => &self.followups,
         };
+        if weapon == Weapon::Spear {
+            imprint.butt(tint);
+        }
         draw_texture_ex(
             sheet,
             foot.x - size.x * 0.5 * scale.x,
@@ -1167,9 +1170,6 @@ impl Cel {
             },
         );
         if weapon != Weapon::Sword {
-            if weapon == Weapon::Spear {
-                imprint.butt(tint);
-            }
             imprint.equipment(tint);
         }
     }

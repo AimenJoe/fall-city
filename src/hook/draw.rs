@@ -2128,7 +2128,12 @@ impl Show {
             // 위쪽에는 안내 글과 버튼이 있어 그 밑에 둔다.
             let edge = Vec2::splat(r + 8.).min(size * 0.5);
             let top = vec2(0., 72.).min(size * 0.5 - edge);
-            let at = to.clamp(left + edge + top, left + size - edge);
+            let mut at = to.clamp(left + edge + top, left + size - edge);
+            if aim.mark == Mark::Empty {
+                // 걸린 자리의 고리는 표시에서 떼지 않고, 빈 곳의 고리만 버튼을 비켜 내려온다.
+                let ui = left - vec2(0., (540. - size.y) * 0.5);
+                at = ui + crate::interface::below_corner(at - ui, r + 6., size.x);
+            }
             dial::draw(at, r, s.focus.share(alpha), open);
         }
     }

@@ -110,6 +110,22 @@ fn gaze(dy: f32) -> f32 {
         0.
     }
 }
+/// 오른쪽 위의 멈춤(0)과 지도(1) 버튼의 자리와 반지름.
+fn corner(width: f32, i: usize) -> (Vec2, f32) {
+    (vec2(width - 72. - i as f32 * 78., 60.), 31.)
+}
+/// 반지름 `r`인 고리가 오른쪽 위 버튼에 걸리면 닿지 않을 만큼만 내린다.
+pub fn below_corner(at: Vec2, r: f32, width: f32) -> Vec2 {
+    (0..2).fold(at, |at, i| {
+        let (p, own) = corner(width, i);
+        let (reach, dx) = (r + own + 3., at.x - p.x);
+        if dx.abs() < reach {
+            vec2(at.x, at.y.max(p.y + (reach * reach - dx * dx).sqrt()))
+        } else {
+            at
+        }
+    })
+}
 /// 갈고리 버튼의 차례.
 const HOOK: usize = 4;
 /// 터치 버튼의 자리와 반지름. 차례는 공격, 점프, 회피, 잔상, 갈고리다.
@@ -1218,8 +1234,8 @@ impl Panel {
             diamond(x, 51., 10., if j < w.player.hp { ICE } else { DARKGRAY });
         }
         for i in 0..2 {
-            let p = vec2(width - 72. - i as f32 * 78., 60.);
-            circle(p, 31., INK);
+            let (p, r) = corner(width, i);
+            circle(p, r, INK);
             ring(p, 30., 1.6, BRASS);
             if i == 0 {
                 for a in [-5., 5.] {
@@ -1924,6 +1940,20 @@ mod tests {
         }
     }
     /// 겨눈 자리가 화면 안에 있는가. 엄지를 비켜 카메라가 옆으로 가도 걸릴 곳은 보여야 한다.
+    #[test]
+    fn the_focus_ring_stays_clear_of_the_corner_buttons() {
+        for width in [960., 1168.6, 1300.] {
+            for x in 0..=(width as i32 - 39) {
+                let from = vec2(x as f32, 111.);
+                let at = below_corner(from, 37., width);
+                assert!(at.x == from.x && at.y >= from.y && at.y < 135.);
+                for i in 0..2 {
+                    let (p, r) = corner(width, i);
+                    assert!(at.distance(p) > r + 37., "{width} {x} {i}");
+                }
+            }
+        }
+    }
     #[test]
     fn what_the_hook_aims_at_stays_on_screen() {
         use crate::{tuning::Tuning, world::World};
