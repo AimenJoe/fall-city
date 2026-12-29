@@ -563,6 +563,9 @@ pub(super) struct Fall {
 }
 /// 누운 몸의 가운데에서 머리나 발끝까지.
 const LONG: i32 = 44;
+fn over(b: crate::collision::Aabb, x: f32) -> bool {
+    x < b.right() && x + BODY.x > b.x
+}
 impl Fall {
     fn new(s: &Stage) -> Self {
         let h = &s.hero;
@@ -588,8 +591,18 @@ impl Fall {
         if s.freeze > 0 {
             return false;
         }
-        f.v.y = (f.v.y + T.gravity_down).min(T.fall);
-        let (hx, hy, ground) = s.map.slide(&mut f.at, BODY, f.v, true);
+        // 꼭대기를 지나면 무겁게 떨어져, 높은 데서 맞아도 옅어지기 전에 눕는다.
+        let heavy = if f.v.y < 0. { T.gravity_down } else { 1.1 };
+        f.v.y = (f.v.y + heavy).min(24.);
+        let (hx, hy, mut ground) = s.map.slide(&mut f.at, BODY, f.v, false);
+        if let Some(b) = s.ledge {
+            let (was, now) = (f.was.y + BODY.y, f.at.y + BODY.y);
+            if f.v.y >= 0. && was <= b.y && now >= b.y && over(b, f.at.x) {
+                f.at.y = b.y - BODY.y;
+                f.v.y = 0.;
+                ground = true;
+            }
+        }
         if hx {
             f.v.x *= -0.3;
         }
@@ -610,7 +623,11 @@ impl Fall {
     /// 누운 몸은 부딪히는 네모보다 훨씬 길다. 미끄러져 설 자리 가까이에서 온몸이
     /// 바닥에 놓이고 벽에 겹치지 않는 자리를 찾아 그리로 끌려간다.
     fn settle(&mut self, s: &Stage) {
+        let high = s.ledge.filter(|b| self.at.y + BODY.y == b.y);
         let stands = |x: f32| {
+            if let Some(b) = high {
+                return over(b, x);
+            }
             let at = vec2(x, self.at.y);
             s.map.free(at, BODY) && !s.map.free(at + vec2(0., 2.), BODY)
                 || Map::cover(vec2(x, at.y + BODY.y + 1.), vec2(BODY.x, 1.))
@@ -623,7 +640,10 @@ impl Fall {
                 .step_by(4)
                 .map(|dx| {
                     let under = tile(dx, 4.);
-                    let floor = under.solid() || under == Tile::Plank;
+                    let floor = match high {
+                        Some(b) => (b.x..b.right()).contains(&(foot.x + dx as f32)),
+                        None => under.solid() || under == Tile::Plank,
+                    };
                     let wall = [-10., -22.].iter().any(|dy| tile(dx, *dy).blocks());
                     i32::from(floor) - 3 * i32::from(wall)
                 })
@@ -1644,6 +1664,46 @@ mod tests {
         assert!((f.at.y - floor).abs() < 0.1 && f.at.x > rest.x + 40.);
         Fall::step(&mut fall, &s);
         assert!(fall.is_none());
+    }
+    /// 탐험의 발판은 칸에 맞지 않아도 그 위에 눕고, 가로줄은 지나 떨어진다.
+    #[test]
+    fn a_body_lies_on_a_ledge_and_falls_past_the_cable() {
+        use crate::{route::Room, scene::Scene, world::World};
+        for room in [Room::A, Room::C, Room::D, Room::Drill] {
+            let mut w = World::new(Scene::Explore);
+            w.route.room = room;
+            let b = w.route.ledge().unwrap();
+            for (x, up) in [
+                (b.x + 4., 0.),
+                (b.mid(), 60.),
+                (b.right() - 34., 0.),
+                (b.x - 120., 0.),
+            ] {
+                let mut p = crate::player::Player::new();
+                (p.body.x, p.body.y) = (x, b.y - p.body.h - up);
+                let push = if x < b.mid() { 5. } else { -5. };
+                (p.vx, p.vy, p.hp) = (push, -5., 0);
+                let mut s = Stage::street();
+                s.sync(&p, &[], &w.route, w.weapon, Default::default());
+                let mut fall = None;
+                for left in (1..=crate::tuning::FALL).rev() {
+                    s.hero.down = left;
+                    Fall::step(&mut fall, &s);
+                }
+                let f = fall.unwrap();
+                let foot = f.at + vec2(BODY.x * 0.5, BODY.y);
+                if f.floor > 0 {
+                    assert!([b.y, 480.].contains(&foot.y), "{room:?} {x} {foot}");
+                }
+                if foot.y == b.y {
+                    assert!(
+                        foot.x > b.x + 30. && foot.x < b.right() - 30.,
+                        "{room:?} {x} {foot}"
+                    );
+                }
+                assert_eq!(foot.y == b.y, x >= b.x, "{room:?} {x} {foot}");
+            }
+        }
     }
     #[test]
     fn a_body_at_the_brink_rests_on_the_floor_and_clear_of_walls() {
