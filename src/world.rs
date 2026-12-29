@@ -196,11 +196,18 @@ impl World {
         self.tether(&mut a);
         self.grip(&mut a);
         self.chase(&mut a, t);
-        let before = self.player.body.bottom();
+        self.watch_threat(&a);
+        let (was, cut) = (self.player.body, self.player.attack_id);
         self.player.tick(a, t, self.route.ground(&self.line.map));
         self.turn_to_foe(t);
+        if self.player.attack_id != cut {
+            self.turn_back(t);
+        }
         if self.route.active() {
-            self.surface(t, before);
+            self.surface(t, was.bottom());
+        }
+        if stood {
+            self.player.stay_on(was);
         }
         // Enemy state and motion are updated before hit resolution so telegraphs and danger share the same phase.
         self.enemies_step();

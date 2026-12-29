@@ -8,6 +8,8 @@ use interface::Page;
 mod collision;
 mod echo;
 mod enemy;
+#[cfg(test)]
+mod evade_tests;
 mod ground;
 mod hook;
 mod input;

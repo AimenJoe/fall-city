@@ -199,14 +199,7 @@ fn emblem(act: usize, p: Vec2, c: Color) {
                 }
             }
         }
-        2 => {
-            for dx in [-10., 4.] {
-                let a = p + vec2(dx + 9., 0.);
-                for d in [-1., 1.] {
-                    line(a, a + vec2(-12., d * 15.), 4., c)
-                }
-            }
-        }
+        2 => slip(p, -1., c),
         4 => {
             let d = vec2(0.707, -0.707);
             ring(p, 10., 5., c);
@@ -223,6 +216,15 @@ fn emblem(act: usize, p: Vec2, c: Color) {
                 ring(p + vec2(dx, 0.), 13., 4., c)
             }
             diamond(p.x, p.y, 5., c);
+        }
+    }
+}
+/// 회피의 겹친 꺾쇠. `dir`은 지금 누르면 몸이 갈 쪽이다.
+fn slip(p: Vec2, dir: f32, c: Color) {
+    for dx in [-10., 4.] {
+        let a = p + vec2(dir * (dx + 9.), 0.);
+        for d in [-1., 1.] {
+            line(a, a + vec2(dir * -12., d * 15.), 4., c)
         }
     }
 }
@@ -972,9 +974,9 @@ impl Panel {
             ),
             Dodge => (
                 self.device(
-                    "겹친 꺾쇠를 눌러 회피",
-                    "B로 공격을 피하세요",
-                    "K로 공격을 피하세요",
+                    "겹친 꺾쇠를 눌러 뒤로 회피",
+                    "B를 눌러 뒤로 회피",
+                    "K를 눌러 뒤로 회피",
                 ),
                 Some(2),
             ),
@@ -1272,8 +1274,17 @@ impl Panel {
             }
             ring(p, r - 1., 2., Color { a: 0.68, ..c });
 
-            emblem(act, p, c);
+            if act == 2 {
+                slip(p, self.way_out(w), c);
+            } else {
+                emblem(act, p, c);
+            }
         }
+    }
+    /// 지금 회피하면 갈 쪽.
+    fn way_out(&self, w: &World) -> f32 {
+        let push = self.stick.map_or(0., |(_, _, d)| axis(d.x));
+        w.player.way(push, Default::default()).1
     }
     pub fn draw(&self, w: &World) {
         if screen_height() > screen_width() {

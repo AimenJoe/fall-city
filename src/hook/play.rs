@@ -137,7 +137,8 @@ impl Play {
             }
         }
         let p = &w.player;
-        self.show.dodge(s, p.dash, p.dash_invul > 0);
+        let back = p.evade != crate::player::Evade::Lunge && p.vx * p.face < 0.;
+        self.show.dodge(s, p.dash, p.dash_invul > 0, back);
         self.show.recall(s, w.echo.rewind());
         self.show.tick(s);
         self.show.crumbs(s);
