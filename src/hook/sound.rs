@@ -144,9 +144,13 @@ fn make(i: usize) -> Vec<u8> {
         GLINT => wav(0.16, |t, _| {
             ((t * TAU * 2637.).sin() * 0.5 + (t * TAU * 3951.).sin() * 0.3) * (-t * 26.).exp()
         }),
-        // 막지 못하는 공격의 낮은 심장 소리.
+        // 막지 못하는 공격의 낮은 심장 소리. 휴대폰의 작은 스피커가 못 내는 낮은 쪽만 울리지 않게
+        // 북 가죽이 떨리는 가운데 소리를 섞는다.
         DREAD => wav(0.2, |t, _| {
-            sweep(t, 118., 62., 0.12) * (-t * 15.).exp() * 0.95 + n.soft(0.08) * (-t * 30.).exp()
+            sweep(t, 118., 62., 0.12) * (-t * 15.).exp() * 0.6
+                + sweep(t, 470., 330., 0.1) * (-t * 17.).exp() * 0.34
+                + sweep(t, 690., 520., 0.08) * (-t * 26.).exp() * 0.16
+                + n.soft(0.08) * (-t * 30.).exp()
         }),
         _ => wav(0.11, |t, k| {
             (t * TAU * 1320.).sin().signum() * (1. - k) * 0.1
@@ -196,5 +200,31 @@ impl Sounds {
                 },
             );
         }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// 북소리의 힘이 휴대폰 스피커가 내는 300 Hz 위에도 있다.
+    #[test]
+    fn the_warning_drum_reaches_a_phone_speaker() {
+        let bytes = make(DREAD);
+        let wave: Vec<f32> = bytes[44..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| f32::from(i16::from_le_bytes(*b)))
+            .collect();
+        let power = |hz: f32| {
+            let (mut re, mut im) = (0., 0.);
+            for (n, v) in wave.iter().enumerate() {
+                let (s, c) = (TAU * hz * n as f32 / RATE).sin_cos();
+                (re, im) = (re + v * c, im + v * s);
+            }
+            re * re + im * im
+        };
+        let sum = |from: u32, to: u32| (from..to).step_by(5).map(|h| power(h as f32)).sum::<f32>();
+        let (low, high) = (sum(20, 300), sum(300, 2000));
+        assert!(high > low * 0.25);
     }
 }

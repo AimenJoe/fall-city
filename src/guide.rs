@@ -1,5 +1,5 @@
 //! Observe successful actions on simulation ticks. Hints never consume input or block travel.
-use crate::{route::Room, world::World};
+use crate::{combat::Move, enemy::Enemy, route::Room, world::World};
 
 #[derive(Default)]
 pub struct Guide {
@@ -12,6 +12,8 @@ pub struct Guide {
     raised: bool,
     /// 빈손으로 끝난 뒤 높은 곳으로 가는 법을 보일 남은 틱.
     missed: u16,
+    /// 별을 보고 쳐내라는 안내가 뜬 뒤 남은 틱. 앞쪽에만 보이고 나머지는 쉰다.
+    gleam: u16,
     room: Option<Room>,
     deaths: u32,
     returning: bool,
@@ -29,6 +31,10 @@ pub enum Step {
     Echo,
     Return,
 }
+
+/// 쳐내기 안내를 보이는 틱과, 다른 안내에 자리를 내주고 쉬는 틱.
+const GLEAM: u16 = 120;
+const REST: u16 = 180;
 
 impl Guide {
     pub fn observe(&mut self, w: &World) {
@@ -51,6 +57,25 @@ impl Guide {
         } else {
             self.missed.saturating_sub(1)
         };
+        // 어디서든 처음 쳐내 볼 때까지, 가까운 적이 쳐낼 수 있는 공격을 하면 띄운다.
+        let near = |e: &Enemy| {
+            let (x, y) = (
+                e.body.mid() - p.body.mid(),
+                e.body.bottom() - p.body.bottom(),
+            );
+            e.hp > 0 && e.parries() && x.abs() < 320. && y.abs() < 120.
+        };
+        self.gleam = if w.fight.seen & (1 << Move::Parry as u32) != 0 {
+            0
+        } else if self.gleam == 0 && w.enemies.iter().any(near) {
+            GLEAM + REST
+        } else {
+            self.gleam.saturating_sub(1)
+        };
+    }
+    /// 쳐내기 안내를 보일 때인가. 한 번 뜨면 읽을 만큼 남는다.
+    pub fn gleams(&self) -> bool {
+        self.gleam > REST
     }
 
     /// 위로 걸어 보기 전까지 높은 곳으로 가는 법을 보인다. 첫 방에서는 다른 안내와 번갈아,
@@ -234,5 +259,40 @@ mod tests {
         wait(&mut g, &mut w, 60, none());
         assert!(w.line.hanging());
         assert_eq!(wait(&mut g, &mut w, 600, none()), 0);
+    }
+    /// 쳐내기 안내는 문지기와 도시에서도 뜨고, 읽을 만큼 남았다가 쉬고, 한 번 쳐내면 다시 뜨지 않는다.
+    #[test]
+    fn the_deflect_tip_lingers_until_the_first_deflect() {
+        use crate::enemy::{Enemy, Kind, Phase};
+        for scene in [Scene::Boss, Scene::City] {
+            let mut w = World::new(scene);
+            let b = w.player.body;
+            let mut e = Enemy::at(
+                Kind::Patrol,
+                macroquad::math::vec2(b.mid() + 80., b.bottom()),
+            );
+            e.phase = Phase::Tell;
+            w.enemies = vec![e];
+            let mut g = Guide::default();
+            let mut seen = vec![];
+            for n in 0..600 {
+                // 순찰자는 1.2초마다 0.6초쯤 예고하고 친다.
+                w.enemies[0].phase = if n % 72 < 38 {
+                    Phase::Tell
+                } else {
+                    Phase::Recover
+                };
+                g.observe(&w);
+                seen.push(g.gleams());
+            }
+            let runs: Vec<_> = seen.chunk_by(|a, b| a == b).map(<[bool]>::len).collect();
+            assert!(seen[0] && runs.len() >= 4, "{runs:?}");
+            for n in &runs[..runs.len() - 1] {
+                assert!(*n >= 118, "{runs:?}");
+            }
+            w.fight.seen |= 1 << crate::combat::Move::Parry as u32;
+            g.observe(&w);
+            assert!(!g.gleams());
+        }
     }
 }
