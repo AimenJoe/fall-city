@@ -6,6 +6,10 @@ use crate::{
 };
 use macroquad::prelude::*;
 use std::{cell::RefCell, collections::HashSet};
+mod chime;
+mod menu;
+mod title;
+pub use chime::Chime;
 const INK: Color = color_u8!(7, 20, 34, 224);
 const BRASS: Color = color_u8!(250, 211, 146, 255);
 const ICE: Color = color_u8!(127, 250, 223, 255);
@@ -22,6 +26,20 @@ const PLACES: [(Room, &str); 6] = [
     (Room::F, "종탑"),
     (Room::D, "수직로"),
     (Room::E, "전망대"),
+];
+/// 기술의 이름. 싸울 때, 무기와 기술, 끝난 화면이 같은 말을 쓴다. 순서는 `combat::Move`와 같다.
+const SKILLS: [&str; 11] = [
+    "띄우기",
+    "공중 추격",
+    "아래 베기 도약",
+    "쳐내기",
+    "되받아치기",
+    "들기",
+    "던지기",
+    "연쇄 충돌",
+    "벽 충돌",
+    "내리꽂기",
+    "잔상 추격",
 ];
 fn place_name(room: Room) -> &'static str {
     PLACES
@@ -41,6 +59,8 @@ pub enum Page {
     Confirm,
     End,
     Armory,
+    /// 조작 안내. 번호는 시험이 읽으므로 끝에만 더한다.
+    Guide,
 }
 use Page::*;
 pub struct Panel {
@@ -78,6 +98,9 @@ pub struct Panel {
     /// 이미 글꼴 판에 올린 글자. 글꼴, 화면 밀도까지 곱한 크기, 글자.
     inked: RefCell<HashSet<(bool, u16, char)>>,
     pub width: f32,
+    menu: menu::Menu,
+    scene: title::Scene,
+    pub chime: Chime,
 }
 #[cfg(target_arch = "wasm32")]
 extern "C" {
@@ -218,36 +241,6 @@ fn shot_tip(w: &World) -> (&'static str, usize) {
 fn pressed(was: [bool; 2], now: [bool; 2]) -> [bool; 2] {
     [now[0] && !was[0], now[1] && !was[1]]
 }
-// 두 열의 첫 화면과 세 열의 연습실은 실제 배치대로 이동한다.
-fn menu_step(page: Page, i: usize, n: usize, up: bool, down: bool, x: f32) -> usize {
-    if page == Title && cfg!(feature = "dev") {
-        let left = n - 1;
-        if !up && !down {
-            return if x > 0. && i < left {
-                left
-            } else if x < 0. && i >= left {
-                i - left
-            } else {
-                i
-            };
-        }
-        let (start, len) = if i < left { (0, left) } else { (left, 1) };
-        return start + (i - start + if up { len - 1 } else { 1 }) % len;
-    }
-    if page == Lab {
-        if up {
-            return if i < 3 { n - 1 } else { i - 3 };
-        }
-        if down {
-            return if i == n - 1 { 0 } else { (i + 3).min(n - 1) };
-        }
-        if i == n - 1 {
-            return i;
-        }
-        return i / 3 * 3 + (i % 3 + if x > 0. { 1 } else { 2 }) % 3;
-    }
-    (i + if up { n - 1 } else { 1 }) % n
-}
 impl Panel {
     pub fn new() -> Self {
         #[cfg(target_arch = "wasm32")]
@@ -286,6 +279,9 @@ impl Panel {
             serif: load_ttf_font_from_bytes(include_bytes!("../assets/type/serif.ttf")).unwrap(),
             body: load_ttf_font_from_bytes(include_bytes!("../assets/type/body.ttf")).unwrap(),
             inked: Default::default(),
+            menu: Default::default(),
+            scene: title::Scene::new(),
+            chime: Default::default(),
         }
     }
     pub fn settings(&self) -> Choices {
@@ -312,170 +308,51 @@ impl Panel {
     }
     pub fn open(&mut self, page: Page) {
         self.clear();
-        let returning = matches!(self.page, Settings | Lab | Map | Armory) && page == self.parent;
+        let from = self.page;
+        let returning = matches!(from, Settings | Lab | Map | Armory | Guide | Confirm)
+            && page == self.parent
+            && page != Play;
         self.page = page;
         self.focus = if returning {
-            self.parent_focus
-                .min(self.choices().len().saturating_sub(1))
+            self.parent_focus.min(self.items().len().saturating_sub(1))
         } else {
             0
         };
-    }
-    fn choices(&self) -> &'static [&'static str] {
-        match self.page {
-            Pause if cfg!(feature = "dev") => &[
-                "계속하기",
-                "지도",
-                "무기와 기술",
-                "설정",
-                "첫 화면",
-                "연습실",
-                "처음부터",
-            ],
-            Pause => &[
-                "계속하기",
-                "지도",
-                "무기와 기술",
-                "설정",
-                "첫 화면",
-                "처음부터",
-            ],
-            Title => {
-                let all: &[&str] = if self.resume.is_some() {
-                    &["이어하기", "설정", "무기와 연습", "처음부터", "연습실"]
-                } else {
-                    &["탐험 시작", "설정", "무기와 연습", "연습실"]
-                };
-                if cfg!(feature = "dev") {
-                    all
-                } else {
-                    &all[..all.len() - 1]
-                }
-            }
-            Armory if self.parent == Title => &["검", "창", "망치", "연습 시작", "돌아가기"],
-            Armory => &["검", "창", "망치", "돌아가기"],
-            Settings => &[
-                "공격과 점프 위치",
-                "터치 버튼 크기",
-                "효과음",
-                "플레이 안내",
-                "돌아가기",
-            ],
-            Lab => &[
-                "훈련 인형",
-                "순찰자",
-                "도약수",
-                "감시자",
-                "문지기",
-                "혼합 전투",
-                "탄성 바닥",
-                "탐험",
-                "이동 연습",
-                "종탑",
-                "돌아가기",
-            ],
-            Confirm => &["취소", "처음부터 시작"],
-            Map if self.parent == Pause => &["메뉴로 돌아가기"],
-            Map => &["계속하기"],
-            End => &["다시 시작", "첫 화면"],
-            Play => &[],
-        }
-    }
-    fn place(&self, i: usize) -> (Vec2, f32) {
-        let cx = self.width * 0.5;
-        match self.page {
-            Title if cfg!(feature = "dev") && i + 1 == self.choices().len() => {
-                (vec2(cx + 232., 345.), 270.)
-            }
-            Armory => (vec2(cx - 218., 148. + i as f32 * 60.), 248.),
-            Title => (vec2(cx - 145., 288. + i as f32 * 57.), 270.),
-            Pause => {
-                let top = 145.;
-                (vec2(cx - 202., top + i as f32 * 58.), 301.)
-            }
-            Lab => (
-                vec2(
-                    cx + (i % 3) as f32 * 210. - 210.,
-                    161. + (i / 3) as f32 * 69.,
-                ),
-                194.,
-            ),
-            Map => (vec2(cx, 463.), 245.),
-            End | Confirm => (vec2(cx, 310. + i as f32 * 68.), 300.),
-            _ => (vec2(cx, 165. + i as f32 * 66.), 470.),
-        }
+        self.opened(from);
     }
     fn activate(&mut self, i: usize, ui: &mut Ui) {
-        if !matches!(self.page, Settings | Lab | Confirm | Map | Armory) {
+        if !matches!(self.page, Settings | Lab | Confirm | Map | Armory | Guide) {
             self.parent = self.page;
             self.parent_focus = i;
         }
-        match self.page {
-            Title => match (i, self.resume) {
-                (0, None) => {
-                    ui.begin = Some(Begin::Fresh);
-                    self.open(Play)
-                }
-                (0, _) => {
-                    ui.begin = Some(Begin::Resume);
-                    self.open(Play)
-                }
-                (1, _) => self.open(Settings),
-                (2, _) => self.open(Armory),
-                (3, Some(_)) => self.open(Confirm),
-                _ => self.open(Lab),
-            },
-            Pause => self.open(match i {
-                0 => Play,
-                1 => Map,
-                2 => Armory,
-                3 => Settings,
-                4 => Title,
-                5 if cfg!(feature = "dev") => Lab,
-                _ => Confirm,
-            }),
-            Armory => match i {
-                0..=2 => self.weapon = crate::combat::Weapon::ALL[i],
-                3 if self.parent == Title => {
-                    ui.train = true;
-                    self.open(Play)
-                }
-                _ => self.open(self.parent),
-            },
-            Settings => match i {
-                0 => self.swapped = !self.swapped,
-                1 => self.large = !self.large,
-                2 => self.quiet = !self.quiet,
-                3 => self.hide_tips = !self.hide_tips,
-                _ => self.open(self.parent),
-            },
-            Confirm => {
-                if i == 0 {
-                    self.open(self.parent)
-                } else {
-                    ui.begin = Some(if self.parent == Title {
-                        Begin::Fresh
-                    } else {
-                        Begin::Again
-                    });
-                    self.open(Play)
-                }
+        use menu::Go::*;
+        let Some((go, ..)) = self.items().get(i).copied() else {
+            return;
+        };
+        match go {
+            On if self.page == Pause => self.open(Play),
+            On if self.resume.is_some() => self.embark(Begin::Resume, ui),
+            On => self.embark(Begin::Fresh, ui),
+            To(page) => self.open(page),
+            Back => self.open(self.parent),
+            Sound => self.quiet = !self.quiet,
+            Tips => self.hide_tips = !self.hide_tips,
+            Side => self.swapped = !self.swapped,
+            Size => self.large = !self.large,
+            Arm(weapon) => self.weapon = weapon,
+            Wipe if self.parent == Title => self.embark(Begin::Fresh, ui),
+            Wipe => self.embark(Begin::Again, ui),
+            #[cfg(feature = "dev")]
+            Scene(i) => {
+                ui.scenario = Some(crate::scene::Scene::pick(i));
+                ui.reset = true;
+                self.open(Play)
             }
-            End => self.open(if i == 0 { Confirm } else { Title }),
-            Lab =>
-            {
-                #[cfg(feature = "dev")]
-                match i {
-                    0..=9 => {
-                        ui.scenario = Some(crate::scene::Scene::pick(i));
-                        ui.reset = true;
-                        self.open(Play)
-                    }
-                    _ => self.open(self.parent),
-                }
+            #[cfg(feature = "dev")]
+            Train => {
+                ui.train = true;
+                self.train()
             }
-            Map => self.open(self.parent),
-            Play => {}
         }
     }
     fn key(&self, i: usize) -> (Vec2, f32) {
@@ -489,11 +366,12 @@ impl Panel {
         thumb_shift(x, self.width, self.large)
     }
     /// 진짜 마우스를 누르면 터치 화면을 거둔다. 다시 손가락을 대면 돌아온다.
-    fn use_mouse(&mut self) {
-        if self.touch {
-            self.touch = false;
-            self.clear();
+    fn use_mouse(&mut self) -> bool {
+        if !self.touch {
+            return false;
         }
+        self.clear();
+        self.hands(false, self.pad)
     }
     fn action(&self, i: usize) -> usize {
         if self.swapped && i < 2 {
@@ -508,9 +386,13 @@ impl Panel {
     fn pointer(&mut self, kind: u32, id: u64, p: Vec2, a: &mut Actions, ui: &mut Ui) {
         if kind == 5 {
             self.clear();
+            self.quit_press();
             // 창을 벗어나면 누르고 있던 글쇠의 뗌도 오지 않는다.
             self.cut = true;
             return;
+        }
+        if self.page != Play {
+            self.touch_menu(kind, id, p, ui);
         }
         if kind > 2 {
             let hook = |(k, i): &(u64, usize)| *k == id && self.action(*i) == HOOK;
@@ -561,14 +443,6 @@ impl Panel {
             return;
         }
         if self.page != Play {
-            for i in 0..self.choices().len() {
-                let (q, w) = self.place(i);
-                if (p.x - q.x).abs() <= w * 0.5 && (p.y - q.y).abs() <= 27. {
-                    self.focus = i;
-                    self.activate(i, ui);
-                    break;
-                }
-            }
             return;
         }
         if self.menu_hit(p) {
@@ -604,9 +478,10 @@ impl Panel {
         let scale = self.width / screen_width().max(1.);
         let height = screen_height() * scale;
         let from_screen = |p: Vec2| p * scale - vec2(0., (height - 540.) / 2.);
+        // 손에 쥔 것이 바뀌어 칸이 옮겨 갔으면 그 누름은 고르지 않는다.
+        let mut moved = false;
         if ui.pad || get_last_key_pressed().is_some() {
-            self.touch = false;
-            self.pad = ui.pad;
+            moved |= self.hands(false, ui.pad);
             self.clear();
         }
         if screen_height() > screen_width() {
@@ -637,12 +512,11 @@ impl Panel {
                 pointer_sample(4);
                 // 손가락 뒤에 따라오는 가짜 마우스는 touch.js가 거르므로 6은 진짜 마우스다.
                 if kind == 6 {
-                    self.use_mouse();
+                    moved |= self.use_mouse();
                     continue;
                 }
-                if kind == 1 {
-                    self.touch = true;
-                    self.pad = false
+                if kind == 1 && self.hands(true, false) {
+                    continue;
                 }
                 self.pointer(kind, id, from_screen(pos), a, ui)
             }
@@ -661,18 +535,17 @@ impl Panel {
                 _ if self.fingers.insert(t.id) => 1,
                 _ => 2,
             };
-            if k == 1 {
-                self.touch = true;
-                self.pad = false
+            if k == 1 && self.hands(true, false) {
+                continue;
             }
             self.pointer(k, t.id, from_screen(t.position / screen_dpi_scale()), a, ui);
         }
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         if is_mouse_button_pressed(MouseButton::Left) || is_mouse_button_pressed(MouseButton::Right)
         {
-            self.use_mouse();
+            moved |= self.use_mouse();
         }
-        if is_mouse_button_pressed(MouseButton::Left) && !self.touch {
+        if is_mouse_button_pressed(MouseButton::Left) && !self.touch && !moved {
             let p = from_screen(mouse_position().into());
             if self.page != Play || self.menu_hit(p) {
                 self.pointer(1, u64::MAX, p, a, ui)
@@ -680,47 +553,48 @@ impl Panel {
                 a.attack = true;
             }
         }
+        if !self.touch && self.page != Play {
+            let p = from_screen(mouse_position().into());
+            if self.holds(u64::MAX) {
+                let up = is_mouse_button_released(MouseButton::Left);
+                self.pointer(if up { 3 } else { 2 }, u64::MAX, p, a, ui);
+            } else {
+                self.hover(p);
+            }
+        }
         if !self.touch {
             a.hook_held |= is_mouse_button_down(MouseButton::Right);
             a.hook |= is_mouse_button_pressed(MouseButton::Right);
         }
-        let n = self.choices().len();
         let vertical = ui.up || ui.down;
-        let horizontal = a.axis.abs() > 0.65
-            && (self.page == Lab || (self.page == Title && cfg!(feature = "dev")));
-        if initial == self.page {
-            if ui.back || ui.map {
-                if self.page == Play {
-                    self.parent = Play;
+        let horizontal = a.axis.abs() > 0.65;
+        if initial == self.page && self.page != Play {
+            let accept = !moved && (ui.accept || a.jump || a.attack);
+            let [turn, slide] = pressed(self.nav, [vertical, horizontal]);
+            if self.falling() {
+                if accept || ui.back {
+                    self.skip(ui);
                 }
-                self.open(match self.page {
+            } else if ui.back || ui.map || (a.dodge && !accept) {
+                self.leave(match self.page {
                     End => End,
-                    Play if ui.map => Map,
-                    Play => Pause,
-                    Settings | Lab | Confirm | Map | Armory => self.parent,
+                    Settings | Lab | Confirm | Map | Armory | Guide => self.parent,
                     Title => Title,
                     _ => Play,
                 });
-            } else if n > 0 {
-                // 시작을 누르는 프레임에 미리 잡은 이동 방향으로 다른 열을 열지 않는다.
-                let accept = ui.accept || a.jump || a.attack;
-                let [turn, slide] = pressed(self.nav, [vertical, horizontal]);
-                if !accept && (turn || slide) {
-                    let (up, down) = (turn && ui.up, turn && ui.down);
-                    self.focus = menu_step(self.page, self.focus, n, up, down, a.axis);
-                }
-                if accept {
-                    self.activate(self.focus, ui)
-                } else if a.dodge {
-                    self.open(match self.page {
-                        Settings | Lab | Confirm | Map | Armory => self.parent,
-                        Title => Title,
-                        End => End,
-                        _ => Play,
-                    });
-                }
+            } else if accept {
+                // 시작을 누르는 프레임에 미리 잡은 이동 방향으로 다른 칸을 고르지 않는다.
+                self.choose(self.focus, ui);
+            } else if turn {
+                self.steer(0, if ui.up { -1 } else { 1 });
+            } else if slide {
+                self.steer(a.axis.signum() as i32, 0);
             }
+        } else if initial == self.page && (ui.back || ui.map) {
+            self.parent = Play;
+            self.leave(if ui.map { Map } else { Pause });
         }
+        self.animate(get_frame_time(), ui);
         self.nav = [vertical, horizontal];
         if initial != Play || self.page != Play {
             *a = Actions::default();
@@ -765,7 +639,7 @@ impl Panel {
         let font = if ornate { &self.serif } else { &self.body };
         let x = p.x - m.width * 0.5;
         let y = p.y + m.offset_y - m.height * 0.5;
-        for (dy, col) in [(2., Color::new(0., 0., 0., 0.55)), (0., c)] {
+        for (dy, col) in [(2., Color::new(0., 0., 0., 0.55 * c.a)), (0., c)] {
             draw_text_ex(
                 s,
                 x,
@@ -779,16 +653,18 @@ impl Panel {
             );
         }
     }
-    pub fn background(&self, w: &World, alpha: f32, height: f32) {
-        if self.page != Title
-            && crate::district::draw(
-                &self.district,
-                w.route.room,
-                vec2(self.width, height),
-                (w.seen_body(alpha).mid() - 480.) / 480.,
-                w.ticks as f32 + alpha,
-            )
-        {
+    pub fn background(&self, w: &World, show: &crate::hook::Show, alpha: f32, height: f32) {
+        if self.at_title() {
+            self.backdrop(show);
+            return;
+        }
+        if crate::district::draw(
+            &self.district,
+            w.route.room,
+            vec2(self.width, height),
+            (w.seen_body(alpha).mid() - 480.) / 480.,
+            w.ticks as f32 + alpha,
+        ) {
             return;
         }
         let width = self.width;
@@ -803,9 +679,6 @@ impl Panel {
                 ..Default::default()
             },
         );
-        if self.page == Title {
-            return;
-        }
         let shade = [
             (5, 22, 35),
             (57, 18, 43),
@@ -986,9 +859,9 @@ impl Panel {
         {
             return (
                 self.device(
-                    "지금 겹친 고리! 잔상이 적을 추격해 다시 공격합니다",
-                    "지금 RT! 잔상이 적을 추격해 다시 공격합니다",
-                    "지금 L! 잔상이 적을 추격해 다시 공격합니다",
+                    "잔상! 적을 추격해 다시 공격합니다",
+                    "RT로 잔상! 적을 추격해 다시 공격합니다",
+                    "L로 잔상! 적을 추격해 다시 공격합니다",
                 ),
                 Some(3),
             );
@@ -1019,7 +892,7 @@ impl Panel {
         match self.guide.step(w) {
             Move => (
                 self.device(
-                    "왼쪽 원을 오른쪽으로 미세요",
+                    "왼쪽 스틱을 오른쪽으로 미세요",
                     "왼쪽 스틱을 오른쪽으로",
                     "D 또는 오른쪽 방향키로 이동",
                 ),
@@ -1069,58 +942,6 @@ impl Panel {
             }
             _ if a.lean != Vec2::ZERO => lean(a.lean),
             _ => vec2(a.axis, self.gaze).clamp_length_max(1.),
-        }
-    }
-    fn guidebook(&self, w: &World) {
-        let x = self.width / 2. + 173.;
-        let entries = [
-            (
-                "이동",
-                self.device("왼쪽 원을 밀기", "왼쪽 스틱", "A / D 또는 방향키"),
-            ),
-            (
-                "높은 점프",
-                self.device("위쪽 화살표 길게", "A 길게", "Space 길게"),
-            ),
-            ("공격", self.device("검", "X", "J")),
-            ("회피", self.device("겹친 꺾쇠", "B", "K")),
-            (
-                "갈고리",
-                self.device("고리와 화살표", "Y", "I / 오른쪽 마우스"),
-            ),
-            ("잔상", self.device("겹친 고리", "RT", "L")),
-        ];
-        self.label("조작 안내", vec2(x, 133.), 25, BRASS, true);
-        for (i, (a, b)) in entries.iter().enumerate() {
-            let y = 168. + i as f32 * 30.;
-            self.label(a, vec2(x - 118., y), 20, ICE, false);
-            self.label(b, vec2(x + 53., y), 20, WHITE, false);
-        }
-        line(vec2(x - 174., 342.), vec2(x + 174., 342.), 1., BRASS);
-        for (i, s) in [
-            "위 + 공격   /   공중에서 아래 + 공격",
-            "갈고리 누른 채 방향 정하고 떼기 / 회피로 취소",
-            "갈고리로 적 끌기 / 점프로 줄 놓기",
-            self.device(
-                "회피에서 검이나 점프로 밀어 연계",
-                "회피 중 공격 또는 점프로 연계",
-                "회피 중 공격 또는 점프로 연계",
-            ),
-            "잔상은 이전 위치로 돌아가는 동안 적을 추격해 공격을 반복합니다",
-        ]
-        .iter()
-        .enumerate()
-        {
-            self.label(
-                s,
-                vec2(x, 364. + i as f32 * 27.),
-                18,
-                if i == 4 { LILAC } else { WHITE },
-                false,
-            );
-        }
-        if !self.practice {
-            self.label(Self::goal(w), vec2(x, 505.), 20, ICE, false);
         }
     }
     fn chart(&self, w: &World) {
@@ -1288,18 +1109,8 @@ impl Panel {
             }
         }
         let skill = match w.fight.last {
-            crate::combat::Move::Launch => "띄우기",
-            crate::combat::Move::Follow => "공중 추격",
-            crate::combat::Move::Grip => "들기",
-            crate::combat::Move::Throw => "던지기",
-            crate::combat::Move::Slam => "내리꽂기",
-            crate::combat::Move::Crash => "연쇄 충돌",
-            crate::combat::Move::Wall => "벽 충돌",
-            crate::combat::Move::Reflect => "되받아치기",
-            crate::combat::Move::Bounce => "아래 베기 도약",
-            crate::combat::Move::Parry => "쳐내기",
-            crate::combat::Move::Shade => "잔상 추격",
-            _ => "",
+            crate::combat::Move::None => "",
+            last => SKILLS[last as usize - 1],
         };
         let (hint, key) = self.hint(w);
         let show = !self.hide_tips && !hint.is_empty();
@@ -1421,332 +1232,11 @@ impl Panel {
         }
     }
     fn screen(&self, w: &World) {
-        let x = self.width / 2.;
         if self.page == Play {
             self.hud(w);
-            return;
-        }
-        if self.page == Title {
-            for i in 0..90 {
-                draw_rectangle(
-                    self.width * i as f32 / 90.,
-                    0.,
-                    self.width / 90.,
-                    540.,
-                    Color::new(0.01, 0.055, 0.10, 0.81 * (1. - i as f32 / 94.).powf(1.25)),
-                );
-            }
-            let c = x - 145.;
-            self.label("F A L L    C I T Y", vec2(c, 83.), 22, BRASS, true);
-            self.label("추락하는 도시", vec2(c, 151.), 72, WHITE, true);
-            for d in [-1., 1.] {
-                draw_line(c + d * 20., 219., c + d * 156., 219., 1.4, BRASS);
-                diamond(c + d * 156., 219., 3., BRASS);
-            }
-            diamond(c, 219., 9., BRASS);
-            diamond(c, 219., 6., INK);
-            if cfg!(feature = "dev") {
-                draw_rectangle(x + 157., 202., 150., 36., INK);
-                self.label("DEV   /   LAB", vec2(x + 232., 220.), 19, ICE, false);
-            }
-            self.label(
-                if cfg!(feature = "dev") {
-                    "0.1.9   DEV"
-                } else {
-                    "0.1.9"
-                },
-                vec2(self.width - 109., 501.),
-                18,
-                WHITE,
-                false,
-            );
+            self.after();
         } else {
-            draw_rectangle(
-                0.,
-                0.,
-                self.width,
-                540.,
-                Color::new(0.01, 0.043, 0.08, 0.88),
-            );
-            let title = match self.page {
-                Map => "도시 지도",
-                Settings => "설정",
-                Armory => "무기와 기술",
-                Lab => "연습실",
-                Confirm => "다시 시작할까요?",
-                End if w.cleared && self.practice => "연습 완료",
-                End if w.cleared => "첫 도시 완료",
-                End => "쓰러졌습니다",
-                _ => "잠시 멈춤",
-            };
-            let ty = if self.page == Pause { 66. } else { 74. };
-            self.label(title, vec2(x, ty), 40, BRASS, true);
-            let edge = if self.page == Confirm { 195. } else { 166. };
-            for d in [-1., 1.] {
-                line(vec2(x + d * edge, ty), vec2(x + d * 279., ty), 1., BRASS);
-                diamond(x + d * edge, ty, 4., BRASS);
-            }
-            match self.page {
-                Armory => {
-                    let xx = x + 139.;
-                    let pick = if self.focus < 3 {
-                        self.focus
-                    } else {
-                        self.weapon as usize
-                    };
-                    self.label(
-                        [
-                            "검   /   빠른 연계",
-                            "창   /   긴 사거리",
-                            "망치   /   강한 타격",
-                        ][pick],
-                        vec2(xx, 134.),
-                        26,
-                        BRASS,
-                        true,
-                    );
-                    self.label(
-                        [
-                            "빠르게 베고 점프로 추격하세요",
-                            "먼저 찔러 적과 거리를 유지하세요",
-                            "두 배 피해를 주고 일반 적을 날립니다",
-                        ][pick],
-                        vec2(xx, 171.),
-                        19,
-                        WHITE,
-                        false,
-                    );
-                    line(vec2(xx - 205., 197.), vec2(xx + 205., 197.), 1., BRASS);
-                    for (j, s) in [
-                        "위 + 공격으로 띄우고 따라 뛰어 세 번 베기",
-                        "지상에서 아래 + 공격으로 가까운 적 들기",
-                        "공격으로 던지기   /   위로 띄우거나 아래로 찍기",
-                        "공격이 닿기 직전 정면 공격으로 쳐내기",
-                        "회피 중 공격으로 적끼리 충돌시키기",
-                        "벽 피해   /   찍기 충격파   /   탄 반사",
-                        "공중 아래 베기 적중 시 다시 도약",
-                    ]
-                    .iter()
-                    .enumerate()
-                    {
-                        self.label(
-                            s,
-                            vec2(xx, 225. + j as f32 * 35.),
-                            18,
-                            if j >= 5 { ICE } else { WHITE },
-                            false,
-                        );
-                    }
-                }
-                Map => self.chart(w),
-                Pause => self.guidebook(w),
-                Confirm => {
-                    self.label(
-                        if self.practice && self.parent != Title {
-                            "이 연습 장면만 다시 시작합니다"
-                        } else {
-                            "이 기기의 탐험 기록이 지워집니다"
-                        },
-                        vec2(x, 187.),
-                        25,
-                        WHITE,
-                        false,
-                    );
-                    self.label(
-                        "조작과 소리 설정은 유지됩니다",
-                        vec2(x, 232.),
-                        20,
-                        ICE,
-                        false,
-                    );
-                }
-                End => {
-                    self.label(
-                        if !w.cleared {
-                            "공격 예고를 보고 회피해 보세요"
-                        } else if self.practice {
-                            "무기를 바꾸고 다시 도전하세요"
-                        } else if w.route.reward {
-                            "관측등을 밝혔습니다"
-                        } else {
-                            "전망대 왼쪽에 관측등이 남아 있습니다"
-                        },
-                        vec2(x, 180.),
-                        24,
-                        WHITE,
-                        false,
-                    );
-                    if !self.practice {
-                        self.label(
-                            if w.route.boss {
-                                "문지기 격파"
-                            } else {
-                                "선택 과제   /   문지기 격파 남음"
-                            },
-                            vec2(x, 132.),
-                            20,
-                            BRASS,
-                            false,
-                        );
-                        self.label(
-                            &format!(
-                                "발견한 방  {} / 6     ·     쓰러진 횟수  {}",
-                                w.visited.count_ones(),
-                                w.route.deaths
-                            ),
-                            vec2(x, 229.),
-                            21,
-                            ICE,
-                            false,
-                        );
-                    }
-                }
-                _ => {}
-            }
-        }
-        if self.page == End {
-            let names = [
-                "띄우기",
-                "공중 추격",
-                "재도약",
-                "쳐내기",
-                "반사",
-                "들기",
-                "던지기",
-                "충돌",
-                "벽 타격",
-                "찍기",
-            ];
-            self.label("이번에 해 본 기술", vec2(x, 431.), 20, BRASS, true);
-            for (j, n) in names.iter().enumerate() {
-                let done = w.fight.seen & (1 << (j + 1)) != 0;
-                self.label(
-                    n,
-                    vec2(
-                        x - 250. + (j % 5) as f32 * 125.,
-                        467. + (j / 5) as f32 * 32.,
-                    ),
-                    20,
-                    if done { ICE } else { GRAY },
-                    false,
-                );
-            }
-        }
-        for (i, name) in self.choices().iter().enumerate() {
-            let (p, width) = self.place(i);
-            let active = i == self.focus;
-            let c = if active {
-                BRASS
-            } else if *name == "처음부터" || *name == "처음부터 시작" {
-                color_u8!(255, 179, 152, 255)
-            } else {
-                Color::from_rgba(207, 224, 226, 255)
-            };
-            draw_rectangle(
-                p.x - width / 2.,
-                p.y - 26.,
-                width,
-                52.,
-                if active {
-                    color_u8!(19, 54, 65, 241)
-                } else {
-                    INK
-                },
-            );
-            draw_rectangle_lines(
-                p.x - width / 2.,
-                p.y - 26.,
-                width,
-                52.,
-                if active { 3. } else { 1. },
-                c,
-            );
-            if active {
-                for d in [-1., 1.] {
-                    diamond(p.x + d * width / 2., p.y, 6., c);
-                }
-            }
-            let suffix = match (self.page, i) {
-                (Title, 0) => self.resume.map_or("", place_name),
-                (Armory, 0..=2) if i == self.weapon as usize => "   장착",
-                (Settings, 0) => {
-                    if self.swapped {
-                        "   전환"
-                    } else {
-                        "   기본"
-                    }
-                }
-                (Settings, 1) => {
-                    if self.large {
-                        "   크게"
-                    } else {
-                        "   보통"
-                    }
-                }
-                (Settings, 2) => {
-                    if self.quiet {
-                        "   끔"
-                    } else {
-                        "   켬"
-                    }
-                }
-                (Settings, 3) => {
-                    if self.hide_tips {
-                        "   끔"
-                    } else {
-                        "   켬"
-                    }
-                }
-                _ => "",
-            };
-            let gap = if self.page == Title && !suffix.is_empty() {
-                "   "
-            } else {
-                ""
-            };
-            if self.page == Settings && i < 4 {
-                self.label(name, p - vec2(86., 0.), 23, WHITE, false);
-                self.label(suffix.trim(), p + vec2(135., 0.), 22, ICE, false);
-            } else {
-                self.label(&format!("{name}{gap}{suffix}"), p, 24, c, true);
-            }
-        }
-        if self.practice && !matches!(self.page, Title | Lab | Settings | Confirm | Armory) {
-            self.label(
-                "연습 중에는 저장하지 않습니다",
-                vec2(x, 30.),
-                18,
-                LILAC,
-                false,
-            );
-        }
-        if self.page == Pause {
-            return;
-        }
-        let hint = match self.page {
-            Title if cfg!(feature = "dev") && self.focus + 1 >= self.choices().len() => {
-                "연습은 탐험 기록을 바꾸지 않습니다"
-            }
-            Title if self.focus == 2 => "연습은 탐험 기록을 바꾸지 않습니다",
-            Title if self.focus == 3 && self.resume.is_some() => "이 기기의 탐험 기록이 지워집니다",
-            Title if self.focus == 1 => "설정은 이 기기에 자동으로 저장됩니다",
-            Title if self.resume.is_some() => "이어하기는 마지막 거점에서 시작합니다",
-            Title if self.hide_tips => "설정에서 플레이 안내를 켤 수 있습니다",
-            Title => self.device(
-                "오른쪽 시장에 도착하면 자동 저장됩니다",
-                "A로 선택   /   시장에 도착하면 자동 저장",
-                "Enter로 선택   /   시장에 도착하면 자동 저장",
-            ),
-            Armory if self.parent == Title => "연습은 탐험 기록을 바꾸지 않습니다",
-            Armory => "무기는 공격이 끝난 뒤 바뀝니다",
-            Settings => "설정은 이 기기에 자동으로 저장됩니다",
-            Lab => "연습실에서 바꾼 진행은 탐험에 저장되지 않습니다",
-            Confirm | End | Map => "",
-            _ => "",
-        };
-        if !hint.is_empty() {
-            draw_rectangle(x - 239., 486., 478., 42., INK);
-            self.label(hint, vec2(x, 507.), 19, WHITE, false);
+            self.menu(w);
         }
     }
 }
@@ -1754,17 +1244,6 @@ impl Panel {
 mod tests {
     use super::*;
     #[cfg(feature = "dev")]
-    #[test]
-    fn menu_navigation_follows_columns() {
-        for n in [4, 5] {
-            assert_eq!(menu_step(Title, 0, n, false, false, 1.), n - 1);
-            assert_eq!(menu_step(Title, n - 1, n, false, true, 0.), n - 1);
-            assert_eq!(menu_step(Title, n - 1, n, false, false, -1.), 0);
-        }
-        assert_eq!(menu_step(Lab, 2, 13, false, true, 0.), 5);
-        assert_eq!(menu_step(Lab, 11, 13, false, true, 0.), 12);
-        assert_eq!(menu_step(Lab, 12, 13, false, true, 0.), 0);
-    }
     #[test]
     fn a_held_direction_does_not_swallow_the_other() {
         assert_eq!(pressed([false, true], [true, true]), [true, false]);

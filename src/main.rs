@@ -52,6 +52,7 @@ async fn main() {
     let mut lab = lab::Lab::new();
     simulate_mouse_with_touch(false);
     let mut panel = interface::Panel::new();
+    panel.chime = interface::Chime::load().await;
     let mut saves = save::Saves::load(save::Device);
     panel.apply(saves.settings());
     // 첫 화면에서 연 탐험만 저장한다. 연습실과 개발용 키로 바꾼 장면은 저장을 건드리지 않는다.
@@ -95,12 +96,12 @@ async fn main() {
             world.line.focus.cancel();
         }
         let prev = scene;
-        if ui.train {
-            scene = Scene::Training;
-            ui.reset = true;
-        }
         #[cfg(feature = "dev")]
         {
+            if ui.train {
+                scene = Scene::Training;
+                ui.reset = true;
+            }
             if ui.next {
                 scene = scene.next()
             }
@@ -218,6 +219,7 @@ async fn main() {
         if !paused && (world.cleared || (world.player.hp == 0 && !world.route.active())) {
             panel.open(Page::End);
         }
+        panel.idle(&mut hook, get_frame_time());
         view::frame(view::Frame {
             world: &world,
             tuning: t,

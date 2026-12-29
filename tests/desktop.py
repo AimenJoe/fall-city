@@ -136,18 +136,18 @@ with sync_playwright() as p:
     page.goto(f"http://127.0.0.1:{server.server_port}");wait("document.querySelector('#cover.done')&&fallCityState.menu===1")
     before=saved()
     page.locator("#glcanvas").focus()
-    # Right column, only row, and focus restored when leaving the lab.
+    # The lab is the last row, one step up from the first, and keeps the focus on return.
     def navigate(key):
         # Sample both the press and the neutral state even on a slow GPU.
         for event in (page.keyboard.down, page.keyboard.up):
             event(key)
             page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
-    navigate("ArrowRight");navigate("ArrowDown");navigate("Enter")
+    navigate("ArrowUp");navigate("Enter")
     wait("fallCityState.menu===5")
     navigate("Escape");wait("fallCityState.menu===1")
     navigate("Enter");wait("fallCityState.menu===5")
     navigate("Escape");wait("fallCityState.menu===1")
-    page.mouse.click(335,288)
+    page.mouse.click(150,282)
     def hook(expr):
         page.wait_for_function("() => window.fallCityHook && ("+expr+")",timeout=15000)
     hook("fallCityHook.tick>20&&fallCityHook.ground===1&&fallCityHook.hp===6")
@@ -190,6 +190,25 @@ with sync_playwright() as p:
     hook("fallCityHook.hooks===0&&fallCityHook.hp===fallCityState.hp")
     assert saved()==run, saved()
     print("unified CEL exploration and checkpoint return OK")
+    # Practice lives in the lab. Lift the nearer patrol and throw it at the second, then
+    # leave: what was learned there never reaches the saved run. The gap closes in real
+    # time, so a slow runner may start the scene again.
+    page.keyboard.press("Escape");wait("fallCityState.menu===2")
+    page.mouse.click(300,452);wait("fallCityState.menu===5")
+    page.mouse.click(476,365);wait("fallCityState.menu===0&&fallCityState.scenario===10")
+    for _ in range(6):
+        for key in "ds": page.keyboard.down(key)
+        wait("fallCityState.x>=385")
+        press("j");page.wait_for_timeout(150);held=state()["holding"]
+        for key in "ds": page.keyboard.up(key)
+        wait("fallCityState.gaze===0")
+        if held:
+            press("j");wait("!fallCityState.holding");page.wait_for_timeout(700)
+            if state()["moves"]&256: break
+        press("r");wait("fallCityState.enemy_hp===11&&fallCityState.x===140")
+    assert state()["moves"]&(1<<6) and state()["moves"]&256 and state()["enemy_hp"]<=9,state()
+    assert saved()==run,saved()
+    print("grab, throw, collision, practice isolation OK")
     page.close()
     # A laptop with a touch screen starts in the touch layout. A real mouse must still press
     # the first menu, while a tap and the emulated click after it stay one touch.
@@ -197,15 +216,31 @@ with sync_playwright() as p:
     page.on("pageerror",lambda e:errors.append(str(e)))
     page.goto(f"http://127.0.0.1:{server.server_port}")
     wait("document.querySelector('#cover.done')&&fallCityState.menu===1&&fallCityState.touch===1")
-    page.mouse.click(335,304);wait("fallCityState.menu===0&&fallCityState.touch===0")
+    page.mouse.click(150,282);wait("fallCityState.menu===0&&fallCityState.touch===0")
     cdp=page.context.new_cdp_session(page)
     def tap(x,y):
         cdp.send("Input.synthesizeTapGesture",{"x":x,"y":y,"gestureSourceType":"touch"})
         page.wait_for_timeout(600)
     tap(888,60);assert state()["menu"]==2 and state()["touch"]==1,state()
-    tap(278,140);assert state()["menu"]==0 and state()["touch"]==1,state()
+    tap(150,130);assert state()["menu"]==0 and state()["touch"]==1,state()
     page.mouse.click(888,60);wait("fallCityState.menu===2&&fallCityState.touch===0")
     print("mouse on a touch laptop",state())
+    # Touch-only settings come and go with the hand in use. The press that brings them
+    # was aimed at the old rows, so it picks nothing. Hidden values are kept.
+    page.mouse.click(150,374);wait("fallCityState.menu===4")
+    tap(150,269);assert state()["menu"]==4 and state()["touch"]==1 and state()["swap"]==0,state()
+    tap(150,269);wait("fallCityState.swap===1")
+    # Confirming from the keyboard drops the touch-only row. It must not turn the sound off instead.
+    def quiet(): return "quiet=1" in (page.evaluate("localStorage.getItem('fallcity.dev.settings')") or "")
+    press("Enter");wait("fallCityState.touch===0");page.wait_for_timeout(400)
+    assert state()["menu"]==4 and state()["swap"]==1 and not quiet(),state()
+    press("Enter");page.wait_for_timeout(400);assert quiet()
+    press("Enter");page.wait_for_timeout(400);assert not quiet()
+    tap(150,401);assert state()["menu"]==4 and state()["touch"]==1,state()
+    page.mouse.click(150,401);wait("fallCityState.touch===0");page.wait_for_timeout(400)
+    assert state()["menu"]==4 and state()["swap"]==1,state()
+    page.mouse.click(150,269);wait("fallCityState.menu===2")
+    print("settings follow the hand in use",state())
     assert not errors, errors
     print("browser smoke ok; no unexpected errors")
     browser.close()
