@@ -365,6 +365,7 @@ mod cable;
 mod city;
 mod cloth;
 mod crab;
+mod decor;
 mod dial;
 mod ease;
 mod guard;

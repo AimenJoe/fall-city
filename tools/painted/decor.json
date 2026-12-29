@@ -1,0 +1,11 @@
+[
+  {
+    "folder": "docs/design/skyworks",
+    "haze": true,
+    "names": [
+      "awning", "stall", "table", "bolts", "tank", "motor", "line", "machine", "basket", "oranges",
+      "sock", "sign", "rubble", "kettle", "bowls", "scale", "iron", "seat"
+    ]
+  },
+  {"folder": "docs/design/rigging", "haze": false, "names": ["lamp"]}
+]

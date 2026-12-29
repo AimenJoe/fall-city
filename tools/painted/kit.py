@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """미술 자료실의 조각 시트에서 게임이 쓰는 조각만 골라 굽는다. numpy, pillow, scipy가 필요하다.
+쓰는 물건은 kit.json에서 kit.png로, 뒤에 놓는 꾸밈은 decor.json에서 decor.png로 간다.
 
   kit.py                     docs/design/rigging에서 굽는다
   kit.py 폴더                 atlas.webp와 atlas.json이 있는 다른 폴더에서 굽는다
@@ -22,6 +23,7 @@ SHEET = paint.ART / "kit.png"
 TABLE = paint.ROOT / "src/painted/kit/table.rs"
 # 이웃한 조각의 색이 번지지 않는 틈.
 GAP = 4
+DECOR_DENSE = 2
 
 
 def press(art, tall, gain):
@@ -31,6 +33,50 @@ def press(art, tall, gain):
     out = np.stack(bands, 2).astype(float)
     out[..., :3] *= gain / np.maximum(out[..., 3:], 1e-6)
     return np.clip(out, 0, 1)
+
+
+# 꾸밈에 깔리는 밤안개의 색.
+FOG = np.array([28, 62, 98]) / 255
+
+
+def haze(a):
+    """딛는 것과 갈리도록 뒤로 물린다. 검은 테두리는 푸른 어둠이 되고, 윗면의 밝은 줄은 눌린다."""
+    light = a[..., :3] @ [0.2126, 0.7152, 0.0722]
+    calm = np.where(light > 0.45, (0.45 + (light - 0.45) * 0.45) / np.maximum(light, 1e-6), 1)
+    out = a.copy()
+    out[..., :3] = np.clip(a[..., :3] * calm[..., None] * 0.55 + FOG * 0.45, 0, 1)
+    return out
+
+
+def decor():
+    """뒤에 놓는 꾸밈. 크기는 하나만 담는다."""
+    want = json.loads((paint.HERE / "decor.json").read_text())
+    got = []
+    for part in want:
+        dense, cells = pick(paint.ROOT / part["folder"], part["names"])
+        for name, cell, pivot in cells:
+            k = DECOR_DENSE / dense
+            cell = cell if k == 1 else paint.shrink(cell, k)
+            got.append((name, haze(cell) if part["haze"] else cell, [v * k for v in pivot]))
+    sheet, spots = pack([c for _, c, _ in got], 512)
+    save(sheet, paint.ART / "decor.png")
+    text = "//! tools/painted/kit.py가 쓴 표. 손으로 고치지 않는다.\nuse super::Prop;\n"
+    text += f"/// 게임 한 단위에 든 점의 수.\npub const DENSE: f32 = {DECOR_DENSE}.;\n"
+    for (name, c, (px, py)), (x, y) in zip(got, spots):
+        text += (
+            f"pub const {name.upper()}: Prop = Prop {{\n    at: ({x}., {y}.),\n"
+            f"    size: ({c.shape[1]}., {c.shape[0]}.),\n    pivot: ({px:.1f}, {py:.1f}),\n}};\n"
+        )
+    (paint.ROOT / "src/painted/decor").mkdir(exist_ok=True)
+    (paint.ROOT / "src/painted/decor/table.rs").write_text(text)
+    return sheet.shape
+
+
+def save(sheet, path):
+    picture = Image.fromarray((sheet * 255 + 0.5).astype("uint8"), "RGBA")
+    picture = picture.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+    paint.ART.mkdir(parents=True, exist_ok=True)
+    picture.save(path, optimize=True)
 
 
 def pick(folder, names):
@@ -77,10 +123,7 @@ def bake(folder=FROM):
     dense, got = pick(Path(folder), names)
     full = [c for _, c, _ in got]
     sheet, spots = pack(full + [paint.shrink(c, 0.5) for c in full], 512)
-    picture = Image.fromarray((sheet * 255 + 0.5).astype("uint8"), "RGBA")
-    picture = picture.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-    paint.ART.mkdir(parents=True, exist_ok=True)
-    picture.save(SHEET, optimize=True)
+    save(sheet, SHEET)
     text = "//! tools/painted/kit.py가 쓴 표. 손으로 고치지 않는다.\nuse super::Piece;\n"
     text += f"#[cfg(test)]\npub const SIZE: (f32, f32) = ({sheet.shape[1]}., {sheet.shape[0]}.);\n"
     text += f"/// 게임 한 단위에 든 점의 수.\npub const DENSE: f32 = {dense}.;\n"
@@ -98,5 +141,6 @@ def bake(folder=FROM):
 if __name__ == "__main__":
     try:
         print(bake(*sys.argv[1:2]), SHEET.stat().st_size, "바이트")
+        print(decor(), (paint.ART / "decor.png").stat().st_size, "바이트")
     except paint.Refused as no:
         raise SystemExit(f"멈춤: {no}")

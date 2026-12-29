@@ -59,6 +59,7 @@ impl Show {
     pub fn land(&self, s: &Stage, (left, size): (Vec2, Vec2), alpha: f32) {
         let a = Cell::at(left - vec2(0., 20.));
         self.under(s, a, Cell::at(left + size));
+        self.decor(s, left, size, alpha);
         self.tiles(s, a, Cell::at(left + size), alpha);
         let end = left.y + size.y;
         let deep = s.map.size().y;

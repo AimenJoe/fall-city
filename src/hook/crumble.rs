@@ -171,6 +171,13 @@ impl Ruin {
     pub fn strain(&self, c: Cell) -> f32 {
         self.piece(c).map_or(0., |i| self.pieces[i].strain())
     }
+    /// 이 칸의 돌이 떨어지는 중이면 떨어진 거리.
+    pub fn fallen(&self, c: Cell) -> Option<f32> {
+        match self.pieces[self.piece(c)?].state {
+            State::Falling { drop, .. } => Some(drop),
+            _ => None,
+        }
+    }
     fn piece(&self, c: Cell) -> Option<usize> {
         if c.0 < 0 || c.1 < 0 || c.0 >= self.w {
             return None;
