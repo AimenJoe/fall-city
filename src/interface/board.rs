@@ -3,8 +3,9 @@
 use super::{
     letters::Grain,
     menu::{Go, Item},
+    tells,
     town::{self, Label},
-    whereat, Page, Panel, PLACES,
+    whereat, Page, PLACES,
 };
 use crate::{
     combat::Weapon,
@@ -119,7 +120,7 @@ impl News {
         }
         Self {
             place: whereat(w, r.room, t),
-            goal: Panel::goal(w, t),
+            goal: tells::goal(w, t),
             open: r.room.open(),
             charted: here.is_some(),
             here: here.unwrap_or(0),
