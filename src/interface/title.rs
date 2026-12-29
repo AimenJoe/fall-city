@@ -1,6 +1,6 @@
 //! 첫 화면의 장면. 원화를 겹으로 나눠 따로 움직이고, 길잡이가 등 걸이에 매달려 기다린다.
 //! 시작하면 줄을 놓고, 화면이 길잡이를 따라 도시로 떨어진다.
-use super::{circle, line, Panel};
+use super::{circle, cover, line, Panel};
 use crate::{
     hook::{Play, Show, Stage},
     input::Actions,
@@ -31,6 +31,10 @@ pub const FALL: f32 = 0.95;
 /// 길잡이를 그리는 배율. 좁은 화면에서는 목도리가 가장자리에 잘리지 않게 줄인다.
 fn scale(width: f32) -> f32 {
     1.24 + 0.2 * ((width - 960.) / 210.).clamp(0., 1.)
+}
+/// 화면의 세로 길이. 16:9보다 세로가 길면 540을 넘는다.
+fn tall(width: f32) -> f32 {
+    screen_height() * width / screen_width().max(1.)
 }
 /// 오른쪽 기둥을 키우는 배율.
 const GROW: f32 = 1.3;
@@ -146,13 +150,14 @@ impl Scene {
     /// 제목과 단추 뒤의 모든 것. `fall`은 0에서 1.
     pub fn draw(&self, panel: &Panel, show: &Show, fall: f32) {
         let width = panel.width;
-        let k = width / ART.x;
-        let top = (540. - ART.y * k) * 0.34;
+        let tall = tall(width);
+        let sky = cover(vec2(width, tall), ART);
+        let (k, top) = (sky.w / ART.x, sky.y);
         // 떨어질수록 빨라진다. 가까운 것이 먼저 위로 사라진다.
         let drop = fall * fall;
         let (far, mid, close) = (-470. * drop, -700. * drop, -1500. * drop);
         let t = self.time;
-        let at = |p: Vec2, lift: f32| p * k + vec2(0., top + lift);
+        let at = |p: Vec2, lift: f32| p * k + vec2(sky.x, top + lift);
         let paint = |tex: &Texture2D, from: Rect, p: Vec2, c: Color, turn: f32, pivot: Vec2| {
             draw_texture_ex(
                 tex,
@@ -231,7 +236,8 @@ impl Scene {
         let inlet = (panel.notch() / (k * GROW)).min(110.);
         let post = |p: Vec2| {
             let x = ART.x - (ART.x + inlet - p.x) * GROW;
-            at(vec2(x, p.y * GROW), close)
+            // 세로가 긴 화면에서는 그림의 양 끝이 잘린다. 기둥은 잘리지 않게 화면 끝에 세운다.
+            at(vec2(x, p.y * GROW), close) + vec2(sky.x, 0.)
         };
         // 들인 자리는 기둥을 거울로 이어 메운다.
         for (from, flip) in [(split, false), (ART.x - inlet, true)] {
@@ -276,7 +282,8 @@ impl Scene {
             let n = i as f32;
             let depth = 0.5 + (i * 29 % 50) as f32 / 50.;
             let x = (n * 173.3 + 16. * (t * 0.5 + n).sin()).rem_euclid(width);
-            let y = 560. - (n * 97.7 + t * 17. * depth + drop * 900. * depth).rem_euclid(600.);
+            let low = 270. + tall * 0.5 + 20.;
+            let y = low - (n * 97.7 + t * 17. * depth + drop * 900. * depth).rem_euclid(tall + 60.);
             let glow = 0.35 + 0.3 * (t * 1.7 + n * 2.3).sin();
             circle(vec2(x, y), depth * 1.5, Color::new(1., 0.84, 0.56, glow));
             if drop > 0.05 {
@@ -296,7 +303,7 @@ impl Scene {
     /// 게임의 몸과 천과 줄을 그대로 쓴다. 세계의 줄 걸린 자리를 화면의 등 걸이에 맞춘다.
     fn hero(&self, panel: &Panel, show: &Show, peg: Vec2, fall: f32) {
         let line = &self.stage.line;
-        let tall = screen_height() * panel.width / screen_width().max(1.);
+        let tall = tall(panel.width);
         let size = vec2(panel.width, tall);
         let edge = vec2(0., (540. - tall) * 0.5);
         // 놓은 뒤에는 화면이 몸을 따라 내려가며 가운데로 데려온다.

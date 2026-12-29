@@ -1,0 +1,14 @@
+{
+  "flyer": {
+    "name": "나는 적 · 돛눈",
+    "grid": [3, 2],
+    "poses": [["high", 0, 0], ["level", 1, 0], ["low", 2, 0], ["aim", 0, 1], ["hurt", 1, 1]],
+    "faces": -1,
+    "dense": 3,
+    "span": 96,
+    "measure": ["high", "level", "low"],
+    "anchor": "#1B3047",
+    "tell": "aim",
+    "nudge": {}
+  }
+}

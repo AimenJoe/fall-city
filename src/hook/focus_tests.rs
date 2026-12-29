@@ -272,7 +272,7 @@ fn both_hands_chain_more_than_five_hooks() {
             if again {
                 last = i;
             }
-            l.frame(up(44., 1.), again.then_some(hold), false);
+            l.frame(up(50., 1.), again.then_some(hold), false);
             if i > 30 && l.s.hero.ground {
                 break;
             }
@@ -314,12 +314,13 @@ fn roam(seed: u32, every: u32, hold: u32) -> (Option<u32>, usize, f32) {
     (over, l.s.rung(), path / 3600.)
 }
 /// 기준 4와 7. 두 손 모두 첫 벽을 넘고, 걷기만큼은 빠르게 다니고, 1분 안에 종 하나는 울린다.
-/// 빠른 손은 한계(4%)와 실제(3%)가 가까워, 판이 적으면 운에 따라 떨어진다. 그래서 세 배로 돌린다.
+/// 빠른 손은 한계(8%)와 실제(6%)가 가까워, 판이 적으면 운에 따라 떨어진다. 그래서 세 배로 돌린다.
+/// 갈고리가 떨어지지 않을 때는 3%였다.
 #[test]
 fn both_hands_get_over_the_wall_and_roam() {
     std::thread::scope(|scope| {
         for (every, hold, packs, dull) in
-            [(42, TAP, 3, 0.04), (60, TAP, 1, 0.25), (60, HOLD, 1, 0.25)]
+            [(42, TAP, 3, 0.08), (60, TAP, 1, 0.25), (60, HOLD, 1, 0.25)]
         {
             scope.spawn(move || {
                 let work: Vec<_> = (0..packs)

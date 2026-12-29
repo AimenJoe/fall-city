@@ -3,9 +3,10 @@ use crate::{
     art,
     collision::Aabb,
     combat,
-    enemy::{Kind, Phase},
+    enemy::Kind,
     hook::Show,
     interface::Panel,
+    painted,
     route::{Room, PAD},
     tuning::Tuning,
     world::World,
@@ -37,6 +38,7 @@ pub fn frame(f: Frame) {
     let mut screen = Camera2D::from_display_rect(view);
     screen.zoom.y *= -1.;
     set_camera(&screen);
+    let mut mark = None;
     panel.background(world, show, alpha, vh);
     if !panel.at_title() {
         let body = world.seen_body(alpha);
@@ -105,7 +107,15 @@ pub fn frame(f: Frame) {
             draw_rectangle(left, -540., width, 1620., Color::new(0.2, 0.1, 0.42, wash));
             show.rewind(&world.line, back);
         } else {
-            show.actor(&world.line, alpha, (camera.target - size * 0.5, size));
+            let seen = (camera.target - size * 0.5, size);
+            show.actor(&world.line, alpha, seen);
+            // 겨눈 자리가 터치 버튼 밑에 들면, 버튼을 그린 뒤 그 위에 다시 그린다.
+            let at = world.line.aim().at;
+            if panel
+                .covers(camera.world_to_screen(at) * width / screen_width().max(1.) + view.point())
+            {
+                mark = Some((camera.target, seen));
+            }
         }
         show.shade(&world.echo.shade, alpha);
         if world.echo.guard > 0 {
@@ -124,6 +134,11 @@ pub fn frame(f: Frame) {
     }
     set_camera(&screen);
     panel.draw(world);
+    if let Some((target, seen)) = mark {
+        screen.target = target;
+        set_camera(&screen);
+        show.sight(&world.line, alpha, seen);
+    }
 }
 const INK: Color = Color::new(0.03, 0.04, 0.09, 0.85);
 const LIT: Color = Color::new(1., 0.93, 0.72, 1.);
@@ -195,27 +210,10 @@ fn foes(world: &World, show: &Show, alpha: f32) {
         }
         if matches!(e.kind, Kind::Patrol | Kind::Leaper | Kind::Boss) {
             show.city_foe(&world.line, i, alpha);
+        } else if e.kind == Kind::Flyer {
+            painted::flyer::draw(e, c, world.ticks as f32 + alpha + i as f32 * 11.);
         } else {
-            let x = b.mid();
-            let bot = b.bottom();
-            let glow = if e.phase == Phase::Tell { YELLOW } else { c };
-            draw_triangle(
-                vec2(x, bot - b.h),
-                vec2(b.x - 4., bot),
-                vec2(b.right() + 4., bot),
-                color_u8!(18, 16, 34, 255),
-            );
-            draw_poly(x, b.y + b.h * 0.34, 6, b.w * 0.55, 30., glow);
-            draw_circle(x, b.y + b.h * 0.34, b.w * 0.4, color_u8!(29, 21, 35, 255));
-            for d in [-1., 1.] {
-                draw_triangle(
-                    vec2(x + d * b.w * 0.25, b.y + b.h * 0.32),
-                    vec2(x + d * b.w * 0.53, b.y - 5.),
-                    vec2(x + d * b.w * 0.49, b.y + b.h * 0.41),
-                    glow,
-                );
-            }
-            draw_line(x - 7., b.y + b.h * 0.36, x + 7., b.y + b.h * 0.36, 4., RED);
+            painted::flyer::shape(e, c);
         }
         if e.motion == combat::Motion::Held {
             continue;

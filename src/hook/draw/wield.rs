@@ -218,10 +218,13 @@ mod tests {
         let aim = Aim {
             at: vec2(300., 0.),
             mark: Mark::Wall,
+            shot: Default::default(),
+            time: 8.,
         };
         Rope::Fly {
             tip: Vec2::ZERO,
             aim,
+            age: 0,
         }
     }
     /// 톡 쳐서 땅을 끌려가는 동안 다리는 뛰지 않고, 무기는 한 장에 크게 돌지 않는다.

@@ -1,7 +1,7 @@
 //! 누르면 겨누고 떼면 쏜다. 겨누는 동안에는 집중이 닳으며 시간이 느려진다.
 //! 규칙은 고정 틱 그대로 돌고, 틱이 가는 빠르기만 바뀐다. 그래서 적과 탄과 잔상도 같은 몫으로 느려진다. 여기서 "실제"는 화면 밖의 시간을 1/60초로 센 것이다.
 //! 까닭과 잰 값은 docs/decisions/0010, 수치는 tuning.rs의 `HOOK`.
-use super::{Aim, Event, Input, Mark, Rope, Stage, T};
+use super::{Aim, Event, Input, Mark, Rope, Shot, Stage, T};
 use macroquad::math::Vec2;
 #[derive(Clone, Copy, Debug)]
 pub struct Focus {
@@ -17,6 +17,8 @@ pub struct Focus {
     seen: bool,
     /// 겨누는 동안 마지막으로 고른 자리. 몸이 흔들려도 표시가 이웃한 자리로 뛰지 않게 붙든다.
     kept: Option<Aim>,
+    /// 땅에서 옆으로 민 것으로 읽어 수평으로 겨누고 있는가.
+    level: bool,
     /// 이번 틱이 걸린 실제 시간과, 시계에 아직 더하지 않은 우수리.
     #[cfg(test)]
     real: f32,
@@ -33,6 +35,7 @@ impl Default for Focus {
             idle: 0.,
             seen: false,
             kept: None,
+            level: false,
             #[cfg(test)]
             real: 1.,
             #[cfg(test)]
@@ -64,6 +67,7 @@ impl Focus {
     pub fn cancel(&mut self) {
         self.aiming = false;
         self.kept = None;
+        self.level = false;
     }
     /// 느려진 정도. 제 속도면 0, 가장 느리면 1. 화면을 틱 사이로 얼마나 이을지 정한다.
     pub fn depth(&self) -> f32 {
@@ -171,17 +175,25 @@ impl Stage {
     /// 지금 고른 자리를 다음 화면까지 붙든다. 쏠 때까지 남아 있어 보이던 자리로 나간다.
     fn keep(&mut self) {
         let aim = self.aim();
+        self.focus.level = self.sideways();
         self.focus.kept = matches!(aim.mark, Mark::Wall | Mark::Crack).then_some(aim);
     }
     /// 붙들어 둔 자리가 아직 보이고 닿으면 그 자리. 겨누는 동안과 쏘기를 기다리는 동안에만 쓴다.
     pub(super) fn kept(&self, from: Vec2) -> Option<Aim> {
         let waits = self.focus.aiming || self.hero.hook_buffer > 0;
         let aim = self.focus.kept.filter(|_| waits)?;
-        let (hit, _) = self
-            .map
-            .ray(from, (aim.at - from).normalize_or_zero(), T.range)?;
+        let now = self.fly(Shot::toward(from, aim.at)?);
         // 금 간 기둥의 자리는 겉에서 12px 안쪽이다.
-        ((hit - aim.at).length() < 14.).then_some(aim)
+        (now.mark == aim.mark && (now.at - aim.at).length() < 14.).then_some(now)
+    }
+    /// 옆으로 민 것으로 읽는 범위를 넓히는 각도. 경계에서 엄지가 떨려도 겨누는 쪽이 오가지 않는다.
+    pub(super) fn leeway(&self) -> f32 {
+        let waits = self.focus.aiming || self.hero.hook_buffer > 0;
+        if waits && self.focus.level {
+            T.level
+        } else {
+            0.
+        }
     }
     /// 스틱이 겨누기만 하는 때인가. 매달렸으면 누르자마자, 땅에서는 톡 치는 때를 넘기고부터다.
     pub(super) fn resting(&self) -> bool {
@@ -215,6 +227,7 @@ impl Stage {
             self.events.push(Event::Ready);
             f.aiming = input.hook_held;
             f.kept = None;
+            f.level = false;
             (f.age, f.idle) = (0., 0.);
         } else if f.aiming {
             f.age += real;
