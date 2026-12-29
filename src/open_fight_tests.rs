@@ -157,3 +157,35 @@ fn the_shade_never_hunts_through_a_wall() {
         assert_eq!(hp - w.enemies[0].hp, hurt, "{at:?}");
     }
 }
+/// 도시의 땅과 떠 있는 돌과 널빤지에서도, 버튼만 누른 회피는 물러나되 떨어지지 않는다.
+#[test]
+fn backing_off_never_leaves_a_floor() {
+    let all = floors(&World::new(Scene::City));
+    let mut stopped = 0;
+    for (foot, _) in all.into_iter().step_by(3) {
+        for face in [-1., 1.] {
+            let mut w = spar(foot, Weapon::Sword, 9);
+            w.enemies.clear();
+            w.player.face = face;
+            let from = w.player.body;
+            run(
+                &mut w,
+                Actions {
+                    dodge: true,
+                    ..STILL
+                },
+                1,
+            );
+            for _ in 0..30 {
+                run(&mut w, STILL, 1);
+                assert!(w.player.grounded, "{foot:?} {face}");
+            }
+            let b = w.player.body;
+            let back = (from.x - b.x) * face;
+            assert!(b.y == from.y && w.line.map.clear(&b), "{foot:?} {face}");
+            assert!((-0.01..106.).contains(&back), "{foot:?} {face} {back}");
+            stopped += u32::from(back < 90.);
+        }
+    }
+    assert!(stopped > 0);
+}

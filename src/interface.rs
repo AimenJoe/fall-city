@@ -8,7 +8,9 @@ use macroquad::prelude::*;
 use std::{cell::RefCell, collections::HashSet};
 mod chime;
 mod menu;
+mod pen;
 mod title;
+pub mod town;
 pub use chime::Chime;
 const INK: Color = color_u8!(7, 20, 34, 224);
 const BRASS: Color = color_u8!(250, 211, 146, 255);
@@ -48,6 +50,14 @@ fn place_name(room: Room) -> &'static str {
         .find(|p| p.0 == room)
         .map_or("연습실", |p| p.1)
 }
+/// 큰 도시에서는 도시 대신 지금 있는 동네를 부른다.
+fn whereat(w: &World, room: Room) -> &'static str {
+    if room.open() && w.route.room.open() {
+        let b = &w.player.body;
+        return town::quarter(vec2(b.mid(), b.y));
+    }
+    place_name(room)
+}
 #[derive(Copy, Clone, PartialEq, Debug)]
 #[repr(u32)]
 pub enum Page {
@@ -71,6 +81,7 @@ pub struct Panel {
     parent: Page,
     focus: usize,
     parent_focus: usize,
+    pub town: town::Town,
     pub touch: bool,
     pad: bool,
     pub swapped: bool,
@@ -107,6 +118,11 @@ pub struct Panel {
 extern "C" {
     fn pointer_sample(k: u32) -> f32;
     fn has_touch() -> u32;
+}
+/// 글자를 화면에 나오는 크기로 뜬다. 큰 창에서 작은 글자를 늘리면 번진다.
+fn grain(size: u16) -> (u16, f32) {
+    let real = (size as f32 * (screen_height() / 540.).min(screen_width() / 960.).max(1.)).round();
+    (real as u16, size as f32 / real)
 }
 fn diamond(x: f32, y: f32, r: f32, c: Color) {
     draw_poly(x, y, 4, r, 0., c)
@@ -183,14 +199,7 @@ fn emblem(act: usize, p: Vec2, c: Color) {
                 }
             }
         }
-        2 => {
-            for dx in [-10., 4.] {
-                let a = p + vec2(dx + 9., 0.);
-                for d in [-1., 1.] {
-                    line(a, a + vec2(-12., d * 15.), 4., c)
-                }
-            }
-        }
+        2 => slip(p, -1., c),
         4 => {
             let d = vec2(0.707, -0.707);
             ring(p, 10., 5., c);
@@ -207,6 +216,15 @@ fn emblem(act: usize, p: Vec2, c: Color) {
                 ring(p + vec2(dx, 0.), 13., 4., c)
             }
             diamond(p.x, p.y, 5., c);
+        }
+    }
+}
+/// 회피의 겹친 꺾쇠. `dir`은 지금 누르면 몸이 갈 쪽이다.
+fn slip(p: Vec2, dir: f32, c: Color) {
+    for dx in [-10., 4.] {
+        let a = p + vec2(dir * (dx + 9.), 0.);
+        for d in [-1., 1.] {
+            line(a, a + vec2(dir * -12., d * 15.), 4., c)
         }
     }
 }
@@ -253,6 +271,11 @@ fn cover(view: Vec2, art: Vec2) -> Rect {
 }
 impl Panel {
     pub fn new() -> Self {
+        let sky = Image::from_file_with_format(
+            include_bytes!("../assets/descent.png"),
+            Some(ImageFormat::Png),
+        )
+        .unwrap();
         #[cfg(target_arch = "wasm32")]
         let touch = unsafe { has_touch() != 0 };
         #[cfg(not(target_arch = "wasm32"))]
@@ -282,15 +305,13 @@ impl Panel {
             nav: [false; 2],
             width: 960.,
             district: crate::district::Scene::new(),
-            sky: Texture2D::from_file_with_format(
-                include_bytes!("../assets/descent.png"),
-                Some(ImageFormat::Png),
-            ),
+            sky: Texture2D::from_image(&sky),
             serif: load_ttf_font_from_bytes(include_bytes!("../assets/type/serif.ttf")).unwrap(),
             body: load_ttf_font_from_bytes(include_bytes!("../assets/type/body.ttf")).unwrap(),
             inked: Default::default(),
             menu: Default::default(),
             scene: title::Scene::new(),
+            town: town::Town::new(&sky),
             chime: Default::default(),
         }
     }
@@ -346,6 +367,7 @@ impl Panel {
             To(page) => self.open(page),
             Back => self.open(self.parent),
             Sound => self.quiet = !self.quiet,
+            Near => self.town.near = !self.town.near,
             Tips => self.hide_tips = !self.hide_tips,
             Side => self.swapped = !self.swapped,
             Size => self.large = !self.large,
@@ -648,6 +670,7 @@ impl Panel {
     /// 글자의 크기를 재고 글꼴 판에 올린다. 판이 가득 차면 macroquad는 앞의 판을 지우고
     /// 두 배로 다시 만든다. 그 전에 그린 글자가 지운 판을 찾지 않게 먼저 화면에 내보낸다.
     fn measure(&self, s: &str, size: u16, ornate: bool) -> TextDimensions {
+        let (size, scale) = grain(size);
         let px = (size as f32 * screen_dpi_scale()).ceil() as u16;
         let mut inked = self.inked.borrow_mut();
         let old = inked.len();
@@ -656,13 +679,14 @@ impl Panel {
             unsafe { get_internal_gl() }.flush();
         }
         let font = if ornate { &self.serif } else { &self.body };
-        measure_text(s, Some(font), size, 1.)
+        measure_text(s, Some(font), size, scale)
     }
     fn label(&self, s: &str, p: Vec2, size: u16, c: Color, ornate: bool) {
         let m = self.measure(s, size, ornate);
         let font = if ornate { &self.serif } else { &self.body };
         let x = p.x - m.width * 0.5;
         let y = p.y + m.offset_y - m.height * 0.5;
+        let (size, scale) = grain(size);
         for (dy, col) in [(2., Color::new(0., 0., 0., 0.55 * c.a)), (0., c)] {
             draw_text_ex(
                 s,
@@ -671,6 +695,7 @@ impl Panel {
                 TextParams {
                     font: Some(font),
                     font_size: size,
+                    font_scale: scale,
                     color: col,
                     ..Default::default()
                 },
@@ -786,13 +811,9 @@ impl Panel {
             return Some(("점프로 따라가 공중에서 공격하세요", 1));
         }
         if w.training || w.route.room == Room::B && w.enemies.iter().any(|e| e.hp > 0) {
-            if w.enemies.iter().any(|e| {
-                e.hp > 0
-                    && e.phase == crate::enemy::Phase::Tell
-                    && e.age + 12 >= e.tell_ticks()
-                    && e.kind == crate::enemy::Kind::Patrol
-            }) {
-                return Some(("정면 공격이 닿기 직전에 공격으로 쳐내기", 0));
+            // 처음 쳐낼 때까지는 예고 내내 보인다. 읽을 틈이 있어야 한다.
+            if !learned(Move::Parry) && w.enemies.iter().any(|e| e.hp > 0 && e.parries()) {
+                return Some(("적이 빛나는 순간 적 쪽으로 회피해 쳐내기", 2));
             }
             if w.enemies.iter().any(|e| {
                 e.hp > 0
@@ -822,6 +843,9 @@ impl Panel {
                 .any(|p| !p.reflected && (p.body.mid() - w.player.body.mid()).abs() < 180.)
         {
             return Some(shot_tip(w));
+        }
+        if w.enemies.iter().any(|e| crate::cue::dread(e).is_some()) {
+            return Some(("가시 고리가 보이면 뒤로 회피하세요", 2));
         }
         if w.route.room == Room::D
             && !w.route.boss
@@ -949,9 +973,9 @@ impl Panel {
             ),
             Dodge => (
                 self.device(
-                    "겹친 꺾쇠를 눌러 회피",
-                    "B로 공격을 피하세요",
-                    "K로 공격을 피하세요",
+                    "겹친 꺾쇠를 눌러 뒤로 회피",
+                    "B를 눌러 뒤로 회피",
+                    "K를 눌러 뒤로 회피",
                 ),
                 Some(2),
             ),
@@ -1176,7 +1200,7 @@ impl Panel {
         }
         if arrived {
             self.pill(
-                &format!("{}   ·   {ARRIVED}", place_name(w.route.checkpoint)),
+                &format!("{}   ·   {ARRIVED}", whereat(w, w.route.checkpoint)),
                 vec2(x, 97.),
                 18,
                 BRASS,
@@ -1249,8 +1273,17 @@ impl Panel {
             }
             ring(p, r - 1., 2., Color { a: 0.68, ..c });
 
-            emblem(act, p, c);
+            if act == 2 {
+                slip(p, self.way_out(w), c);
+            } else {
+                emblem(act, p, c);
+            }
         }
+    }
+    /// 지금 회피하면 갈 쪽.
+    fn way_out(&self, w: &World) -> f32 {
+        let push = self.stick.map_or(0., |(_, _, d)| axis(d.x));
+        w.player.way(push, Default::default()).1
     }
     pub fn draw(&self, w: &World) {
         if screen_height() > screen_width() {

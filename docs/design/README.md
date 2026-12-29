@@ -2,6 +2,18 @@
 
 [첫 도시 설정집](district/README.md) · [현재 게임의 CEL 시트](../../assets/hook/) · [리그와 동작 제작법](../../tools/hero_motion/README.md)
 
+## 07　구름길의 하루
+
+[![하역장의 승강기와 균형추](skyworks/review/dock.webp)](skyworks/README.md)
+
+[구조물과 생활 소품 36개](skyworks/README.md) · [비 시장](skyworks/review/1.webp) · [수선소](skyworks/review/2.webp)
+
+## 06　고리 아래 공방
+
+[![종과 집게 동작 시안](rigging/review/motion.webp)](rigging/README.md)
+
+[원화 네 장과 투명 시트](rigging/README.md) · [장비 크기 비교](rigging/review/3.webp)
+
 ## 05　돛눈 · 비행 적 시안
 
 [![돛눈의 날갯짓](sail-eye/flight.gif)](sail-eye/README.md)

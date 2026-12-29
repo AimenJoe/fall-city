@@ -405,3 +405,55 @@ fn the_pointer_does_not_flip_between_two_bells() {
     println!("화살표가 바꾼 수와 도로 돌아간 수: 이전 {free:.1?}, 지금 {held:.1?}");
     assert!(held.0 * 2. < free.0 && held.1 * 4. < free.1);
 }
+/// 가 본 만큼만 지도에 드러난다. 갈 수 있는 곳을 다 가면 100%이고, 종은 모두 갈 수 있는 곳에 있다.
+#[test]
+fn the_map_opens_as_you_go() {
+    use crate::{interface::town::reach, route::Trail};
+    let mut w = World::new(Scene::City);
+    let map = &w.line.map;
+    assert_eq!((map.w, map.h), (Trail::COLS * Trail::STEP, 80));
+    let all = reach(map);
+    let bells: Vec<Vec2> = w.line.bells.iter().map(|b| b.at).collect();
+    assert!(bells.iter().all(|b| all.been(Cell::at(*b))));
+    run(&mut w, STILL, 30);
+    let me = vec2(w.player.body.mid(), w.player.body.y);
+    for y in 0..80 {
+        for x in 0..240 {
+            let far = (vec2(x as f32, y as f32) * TILE - me).abs() / TILE;
+            let been = w.route.trail.been(Cell(x, y));
+            assert!(!been || far.x < 16. && far.y < 11., "{x} {y}");
+            assert!(been || far.x > 10. || far.y > 5., "{x} {y}");
+        }
+    }
+    let before = w.route.trail.count();
+    let far = bells.iter().find(|b| (**b - me).length() > 60. * TILE);
+    let far = *far.unwrap();
+    assert!(!w.route.trail.been(Cell::at(far)));
+    (w.player.body.x, w.player.body.y) = (far.x, far.y - 60.);
+    run(&mut w, STILL, 1);
+    assert!(w.route.trail.been(Cell::at(far)) && w.route.trail.count() > before);
+    // 손으로 돌아다닌 자취는 갈 수 있다고 센 곳을 넘지 않는다.
+    for seed in 0..6 {
+        let mut w = World::new(Scene::City);
+        let mut hand = Hand::new(seed);
+        for i in 0..60 * 60 {
+            let a = hand.next(&w, i);
+            w.step(a, Tuning::default());
+        }
+        for (row, all) in w.route.trail.0.iter().zip(all.0) {
+            assert_eq!(row & !all, 0);
+        }
+    }
+}
+/// 종에 닿으면 그 동네의 이름이 나온다. 거리 밑은 지하다.
+#[test]
+fn every_bell_names_its_own_quarter() {
+    use crate::interface::town::quarter;
+    let w = World::new(Scene::City);
+    let mut seen = std::collections::BTreeMap::new();
+    for b in &w.line.bells {
+        *seen.entry(quarter(b.at)).or_insert(0) += 1;
+        assert_eq!(quarter(b.at) == "지하", b.at.y > 55. * TILE);
+    }
+    assert_eq!((seen.len(), seen["지하"]), (6, 4), "{seen:?}");
+}

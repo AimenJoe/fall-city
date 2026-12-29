@@ -1,12 +1,22 @@
 """Test a built canvas through the public touch entry point."""
 import sys,shutil,time
+from contextlib import contextmanager
 from playwright.sync_api import sync_playwright
 KEY='fallcity.dev.save' if 'dev' in sys.argv else 'fallcity.save'
-with sync_playwright() as pw:
+pages=[]
+# A failure leaves the screen it stopped on, so a run on another machine can still be read.
+@contextmanager
+def picture():
+ try:yield
+ except BaseException:
+  path='tests/failed-'+('dev' if 'dev' in sys.argv else 'production')+'.png'
+  if pages:pages[-1].screenshot(path=path);print('stopped here:',path,flush=True)
+  raise
+with sync_playwright() as pw,picture():
  wk='webkit' in sys.argv
  b=pw.webkit.launch() if wk else pw.chromium.launch(executable_path=shutil.which("chromium") or pw.chromium.executable_path,args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
  p=b.new_page(viewport=dict(width=844,height=390),has_touch=True,is_mobile=True,device_scale_factor=2 if wk else 1)
- errors=[]
+ pages.append(p);errors=[]
  p.on("pageerror",lambda e:errors.append(str(e)))
  p.goto(sys.argv[1])
  if p.locator('a.play').count():
@@ -106,7 +116,7 @@ with sync_playwright() as pw:
  wait('fallCityState.attack!==255')
  assert p.evaluate('visualViewport.scale')==1
  wait('fallCityState.attack===255')
- tap(709,260);wait('fallCityState.x>180')
+ tap(709,260);wait('fallCityState.x<80')
  start_over()
  wait('fallCityState.x===140')
  print('title, settings, map, echo, jump, attack, dodge, confirm OK',flush=True)
@@ -161,13 +171,14 @@ with sync_playwright() as pw:
  contact('up',1,50,318);wait('fallCityState.grounded&&fallCityState.vx===0')
  print('jump-first, overlapping thumbs, independent release and cancel OK',flush=True)
  # Look left long enough to fill the echo, turn right, let go of the stick and recall.
- # The body returns, but the way the player is looking must not flip. A dash shows it.
+ # The body returns, but the way the player is looking must not flip. An evade without
+ # the stick shows it: the body backs away from where it looks.
  contact('down',1,50,318);wait('fallCityState.vx<0');contact('up',1,50,318)
  tick=state()['tick'];wait(f'fallCityState.ready&&fallCityState.tick>{tick+100}')
  contact('down',1,126,318);wait('fallCityState.vx>0');contact('up',1,126,318)
  tap(707,146);wait('fallCityState.uses===1')
  tap(709,260);wait('fallCityState.dash>0')
- assert state()['vx']>0,state()
+ assert state()['vx']<0,state()
  print('echo keeps the facing after the stick is released OK',flush=True)
  start_over()
  for w,h in [(390,844),(568,320),(844,390)]:
