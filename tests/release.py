@@ -41,7 +41,7 @@ with sync_playwright() as pw:
  tap(422,262);wait('fallCityState.tips===1')
  tap(422,310);menu(1);tap(318,219);menu(0)
  wait('fallCityState.lesson===1')
- tap(609,137);wait('fallCityHook.hanging===1&&!fallCityHook.ground')
+ tap(783,218);wait('fallCityHook.hanging===1&&!fallCityHook.ground')
  assert state()['uses']==0 and state()['dash']==0
  tap(683,335);wait('!fallCityHook.hanging')
  wait('fallCityHook.ground')
@@ -75,7 +75,7 @@ with sync_playwright() as pw:
  assert not state()['paused'] and state()['vx']==0
  tap(122,282);frames();assert state()['grounded'] and state()['gaze']==0
  tap(736,43);menu(3);tick=state()['tick'];tap(30,200);assert state()['tick']==tick
- tap(422,334);menu(0);tap(783,232);wait("fallCityState.uses===1")
+ tap(422,334);menu(0);tap(707,146);wait("fallCityState.uses===1")
  tap(696,335);wait('fallCityState.y<425');wait('fallCityState.grounded===1')
  for _ in range(6):tap(778,319)
  wait('fallCityState.attack!==255')
@@ -196,7 +196,7 @@ with sync_playwright() as pw:
   wait('fallCityState.x===646&&fallCityState.ready');up()
   assert state()['flags']==1
   hold(50);wait('fallCityState.x<198');up()
-  tap(778,319);wait('fallCityState.attack>=5&&fallCityState.attack!==255');tap(783,232);wait('fallCityState.uses===1')
+  tap(778,319);wait('fallCityState.attack>=5&&fallCityState.attack!==255');tap(707,146);wait('fallCityState.uses===1')
   hold(126);wait('fallCityState.flags===17');wait('fallCityState.room===5')
   up()
   print('belfry opens for the echo OK',flush=True)

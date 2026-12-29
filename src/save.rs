@@ -444,6 +444,30 @@ mod tests {
         }
         panic!("stalled {:?}", w.route);
     }
+    /// 저장에는 시간이 없다. 느려진 채 오래 겨눠도 적히는 것은 그대로다.
+    #[test]
+    fn aiming_in_slow_time_writes_the_same_save() {
+        let played = |aim: bool| {
+            let disk = Shared::default();
+            let mut s = disk.open();
+            let mut w = World::new(7);
+            walk(&mut w, &mut s, 1., |w| w.route.room == B);
+            for i in 0..90 {
+                let a = Actions {
+                    hook: aim && i == 0,
+                    hook_held: aim,
+                    lean: macroquad::math::Vec2::X,
+                    ..Default::default()
+                };
+                let went = w.heed(&a, 1. / 60., false) * 60.;
+                assert!(went <= 1.001 && (aim || went > 0.999));
+                w.step(a, Tuning::default());
+                assert!(s.keep(&w));
+            }
+            (disk.progress(), disk.writes())
+        };
+        assert_eq!(played(true), played(false));
+    }
     #[test]
     fn walking_saves_at_milestones_and_resumes_like_a_revival() {
         let disk = Shared::default();

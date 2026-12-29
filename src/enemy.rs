@@ -31,6 +31,7 @@ pub struct Projectile {
     pub life: u8,
     pub reflected: bool,
 }
+#[derive(Clone)]
 pub struct Enemy {
     pub kind: Kind,
     pub body: Aabb,

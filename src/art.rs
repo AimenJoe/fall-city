@@ -45,7 +45,7 @@ pub fn viaduct(left: f32, width: f32) {
         draw_circle(x, 502., 2., GOLD);
     }
 }
-pub fn belfry(r: &Route, ticks: u64, t: Tuning) {
+pub fn belfry(r: &Route, time: f32, t: Tuning) {
     let ink = color_u8!(8, 18, 30, 255);
     let brass = color_u8!(206, 160, 92, 255);
     let wood = color_u8!(48, 61, 72, 255);
@@ -68,7 +68,7 @@ pub fn belfry(r: &Route, ticks: u64, t: Tuning) {
     }
     draw_rectangle(x - 44., 362., 88., 10., wood);
     draw_line(x - 44., 362., x + 44., 362., 2., brass);
-    let swing = (ticks as f32 * 0.7).sin() * 9. * left;
+    let swing = (time * 0.7).sin() * 9. * left;
     let top = vec2(x, 376.);
     let at = |u: f32, v: f32| top + vec2(u + swing * v / 80., v);
     draw_line(top.x, 370., at(0., 28.).x, at(0., 28.).y, 3., ink);

@@ -10,6 +10,7 @@ mod fixture;
 const CUT_STOP: u8 = 5;
 #[cfg(test)]
 const RUSH_STOP: u8 = 8;
+mod focus;
 mod foe;
 mod map;
 mod play;
@@ -17,10 +18,15 @@ mod sheet;
 mod sound;
 pub use play::Play;
 #[cfg(test)]
+mod city_tests;
+#[cfg(test)]
+mod focus_tests;
+#[cfg(test)]
 mod pilot;
 #[cfg(test)]
 mod tests;
 use crate::tuning::HOOK as T;
+use focus::Focus;
 use foe::{Foe, Kind, Mood};
 use macroquad::math::{vec2, Vec2};
 use map::{Cell, Map, Tile, TILE};
@@ -28,6 +34,7 @@ use map::{Cell, Map, Tile, TILE};
 pub struct Input {
     /// 스틱. 오른쪽과 아래가 양수.
     pub stick: Vec2,
+    /// 갈고리를 누른 틱과 누르고 있는 동안. 떼는 틱에 쏜다(focus.rs).
     pub hook: bool,
     pub hook_held: bool,
     #[cfg(test)]
@@ -40,6 +47,8 @@ pub struct Input {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(not(test), allow(dead_code))] // Includes breakable terrain events from the regression fixture.
 pub enum Event {
+    /// 갈고리를 누른 순간. 쏘는 것은 뗄 때라, 손이 먼저 대답을 받게 한다.
+    Ready,
     Shoot,
     Stick(Vec2),
     Miss(Vec2),
@@ -130,7 +139,6 @@ pub struct Hero {
     coyote: u8,
     #[cfg(test)]
     jump_aim: Vec2,
-    #[cfg(test)]
     hook_aim: Vec2,
     #[cfg(test)]
     cut_aim: Vec2,
@@ -138,8 +146,6 @@ pub struct Hero {
     jump_buffer: u8,
     attack_buffer: u8,
     hook_buffer: u8,
-    hook_age: u16,
-    hook_down: bool,
     jumping: bool,
     #[cfg(test)]
     drop: u8,
@@ -168,7 +174,6 @@ impl Hero {
             coyote: 0,
             #[cfg(test)]
             jump_aim: Vec2::ZERO,
-            #[cfg(test)]
             hook_aim: Vec2::ZERO,
             #[cfg(test)]
             cut_aim: Vec2::ZERO,
@@ -176,8 +181,6 @@ impl Hero {
             jump_buffer: 0,
             attack_buffer: 0,
             hook_buffer: 0,
-            hook_age: 0,
-            hook_down: false,
             jumping: false,
             #[cfg(test)]
             drop: 0,
@@ -246,6 +249,10 @@ pub struct Stage {
     weapon: crate::combat::Weapon,
     pub freeze: u8,
     pub stick: Vec2,
+    /// 매달려 옆으로 미는 힘.
+    swing: f32,
+    lead: focus::Lead,
+    pub focus: Focus,
     /// 해 본 것. 안내를 거두는 데 쓴다.
     pub hooks: u32,
     pub flings: u32,
@@ -318,6 +325,9 @@ impl Stage {
             weapon: Default::default(),
             freeze: 0,
             stick: Vec2::ZERO,
+            swing: 0.,
+            lead: Default::default(),
+            focus: Focus::default(),
             hooks: 0,
             flings: 0,
             throws: 0,
@@ -353,7 +363,10 @@ impl Stage {
     }
     /// 지금 누르면 어디에 걸리는가. 화면의 표시와 실제 갈고리가 같은 답을 쓴다.
     pub fn aim(&self) -> Aim {
-        let from = self.hero.chest();
+        self.aim_at(self.hero.chest())
+    }
+    /// 가슴이 `from`에 있다면 어디에 걸리는가. 그릴 때 틱 사이의 자리에서 다시 물을 수 있다.
+    fn aim_at(&self, from: Vec2) -> Aim {
         let (dir, loose) = self.heading();
         let hold = self.hero.holding;
         let mut best: Option<(f32, Aim)> = None;
@@ -475,16 +488,8 @@ impl Stage {
             mark: Mark::Empty,
         }
     }
-    fn hooks_tick(&mut self, input: Input) {
+    fn hooks_tick(&mut self, stick: Vec2) {
         let from = self.hero.chest();
-        // 오래 누르고 있었다면 떼는 순간 놓는다. 톡 치면 매달린 채 남는다.
-        let let_go = self.hero.hook_down && !input.hook_held && self.hero.hook_age >= T.hold;
-        self.hero.hook_age = if input.hook {
-            0
-        } else {
-            self.hero.hook_age.saturating_add(1)
-        };
-        self.hero.hook_down = input.hook_held;
         if self.hero.hook_buffer > 0 && !matches!(self.rope, Rope::Yank { .. }) {
             self.hero.cancel_cut();
             let aim = self.aim();
@@ -528,7 +533,7 @@ impl Stage {
                 let at = foe.map_or(at, |i| self.foes[i].mid());
                 let gone = foe.is_some_and(|i| !self.foes[i].alive())
                     || foe.is_none() && !self.near_solid(at);
-                if gone || let_go {
+                if gone {
                     self.release(false);
                     return;
                 }
@@ -537,12 +542,7 @@ impl Stage {
                     self.collapse(Cell::at(at));
                     return;
                 }
-                let mut len = len;
-                if input.stick.y < -0.5 {
-                    len -= T.reel;
-                } else if input.stick.y > 0.5 {
-                    len += T.reel;
-                }
+                let len = len + T.reel * self.tug(stick, at, len);
                 self.rope = Rope::Stuck {
                     at,
                     len: len.clamp(T.short, T.range),
@@ -602,6 +602,7 @@ impl Stage {
                 return;
             }
             Mark::Crab(i) => {
+                self.refresh();
                 self.hooks += 1;
                 self.events.push(Event::Stick(at));
                 self.foes[i].mood = Mood::Pulled;
@@ -614,6 +615,7 @@ impl Stage {
         };
         let d = at - from;
         let far = d.length().max(1.);
+        self.refresh();
         self.hooks += 1;
         self.events.push(Event::Stick(at));
         self.hero.v += d / far * T.kick;
@@ -665,7 +667,8 @@ impl Stage {
         self.freeze = 2;
         self.events.push(Event::Throw(self.hero.chest()));
     }
-    fn tension(&mut self, x: f32) {
+    fn tension(&mut self) {
+        let x = self.swing;
         let h = &mut self.hero;
         if let Rope::Stuck { at, len, .. } = self.rope {
             let d = at - h.chest();
@@ -689,6 +692,7 @@ impl Stage {
                 };
                 if h.v.dot(dir) < 13. {
                     h.v += dir * T.pump * x.abs();
+                    self.lead.push += dir * T.pump * x.abs();
                 }
             }
             if h.ground && h.v.y < -1. {

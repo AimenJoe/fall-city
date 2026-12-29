@@ -666,6 +666,8 @@ pub(crate) struct Imprint {
     foot: Vec2,
     pivot: Vec2,
     face: f32,
+    /// 디디고 선 바닥의 높이. 떠 있으면 없다.
+    floor: Option<f32>,
 }
 impl Imprint {
     pub(super) fn new(s: &Stage, p: &Pose) -> Self {
@@ -675,9 +677,18 @@ impl Imprint {
             foot: p.foot,
             pivot: p.pivot,
             face: p.face,
+            floor: s.hero.ground.then_some(s.hero.at.y + BODY.y),
         }
     }
 
+    pub(crate) fn moved(self, d: Vec2) -> Self {
+        Self {
+            foot: self.foot + d,
+            pivot: self.pivot + d,
+            floor: self.floor.map(|y| y + d.y),
+            ..self
+        }
+    }
     // Project the rig's right hand and blade through the same mirror, squash
     // and rope pivot as the baked CEL, including during an echo or rewind.
     fn anchors(self) -> (Vec2, Vec2) {
@@ -696,6 +707,17 @@ impl Imprint {
         (project(x, y), project(u, v))
     }
 
+    /// 창날의 밑과 끝. 칼보다 길게 뻗되, 땅을 딛고 있으면 끝이 바닥에서 멎는다.
+    fn spearhead(self, hand: Vec2, tip: Vec2) -> (Vec2, Vec2) {
+        let axis = tip - hand;
+        let mut long = 1.04;
+        if let Some(floor) = self.floor.filter(|_| axis.y > 0.) {
+            long = ((floor - tip.y) / axis.y).clamp(0.12, long);
+        }
+        // 짧아질 때는 자루부터 줄인다. 날의 크기는 되도록 지킨다.
+        let blade = long.min(0.52);
+        (tip + axis * (long - blade), tip + axis * long)
+    }
     fn equipment(self, tint: Color) {
         let (hand, tip) = self.anchors();
         let axis = tip - hand;
@@ -710,16 +732,15 @@ impl Imprint {
         // Reuse the painted glove and guard. Cover the blade with a ferruled shaft.
         let start = hand + axis * 0.15;
         let spear = self.weapon == Weapon::Spear;
-        let end = if spear {
-            tip + axis * 0.52
+        let (end, point) = if spear {
+            self.spearhead(hand, tip)
         } else {
-            tip - axis * 0.14
+            (tip - axis * 0.14, tip)
         };
         line(start, end, 8., ink);
         line(start, end, 4., if spear { steel } else { gold });
         line(start + side, end + side, 1.4, edge);
         if spear {
-            let point = end + axis * 0.52;
             let base = end - d * 5.;
             for sign in [-1., 1.] {
                 draw_triangle(base, end + side * 7. * sign, point, ink);
@@ -900,6 +921,7 @@ impl Cel {
             foot,
             pivot,
             face,
+            ..
         } = imprint;
         let Frame {
             sheet,
@@ -1000,6 +1022,7 @@ mod tests {
                     weapon: Weapon::Spear,
                     foot: vec2(20., 10.),
                     pivot: vec2(20., -15.),
+                    floor: None,
                     face: 1.,
                     frame: Frame {
                         sheet,
@@ -1022,6 +1045,42 @@ mod tests {
                 }
             }
         }
+    }
+    /// 땅을 딛고 창을 끌거나 돌릴 때 창끝이 돌 속으로 들어가지 않는다. 손과 칼을 덮는 자리는 그대로다.
+    #[test]
+    fn a_long_spear_stops_at_the_floor() {
+        let mut short = 0;
+        for face in [-1., 1.] {
+            for cell in 0..cel_map::GRIP.len() {
+                let mut i = Imprint {
+                    frame: Frame {
+                        sheet: Sheet::Moves,
+                        cell,
+                        size: vec2(160., 128.),
+                        cols: 16,
+                        base: 10.,
+                        scale: Vec2::splat(1. / 1.2),
+                        swing: 0.,
+                    },
+                    weapon: Weapon::Spear,
+                    foot: vec2(300., 480.),
+                    pivot: vec2(300., 480.),
+                    face,
+                    floor: Some(480.),
+                };
+                let (hand, tip) = i.anchors();
+                let (end, point) = i.spearhead(hand, tip);
+                if tip.y < 474. {
+                    assert!(point.y <= 480.01, "{cell}: {point}");
+                }
+                assert!((point - hand).length() + 0.01 >= (tip - hand).length());
+                assert!((end - hand).dot(tip - hand) > 0.);
+                i.floor = None;
+                let long = i.spearhead(hand, tip).1;
+                short += u32::from((long - point).length() > 1.);
+            }
+        }
+        assert!(short > 20, "{short}");
     }
     #[test]
     fn a_rope_coming_back_stays_in_the_raised_fist() {

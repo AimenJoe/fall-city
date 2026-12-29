@@ -5,6 +5,7 @@ use crate::{
     tuning::Tuning,
     world::{Event, World, TERRAIN},
 };
+use macroquad::math::vec2;
 use std::collections::VecDeque;
 pub const DELAY: usize = 90;
 #[derive(Copy, Clone)]
@@ -22,6 +23,8 @@ pub struct Echo {
     replay: VecDeque<Pose>,
     pub ghost: Option<Pose>,
     pub uses: u32,
+    /// 앞 틱에 그린 돌아갈 자리와 재현하는 잔상. 느려진 동안 틱 사이를 잇는 데만 쓴다.
+    was: [Option<Aabb>; 2],
 }
 impl Echo {
     pub fn paint(&mut self, frame: crate::hook::Imprint) {
@@ -50,6 +53,26 @@ impl Echo {
 fn last_hit(poses: &VecDeque<Pose>, area: Aabb) -> Option<usize> {
     let hit = |p: &Pose| p.hit.is_some_and(|h| h.overlaps(area));
     poses.iter().rposition(hit).map(|i| i + 1)
+}
+impl Pose {
+    /// 앞 틱의 자리에서 이 자세로 오는 길의 `alpha`만큼. 규칙에는 쓰지 않는다.
+    fn between(mut self, was: Option<Aabb>, alpha: f32) -> Self {
+        if let Some(was) = was {
+            let d = vec2(was.x - self.body.x, was.y - self.body.y) * (1. - alpha);
+            self.body.x += d.x;
+            self.body.y += d.y;
+            self.frame = self.frame.map(|f| f.moved(d));
+        }
+        self
+    }
+}
+impl Echo {
+    pub fn seen_anchor(&self, alpha: f32) -> Option<Pose> {
+        Some(self.anchor()?.between(self.was[0], alpha))
+    }
+    pub fn seen_ghost(&self, alpha: f32) -> Option<Pose> {
+        Some(self.ghost?.between(self.was[1], alpha))
+    }
 }
 impl Player {
     /// 기록한 자세로 돌아간다. 속도와 하던 동작은 잇지 않는다.
@@ -83,6 +106,7 @@ impl World {
     pub fn record(&mut self, t: Tuning) {
         let p = &self.player;
         let e = &mut self.echo;
+        e.was = [e.anchor(), e.ghost].map(|p| p.map(|p| p.body));
         if e.history.len() == DELAY {
             e.history.pop_front();
         }
