@@ -68,16 +68,13 @@ impl Grass {
 /// 칠하지 않으므로 칠하는 넓이가 늘지 않는다. `down`은 지도에서 내려간 몫, `x`는 화면
 /// 가운데의 자리다. 아래로 내려갈수록 짙다.
 pub fn veil(size: Vec2, x: f32, down: f32, time: f32, dusk: Color) {
-    let (mut vertices, indices) = woven(size, x, down, time, dusk);
+    let mut mesh = bank(None);
+    weave(&mut mesh, size, x, down, time, dusk);
     // 화면의 세로 중심은 태블릿에서도 270이다.
-    for v in &mut vertices {
+    for v in &mut mesh.vertices {
         v.position.y += (540. - size.y) * 0.5;
     }
-    draw_mesh(&Mesh {
-        vertices,
-        indices,
-        texture: None,
-    });
+    draw_mesh(&mesh);
 }
 /// 어둠 위에 안개를 덮은 것과 같은 한 가지 색.
 fn over(dusk: Color, thick: f32) -> Color {
@@ -102,10 +99,23 @@ const BANK: [(f32, f32); 7] = [
     (1., 0.),
 ];
 const ROWS: usize = 2 + 2 * BANK.len();
-fn woven(size: Vec2, x: f32, down: f32, time: f32, dusk: Color) -> (Vec<Vertex>, Vec<u16>) {
-    const COLUMNS: u16 = 12;
-    let mut vertices = Vec::with_capacity((COLUMNS as usize + 1) * ROWS);
+const COLUMNS: u16 = 12;
+pub fn bank(texture: Option<Texture2D>) -> Mesh {
+    let vertices = Vec::with_capacity((COLUMNS as usize + 1) * ROWS);
     let mut indices = Vec::with_capacity(COLUMNS as usize * (ROWS - 1) * 6);
+    let rows = ROWS as u16;
+    for a in (0..COLUMNS).flat_map(|i| (0..rows - 1).map(move |j| i * rows + j)) {
+        indices.extend([a, a + 1, a + rows, a + 1, a + rows + 1, a + rows]);
+    }
+    Mesh {
+        vertices,
+        indices,
+        texture,
+    }
+}
+pub fn weave(mesh: &mut Mesh, size: Vec2, x: f32, down: f32, time: f32, dusk: Color) {
+    let vertices = &mut mesh.vertices;
+    vertices.clear();
     for i in 0..=COLUMNS {
         let left = f32::from(i) / f32::from(COLUMNS) * size.x;
         let mut rows = [(0., 0.); ROWS];
@@ -126,11 +136,6 @@ fn woven(size: Vec2, x: f32, down: f32, time: f32, dusk: Color) -> (Vec<Vertex>,
             vertices.push(Vertex::new(left, y, 0., 0., 0., over(dusk, thick)));
         }
     }
-    let rows = ROWS as u16;
-    for a in (0..COLUMNS).flat_map(|i| (0..rows - 1).map(move |j| i * rows + j)) {
-        indices.extend([a, a + 1, a + rows, a + 1, a + rows + 1, a + rows]);
-    }
-    (vertices, indices)
 }
 
 #[cfg(test)]
@@ -163,7 +168,9 @@ mod tests {
         let (size, dusk) = (vec2(960., 540.), color_u8!(8, 26, 48, 96));
         for t in 0..300 {
             let down = (t % 11) as f32 / 10.;
-            let (v, _) = woven(size, t as f32 * 41., down, t as f32 * 37., dusk);
+            let mut mesh = bank(None);
+            weave(&mut mesh, size, t as f32 * 41., down, t as f32 * 37., dusk);
+            let v = mesh.vertices;
             for column in v.chunks(ROWS) {
                 // 줄이 서로 엇갈리면 같은 자리를 두 번 칠한다.
                 assert!(column.windows(2).all(|w| w[0].position.y < w[1].position.y));

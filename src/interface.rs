@@ -72,7 +72,7 @@ pub struct Panel {
     /// 위아래와 좌우를 이미 누르고 있었는지. 한쪽을 누른 채 다른 쪽을 새로 누를 수 있다.
     nav: [bool; 2],
     pub sky: Texture2D,
-    district: Texture2D,
+    district: crate::district::Scene,
     serif: Font,
     body: Font,
     /// 이미 글꼴 판에 올린 글자. 글꼴, 화면 밀도까지 곱한 크기, 글자.
@@ -278,10 +278,7 @@ impl Panel {
             held: vec![],
             nav: [false; 2],
             width: 960.,
-            district: Texture2D::from_file_with_format(
-                include_bytes!("../assets/district.png"),
-                Some(ImageFormat::Png),
-            ),
+            district: crate::district::Scene::new(),
             sky: Texture2D::from_file_with_format(
                 include_bytes!("../assets/descent.png"),
                 Some(ImageFormat::Png),
