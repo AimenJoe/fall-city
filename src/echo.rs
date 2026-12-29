@@ -112,10 +112,10 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::input::Actions;
+    use crate::{input::Actions, scene::Scene};
     #[test]
     fn one_replay_hit_no_heal_or_recursive_copy() {
-        let mut w = World::new(0);
+        let mut w = World::new(Scene::Dummy);
         let t = Tuning::default();
         w.player.body.x = 270.;
         for i in 0..90 {
@@ -149,7 +149,7 @@ mod tests {
     }
     #[test]
     fn room_change_death_and_freeze() {
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         let t = Tuning::default();
         for _ in 0..90 {
             w.step(Actions::default(), t);

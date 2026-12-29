@@ -78,7 +78,7 @@ impl Fight {
 }
 impl Enemy {
     pub(crate) fn light(&self) -> bool {
-        matches!(self.kind, Kind::Patrol | Kind::Leaper)
+        self.kind.spec().light
     }
     fn stagger(&mut self) {
         self.phase = Phase::Stagger;
@@ -404,7 +404,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::enemy::Projectile;
+    use crate::{enemy::Projectile, scene::Scene};
     fn swing(aim: i8) -> Actions {
         Actions {
             attack: true,
@@ -421,7 +421,7 @@ mod tests {
         }
     }
     fn spar() -> World {
-        let mut w = World::new(10);
+        let mut w = World::new(Scene::Training);
         w.enemies.truncate(2);
         w.enemies[0].body.x = 190.;
         w.enemies[1].body.x = 408.;
@@ -485,7 +485,7 @@ mod tests {
             assert_eq!(w.fight.last, Move::Slam);
             assert_eq!(w.enemies[1].hp, if extras { 3 } else { 4 });
         }
-        let mut w = World::new(4);
+        let mut w = World::new(Scene::Boss);
         w.enemies[0].body.x = 190.;
         step(&mut w, swing(1));
         assert!(!w.holding());
@@ -557,7 +557,7 @@ mod tests {
             for jump in [false, true] {
                 let mut parried = 0;
                 for wait in 0..60 {
-                    let mut w = World::new(3);
+                    let mut w = World::new(Scene::Flyer);
                     w.weapon = weapon;
                     w.player.body.x = 300.;
                     for i in 0..400 {
@@ -601,7 +601,7 @@ mod tests {
     #[test]
     fn each_weapon_can_open_latch_without_echo() {
         for weapon in Weapon::ALL {
-            let mut w = World::new(9);
+            let mut w = World::new(Scene::EchoGate);
             w.weapon = weapon;
             for _ in 0..160 {
                 if w.player.body.x > 570. {

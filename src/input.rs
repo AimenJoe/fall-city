@@ -89,7 +89,7 @@ pub struct Ui {
     #[cfg(feature = "dev")]
     pub export: bool,
     #[cfg(feature = "dev")]
-    pub scenario: Option<usize>,
+    pub scenario: Option<crate::scene::Scene>,
 }
 pub struct Input {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -156,7 +156,8 @@ impl Input {
                 KeyCode::Key0,
             ]
             .iter()
-            .position(|k| is_key_pressed(*k)),
+            .position(|k| is_key_pressed(*k))
+            .map(crate::scene::Scene::pick),
         };
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         {

@@ -1,6 +1,7 @@
 use crate::{
     input::Actions,
     player::Player,
+    scene::Scene,
     tuning::Tuning,
     world::{World, TERRAIN},
 };
@@ -103,7 +104,7 @@ fn buffer_boundary_and_coyote() {
             assert_eq!(p.vy < 0., lead < t.jump_buffer);
         }
         for lag in 1..=9 {
-            let mut w = World::new(8);
+            let mut w = World::new(Scene::Footwork);
             w.player.body.x = 608.;
             w.player.body.y = 342.;
             w.player.vx = 4.5;
@@ -252,7 +253,7 @@ fn look_requires_uninterrupted_hold_but_cut_is_immediate() {
 fn air_cuts_keep_their_direction_through_hitstop() {
     let t = Tuning::default();
     for aim in [-1, 0, 1] {
-        let mut w = World::new(0);
+        let mut w = World::new(Scene::Dummy);
         w.player.body.y = 250.;
         w.player.grounded = false;
         w.freeze = 2;
@@ -324,7 +325,7 @@ fn dash_cut_and_jump_do_not_refresh_dodge() {
 #[test]
 fn down_jump_crosses_only_a_ledge() {
     let t = Tuning::default();
-    let mut w = World::new(7);
+    let mut w = World::new(Scene::Explore);
     w.player.body.x = 230.;
     w.player.body.y = 242.;
     let a = Actions {
@@ -350,7 +351,7 @@ fn directional_and_dash_hits_deal_damage_once() {
         (1, false, 340., 424.),
         (0, true, 432., 424.),
     ] {
-        let mut w = World::new(0);
+        let mut w = World::new(Scene::Dummy);
         w.player.body.x = if dodge { 215. } else { 310. };
         w.player.body.y = y;
         w.player.grounded = y == 432.;

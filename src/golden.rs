@@ -6,6 +6,7 @@ use crate::{
     enemy::Enemy,
     input::Actions,
     route::Room::{self, *},
+    scene::Scene,
     tuning::Tuning,
     world::{Event, World},
 };
@@ -55,7 +56,7 @@ fn press(script: Script, n: u64, w: &World) -> Actions {
                 .map(|e| e.body.mid() - x)
                 .min_by(|a, b| a.abs().total_cmp(&b.abs()));
             a.axis = gap.map_or(1., |g| if g.abs() > 46. { g.signum() } else { 0. });
-            a.attack = n % 13 == 0;
+            a.attack = n.is_multiple_of(13);
             a.aim = [0, 0, 0, -1, 0, 1][(n / 26 % 6) as usize];
             a.jump = n % 110 == 60;
             a.jump_held = n % 110 >= 60 && n % 110 < 75;
@@ -128,7 +129,7 @@ fn run(out: &mut String, name: &str, mut w: World, script: Script) {
 }
 
 fn resting(room: Room) -> World {
-    let mut w = World::new(7);
+    let mut w = World::new(Scene::Explore);
     w.route.checkpoint = room;
     w.route.ability = room != A;
     w.route.shortcut = matches!(room, D | E);
@@ -138,9 +139,9 @@ fn resting(room: Room) -> World {
 
 fn traces() -> String {
     let mut out = String::new();
-    for s in 0..=10 {
+    for (s, scene) in Scene::ALL.into_iter().enumerate() {
         for script in [Script::Roam, Script::Fight, Script::Hook] {
-            run(&mut out, &format!("scene {s}"), World::new(s), script);
+            run(&mut out, &format!("scene {s}"), World::new(scene), script);
         }
     }
     for room in [A, B, C, D, E, F] {

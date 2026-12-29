@@ -190,6 +190,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::Scene;
     fn tick(w: &mut World, a: Actions) {
         w.step(a, Tuning::default());
     }
@@ -201,7 +202,7 @@ mod tests {
     }
     #[test]
     fn first_room_swing_release_and_exit() {
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         tick(&mut w, fire());
         for _ in 0..25 {
             tick(&mut w, Default::default());
@@ -235,7 +236,7 @@ mod tests {
     }
     #[test]
     fn a_hook_does_not_bypass_the_belfry_or_outlive_recall() {
-        let mut w = World::new(9);
+        let mut w = World::new(Scene::EchoGate);
         for i in 0..160 {
             tick(
                 &mut w,
@@ -261,7 +262,7 @@ mod tests {
     }
     #[test]
     fn airborne_cut_and_dodge_breakout() {
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         tick(&mut w, fire());
         for _ in 0..23 {
             tick(&mut w, Default::default());
@@ -292,7 +293,7 @@ mod tests {
     #[test]
     fn market_yank_throw_or_escape() {
         for throw in [true, false] {
-            let mut w = World::new(1);
+            let mut w = World::new(Scene::Patrol);
             w.enemies[0].body.x = 370.;
             tick(&mut w, fire());
             for _ in 0..40 {
@@ -315,7 +316,7 @@ mod tests {
     #[test]
     fn three_buffered_cuts_align_with_painted_frames() {
         for weapon in crate::combat::Weapon::ALL {
-            let mut w = World::new(7);
+            let mut w = World::new(Scene::Explore);
             w.weapon = weapon;
             let t = weapon.tune(Tuning::default());
             for n in 1..=3 {

@@ -14,6 +14,7 @@ mod lab;
 mod player;
 mod route;
 mod save;
+mod scene;
 mod tuning;
 mod world;
 use collision::Aabb;
@@ -21,10 +22,9 @@ use enemy::{Kind, Phase};
 use input::{Begin, Input, Latch};
 use macroquad::audio::{load_sound_from_bytes, play_sound_once};
 use macroquad::prelude::*;
+use scene::Scene;
 #[cfg(not(feature = "dev"))]
 use tuning::Tuning;
-#[cfg(feature = "dev")]
-use world::SCENARIOS;
 use world::{Event, World};
 fn rect(r: Aabb, c: Color) {
     draw_rectangle(r.x, r.y, r.w, r.h, c);
@@ -92,7 +92,7 @@ pub extern "C" fn fall_city_probe_crate_version() -> u32 {
     1
 }
 #[cfg(target_arch = "wasm32")]
-fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &interface::Panel) {
+fn publish_state(scene: Scene, world: &World, t: tuning::Tuning, panel: &interface::Panel) {
     #[link(wasm_import_module = "env")]
     extern "C" {
         fn fall_city_state(
@@ -137,7 +137,7 @@ fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &inte
     }
     unsafe {
         fall_city_state(
-            scenario as u32,
+            scene as u32,
             world.ticks as u32,
             world.player.body.x,
             world.player.body.y,
@@ -187,8 +187,8 @@ async fn main() {
     macroquad::text::get_default_font().populate_font_cache(&Font::ascii_character_list(), size);
     let mut input = Input::new();
     let mut latch = Latch::default();
-    let mut scenario = 7usize;
-    let mut world = World::new(scenario);
+    let mut scene = Scene::Explore;
+    let mut world = World::new(scene);
     #[cfg(feature = "dev")]
     let mut lab = lab::Lab::new();
     simulate_mouse_with_touch(false);
@@ -213,7 +213,6 @@ async fn main() {
         panel.resume = saves.resume_room();
         panel.poll(&mut a, &mut ui);
         let mut stored = saves.choose(panel.settings());
-        // 탐험은 늘 장면 7이다.
         let opened = match ui.begin {
             Some(Begin::Resume) => saves.resume(),
             Some(Begin::Again) if !real => {
@@ -222,7 +221,7 @@ async fn main() {
             }
             Some(_) => {
                 stored &= saves.restart();
-                Some(World::new(7))
+                Some(World::new(Scene::Explore))
             }
             None => None,
         };
@@ -234,30 +233,30 @@ async fn main() {
         if ui.motion && cfg!(feature = "dev") {
             modern = !modern;
         }
-        let prev = scenario;
+        let prev = scene;
         if ui.train {
-            scenario = 10;
+            scene = Scene::Training;
             ui.reset = true;
         }
         #[cfg(feature = "dev")]
         {
             if ui.next {
-                scenario = (scenario + 1) % SCENARIOS.len()
+                scene = scene.next()
             }
             if ui.prev {
-                scenario = (scenario + SCENARIOS.len() - 1) % SCENARIOS.len()
+                scene = scene.prev()
             }
             if let Some(s) = ui.scenario {
-                scenario = s;
+                scene = s;
             }
             lab.apply(&ui);
             lab.tuning = lab.tuning.motion(modern);
         }
         if panel.page == Page::Title {
-            scenario = 7;
+            scene = Scene::Explore;
         }
         if let Some(w) = opened {
-            scenario = 7;
+            scene = Scene::Explore;
             world = w;
             // 메뉴에서부터 누르던 방향이다. 방에 내릴 때처럼 곁의 문은 뗄 때까지 받지 않는다.
             a.axis = steer;
@@ -267,8 +266,8 @@ async fn main() {
             panel.practice = false;
             latch = Latch::default();
             acc = 0.;
-        } else if ui.reset || scenario != prev {
-            world = World::new(scenario);
+        } else if ui.reset || scene != prev {
+            world = World::new(scene);
             panel.guide = Default::default();
             real = false;
             panel.practice = panel.page != Page::Title;
@@ -336,7 +335,7 @@ async fn main() {
         };
         #[cfg(target_arch = "wasm32")]
         {
-            publish_state(scenario, &world, t, &panel);
+            publish_state(scene, &world, t, &panel);
             if panel.page != Page::Title {
                 hook.publish(&world.line, &panel);
             }
@@ -378,7 +377,7 @@ async fn main() {
                 // Reserve thumb space at the room exits without shrinking the player.
                 camera.target.x += panel.thumb_shift(world.player.body.mid());
             }
-            let offset = if world.route.active() && scenario != 8 {
+            let offset = if world.route.active() && world.route.room != route::Room::Drill {
                 t.camera * ((432. - world.player.body.y) / 300.).clamp(0., 1.)
             } else {
                 0.
@@ -393,7 +392,7 @@ async fn main() {
             art::viaduct(left, width);
             hook.show.street(&world.line);
             if world.route.active() {
-                scene(&world, t);
+                place(&world, t);
             }
             for x in (0..960).step_by(40) {
                 draw_line(
@@ -508,8 +507,8 @@ async fn main() {
             }
             #[cfg(feature = "dev")]
             {
-                if lab.enabled && scenario < 7 {
-                    if scenario == 6 {
+                if lab.enabled && scene.spec().tuning {
+                    if scene == Scene::Shaft {
                         let r = &world.route;
                         text(
                             &format!(
@@ -572,7 +571,7 @@ async fn main() {
         next_frame().await;
     }
 }
-fn scene(w: &World, t: tuning::Tuning) {
+fn place(w: &World, t: tuning::Tuning) {
     use route::Room::*;
     let r = &w.route;
     art::district(w);

@@ -454,7 +454,7 @@ impl Panel {
                 #[cfg(feature = "dev")]
                 match i {
                     0..=9 => {
-                        ui.scenario = Some(i);
+                        ui.scenario = Some(crate::scene::Scene::pick(i));
                         ui.reset = true;
                         self.open(Play)
                     }
@@ -1702,10 +1702,10 @@ mod tests {
         }
         assert_eq!(lean(vec2(0.1, 0.05)), Vec2::ZERO);
     }
-    use crate::{combat::Weapon, route::BELL};
+    use crate::{combat::Weapon, route::BELL, scene::Scene};
     /// 종탑에서 `act`가 고른 대로 움직이며 안내가 바뀔 때마다 모은다.
     fn belfry(ticks: usize, act: impl Fn(&World, usize) -> Actions) -> (World, Vec<&'static str>) {
-        let mut w = World::new(9);
+        let mut w = World::new(Scene::EchoGate);
         let mut told = vec![Panel::goal(&w)];
         for i in 0..ticks {
             w.step(act(&w, i), Default::default());
@@ -1750,7 +1750,7 @@ mod tests {
     }
     #[test]
     fn belfry_keeps_saying_run_until_the_gate() {
-        let mut w = World::new(9);
+        let mut w = World::new(Scene::EchoGate);
         crate::route::cross(&mut w, |w| {
             if w.route.room == Room::F && !w.route.gate && w.echo.uses > 0 {
                 assert_eq!(Panel::goal(w), RUN);
@@ -1764,7 +1764,7 @@ mod tests {
             for from_gate in [false, true] {
                 let mut seen = [false; 2];
                 for wait in 1..90 {
-                    let mut w = World::new(9);
+                    let mut w = World::new(Scene::EchoGate);
                     w.weapon = weapon;
                     let (mut since, mut asked, mut told) = (None, false, false);
                     for i in 0..700 {
@@ -1819,7 +1819,7 @@ mod tests {
     /// 새 거점에 닿은 직후에만 알리고 곧 거둔다. 거기서 다시 설 때도 알린다.
     #[test]
     fn checkpoint_arrival_shows_briefly() {
-        let mut w = World::new(7);
+        let mut w = World::new(Scene::Explore);
         assert!(!Panel::arrived(&w));
         let right = Actions {
             axis: 1.,
@@ -1842,7 +1842,7 @@ mod tests {
     /// 땅에서는 안 되는 쳐내기를 시키지 않는다.
     #[test]
     fn shot_tip_asks_for_a_jump_first() {
-        let mut w = World::new(3);
+        let mut w = World::new(Scene::Flyer);
         w.training = true;
         assert_eq!(Panel::tip(&w), Some(shot_tip(&w)));
         let (tip, key) = shot_tip(&w);
