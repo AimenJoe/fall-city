@@ -244,4 +244,41 @@ mod tests {
         r.step(&s, true, None);
         assert!(r.held(None, Vec2::ZERO, 0.).is_none());
     }
+    /// 매달려 겨누면 검을 등에 메고 겨눈 쪽으로 팔을 뻗고, 던진 뒤 세 틱에 걸쳐 다시 쥔다.
+    #[test]
+    fn a_hanging_arm_points_at_the_catch_and_draws_the_sword_again() {
+        for face in [1., -1.] {
+            let (mut s, mut r) = aiming(vec2(face, -1.));
+            s.hero.face = face;
+            r.step(&s, true, Some(0.));
+            assert_eq!(r.hung(), Some(STOWED));
+            for _ in 0..12 {
+                r.step(&s, true, Some(0.));
+            }
+            // 그 칸의 팔은 겨눈 쪽에서 스무 도 넘게 벗어나지 않는다.
+            let arm = f32::from(r.arm) * 40f32.to_radians();
+            let d = Vec2::from_angle(r.turn) * vec2(face, 1.);
+            assert!(near(arm - d.x.atan2(-d.y)).abs() < 21f32.to_radians());
+            assert_eq!(r.hung(), Some(STOWED + usize::from(r.arm)));
+            // 두 칸의 가운데에서 조금 흔들려도 팔은 그대로다.
+            let kept = r.arm;
+            for lean in [0.06, -0.06, 0.06] {
+                r.step(&s, true, Some(lean));
+                assert_eq!(r.arm, kept);
+            }
+            let hand = Some(vec2(20., -40.));
+            r.keep(hand);
+            let aim = s.aim();
+            s.rope = Rope::Fly {
+                tip: s.hero.chest(),
+                aim,
+            };
+            r.step(&s, true, Some(0.));
+            assert_eq!((r.loosed(), r.hung()), (hand, Some(DRAW[0])));
+            for cell in [Some(DRAW[1]), Some(DRAW[2]), None] {
+                r.step(&s, true, Some(0.));
+                assert_eq!((r.loosed(), r.hung()), (None, cell));
+            }
+        }
+    }
 }

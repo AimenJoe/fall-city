@@ -151,6 +151,11 @@ const EMBER: u8 = 6;
 const WAKE: u8 = 9;
 /// 피하며 지나온 자리의 모습이 사라지기까지.
 const SHADE: u8 = 10;
+/// 되짚어 온 몸이 지금의 자세로 먼저 서는 틱.
+const UPRIGHT: u8 = 3;
+fn upright(back: &crate::echo::Rewind) -> bool {
+    back.age + UPRIGHT >= crate::tuning::REWIND
+}
 /// 맞은 표시가 남는 틱.
 const SCAR: u8 = 12;
 /// 허공을 내려 벨 때 검끝에서 휘어 내려가는 빛의 크기.
@@ -309,6 +314,8 @@ pub struct Show {
     legs: SwingLegs,
     footing: cel::Footing,
     cloth: cloth::Cloth,
+    /// 되짚어 가는 동안 입은 지난 모습.
+    film: Option<Imprint>,
     ease: ease::Ease,
     /// 겨누는 자세.
     aims: ready::Ready,
@@ -539,6 +546,7 @@ impl Show {
             legs: SwingLegs::default(),
             footing: cel::Footing::default(),
             cloth: cloth::Cloth::new(),
+            film: None,
             ease: ease::Ease::default(),
             aims: Default::default(),
             cable: Default::default(),
@@ -621,6 +629,7 @@ impl Show {
         self.legs = SwingLegs::default();
         self.footing = cel::Footing::default();
         self.cloth.drop();
+        self.film = None;
         self.ease.reset();
         self.worn = None;
         self.aims = Default::default();
@@ -1297,13 +1306,16 @@ impl Show {
             _ => None,
         };
         let (neck, lean) = cel::collar(s, &pose);
-        self.cloth.tick(&cloth::Pull {
-            neck,
-            face: pose.face,
-            lean,
-            map: &s.map,
-            still: s.freeze > 0,
-        });
+        match self.film.and_then(|old| old.scarf) {
+            Some(scarf) => self.cloth.wear(scarf),
+            None => self.cloth.tick(&cloth::Pull {
+                neck,
+                face: pose.face,
+                lean,
+                map: &s.map,
+                still: s.freeze > 0,
+            }),
+        }
         let speed = h.v.length();
         self.mid = h.at + BODY * 0.5;
         let windy = s
@@ -1721,7 +1733,9 @@ impl Show {
         }
     }
     pub fn imprint(&self, s: &Stage) -> Imprint {
-        Imprint::new(s, &self.stance(s, 1.))
+        let mut body = Imprint::new(s, &self.stance(s, 1.));
+        body.scarf = Some(self.cloth.worn());
+        body
     }
     pub fn ghost(&self, old: crate::echo::Pose, replay: bool) {
         if let Some(frame) = old.frame {
@@ -1751,11 +1765,20 @@ impl Show {
             self.bits.puff(heel, -s.hero.face, 7, 4., 10., stone);
         }
         if safe && left > 0 && left % 2 == 1 {
-            self.wakes.push((self.imprint(s), 0));
+            self.wakes.push((Imprint::new(s, &self.stance(s, 1.)), 0));
         }
     }
+    /// 되짚어 가는 동안 입을 지난 모습을 고른다. 닿기 앞 세 틱은 지금 보는 쪽으로 선 몸이다.
+    pub fn recall(&mut self, s: &Stage, back: Option<&crate::echo::Rewind>) {
+        let old = back.and_then(|b| b.poses[b.index()].frame);
+        let near = back.is_some_and(upright);
+        if near && self.film.is_some_and(|f| f.stood().1 != s.hero.face) {
+            self.ease.spin();
+        }
+        self.film = old.filter(|_| !near);
+    }
     /// 되짚어 가는 몸. 갈 자리까지 자취를 잇고, 지나온 자리에 옅은 몸을 남긴다.
-    pub fn rewind(&self, back: &crate::echo::Rewind) {
+    pub fn rewind(&self, s: &Stage, back: &crate::echo::Rewind) {
         let lilac = |a: f32| Color::new(0.72, 0.56, 1., a);
         let at = back.index();
         let mid = |i: usize| {
@@ -1766,15 +1789,21 @@ impl Show {
             let (a, b) = (mid(i), mid(i + 1));
             draw_line(a.x, a.y, b.x, b.y, 3., lilac(0.55));
         }
-        self.ghost(back.poses[0], false);
+        if self.film.is_some() {
+            self.ghost(back.poses[0], false);
+        }
         for step in (1..=5).rev() {
             let old = at + step * 5;
             if let Some(frame) = back.poses.get(old).and_then(|p| p.frame) {
                 self.cel.print(frame, lilac(0.6 - 0.1 * step as f32));
             }
         }
-        if let Some(frame) = back.poses[at].frame {
-            self.cel.print(frame, Color::new(0.88, 0.8, 1., 1.));
+        if let Some(old) = self.film {
+            let tint = Color::new(0.88, 0.8, 1., 1.);
+            self.cloth.draw(old.stood().0, self.cloth.neck(), 1., tint);
+            self.cel.print(old, tint);
+        } else {
+            self.hero(s, 1.);
         }
         // 시계 반대로 도는 바늘 셋이 몸으로 모인다.
         let (c, k) = (mid(at), back.progress());
@@ -2957,6 +2986,33 @@ impl Show {
 #[cfg(test)]
 mod touch_tests {
     use super::*;
+    /// 닿기 앞 세 틱만 지금의 자세로 선다. 그동안 몸은 천천히 움직여 미끄러져 보이지 않는다.
+    #[test]
+    fn the_body_stands_up_just_before_the_rewind_lands() {
+        use crate::{echo::DELAY, input::Actions, scene::Scene, tuning::Tuning, world::World};
+        let (mut w, t) = (World::new(Scene::Footwork), Tuning::default());
+        let run = Actions {
+            axis: 1.,
+            ..Default::default()
+        };
+        for _ in 0..DELAY {
+            w.step(run, t);
+        }
+        let far = w.player.body.x - w.echo.anchor().unwrap().body.x;
+        let press = Actions {
+            echo: true,
+            ..Default::default()
+        };
+        w.step(press, t);
+        let mut stood = 0;
+        while let Some(back) = w.echo.rewind() {
+            let (up, was) = (upright(back), w.player.body.x);
+            w.step(Actions::default(), t);
+            stood += i32::from(up);
+            assert!(!up || was - w.player.body.x < far * 0.04);
+        }
+        assert_eq!(stood, 3);
+    }
     #[test]
     fn wall_grip_and_carried_hands_clear_the_stick() {
         let mut s = Stage::with("#P...#\n#....#\n#....#\n#....#\n#....#\n######");

@@ -892,6 +892,8 @@ pub(crate) struct Imprint {
     face: f32,
     /// 디디고 선 바닥의 높이. 떠 있으면 없다.
     floor: Option<f32>,
+    /// 그 틱의 목도리. 되짚어 갈 자취에만 남긴다.
+    pub(super) scarf: Option<super::cloth::Tails>,
 }
 impl Imprint {
     pub(super) fn new(s: &Stage, p: &Pose) -> Self {
@@ -902,7 +904,11 @@ impl Imprint {
             pivot: p.pivot,
             face: p.face,
             floor: s.hero.ground.then_some(s.hero.at.y + BODY.y),
+            scarf: None,
         }
+    }
+    pub(super) fn stood(&self) -> (Vec2, f32) {
+        (self.foot, self.face)
     }
 
     pub(crate) fn moved(self, d: Vec2) -> Self {
@@ -1330,6 +1336,7 @@ mod tests {
         ] {
             for cell in 0..count {
                 let mut pose = Imprint {
+                    scarf: None,
                     weapon: Weapon::Spear,
                     foot: vec2(20., 10.),
                     pivot: vec2(20., -15.),
@@ -1364,6 +1371,7 @@ mod tests {
         for face in [-1., 1.] {
             for cell in 0..cel_map::GRIP.len() {
                 let mut i = Imprint {
+                    scarf: None,
                     frame: Frame {
                         sheet: Sheet::Moves,
                         cell,

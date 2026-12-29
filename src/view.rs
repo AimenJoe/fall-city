@@ -102,7 +102,7 @@ pub fn frame(f: Frame) {
         if let Some(back) = world.echo.rewind() {
             let wash = 0.2 * (back.progress() * std::f32::consts::PI).sin();
             draw_rectangle(left, -540., width, 1620., Color::new(0.2, 0.1, 0.42, wash));
-            show.rewind(back);
+            show.rewind(&world.line, back);
         } else {
             show.actor(&world.line, alpha, (camera.target - size * 0.5, size));
         }
@@ -437,5 +437,28 @@ fn place(w: &World, t: Tuning, alpha: f32) {
         if r.reward {
             draw_circle_lines(55., 420., 35., 3., GOLD);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 바람의 두 줄은 떠밀려 오르는 동안만 보인다. 바람 밖의 점프와 멈춘 끝에는 없다.
+    #[test]
+    fn the_draft_shows_only_while_the_wind_lifts() {
+        let mut w = World::new(crate::scene::Scene::Shaft);
+        w.player.body.x = PAD.x + PAD.w * 0.5 - w.player.body.w * 0.5;
+        (w.player.rising, w.player.vy) = (true, -12.);
+        assert_eq!(draft(&w), None);
+        w.route.spent = true;
+        assert_eq!(draft(&w), Some(1.));
+        w.player.vy = -6.;
+        assert!(draft(&w).is_some_and(|k| k < 0.6));
+        w.player.vy = -1.;
+        assert_eq!(draft(&w), None);
+        w.player.vy = -12.;
+        w.player.body.x += PAD.w + 60.;
+        assert_eq!(draft(&w), None);
     }
 }

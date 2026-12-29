@@ -126,6 +126,7 @@ impl Play {
         }
         let p = &w.player;
         self.show.dodge(s, p.dash, p.dash_invul > 0);
+        self.show.recall(s, w.echo.rewind());
         self.show.tick(s);
         w.echo.paint(self.show.imprint(s));
     }

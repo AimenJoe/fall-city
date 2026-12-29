@@ -78,6 +78,10 @@ impl Ease {
             body.lean + self.turn,
         ));
     }
+    /// 다음 틱부터 세 틱에 걸쳐 돌아선다. 되짚어 온 몸이 보던 쪽으로 돌 때 쓴다.
+    pub(super) fn spin(&mut self) {
+        self.flip = 4;
+    }
     pub(super) fn reset(&mut self) {
         *self = Self::default();
     }
@@ -247,9 +251,14 @@ mod tests {
             ahead: false,
         };
         for (hung, cell) in [(true, 199), (false, 197)] {
+            // 스스로 돌아설 때도, 되짚어 온 뒤 보던 쪽으로 돌 때도 같은 칸을 지난다.
             let mut e = Ease::default();
             e.step(&body(2, 1.), true, false);
+            let mut back = Ease::default();
+            back.spin();
+            back.step(&body(2, -1.), true, false);
             e.step(&body(2, -1.), true, false);
+            assert_eq!(e.flip, back.flip);
             let mut pose = Pose {
                 index: 64,
                 legs: 0,
