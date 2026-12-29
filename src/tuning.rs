@@ -98,7 +98,6 @@ impl Tuning {
 }
 
 /// 갈고리 구간의 수치. 길이는 화면 단위(한 칸 40), 시간은 틱(1/60초)이다.
-#[cfg(feature = "dev")]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hook {
     pub run: f32,
@@ -147,7 +146,6 @@ pub struct Hook {
     /// 이보다 빠르면 검이 두 배로 들어가고 벽돌을 뚫고 지나간다.
     pub rush: f32,
 }
-#[cfg(feature = "dev")]
 pub const HOOK: Hook = Hook {
     run: 5.8,
     run_accel: 0.9,

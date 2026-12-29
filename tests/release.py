@@ -28,10 +28,9 @@ with sync_playwright() as pw:
  menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
  assert state()['version']=='0.1.9' and state()['dev']==int('dev' in sys.argv)
- # The hook playground is a development-only entry; the same spot does nothing here.
- if 'dev' not in sys.argv:
-  tap(611,217);p.wait_for_timeout(500)
-  assert state()['menu']==1 and p.evaluate('window.fallCityHook===undefined')
+ # Neither edition offers a separate hook mode.
+ tap(611,217);p.wait_for_timeout(500)
+ assert state()['menu']==1 and p.evaluate('window.fallCityHook===undefined')
  tap(318,249);menu(4)
  tap(422,119);wait('fallCityState.swap===1')
  tap(422,167);wait('fallCityState.size===1')
@@ -41,6 +40,16 @@ with sync_playwright() as pw:
  tap(422,119);tap(422,167);wait('fallCityState.swap===0&&fallCityState.size===0')
  tap(422,262);wait('fallCityState.tips===1')
  tap(422,310);menu(1);tap(318,219);menu(0)
+ wait('fallCityState.lesson===1')
+ tap(609,137);wait('fallCityHook.hanging===1&&!fallCityHook.ground')
+ assert state()['uses']==0 and state()['dash']==0
+ tap(683,335);wait('!fallCityHook.hanging')
+ wait('fallCityHook.ground')
+ for n in (1,2,3):
+  tap(779,321);wait(f'fallCityHook.chain==={n}')
+  wait('fallCityState.attack>=6')
+ print('exploration grapple and CEL combo OK',flush=True)
+ tap(792,43);menu(2);restart_menu();tap(422,274);menu(0)
  wait('fallCityState.lesson===1')
  wait("fallCityState.ready")
  canvas=p.locator('canvas')

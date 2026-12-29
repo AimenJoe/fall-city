@@ -33,8 +33,8 @@ ticks = [[36 + 5 * k + [9, 11, 12, 14, 15].index(t) if t in (9, 11, 12, 14, 15) 
 # The bake measures the sword tip of the four turning cuts, twelve cells each.
 measured = Path(__file__).with_name("tips.json")
 if "--check" not in sys.argv:
-    measured.write_text((src / "tips.json").read_text() + "\n")
-    for name in ("cloth.json", "sweep.json"):
+    names = ("cloth.json",) if "--anchors" in sys.argv else ("tips.json", "cloth.json", "sweep.json")
+    for name in names:
         measured.with_name(name).write_text((src / name).read_text() + "\n")
 
 
@@ -78,12 +78,15 @@ for name in ("neck", "cutneck", "comboneck"):
     value = json.dumps(cloth[name])
     js += f"const {name} = {value};\n"
     rs += f"#[rustfmt::skip]\npub(super) const {name.upper()}: [[f32; 3]; {len(cloth[name])}] = {value};\n"
+for name in ("grip", "cutgrip", "combogrip"):
+    value = json.dumps(cloth[name])
+    rs += f"#[rustfmt::skip]\npub(super) const {name.upper()}: [[i16; 4]; {len(cloth[name])}] = {value};\n"
 # Where the light of the three ground cuts runs.
 sweep = json.loads(measured.with_name("sweep.json").read_text())
 rs += f"#[rustfmt::skip]\npub(super) const SWEEP: [[[f32; 3]; {len(sweep[0])}]; 3] = {json.dumps(sweep)};\n"
 emit(root / "src/hook/cel_map.rs", rs)
 emit(root / "web/sprites/cel-map.js", js)
-if "--check" in sys.argv:
+if "--check" in sys.argv or "--anchors" in sys.argv:
     sys.exit()
 from PIL import Image, ImageDraw, ImageFilter
 

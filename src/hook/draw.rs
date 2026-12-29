@@ -2,7 +2,7 @@
 use super::{
     foe::{Foe, Kind, Mood},
     map::{Cell, Tile, TILE},
-    sheet, Event, Mark, Rope, Stage, BODY, HP, T,
+    sheet, Event, Mark, Rope, Stage, BODY, T,
 };
 use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
@@ -27,8 +27,6 @@ const THREAD: Color = color_u8!(226, 62, 36, 255);
 const PALE: Color = color_u8!(255, 240, 208, 255);
 const BRASS: Color = color_u8!(250, 200, 104, 255);
 const HOT: Color = color_u8!(255, 214, 120, 255);
-/// 건물 안쪽 벽이 보이는 칸(왼쪽, 위, 오른쪽, 아래).
-const INSIDE: [(i32, i32, i32, i32); 2] = [(31, 22, 56, 32), (19, 12, 38, 18)];
 const STRIDE: f32 = 132.;
 /// 줄을 끌며 뛸 때의 짧은 한 바퀴.
 const HAUL: f32 = 88.;
@@ -251,9 +249,10 @@ impl Trail {
 
 // One sampled pose per simulation tick. A hit stop repeats the same
 // cell, and a buffered link replaces the recovery immediately.
-mod air;
+pub(crate) mod air;
 mod bits;
 mod cel;
+pub(crate) use cel::Imprint;
 mod cloth;
 mod crab;
 mod ease;
@@ -1577,61 +1576,39 @@ impl Show {
         let near = vec2(half.x, top);
         (near, far.max(near))
     }
-    /// 보이는 자리(가운데와 너비, 높이).
-    fn view(&self, s: &Stage, screen: Vec2, alpha: f32) -> (Vec2, Vec2) {
-        self.screen.set(screen);
-        let size = screen / self.lens.zoom;
-        let (near, far) = self.edges(s, size, mix(s.hero.was, s.hero.at, alpha).y);
-        let c = self.lens.at(alpha).clamp(near, far);
-        (c + self.lens.jolt(self.time as f32, alpha), size)
-    }
-    /// 구간을 그리고 화면 좌표로 되돌릴 카메라는 부른 쪽이 다시 세운다.
-    pub fn world(&self, s: &Stage, sky: &Texture2D, screen: Vec2, alpha: f32) {
-        let (mut c, size) = self.view(s, screen, alpha);
-        if self.touch {
-            // 화면 효과까지 반영한 좌표를 기준으로 조작부의 여백을 확보한다.
-            let zoom = screen.x / size.x;
-            let hero = mix(s.hero.was, s.hero.at, alpha) + BODY * 0.5;
-            let x = (hero.x - c.x) * zoom + screen.x * 0.5;
-            c.x += crate::interface::hook_shift(x, screen.x) / zoom;
-        }
-        let left = c - size * 0.5;
-        self.far(s, sky, c, size);
-        let mut camera = Camera2D::from_display_rect(Rect::new(left.x, left.y, size.x, size.y));
-        camera.zoom.y *= -1.;
-        set_camera(&camera);
-        let a = Cell::at(left - vec2(0., 20.));
-        let b = Cell::at(left + size);
-        self.behind(s, a, b);
-        self.tiles(s, a, b, alpha);
-        let visible = |p: Vec2| (p - c).abs().cmple(size * 0.5 + Vec2::splat(220.)).all();
-        for (i, b) in s.bells.iter().enumerate().filter(|(_, b)| visible(b.at)) {
-            self.bell(s, i, b, alpha);
-        }
+    pub fn street(&self, s: &Stage) {
+        self.tiles(s, Cell(0, 12), Cell(23, 12), 1.);
         for w in &self.wrecks {
-            self.wreck(w, alpha);
+            self.wreck(w, 1.);
         }
         for q in s.slabs.iter().filter(|q| q.falling) {
-            let at = mix(q.was, q.at, alpha);
-            self.slab(at, q.size);
+            self.slab(q.at, q.size);
         }
-        for (i, f) in s.foes.iter().enumerate().filter(|(_, f)| visible(f.mid())) {
-            let r = match (f.kind, f.mood) {
-                (Kind::Crab, Mood::Dead) | (_, Mood::Held) => 0.,
-                (_, Mood::Dead) => 62. * (1. - f.age as f32 / guard::GONE).max(0.),
-                (Kind::Crab, _) => 26.,
-                (Kind::Guard, _) => 62.,
-            };
-            let foot = mix(f.was, f.at, alpha) + f.size() * vec2(0.5, 1.);
-            let stands = f.ground && !matches!(f.mood, Mood::Flung | Mood::Pulled);
-            self.shadow(s, foot, stands, r);
-            self.foe(f, i, alpha);
+        for (i, b) in s.bells.iter().enumerate() {
+            self.bell(s, i, b, 1.);
         }
-        if self.dusk > 0. {
-            // 달려든 적 위에 누워도 투구와 윗몸이 묻히지 않는다.
-            let shade = fade(color_u8!(6, 14, 28, 255), 0.62 * self.dusk);
-            draw_rectangle(left.x, left.y, size.x, size.y, shade);
+    }
+    pub fn shake(&self) -> Vec2 {
+        self.lens.jolt(self.time as f32, 1.)
+    }
+    pub fn city_foe(&self, s: &Stage, i: usize) {
+        if let Some(f) = s.foes.get(i) {
+            self.foe(f, i, 1.);
         }
+    }
+    pub fn imprint(&self, s: &Stage) -> Imprint {
+        Imprint::new(s, &self.stance(s, 1.))
+    }
+    pub fn ghost(&self, old: crate::echo::Pose, replay: bool) {
+        if let Some(frame) = old.frame {
+            self.cel.print(
+                frame,
+                Color::new(0.67, 0.48, 1., if replay { 0.68 } else { 0.32 }),
+            );
+        }
+        crate::art::afterimage(old, replay);
+    }
+    pub fn actor(&self, s: &Stage, alpha: f32) {
         self.sight(s, alpha);
         // 줄이 발아래로 뻗으면 몸 앞을 지난다. 뒤에 그리면 등이나 발에서 솟은 듯 보인다.
         let over = cel::crosses(s, &self.footing);
@@ -1677,45 +1654,6 @@ impl Show {
                 draw_triangle(at - cross, at + cross, tip, HOT);
             }
             draw_circle(at.x, at.y, n as f32 * 1.5, WHITE);
-        }
-    }
-    fn far(&self, s: &Stage, sky: &Texture2D, c: Vec2, size: Vec2) {
-        let mut camera = Camera2D::from_display_rect(Rect::new(0., 0., size.x, size.y));
-        camera.zoom.y *= -1.;
-        set_camera(&camera);
-        let k = (c / s.map.size()).clamp(Vec2::ZERO, Vec2::ONE);
-        // 왼쪽의 기운 탑은 가까운 물건이라 뺀다.
-        let w = size.x * 1.72;
-        let h = w * 9. / 16.;
-        let x = -(w * 0.3 + k.x * (w * 0.7 - size.x));
-        let y = -k.y * (h * 0.8 - size.y).max(0.);
-        draw_texture_ex(
-            sky,
-            x,
-            y,
-            color_u8!(176, 196, 214, 255),
-            DrawTextureParams {
-                dest_size: Some(vec2(w, h)),
-                ..Default::default()
-            },
-        );
-        let dusk = color_u8!(8, 26, 48, 96);
-        if air::LIVELY {
-            air::veil(size, c.x, k.y, self.time as f32, dusk);
-        } else {
-            draw_rectangle(0., 0., size.x, size.y, dusk);
-        }
-    }
-    fn behind(&self, s: &Stage, a: Cell, b: Cell) {
-        for (x0, y0, x1, y1) in INSIDE {
-            for y in y0.max(a.1)..y1.min(b.1 + 1) {
-                for x in x0.max(a.0)..x1.min(b.0 + 1) {
-                    if !s.map.get(Cell(x, y)).blocks() {
-                        let at = vec2(x as f32, y as f32) * TILE;
-                        self.cell(sheet::BACK, Cell(x, y), at, color_u8!(200, 210, 222, 236));
-                    }
-                }
-            }
         }
     }
     fn tiles(&self, s: &Stage, a: Cell, b: Cell, alpha: f32) {
@@ -2629,54 +2567,6 @@ impl Show {
         // 뒤쪽 끝까지 미끄러져 나간다.
         let end = cel::sweep(h.swing_dir.y, h.windup() + 5).1;
         of(vec2(78., 78.), start + (end - start) * k * k, head, 0.5)
-    }
-    /// 체력과 종. 글 대신 그림으로 센다.
-    pub fn gauges(&self, s: &Stage) {
-        let bg = fade(INK, 0.77);
-        draw_rectangle(39., 20., 214., 42., bg);
-        for x in [39., 253.] {
-            draw_circle(x, 41., 21., bg);
-        }
-        draw_line(157., 29., 157., 53., 1., fade(PALE, 0.4));
-        for i in 0..HP {
-            let p = vec2(40. + i as f32 * 25., 41.);
-            let on = i < s.hero.hp;
-            for (g, c) in [
-                (3., INK),
-                (
-                    0.,
-                    if on {
-                        THREAD
-                    } else {
-                        color_u8!(70, 78, 92, 255)
-                    },
-                ),
-            ] {
-                draw_circle(p.x - 5.6, p.y - 4., 6.6 + g, c);
-                draw_circle(p.x + 5.6, p.y - 4., 6.6 + g, c);
-                draw_triangle(
-                    p + vec2(-12. - g * 1.3, -1.),
-                    p + vec2(12. + g * 1.3, -1.),
-                    p + vec2(0., 13. + g * 1.4),
-                    c,
-                );
-            }
-            if on {
-                draw_circle(p.x - 5.5, p.y - 6., 2., PALE);
-            }
-        }
-        for (i, b) in s.bells.iter().enumerate() {
-            let p = vec2(179. + i as f32 * 32., 30.);
-            let c = if b.rung {
-                WHITE
-            } else {
-                color_u8!(122, 152, 182, 164)
-            };
-            if b.rung {
-                draw_circle(p.x, 41., 14., fade(BRASS, 0.26));
-            }
-            self.part(sheet::BELL, p, 0., false, Vec2::splat(0.42), c);
-        }
     }
 }
 

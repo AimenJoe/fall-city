@@ -9,6 +9,7 @@ use std::collections::VecDeque;
 pub const DELAY: usize = 90;
 #[derive(Copy, Clone)]
 pub struct Pose {
+    pub frame: Option<crate::hook::Imprint>,
     pub body: Aabb,
     pub hit: Option<Aabb>,
     id: u64,
@@ -23,6 +24,11 @@ pub struct Echo {
     pub uses: u32,
 }
 impl Echo {
+    pub fn paint(&mut self, frame: crate::hook::Imprint) {
+        if let Some(p) = self.history.back_mut() {
+            p.frame = Some(frame);
+        }
+    }
     pub fn ready(&self) -> bool {
         self.history.len() == DELAY && self.replay.is_empty()
     }
@@ -56,7 +62,7 @@ impl Player {
         self.coyote = 0;
         self.jumping = false;
         self.rising = false;
-        self.attack_age = None;
+        self.cancel();
     }
 }
 impl World {
@@ -81,6 +87,7 @@ impl World {
             e.history.pop_front();
         }
         e.history.push_back(Pose {
+            frame: None,
             body: p.body,
             hit: p.strike(t),
             id: p.attack_id,

@@ -11,10 +11,9 @@ pub struct Actions {
     pub attack: bool,
     pub dodge: bool,
     pub echo: bool,
-    /// 회피나 잔상 버튼을 누르고 있는가. 갈고리 구간만 읽는다.
+    pub hook: bool,
     pub hook_held: bool,
     /// 패드 스틱을 기울인 그대로. 갈고리를 겨눌 때 쓴다.
-    #[cfg(feature = "dev")]
     pub lean: Vec2,
 }
 #[derive(Clone, Copy, Debug, Default)]
@@ -25,6 +24,11 @@ impl Latch {
     pub fn push(&mut self, a: Actions) {
         // Continuous steering is independent of the buffered jump edge.
         self.pending.axis = a.axis;
+        if a.hook || !self.pending.hook {
+            self.pending.lean = a.lean;
+        }
+        self.pending.hook |= a.hook;
+        self.pending.hook_held = a.hook_held;
         self.pending.vertical = a.vertical;
         if a.attack {
             self.pending.aim = a.aim;
@@ -44,6 +48,7 @@ impl Latch {
         self.pending.attack = false;
         self.pending.dodge = false;
         self.pending.echo = false;
+        self.pending.hook = false;
         a
     }
 }
@@ -106,9 +111,8 @@ impl Input {
             attack: is_key_pressed(KeyCode::J),
             dodge: is_key_pressed(KeyCode::K) || is_key_pressed(KeyCode::LeftShift),
             echo: is_key_pressed(KeyCode::L),
-            hook_held: is_key_down(KeyCode::L)
-                || is_key_down(KeyCode::K)
-                || is_key_down(KeyCode::LeftShift),
+            hook: is_key_pressed(KeyCode::I),
+            hook_held: is_key_down(KeyCode::I),
             ..Default::default()
         };
         let mut ui = Ui {
@@ -167,7 +171,6 @@ impl Input {
                 } else if ly.abs() > 0.45 {
                     ui.gaze = -ly.signum();
                 }
-                #[cfg(feature = "dev")]
                 {
                     // 십자키를 누르면 스틱이 조금 쏠려 있어도 십자키를 따른다.
                     let cross = [
@@ -202,8 +205,9 @@ impl Input {
                 a.attack |= pad.is_just_pressed(Button::ActionLeft);
                 a.dodge |= pad.is_just_pressed(Button::ActionRight);
                 a.echo |= pad.is_just_pressed(Button::FrontRightLower);
-                a.hook_held |= pad.is_currently_pressed(Button::FrontRightLower)
-                    || pad.is_currently_pressed(Button::ActionRight);
+                a.hook |= pad.is_just_pressed(Button::ActionUp);
+                a.hook_held |= pad.is_currently_pressed(Button::ActionUp);
+                ui.pad |= a.hook;
                 ui.map |= pad.is_just_pressed(Button::LeftStick);
                 ui.motion |= pad.is_just_pressed(Button::FrontLeftLower);
                 ui.back |= pad.is_just_pressed(Button::RightCenterCluster);
@@ -225,10 +229,6 @@ impl Input {
                 #[cfg(feature = "dev")]
                 {
                     ui.prev |= pad.is_just_pressed(Button::FrontLeftUpper);
-                }
-                #[cfg(feature = "dev")]
-                {
-                    ui.toggle |= pad.is_just_pressed(Button::ActionUp);
                 }
                 #[cfg(feature = "dev")]
                 {
@@ -258,7 +258,6 @@ impl Input {
             if x.abs() > 0.25 {
                 a.axis = x;
             }
-            #[cfg(feature = "dev")]
             {
                 let v = vec2(axis[0], axis[1]);
                 if v.length() > 0.25 {
@@ -280,7 +279,8 @@ impl Input {
             a.dodge |= is_key_pressed(F14);
             a.attack |= is_key_pressed(F15);
             a.echo |= is_key_pressed(F20);
-            a.hook_held |= is_key_down(F14) || is_key_down(F20);
+            a.hook |= is_key_pressed(F16);
+            a.hook_held |= is_key_down(F16);
             ui.back |= is_key_pressed(F23);
             ui.map |= is_key_pressed(F21);
             ui.pad = x.abs() > 0.25
@@ -291,6 +291,7 @@ impl Input {
                 || a.attack
                 || a.dodge
                 || a.jump
+                || a.hook
                 || a.echo;
         }
         (a, ui)

@@ -1,6 +1,5 @@
 //! tools/hook_art/atlas.py가 쓴 표. 손으로 고치지 않는다.
 use super::draw::Part;
-pub const BACK: Part = Part::new(2., 390., 384., 384., 0.0, 0.0);
 pub const BELL: Part = Part::new(719., 390., 150., 170., 75.0, 12.0);
 pub const BRICK: Part = Part::new(390., 2., 384., 384., 0.0, 0.0);
 pub const CAP_BRICK: Part = Part::new(2., 928., 384., 34., 0.0, 0.0);
