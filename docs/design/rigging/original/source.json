@@ -1,0 +1,23 @@
+{
+  "made_with": "ChatGPT 이미지 생성",
+  "branch": "design/rigging-kit",
+  "commit": "6e4889e8ce72ee29a1fd2686d3584ec33517c4d1",
+  "files": {
+    "clamp": {
+      "sha256": "1332f6b38383e3cbb332f1e3fd067657181cd0fdcc9500735b7127f1a12aeefe",
+      "bytes": 1790940
+    },
+    "forge": {
+      "sha256": "375d35438819bed61651d5405a081bd5fc1ef91eb02d0e8f96dac654c468fc0b",
+      "bytes": 1868681
+    },
+    "masonry": {
+      "sha256": "395eb45b52b51e176af48076d223553bff0c1e0939a2a2d7eb3561c7b238b724",
+      "bytes": 2094806
+    },
+    "tower": {
+      "sha256": "1038f3bf5f3b46028b65af204cb8ee1fc982d72a794665792a91a1d13370c0c3",
+      "bytes": 2051881
+    }
+  }
+}
