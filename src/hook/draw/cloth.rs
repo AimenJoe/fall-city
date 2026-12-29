@@ -21,8 +21,11 @@ const LATE: usize = 7;
 /// 천이 등에서 떨어져 있으려는 각.
 const CLEAR: f32 = 0.7;
 /// 돌아선 첫 틱에 천이 가 있는 각과, 넘어가는 동안 목 높이에 머무는 각.
-const WHIP: f32 = 1.15;
-const LEVEL: f32 = 0.05;
+const WHIP: f32 = 0.8;
+const LEVEL: f32 = 0.22;
+/// 등 뒤를 도는 동안 두 자락이 서로 벌어지는 각. 하나가 몸에 가릴 때 다른 하나는 옆에
+/// 보여, 목도리가 통째로 사라지는 틱이 없다.
+const APART: f32 = 0.5;
 /// 목에서 뒤로 뻗은 천의 길이.
 const REACH: f32 = 50.;
 /// 그림 한 장의 한 변. 가장 긴 자락이 어느 쪽으로 뻗어도 들어온다.
@@ -226,6 +229,7 @@ impl Tails {
                 };
                 // 돌아설 때는 처질 때보다 빨리 따라온다. 얼굴 앞에 남지 않는다.
                 let yaw = past(u * 2.5).0;
+                let yaw = yaw + APART * (1. - 2. * c) * yaw.sin().max(0.);
                 // 머리 위로 뜨면 투구 위에 뭉쳐 보인다. 목 높이에서 몸 뒤로 돈다.
                 let pitch = past(u * LATE as f32).1;
                 let deep = yaw.sin().max(0.);
@@ -244,9 +248,8 @@ impl Tails {
                         * Mat3::from_rotation_y(pitch + bend.to_radians() * flat)
                         * Mat3::from_rotation_x((31. * u * (wave + 0.8).sin()).to_radians());
                 // 안쪽을 지나는 마디는 좁아져, 막 돌아 나온 짧은 자락도 끝이 뾰족하다.
-                let wide = (0.068 - 0.024 * c)
-                    * (1. - 0.38 * (i as f32 / 8.).powi(3))
-                    * (1. - 0.85 * deep);
+                let wide =
+                    (0.068 - 0.024 * c) * (1. - 0.38 * (i as f32 / 8.).powi(3)) * (1. - 0.6 * deep);
                 for (v, w) in row.iter_mut().zip(LANES) {
                     let x = if i == JOINTS { len + 0.053 * w } else { 0. };
                     *v = at + turn * vec3(x, 0.016 * w * w, wide * w);
@@ -644,6 +647,30 @@ mod tests {
             assert!((tip(&cloth) - last).abs() < 0.8, "{t}");
             last = tip(&cloth);
             assert!(t < 7 || last < -0.4, "{t} {last}");
+        }
+    }
+    #[test]
+    fn a_turning_cloth_is_never_wholly_hidden_behind_the_body() {
+        for fall in [0., 9.] {
+            let s = Stage::with(
+                &("####################\n".to_string()
+                    + &"#..................#\n".repeat(30)
+                    + "#.........P........#\n####################"),
+            );
+            let mut cloth = Tails::default();
+            let mut p = pull(&s);
+            p.neck.y -= 1000.;
+            for t in 0..64 {
+                p.neck.y += fall;
+                if t >= 40 && t % 12 == 4 {
+                    p.face = -p.face;
+                }
+                cloth.tick(&p);
+                // 어깨 너비보다 바깥에 나온 가장 먼 마디.
+                let out = cloth.now.iter().flatten().map(|r| r[1].x.abs());
+                let out = out.fold(0f32, f32::max);
+                assert!(t < 10 || out > 0.45, "{fall} {t} {out}");
+            }
         }
     }
     #[test]

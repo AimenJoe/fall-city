@@ -86,15 +86,26 @@ fn over(dusk: Color, thick: f32) -> Color {
         a,
     )
 }
+/// 안개 한 겹을 이루는 가로줄. 위 끝에서 가운데를 지나 아래 끝까지의 자리(-1에서 1)와
+/// 짙기다. 끝과 가운데가 모두 둥글어, 꺾인 자리가 밝은 줄로 보이지 않는다.
+const BANK: [(f32, f32); 7] = [
+    (-1., 0.),
+    (-0.667, 0.25),
+    (-0.333, 0.75),
+    (0., 1.),
+    (0.333, 0.75),
+    (0.667, 0.25),
+    (1., 0.),
+];
+const ROWS: usize = 2 + 2 * BANK.len();
 fn woven(size: Vec2, x: f32, down: f32, time: f32, dusk: Color) -> (Vec<Vertex>, Vec<u16>) {
     const COLUMNS: u16 = 12;
-    const ROWS: u16 = 8;
-    let mut vertices = Vec::with_capacity((COLUMNS as usize + 1) * ROWS as usize);
-    let mut indices = Vec::with_capacity(COLUMNS as usize * (ROWS as usize - 1) * 6);
+    let mut vertices = Vec::with_capacity((COLUMNS as usize + 1) * ROWS);
+    let mut indices = Vec::with_capacity(COLUMNS as usize * (ROWS - 1) * 6);
     for i in 0..=COLUMNS {
         let left = f32::from(i) / f32::from(COLUMNS) * size.x;
-        let mut rows = [(0., 0.); ROWS as usize];
-        rows[ROWS as usize - 1].0 = size.y;
+        let mut rows = [(0., 0.); ROWS];
+        rows[ROWS - 1].0 = size.y;
         for layer in 0..2 {
             let n = layer as f32;
             let at = left + x * (0.05 + 0.03 * n) + time * (0.1 + 0.05 * n);
@@ -102,16 +113,18 @@ fn woven(size: Vec2, x: f32, down: f32, time: f32, dusk: Color) -> (Vec<Vertex>,
             let mid = size.y * (0.6 + 0.24 * n - 0.1 * down + 0.015 * wave);
             let half = size.y * (0.085 + 0.015 * wave);
             let thick = MIST * (0.55 + 0.45 * down) * (0.55 + 0.45 * wave);
-            rows[1 + layer * 3] = (mid - half, 0.);
-            rows[2 + layer * 3] = (mid, thick);
-            rows[3 + layer * 3] = (mid + half * 1.2, 0.);
+            for (j, (k, much)) in BANK.into_iter().enumerate() {
+                let far = if k > 0. { half * 1.2 } else { half };
+                rows[1 + layer * BANK.len() + j] = (mid + k * far, thick * much);
+            }
         }
         for (y, thick) in rows {
             vertices.push(Vertex::new(left, y, 0., 0., 0., over(dusk, thick)));
         }
     }
-    for a in (0..COLUMNS).flat_map(|i| (0..ROWS - 1).map(move |j| i * ROWS + j)) {
-        indices.extend([a, a + 1, a + ROWS, a + 1, a + ROWS + 1, a + ROWS]);
+    let rows = ROWS as u16;
+    for a in (0..COLUMNS).flat_map(|i| (0..rows - 1).map(move |j| i * rows + j)) {
+        indices.extend([a, a + 1, a + rows, a + 1, a + rows + 1, a + rows]);
     }
     (vertices, indices)
 }
@@ -147,10 +160,10 @@ mod tests {
         for t in 0..300 {
             let down = (t % 11) as f32 / 10.;
             let (v, _) = woven(size, t as f32 * 41., down, t as f32 * 37., dusk);
-            for column in v.chunks(8) {
+            for column in v.chunks(ROWS) {
                 // 줄이 서로 엇갈리면 같은 자리를 두 번 칠한다.
                 assert!(column.windows(2).all(|w| w[0].position.y < w[1].position.y));
-                assert!(column[0].position.y == 0. && column[7].position.y == size.y);
+                assert!(column[0].position.y == 0. && column[ROWS - 1].position.y == size.y);
             }
         }
         assert!((over(dusk, 0.).a - dusk.a).abs() < 0.001);
