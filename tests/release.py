@@ -97,7 +97,14 @@ with sync_playwright() as pw:
  tap(778,319);wait('fallCityState.lesson===0')
  wait('fallCityState.attack===255&&fallCityState.grounded')
  tap(792,43);menu(2);tap(100,140);menu(3);tap(100,349);menu(2)
+ # Starting over sits beside the title row. Sliding across or tapping the gap picks neither, and it always asks first.
+ kept=state()['x']
+ contact('down',4,90,326);contact('move',4,200,326);contact('up',4,200,326)
+ tap(152,326);p.wait_for_timeout(300);assert state()['menu']==2
+ restart_menu();tap(324,252);menu(2)
+ assert state()['x']==kept and state()['lesson']==0
  restart_menu();tap(519,252);menu(0);wait('fallCityState.lesson===1')
+ print('starting over asks first OK',flush=True)
  print('interactive guide, settings persistence and pause map return OK',flush=True)
  contact('down',1,87,273);wait('fallCityState.look===-1')
  tap(778,319);wait('fallCityState.attack!==255&&fallCityState.aim===-1&&fallCityState.look===0')

@@ -32,6 +32,8 @@ pub const FALL: f32 = 0.95;
 fn scale(width: f32) -> f32 {
     1.24 + 0.2 * ((width - 960.) / 210.).clamp(0., 1.)
 }
+/// 오른쪽 기둥을 키우는 배율.
+const GROW: f32 = 1.3;
 const DEEP: Color = color_u8!(0, 36, 73, 255);
 const MURK: Color = color_u8!(10, 38, 56, 255);
 
@@ -225,17 +227,37 @@ impl Scene {
             creak,
             foot + slip,
         );
-        paint(
-            &self.near,
-            Rect::new(split, 0., ART.x - split, ART.y),
-            at(vec2(split, 0.), close),
-            WHITE,
-            0.,
-            Vec2::ZERO,
-        );
+        // 오른쪽 기둥은 눈앞에 있다. 키우고 노치만큼 들여 길잡이가 화면 끝에 닿지 않게 한다.
+        let inlet = (panel.notch() / (k * GROW)).min(110.);
+        let post = |p: Vec2| {
+            let x = ART.x - (ART.x + inlet - p.x) * GROW;
+            at(vec2(x, p.y * GROW), close)
+        };
+        // 들인 자리는 기둥을 거울로 이어 메운다.
+        for (from, flip) in [(split, false), (ART.x - inlet, true)] {
+            let wide = ART.x - from;
+            if wide < 0.5 {
+                continue;
+            }
+            let p = post(vec2(if flip { ART.x } else { from }, 0.));
+            draw_texture_ex(
+                &self.near,
+                p.x,
+                p.y,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(wide, ART.y) * GROW * k),
+                    source: Some(Rect::new(from, 0., wide, ART.y)),
+                    flip_x: flip,
+                    ..Default::default()
+                },
+            );
+        }
         for (i, (x, y, r)) in LAMPS.into_iter().enumerate() {
             let mut p = at(vec2(x, y), close);
-            if x < split {
+            if x > split {
+                p = post(vec2(x, y));
+            } else {
                 p = foot + slip + Vec2::from_angle(creak).rotate(p - foot);
             }
             let n = i as f32 * 1.9;
@@ -248,7 +270,7 @@ impl Scene {
                 );
             }
         }
-        self.hero(panel, show, at(PEG, close), fall);
+        self.hero(panel, show, post(PEG), fall);
         // 위로 흐르는 불티. 떨어지는 쪽이 도시라는 것을 가장 조용히 말한다.
         for i in 0..46 {
             let n = i as f32;

@@ -150,11 +150,12 @@ fn layout(page: Page, n: usize, foot: usize, left: f32, width: f32) -> Vec<Rect>
             0 => top,
             _ => top + first + (i - 1) as f32 * pitch,
         };
-        let side = 150.;
+        // 나란한 두 칸 사이는 눌러도 아무 일이 없는 틈이다.
+        let (side, gulf) = (150., 14.);
         (0..n)
             .map(|i| match i.checked_sub(tall) {
                 None => Rect::new(left, y(i), wide, if i == 0 { first } else { pitch }),
-                Some(j) => Rect::new(left + j as f32 * side, y(tall) + gap, side, 60.),
+                Some(j) => Rect::new(left + j as f32 * (side + gulf), y(tall) + gap, side, 60.),
             })
             .collect()
     };
@@ -240,6 +241,10 @@ impl Panel {
     }
     fn right(&self) -> f32 {
         self.width - (self.menu.inset[1] + 26.).max(54.)
+    }
+    /// 오른쪽에서 노치가 가리는 너비.
+    pub(super) fn notch(&self) -> f32 {
+        self.menu.inset[1]
     }
     /// 누를 수 있는 자리. 그림과 판정이 같은 네모를 쓴다.
     pub(super) fn rows(&self) -> Vec<Rect> {
@@ -748,7 +753,7 @@ impl Panel {
             }
         } else if foot && r.x > self.left() + 40. {
             across(
-                Rect::new(r.x + 10., r.y + 14., 1.6, r.h - 28.),
+                Rect::new(r.x - 8., r.y + 14., 1.6, r.h - 28.),
                 thin(PALE, 0.35 * a),
                 thin(PALE, 0.35 * a),
             );
@@ -916,19 +921,24 @@ impl Panel {
         } else {
             (place_name(w.route.room), Self::goal(w))
         };
-        let wide = self.measure(place, 27, true).width;
-        self.say(place, vec2(right - wide, 58.), 27, thin(CREAM, k), true);
-        if goal.is_empty() {
-            return;
-        }
-        let wide = self.measure(goal, 20, false).width;
+        // 제목과 같은 높이의 한 줄. 아래로 내리면 방마다 다른 줄과 고리에 겹친다.
+        let told = match goal {
+            "" => 0.,
+            _ => self.measure(goal, 20, false).width + 36.,
+        };
+        let from = right - 16. - told - self.measure(place, 27, true).width;
         across(
-            Rect::new(right - wide - 130., 79., wide + 130., 34.),
+            Rect::new(from - 70., 37., 70., 42.),
             thin(NIGHT, 0.),
-            thin(NIGHT, 0.94 * k),
+            thin(NIGHT, 0.9 * k),
         );
-        self.say(goal, vec2(right - wide - 12., 96.), 20, thin(ICE, k), false);
-        diamond(right - wide - 28., 96., 5., thin(ICE, k));
+        draw_rectangle(from, 37., right - from, 42., thin(NIGHT, 0.9 * k));
+        self.say(place, vec2(from, 58.), 27, thin(CREAM, k), true);
+        if told > 0. {
+            let x = right - 16. - told;
+            diamond(x + 18., 58., 5., thin(ICE, k));
+            self.say(goal, vec2(x + 36., 58.), 20, thin(ICE, k), false);
+        }
     }
     /// 버튼 자리를 바꾸는 설정은 말보다 그림이 빠르다.
     fn sketch(&self, k: f32) {
@@ -1227,7 +1237,7 @@ mod tests {
         let rows = layout(Pause, 7, 2, 54., 960.);
         // 계속하기에서 가장 멀고, 바로 위 칸과도 틈이 있다.
         assert!(rows[6].y - rows[4].bottom() >= 18.);
-        assert!(rows[6].x >= rows[5].right());
+        assert!(rows[6].x - rows[5].right() >= 12.);
     }
     #[test]
     fn steps_follow_what_is_on_the_screen() {
