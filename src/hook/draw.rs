@@ -251,6 +251,7 @@ impl Trail {
 
 // One sampled pose per simulation tick. A hit stop repeats the same
 // cell, and a buffered link replaces the recovery immediately.
+mod air;
 mod bits;
 mod cel;
 mod cloth;
@@ -1699,6 +1700,9 @@ impl Show {
             },
         );
         draw_rectangle(0., 0., size.x, size.y, color_u8!(8, 26, 48, 96));
+        if air::LIVELY {
+            air::mist(size, c.x, k.y, self.time as f32);
+        }
     }
     fn behind(&self, s: &Stage, a: Cell, b: Cell) {
         for (x0, y0, x1, y1) in INSIDE {
@@ -1714,6 +1718,7 @@ impl Show {
     }
     fn tiles(&self, s: &Stage, a: Cell, b: Cell, alpha: f32) {
         let m = &s.map;
+        let mut grass = air::Grass::default();
         for y in a.1..=b.1 {
             for x in a.0..=b.0 {
                 let c = Cell(x, y);
@@ -1780,6 +1785,9 @@ impl Show {
                         sheet::CAP_STONE
                     };
                     self.cap(cap, c, at);
+                    if air::LIVELY && t == Tile::Stone {
+                        grass.add(c, self.time as f32 + alpha);
+                    }
                 }
                 if t == Tile::Slab {
                     draw_circle(at.x + 20., at.y + 20., 6., INK);
@@ -1787,6 +1795,7 @@ impl Show {
                 }
             }
         }
+        grass.draw();
     }
     fn slab(&self, at: Vec2, size: Vec2) {
         for y in 0..(size.y / TILE) as i32 {
