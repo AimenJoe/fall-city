@@ -124,9 +124,10 @@ fn nothing_on_the_screen_covers_another() {
                                 assert!(holds(room, q), "{:?} {room:?} {q:?}\n{}", s.item, what());
                             }
                         }
-                        // 화살표는 노치 밑에 서지 않는다.
-                        for s in sheet.seats().iter().filter(|s| s.item == Item::Arrow) {
-                            let r = s.shape.bounds();
+                        // 화살표는 늘 설 곳을 찾고, 노치 밑에 서지 않는다.
+                        let arrow = sheet.seats().iter().find(|s| s.item == Item::Arrow);
+                        {
+                            let r = arrow.unwrap_or_else(|| panic!("{}", what())).shape.bounds();
                             assert!(r.right() > g.inset[0] + 27. && r.x < width - g.inset[1] - 27.);
                         }
                     }

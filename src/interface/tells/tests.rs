@@ -299,3 +299,31 @@ fn every_word_of_the_hints_is_said() {
     let left: Vec<_> = all.iter().filter(|s| !said.contains(*s)).collect();
     assert!(left.is_empty(), "{left:?}");
 }
+/// 놀이에서 0.2초 만에 끝나는 상황의 안내도 읽을 만큼 화면에 남는다. 앞서는 안내가 오면 바로 비킨다.
+#[test]
+fn a_ride_too_short_to_read_leaves_its_words_on_the_screen() {
+    use super::super::signs::Reader;
+    for t in [Tell::TowOut, Tell::TowIn] {
+        let (mut r, mut held, mut up) = (Reader::default(), 0, 0);
+        let mut last = 0;
+        scene(t).play(|s| {
+            r.hear(s, &KO, 0, 1, 1. / 60.);
+            held += i32::from(t.holds(s));
+            up += i32::from(r.hint.0 == t.say(s, &KO, 0));
+            last += 1;
+            last > 600
+        });
+        assert!(held < 40 && up >= 88, "{t:?} {held} {up}");
+    }
+}
+/// 문 앞에 서면 어느 쪽에서든 들어가는 법을 알린다. 스쳐 지나갈 때는 띄우지 않는다.
+#[test]
+fn both_gates_say_how_to_go_through() {
+    for (goal, text) in [(Goal::ToCity, KO.to_city), (Goal::ToHall, KO.to_hall)] {
+        let (case, _) = place(goal);
+        assert!(case.play(|s| {
+            let t = Tell::pick(s);
+            t.is_some_and(|t| (t, t.say(s, &KO, 0), t.key()) == (Tell::Gate, text, Some(5)))
+        }));
+    }
+}

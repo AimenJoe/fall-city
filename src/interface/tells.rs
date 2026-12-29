@@ -161,6 +161,11 @@ table!(Tell(Sit) {
     /// 큰 적에게 끌려가는 줄은 닿으면 저절로 풀린다. 놓는 법보다 닿을 때 할 일이 먼저다.
     TowOut: CUT, Read, |_, t, _| t.tow_out
         => |s| s.towed() && s.w.line.hanging() && !s.lesson && !learned(s.w, Move::Pierce);
+    /// 적이 끌려오는 동안에는 줄을 탄 공격을 알린다. 끌려오는 것은 0.2초라 다 온 뒤에도 남는다.
+    /// 그래서 다 온 뒤의 `Holding`과 `Strike`보다 앞이다. 누를 버튼은 셋이 같다.
+    TowIn: CUT, Read, |_, t, _| t.tow_in => |s| {
+        !s.lesson && matches!(s.w.line.rope, Rope::Yank { .. }) && !learned(s.w, Move::Swat)
+    };
     LetGo: JUMP, Now, |_, t, hand| t.let_go[hand] => |s| s.w.line.hanging();
     /// 든 적은 검으로 던지는 것이 가장 쉽다. 던져 본 뒤에는 갈고리로 겨누어 던지는 법을 알린다.
     Holding: CUT, Now, |_, t, _| t.holding => |s| s.w.holding() && !learned(s.w, Move::Throw);
@@ -171,11 +176,6 @@ table!(Tell(Sit) {
     Shade: ECHO, Now, |_, t, hand| t.shade[hand] => |s| {
         let full = s.w.echo.shade.marks() == crate::shade::MARKS;
         full && !learned(s.w, Move::Shade) && s.w.echo_hunts()
-    };
-    /// 적이 끌려오는 동안에는 줄을 탄 공격을 알린다. 내가 끌려갈 때의 것은 `TowOut`이다.
-    /// 끌려오는 것은 0.2초라 다 온 뒤에도 남는다. 그래서 `Strike`보다 앞이다. 누를 버튼은 같다.
-    TowIn: CUT, Read, |_, t, _| t.tow_in => |s| {
-        !s.lesson && matches!(s.w.line.rope, Rope::Yank { .. }) && !learned(s.w, Move::Swat)
     };
     /// 갈고리로 끌어온 적은 이미 검 앞에 있다. 뛰면 오히려 못 벤다.
     Strike: CUT, Now, |_, t, _| t.strike

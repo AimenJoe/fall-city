@@ -539,9 +539,9 @@ fn every_quarter_is_named_on_the_map_or_beside_it() {
                 .rfind(|f| f.news.open)
                 .unwrap();
             f.news.towns = [true; 6];
+            let whole = f.town;
             f.news.me = Some(vec2(28., 50.));
             let board = bench.with(|m| compose(&f, m));
-            let whole = f.town;
             let mut views = vec![None];
             for zoom in [1.7, 2.4, 3.1] {
                 let half = whole / zoom * 0.5;
@@ -582,6 +582,29 @@ fn every_quarter_is_named_on_the_map_or_beside_it() {
                 if near.is_none() {
                     assert_eq!(here.len() + board.listed.len(), 6, "{tongue:?}");
                 }
+            }
+        }
+    }
+}
+/// 도시의 어디에 서 있어도 지금 자리가 동네의 이름을 덮지 않는다.
+#[test]
+fn where_i_stand_never_hides_a_name() {
+    let bench = Bench::new(Tongue::Plain);
+    let mut f = every(SCREENS[1], bench.words)
+        .into_iter()
+        .rfind(|f| f.news.open)
+        .unwrap();
+    f.news.towns = [true; 6];
+    for i in 0..60 * 20 {
+        let me = vec2((i % 60) as f32 * 4. + 2., (i / 60) as f32 * 4. + 2.);
+        f.news.me = Some(me);
+        let board = bench.with(|m| compose(&f, m));
+        assert!(board.listed.is_empty(), "{me}");
+        let at = board.map.point() + me * (board.map.w / f.town.x);
+        let mine = Rect::new(at.x - 20., at.y - 20., 40., 40.);
+        for (_, l) in bench.with(|m| town::labels(&f, m, board.map, None)) {
+            if let Label::Here(p) = l {
+                assert!(!clash(p.window(), mine), "{me}");
             }
         }
     }
