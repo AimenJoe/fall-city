@@ -150,6 +150,12 @@ pub struct Enemy {
     /// 마지막으로 발을 디딘 높이. 뛰어올라 찍는 자리를 여기에 그린다.
     pub floor: f32,
     cycle: u8,
+    /// 나는 적이 머무는 높이. 끌려 내려가면 여기로 돌아온다.
+    pub roost: f32,
+    /// 제 몸을 못 가누는 중인가. 나는 적은 갈고리에 끌린 뒤 제 높이로 돌아올 때까지만 작은 적처럼 가볍다.
+    pub loose: bool,
+    /// 갈고리에 다 끌려와 검 앞에 떠 있는가. 위 베기로 띄운 몸과 안내가 다르다.
+    pub reeled: bool,
     pub motion: crate::combat::Motion,
 }
 impl Enemy {
@@ -178,6 +184,9 @@ impl Enemy {
             vy: 0.,
             floor: spec.foot,
             cycle: 0,
+            roost: y,
+            loose: false,
+            reeled: false,
             motion: Default::default(),
         }
     }
@@ -187,6 +196,7 @@ impl Enemy {
         e.body.x -= e.body.w * 0.5;
         e.body.y = foot.y - e.body.h;
         e.floor = foot.y;
+        e.roost = e.body.y;
         e
     }
     pub fn squad(foes: &[(Kind, f32)]) -> Vec<Self> {
@@ -365,7 +375,10 @@ impl Enemy {
                 self.face = if distance >= 0. { 1. } else { -1. };
                 let spec = self.kind.spec();
                 self.vx = self.face * spec.walk;
-                if distance.abs() < spec.notice {
+                // 나는 적은 제 높이로 돌아온 뒤에 겨눈다.
+                let aloft = self.kind != Kind::Flyer || (self.roost - self.body.y).abs() < 1.;
+                self.loose &= !aloft;
+                if aloft && distance.abs() < spec.notice {
                     self.choose_pattern();
                     let limit = match self.pattern {
                         Pattern::Slam => 96.,
@@ -439,12 +452,17 @@ impl Enemy {
         if self.kind != Kind::Flyer {
             self.vy = (self.vy + 0.50).min(18.);
         } else {
-            self.vy = 0.;
+            self.vy = if self.phase == Phase::Stagger {
+                0.
+            } else {
+                (self.roost - self.body.y).clamp(-3., 3.)
+            };
         }
         // 걷거나 달리는 발은 벼랑 앞에서 멈춘다. 뛰어오른 몸은 떨어질 수 있다.
         if self.vy > 0. && ground.stands(&self.body) && ground.brink(&self.body, self.vx.signum()) {
             self.vx = 0.;
         }
+        let (was, lift) = (self.body.y, self.vy);
         let hit = ground.carry(&mut self.body, vec2(self.vx, self.vy));
         if hit.0 {
             self.vx = 0.;
@@ -454,6 +472,10 @@ impl Enemy {
         }
         if hit.1 {
             self.vy = 0.;
+        }
+        // 제 높이로 돌아가는 길이 돌에 막히면 거기서 난다.
+        if self.kind == Kind::Flyer && lift != 0. && self.body.y == was {
+            self.roost = self.body.y;
         }
         shot
     }

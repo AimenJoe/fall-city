@@ -366,3 +366,28 @@ fn the_three_bells_ring_in_any_order_for_an_aiming_hand() {
         assert!(s.done.is_some());
     }
 }
+/// 땅에 내려서지 않고 이어 걸면 둘째부터 집중이 더 찬다. 땅에서 끌려간 것은 이어 건 것이 아니다.
+#[test]
+fn a_run_of_hooks_in_the_air_fills_more_focus() {
+    let mut s = Stage::with(&hall(90, 12, "............P"));
+    s.step(Input::default());
+    let mut fill = |ground: bool| {
+        s.hero.ground = ground;
+        s.focus.left = 0.;
+        s.refresh();
+        s.focus.left
+    };
+    assert_eq!(fill(false), T.regain);
+    assert_eq!(fill(false), T.regain + T.bonus);
+    assert_eq!(fill(false), T.regain + T.bonus);
+    s.hero.ground = true;
+    s.rope = Rope::Idle;
+    s.rest(false);
+    s.focus.left = 0.;
+    s.refresh();
+    assert_eq!(s.focus.left, 0.);
+    // 땅에서 건 줄로 떠올라 다시 걸면 이어 건 둘째다.
+    s.hero.ground = false;
+    s.refresh();
+    assert_eq!(s.focus.left, T.regain + T.bonus);
+}

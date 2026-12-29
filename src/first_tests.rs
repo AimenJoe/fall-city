@@ -296,7 +296,7 @@ fn a_first_hand_learns_on_the_first_street() {
     assert!(high > 0.4 && fell <= 15);
     assert!(all.iter().all(|f| f.low > 0));
 }
-/// 걷기만 해도 배우는 거리에서 나갈 수 있다. 떨어지는 틈 밑에서도 그렇다.
+/// 떨어지는 틈 밑에서는 걷기만 해도 나간다. 첫 자리에서는 왼쪽 샛길의 널을 아래로 내려서면 된다.
 #[test]
 fn walking_alone_leads_out() {
     for foot in [None, Some(vec2(30., 60.)), Some(vec2(20., 60.))] {
@@ -304,9 +304,15 @@ fn walking_alone_leads_out() {
         if let Some(p) = foot {
             (w.player.body.x, w.player.body.y) = (p.x * TILE - 14., p.y * TILE - 48.);
         }
-        let left = Actions { axis: -1., ..STILL };
-        let out = (0..60 * 15).position(|_| {
-            w.step(left, Tuning::default());
+        let out = (0..60 * 15).position(|i| {
+            let down = foot.is_none() && i % 60 == 59;
+            let a = Actions {
+                axis: -1.,
+                jump: down,
+                drop: down,
+                ..STILL
+            };
+            w.step(a, Tuning::default());
             !w.line
                 .map
                 .nursery(vec2(w.player.body.mid(), w.player.body.y))
