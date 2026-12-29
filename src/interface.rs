@@ -772,7 +772,12 @@ impl Panel {
                 .iter()
                 .any(|e| e.motion == crate::combat::Motion::Air && e.hp > 0)
         {
-            return Some(("점프로 따라가 공중에서 공격하세요", 1));
+            // 이미 뜬 몸에게 점프를 시키지 않는다.
+            return Some(if w.player.grounded {
+                ("점프로 따라가 공중에서 공격하세요", 1)
+            } else {
+                ("공중에서 이어 공격하세요", 0)
+            });
         }
         if w.training || w.route.room == Room::B && w.enemies.iter().any(|e| e.hp > 0) {
             if w.enemies.iter().any(|e| {
