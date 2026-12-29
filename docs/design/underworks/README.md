@@ -1,5 +1,7 @@
 # 물길 아래
 
+[세 인물의 동작 확대와 재생 방법](motion/README.md) · [방패 내려찍기](motion/warden.webp) · [소리굽쇠 교차](motion/maestro.webp) · [풍경 불기](motion/courier.webp)
+
 [미술 자료실](../README.md) · [투명 시트](atlas.webp) · [좌표](atlas.json) · [적의 공격 예고 비교](review/tells.webp)
 
 시장 천막에서 흘러내린 빗물은 어디로 갈까? 시장에서 쓰는 황동 방울과 천, 감개를 따라 내려가면 같은 모양이 집수장 생물의 몸에서 다시 보인다. 첫 도시의 두 장소를 연결하는 미술 제안이다. 이름과 생태, 아이템 효과는 모두 후보로 둔다.
