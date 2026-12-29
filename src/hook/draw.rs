@@ -4,6 +4,7 @@ use super::{
     map::{Cell, Map, Tile, TILE},
     sheet, Event, Mark, Rope, Stage, BODY, T,
 };
+use crate::painted::kit;
 use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
 /// 그림 한 장에서 오린 자리와 기준점. 그림 2.4px이 화면 1이다.
@@ -1018,10 +1019,6 @@ impl Show {
             }
             Event::Bell(p) => {
                 self.struck = Some(p);
-                for i in 0..3 {
-                    self.ring(p, 110. + 90. * i as f32, HOT, 26. + 12. * i as f32);
-                }
-                self.spray(p, 22, 9., 14., HOT, Look::Spark, 34.);
                 self.jolt(0.3);
             }
             // 흩어졌던 실이 모여 몸이 된다. 조작은 첫 틱부터 된다.
@@ -1437,8 +1434,14 @@ impl Show {
         if let Some(at) = self.struck.take() {
             // 몸에서 먼 쪽으로 밀린다.
             let side = if at.x < self.mid.x { -1. } else { 1. };
-            for (i, _) in s.bells.iter().enumerate().filter(|(_, b)| b.at == at) {
+            if let Some(i) = s.bells.iter().position(|b| b.at == at) {
                 self.props.ring(i, side);
+                // 울림은 규칙의 자리가 아니라 보이는 종에서 퍼진다.
+                let mid = Self::peg(s, &s.bells[i]).0 + vec2(0., kit::BODY);
+                for i in 0..3 {
+                    self.ring(mid, 110. + 90. * i as f32, HOT, 26. + 12. * i as f32);
+                }
+                self.spray(mid, 22, 9., 14., HOT, Look::Spark, 34.);
             }
         }
         if let Some((at, v)) = self.trod.take() {
@@ -2097,67 +2100,52 @@ impl Show {
             draw_line(x, at.y - 12., x, at.y - 70., 3., fade(PALE, 0.4));
         }
     }
+    /// 종의 고리가 놓이는 자리와, 줄이 매인 천장. 위가 하늘이면 발밑에 세운 종틀의 바닥이다.
+    fn peg(s: &Stage, b: &super::Bell) -> (Vec2, Result<Vec2, f32>) {
+        let top = b.at - vec2(0., 24.);
+        if let Some((up, _)) = s.map.ray(top, vec2(0., -1.), 360.) {
+            return (top, Ok(vec2(top.x, up.y)));
+        }
+        let foot = s.map.ray(b.at, vec2(0., 1.), 200.);
+        let foot = foot.map_or(b.at.y + 20., |r| r.0.y);
+        (vec2(top.x, foot - kit::FRAME.drop()), Err(foot))
+    }
     fn bell(&self, s: &Stage, i: usize, b: &super::Bell, alpha: f32) {
         let turn = self.props.turn(i, alpha);
-        let top = b.at - vec2(0., 24.);
-        let wood = color_u8!(186, 142, 74, 255);
-        let hung = s.map.ray(top, vec2(0., -1.), 360.);
-        if hung.is_none() {
-            // 위가 하늘이면 발밑에 종틀을 세워 건다.
-            let foot = s
-                .map
-                .ray(b.at, vec2(0., 1.), 200.)
-                .map_or(b.at.y + 20., |r| r.0.y);
-            let (beam, half) = (top.y - 34., 50.);
-            for (w, c) in [(12., INK), (6., wood)] {
-                let over = half + w * 0.5 + 8.;
-                draw_line(top.x - over, beam, top.x + over, beam, w, c);
-                for side in [-1., 1.] {
-                    let x = top.x + half * side;
-                    draw_line(x, beam, x, foot, w, c);
-                    draw_line(x, beam + 26., x - 24. * side, beam, w * 0.7, c);
-                }
-            }
+        let (top, hung) = Self::peg(s, b);
+        let time = self.time as f32 + alpha;
+        if !b.rung {
+            kit::call(top, time);
         }
-        let up = hung.map_or(top.y - 34., |r| r.0.y);
+        let Ok(hook) = hung else {
+            kit::FRAME.draw(top, 0., Vec2::ONE, WHITE);
+            kit::bell(top, turn, b.rung, time);
+            return;
+        };
         // 줄도 함께 기운다. 긴 줄에서도 종이 제자리에서 멀리 벗어나지는 않는다.
-        let long = top.y - up;
+        let long = top.y - hook.y;
         let lean = (turn * 0.45).clamp(-12. / long.max(12.), 12. / long.max(12.));
-        let hook = vec2(top.x, up);
         let top = hook + Vec2::from_angle(lean).rotate(vec2(0., long));
         // 바닥에 닿는 종은 테두리와 추가 돌에 묻히지 않을 만큼 들린다.
         let (sin, cos) = (turn.sin().abs(), turn.cos());
-        let deep = (60. * cos).max(53. * cos + 28. * sin);
+        let deep = (kit::BELL.drop() * cos).max(52. * cos + 29. * sin);
         let lift = s
             .map
             .ray(b.at, vec2(0., 1.), 90.)
             .map_or(0., |r| (top.y + deep - r.0.y).max(0.));
         let top = top - vec2(0., lift);
-        draw_line(hook.x, hook.y, top.x, top.y, 7., INK);
-        draw_line(hook.x, hook.y, top.x, top.y, 3., wood);
-        if !b.rung {
-            // 아직 울리지 않은 종은 숨 쉬듯 빛난다.
-            let k = 0.5 + 0.5 * (self.time as f32 * 0.07).sin();
-            draw_circle(
-                b.at.x,
-                b.at.y + 6.,
-                44. + 7. * k,
-                Color::new(1., 0.84, 0.45, 0.13),
-            );
-            draw_circle_lines(
-                b.at.x,
-                b.at.y + 6.,
-                50. + 9. * k,
-                2.5,
-                Color::new(1., 0.9, 0.6, 0.55),
-            );
+        // 줄은 고리의 윗변을 감아 묶인다.
+        let up = Vec2::from_angle(turn).rotate(vec2(0., -kit::LOOP));
+        let tie = top + up * 0.6;
+        let wood = color_u8!(186, 142, 74, 255);
+        for (w, c) in [(7., INK), (3., wood)] {
+            draw_line(hook.x, hook.y, tie.x, tie.y, w, c);
         }
-        let c = if b.rung {
-            WHITE
-        } else {
-            color_u8!(214, 206, 214, 255)
-        };
-        self.part(sheet::BELL, top, turn, false, Vec2::splat(1.05), c);
+        kit::bell(top, turn, b.rung, time);
+        let knot = top + up * 1.45;
+        for (w, c) in [(8., INK), (4.6, wood)] {
+            draw_line(knot.x, knot.y, tie.x, tie.y, w, c);
+        }
     }
     fn foe(&self, f: &Foe, i: usize, alpha: f32) {
         let falling = f.kind == Kind::Guard && f.age as f32 <= guard::GONE;
@@ -2420,7 +2408,11 @@ impl Show {
                     both(c + n * 8. * k, c - n * 5. * k - side, 4., HOT);
                 }
             }
-            Mark::Bell(_) => draw_circle_lines(to.x, to.y, 40. + 5. * beat + wide, 4., HOT),
+            Mark::Bell(i) => {
+                // 종틀에 건 종은 규칙의 자리보다 높이 걸린다. 표시는 보이는 종을 두른다.
+                let c = Self::peg(s, &s.bells[i]).0 + vec2(0., kit::BODY);
+                draw_circle_lines(c.x, c.y, 40. + 5. * beat + wide, 4., HOT);
+            }
             Mark::Empty => {
                 // 빈손이 될 길의 끝. 밝은 하늘에서도 보이게 어두운 테를 두른다.
                 for (w, c) in [(8., INK), (3.6, PALE)] {
