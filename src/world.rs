@@ -77,12 +77,16 @@ impl World {
     }
     /// 몸에서 그 아래 첫 바닥이나 발판까지의 높이. 가로줄은 지나 떨어진다. 바닥이 없으면 끝없이 깊다.
     fn drop(&self) -> f32 {
+        use crate::hook::{Cell, TILE};
         let b = self.player.body;
-        let under = |s: &Aabb| s.x < b.right() && b.x < s.right() && s.y >= b.bottom() - 1.;
-        let tops = self.route.solids().iter().copied().chain(self.line.ledge);
-        tops.filter(under)
-            .map(|s| (s.y - b.bottom()).max(0.))
-            .fold(f32::INFINITY, f32::min)
+        let (foot, map) = (b.bottom(), &self.line.map);
+        let columns = (b.x / TILE).floor() as i32..(b.right() / TILE).ceil() as i32;
+        let first = ((foot - 1.) / TILE).ceil() as i32;
+        let floor = (first..map.h).find(|y| columns.clone().any(|x| map.get(Cell(x, *y)).blocks()));
+        let shelf = |s: &Aabb| s.x < b.right() && b.x < s.right() && s.y >= foot - 1.;
+        let shelf = self.line.ledge.filter(shelf).map(|s| s.y);
+        let tops = floor.map(|y| y as f32 * TILE).into_iter().chain(shelf);
+        (tops.fold(f32::INFINITY, f32::min) - foot).max(0.)
     }
     /// 쓰러지는 한 틱. 다 쓰러졌으면 거짓. 규칙의 몸은 맞은 자리에 멈추고, 날아가 눕는 몸은 그림이 움직인다.
     /// 줄과 쥔 적은 놓고, 적과 탄은 멈추지 않는다. 문과 종은 살아 있는 몸을 기다린다.
