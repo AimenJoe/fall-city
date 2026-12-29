@@ -84,14 +84,17 @@ fn a_clear_shot_lands_exactly_where_it_points() {
             let dir = Vec2::from_angle(0.6 + k as f32 * 0.5);
             s.stick = dir;
             let from = s.hero.chest();
-            if let Some((p, _)) = s.map.ray(from, dir, T.range) {
+            // 겨눈 쪽으로 던져 떨어지는 길이 처음 닿는 곳.
+            let way = s.fly(super::shot::Shot::new(from, dir));
+            if way.mark != Mark::Empty {
+                let p = way.at;
                 // 몸에 닿은 벽을 겨누면 위로 돌린다. 그것은 아래 시험이 본다.
                 let hug = (p.x - from.x).abs() < T.hug;
                 if (p - from).length() >= if hug { T.climb } else { 50. } {
                     let aim = s.aim();
                     if aim.mark == Mark::Crack {
                         // 금 간 기둥만 조금 끌어당긴다.
-                        assert!((aim.at - from).angle_between(dir).abs() < 0.2);
+                        assert!(aim.shot.v.angle_between(dir).abs() < 0.2);
                     } else {
                         assert!((aim.at - p).length() < 1.);
                     }
@@ -229,7 +232,11 @@ fn from_the_sky_only_a_downward_shot_bites() {
                     n += 1;
                     hit += (aim.mark != Mark::Empty) as i32;
                     let inside = aim.at.x >= 0. && aim.at.x <= s.map.size().x;
-                    assert!(aim.mark == Mark::Empty || aim.at.y >= 0. && inside);
+                    assert!(
+                        aim.mark == Mark::Empty || aim.at.y >= 0. && inside,
+                        "{aim:?} {:?}",
+                        s.hero.at
+                    );
                 }
                 s.stick = vec2(0.7 * side, -0.7);
                 let aim = s.aim();
@@ -355,7 +362,7 @@ fn five_hooks_in_a_row_without_touching_the_ground() {
         let again = i - last > 34 && s.hero.v.y > -4.;
         if again {
             last = i;
-            s.step(press(1., 0.));
+            s.step(press(0.8, -0.6));
         } else {
             s.step(push(1., 0.));
         }

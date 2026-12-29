@@ -37,6 +37,7 @@ pub fn frame(f: Frame) {
     let mut screen = Camera2D::from_display_rect(view);
     screen.zoom.y *= -1.;
     set_camera(&screen);
+    let mut mark = None;
     panel.background(world, show, alpha, vh);
     if !panel.at_title() {
         let body = world.seen_body(alpha);
@@ -105,7 +106,15 @@ pub fn frame(f: Frame) {
             draw_rectangle(left, -540., width, 1620., Color::new(0.2, 0.1, 0.42, wash));
             show.rewind(&world.line, back);
         } else {
-            show.actor(&world.line, alpha, (camera.target - size * 0.5, size));
+            let seen = (camera.target - size * 0.5, size);
+            show.actor(&world.line, alpha, seen);
+            // 겨눈 자리가 터치 버튼 밑에 들면, 버튼을 그린 뒤 그 위에 다시 그린다.
+            let at = world.line.aim().at;
+            if panel
+                .covers(camera.world_to_screen(at) * width / screen_width().max(1.) + view.point())
+            {
+                mark = Some((camera.target, seen));
+            }
         }
         show.shade(&world.echo.shade, alpha);
         if world.echo.guard > 0 {
@@ -124,6 +133,11 @@ pub fn frame(f: Frame) {
     }
     set_camera(&screen);
     panel.draw(world);
+    if let Some((target, seen)) = mark {
+        screen.target = target;
+        set_camera(&screen);
+        show.sight(&world.line, alpha, seen);
+    }
 }
 const INK: Color = Color::new(0.03, 0.04, 0.09, 0.85);
 const LIT: Color = Color::new(1., 0.93, 0.72, 1.);

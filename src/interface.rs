@@ -374,6 +374,15 @@ impl Panel {
     pub fn thumb_shift(&self, x: f32) -> f32 {
         thumb_shift(x, self.width, self.large)
     }
+    /// 화면의 `p`에 그린 표시가 터치 버튼 밑에 드는가.
+    pub fn covers(&self, p: Vec2) -> bool {
+        self.touch
+            && self.page == Play
+            && (0..5).any(|i| {
+                let (at, r) = button(self.width, self.large, i);
+                (p - at).length() < r + 14.
+            })
+    }
     /// 진짜 마우스를 누르면 터치 화면을 거둔다. 다시 손가락을 대면 돌아온다.
     fn use_mouse(&mut self) -> bool {
         if !self.touch {
@@ -851,10 +860,10 @@ impl Panel {
                 Some(4),
             );
         }
-        if w.route.room == Room::A && w.line.hooks == 0 && (100..340).contains(&w.ticks) {
+        if self.guide.high(w) {
             return (
                 self.device(
-                    "높은 곳은 스틱을 위로 밀고 갈고리",
+                    "높은 곳은 왼쪽 원을 위로 밀고 갈고리",
                     "높은 곳은 스틱을 위로 밀고 Y",
                     "높은 곳은 위쪽을 누르고 I",
                 ),
@@ -901,7 +910,7 @@ impl Panel {
         match self.guide.step(w) {
             Move => (
                 self.device(
-                    "왼쪽 스틱을 오른쪽으로 미세요",
+                    "왼쪽 원을 오른쪽으로 미세요",
                     "왼쪽 스틱을 오른쪽으로",
                     "D 또는 오른쪽 방향키로 이동",
                 ),

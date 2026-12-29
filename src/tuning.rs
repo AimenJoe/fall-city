@@ -89,7 +89,7 @@ pub struct Hook {
     pub fall: f32,
     pub coyote: u8,
     pub buffer: u8,
-    /// 땅에서 스틱이 수평보다 이만큼(도) 위나 아래까지면 앞을 두루 겨눈 것이다. 처진 엄지는 앞으로 본다.
+    /// 땅에서 스틱이 수평보다 이만큼(도) 위나 아래까지면 앞으로 수평하게 쏜다.
     /// 공중에서는 겨눈 그대로다.
     pub flat_up: f32,
     pub flat_down: f32,
@@ -99,6 +99,11 @@ pub struct Hook {
     /// 갈고리가 닿는 거리와 날아가는 빠르기.
     pub range: f32,
     pub shot: f32,
+    /// 날아가는 갈고리가 틱마다 떨어지는 세기와, 아무 데도 안 닿을 때 거두는 틱.
+    pub weight: f32,
+    pub flight: u8,
+    pub grab: f32,
+    pub shed: f32,
     /// 걸리는 순간 몸이 튀어 나가는 속도.
     pub kick: f32,
     /// 줄이 쉬는 길이보다 멀 때 당기는 힘.
@@ -130,6 +135,8 @@ pub struct Hook {
     pub early: u8,
     /// 겨누는 동안 고른 자리를 붙드는 각도. 새 자리가 스틱에 이만큼 더 가까우면 옮긴다.
     pub cling: f32,
+    /// 땅에서 옆으로 겨누던 것을 더 벗어나야 푸는 각도(도).
+    pub level: f32,
     /// 점프로 끊을 때 적어도 이만큼은 위로 난다.
     pub hop: f32,
     /// 금 간 기둥이 버티는 시간.
@@ -160,6 +167,12 @@ pub const HOOK: Hook = Hook {
     climb: 130.,
     range: 470.,
     shot: 42.,
+    weight: 0.8,
+    flight: 34,
+    // 앞으로 쏜 길의 위아래로 이만큼 가까운 적까지 잡는다.
+    grab: 30.,
+    // 땅에서 끌려가다 걸린 자리에 이만큼 다가가면 놓는다.
+    shed: 80.,
     kick: 4.5,
     pull: 1.45,
     slack: 0.45,
@@ -177,6 +190,7 @@ pub const HOOK: Hook = Hook {
     steep: 0.47,
     early: 15,
     cling: 0.2,
+    level: 3.,
     hop: 9.5,
     strain: 24,
     throw: 20.,

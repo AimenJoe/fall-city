@@ -2379,7 +2379,10 @@ mod tests {
             aim: crate::hook::Aim {
                 at: core + vec2(200., 60.),
                 mark: crate::hook::Mark::Empty,
+                shot: Default::default(),
+                time: 5.,
             },
+            age: 0,
         };
         assert_eq!(hold(&s, &feet), Hold::Reach);
     }
