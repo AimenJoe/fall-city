@@ -1,7 +1,6 @@
 """Test a built canvas through the public touch entry point."""
 import sys,shutil,time
 from contextlib import contextmanager
-from urllib.parse import urljoin
 from playwright.sync_api import sync_playwright
 KEY='fallcity.dev.save' if 'dev' in sys.argv else 'fallcity.save'
 pages=[]
@@ -49,15 +48,13 @@ with sync_playwright() as pw,picture():
   press(max((x+w*k for k in (.15,.5,.85)),key=lambda at:abs(at-last[0])),y+h/2)
  # A new run starts in the city. The rooms are tested from a run saved in the hall, as an old
  # save would open, on a device that has learned nothing yet.
- # The game writes what was just learned a moment later, so storage is changed from a page without it.
  def start_over():
-  p.goto(urljoin(home,'/robots.txt'))
   p.evaluate('''([run,text])=>{const kept=run.replace('save','settings');localStorage.setItem(run,text);
    localStorage.setItem(kept,(localStorage.getItem(kept)||'v=1\\n').replace(/^learned=.*\\n?/m,''))}''',[KEY,'v=1\nat=a\n'])
-  p.goto(home);menu(1);pick('이어하기');menu(0);wait('fallCityState.room===2&&fallCityState.x===140')
+  p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===2&&fallCityState.x===140')
  # The loading cover takes taps until the first frame is on screen.
  def menu(i):wait('document.querySelector("#cover.done")&&fallCityState.menu==='+str(i))
- menu(1);home=p.url
+ menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
  assert state()['version']=='0.2.0' and state()['dev']==int('dev' in sys.argv)
  # Neither edition offers a separate hook mode.
