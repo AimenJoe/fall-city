@@ -70,10 +70,6 @@ impl Props {
             .get(i)
             .map_or(0., |b| b.was + (b.turn - b.was) * alpha)
     }
-    /// 어딘가 휘어 있는가.
-    pub fn bent(&self) -> bool {
-        !self.bends.is_empty()
-    }
     /// 널빤지의 `at`이 내려가 있는 만큼.
     pub fn sag(&self, at: Vec2, alpha: f32) -> f32 {
         self.bends

@@ -2029,21 +2029,21 @@ impl Show {
                 match t {
                     Tile::Air => {}
                     Tile::Plank => {
-                        let mut p = sheet::PLANK;
-                        p.x += x.rem_euclid(2) as f32 * 96.;
-                        p.w = 96.;
-                        if !self.props.bent() {
-                            self.part(p, at, 0., false, vec2(1., 1.), WHITE);
+                        // 이어진 널은 보이는 첫 칸에서 한꺼번에 그린다.
+                        if x > a.0 && near(-1, 0) == Tile::Plank {
                             continue;
                         }
-                        // 밟힌 자리가 휜다. 네 쪽으로 나눠 조금씩 내려 그린다.
-                        p.w = 24.;
-                        for i in 0..4 {
-                            let q = at + vec2(i as f32 * 10., 0.);
-                            let sag = self.props.sag(q + vec2(5., 0.), alpha);
-                            self.part(p, q + vec2(0., sag), 0., false, Vec2::ONE, WHITE);
-                            p.x += 24.;
-                        }
+                        let run = |d: i32| (1..m.w).take_while(|i| near(i * d, 0) == t).count();
+                        let (left, right) = (run(-1) as f32, run(1) as f32);
+                        // 밟힌 자리가 휜다. 널마다 따로 내려간다.
+                        kit::board(
+                            still - vec2(left * TILE, 0.),
+                            (left + right + 1.) * TILE,
+                            |x| {
+                                let q = vec2(x, still.y);
+                                self.tremor(s, Cell::at(q)) + vec2(0., self.props.sag(q, alpha))
+                            },
+                        );
                     }
                     Tile::Crack => {
                         let mut p = sheet::PILLAR;

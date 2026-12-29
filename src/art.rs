@@ -251,38 +251,3 @@ pub fn district(w: &World) {
         _ => {}
     }
 }
-
-/// 발치 가운데가 `foot`인 출구의 석조 아치와 황동 빗장. 유효한 출구를 알리는 색은 표지와 공유한다.
-pub fn portal(foot: Vec2, color: Color) {
-    let (cx, top) = (foot.x, foot.y - 98.);
-    let ink = color_u8!(7, 15, 27, 255);
-    let stone = color_u8!(32, 48, 64, 255);
-    let bronze = color_u8!(187, 132, 69, 255);
-    for (r, tint) in [
-        (41., ink),
-        (39., bronze),
-        (37., stone),
-        (31., ink),
-        (28., color),
-        (26., ink),
-    ] {
-        draw_circle(cx, top, r, tint);
-        draw_rectangle(cx - r, top, 2. * r, 98., tint);
-    }
-    for n in 0..=8 {
-        let dir = Vec2::from_angle(std::f32::consts::PI * n as f32 / 8.);
-        let p = vec2(cx, top) - dir * 35.;
-        draw_poly(p.x, p.y, 4, 3.5, 0., bronze);
-    }
-    for d in [-1., 1.] {
-        let u = cx + d * 35.;
-        for y in [1., 39., 82.] {
-            draw_rectangle(u - 9., top + y, 18., 7., ink);
-            draw_rectangle(u - 8., top + y + 1., 16., 3., bronze);
-        }
-        draw_line(cx, top + 89., cx + 16. * d, top + 94., 2., bronze);
-    }
-    draw_poly(cx, top - 36., 4, 11., 0., ink);
-    draw_poly(cx, top - 36., 4, 7., 0., bronze);
-    draw_poly(cx, top - 36., 4, 4., 0., color);
-}

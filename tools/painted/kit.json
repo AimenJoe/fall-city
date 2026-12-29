@@ -1,1 +1,12 @@
-["bell", "lit", "frame", "bolt", "return"]
+[
+  "bell",
+  "lit",
+  "frame",
+  "bolt",
+  "return",
+  {"name": "board", "from": "deck", "bands": [[44, 77, 12, 1.6], [77, 120, 40, 1.15]]},
+  {"name": "swag", "from": "deck", "bands": [[118, 158, 40, 1]]},
+  "chain",
+  "arch",
+  {"name": "gate", "from": "gate", "gain": 2.2}
+]

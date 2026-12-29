@@ -5,6 +5,8 @@
   kit.py 폴더                 atlas.webp와 atlas.json이 있는 다른 폴더에서 굽는다
 
 쓸 조각은 kit.json에 적는다. 조각마다 제 크기와 반 크기를 함께 담아 작은 화면에서도 자글거리지 않는다.
+한 조각에서 가로띠만 떼어 쓰려면 이름 대신 {"name", "from", "bands"}를 적는다. 띠 하나는 [첫 줄, 끝 줄, 구울 높이, 밝기]다.
+어두운 곳에 묻히는 조각은 {"name", "from", "gain"}으로 밝혀 굽는다.
 """
 import json
 import sys
@@ -22,19 +24,36 @@ TABLE = paint.ROOT / "src/painted/kit/table.rs"
 GAP = 4
 
 
+def press(art, tall, gain):
+    """세로만 `tall`줄로 줄이고 `gain`배 밝힌다. 빈 곳의 색이 섞이지 않게 알파를 곱해 줄인다."""
+    solid = art * np.concatenate([art[..., 3:].repeat(3, 2), np.ones_like(art[..., 3:])], 2)
+    bands = [np.asarray(Image.fromarray(solid[..., i].astype("float32")).resize((art.shape[1], tall), Image.Resampling.BOX)) for i in range(4)]
+    out = np.stack(bands, 2).astype(float)
+    out[..., :3] *= gain / np.maximum(out[..., 3:], 1e-6)
+    return np.clip(out, 0, 1)
+
+
 def pick(folder, names):
     """조각을 잘라 (이름, 그림, 기준점)으로 준다. 반으로 줄여도 점이 맞도록 가로세로를 짝수로 넓힌다."""
     note = json.loads((folder / "atlas.json").read_text())
     whole = np.asarray(paint.opened(folder / "atlas.webp").convert("RGBA")).astype(float) / 255
     out = []
-    for name in names:
-        if name not in note["sprites"]:
-            raise paint.Refused(f"'{name}'이라는 조각이 없다. 있는 것: {', '.join(note['sprites'])}")
-        s = note["sprites"][name]
+    for want in names:
+        want = want if isinstance(want, dict) else {"name": want, "from": want}
+        if want["from"] not in note["sprites"]:
+            raise paint.Refused(f"'{want['from']}'이라는 조각이 없다. 있는 것: {', '.join(note['sprites'])}")
+        s = note["sprites"][want["from"]]
         x, y, w, h = s["rect"]
+        art, pivot = whole[y : y + h, x : x + w], s["pivot"]
+        if "bands" in want:
+            # 비스듬히 내려다본 윗면을 납작하게 눌러, 옆에서 보는 게임의 발판에 맞춘다.
+            art, pivot = np.concatenate([press(art[a:b], tall, gain) for a, b, tall, gain in want["bands"]]), [0, 0]
+        if "gain" in want:
+            art = press(art, h, want["gain"])
+        h, w = art.shape[:2]
         cell = np.zeros((h + h % 2, w + w % 2, 4))
-        cell[:h, :w] = whole[y : y + h, x : x + w]
-        out.append((name, cell, s["pivot"]))
+        cell[:h, :w] = art
+        out.append((want["name"], cell, pivot))
     return note["density"], out
 
 

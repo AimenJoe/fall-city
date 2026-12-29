@@ -471,9 +471,6 @@ fn overlay(world: &World, lab: &Lab, scene: Scene, camera: &mut Camera2D, offset
         LIGHTGRAY,
     );
 }
-fn rect(r: Aabb, c: Color) {
-    draw_rectangle(r.x, r.y, r.w, r.h, c);
-}
 #[cfg(feature = "dev")]
 fn border(r: Aabb, c: Color) {
     draw_rectangle_lines(r.x, r.y, r.w, r.h, 2., c);
@@ -507,11 +504,10 @@ enum Sign {
 /// 발치 가운데가 `foot`인 문. 표지는 바닥에서 `high`만큼 위에 건다.
 fn door(foot: Vec2, high: f32, sign: Sign, color: Color) {
     let (cx, floor) = (foot.x, foot.y);
-    let (x, top) = (cx - 32.5, floor - 98.);
-    art::portal(foot, color);
+    painted::kit::door(foot, sign == Sign::Locked, color);
     // Keep wayfinding above the mobile controls, even with large buttons.
     let y = floor - high;
-    let hung = floor - 130.;
+    let hung = floor - 126.;
     draw_line(cx, y + 23., cx, hung, 2., color_u8!(35, 46, 58, 255));
     draw_poly(cx, y, 4, 24., 0., color);
     draw_poly(cx, y, 4, 21., 0., color_u8!(8, 15, 24, 255));
@@ -519,10 +515,6 @@ fn door(foot: Vec2, high: f32, sign: Sign, color: Color) {
         Sign::Locked => {
             draw_circle_lines(cx, y - 3., 5., 3., color);
             draw_rectangle(cx - 7., y - 2., 14., 9., color);
-            for i in 0..4 {
-                let bar = x + 10. + 14. * i as f32;
-                draw_line(bar, top + 1., bar, floor, 3., GRAY);
-            }
         }
         Sign::Lamp(lit) => {
             draw_poly(cx, y, 4, 9., 0., if lit { GOLD } else { PINK });
@@ -594,27 +586,10 @@ fn place(w: &World, t: Tuning, alpha: f32) {
         door(vec2(TO_CITY, 480.), SIGN, Sign::Up, color);
     }
     if let Some(s) = r.ledge() {
-        rect(s, color_u8!(18, 34, 52, 255));
-        for j in 0..(s.w / 32.) as i32 {
-            let x = s.x + j as f32 * 32.;
-            draw_triangle(
-                vec2(x, s.y + 10.),
-                vec2(x + 32., s.y + 10.),
-                vec2(x + 16., s.y + 22.),
-                color_u8!(18, 34, 52, 255),
-            );
-            draw_rectangle(x + 1., s.y + 2., 30., 5., color_u8!(58, 91, 99, 255));
-            draw_poly(x + 16., s.y + 10., 4, 3., 0., GOLD);
-        }
-        draw_line(s.x, s.y, s.right(), s.y, 3., color);
         for x in [s.x + 6., s.right() - 6.] {
-            draw_line(x, -5., x, s.y, 3., color_u8!(17, 30, 41, 255));
-            for n in 0..20 {
-                let y = s.y - n as f32 * 16.;
-                draw_circle_lines(x, y, 4., 1.5, color_u8!(169, 148, 104, 255));
-            }
-            draw_circle(x, s.y + 6., 6., GOLD);
+            painted::kit::chain(vec2(x, s.y + 3.), s.y + 8.);
         }
+        painted::kit::board(vec2(s.x, s.y), s.w, |_| Vec2::ZERO);
         if matches!(r.room, D) || r.room == A && r.shortcut {
             text("<", s.x + 15., s.y - 14., 32., GOLD);
         }
