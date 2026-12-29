@@ -164,8 +164,9 @@ def lifting(t):
 
     tuck = key((0, 0.6), (2, 1), (3, 0.25), (5, 0), (9, 0.1), (16, 0.3))
     arch = key((0, 0), (3, 0.6), (5, 1), (9, 0.8), (14, 0.1), (16, 0))
-    # The blade is already past the foe and over the head on the tick that lands.
-    blow = key((0, 0), (2, 2), (3, 3.8), (4, 4.7), (6, 6.3), (9, 9), (16, 16))
+    # One tick before it lands the blade shows in front of the knees, on its way up. On the
+    # tick that lands it is already past the foe and over the head.
+    blow = key((0, 0.6), (1, 1.5), (2, 2.55), (3, 3.8), (4, 4.7), (6, 6.3), (9, 9), (16, 16))
     return aloft(
         attack(2, blow),
         key((0, 6), (2, 16), (3, -8), (5, -26), (9, -22), (16, 0)),

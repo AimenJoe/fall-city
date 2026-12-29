@@ -146,14 +146,12 @@ impl Crescent {
             draw_triangle(inner, q1, next, fade(THREAD, light * 0.62));
             draw_triangle(p0, p1, q0, fade(c, light * 0.95));
             draw_triangle(q0, p1, q1, fade(c, light * 0.95));
-            draw_line(
-                p0.x,
-                p0.y,
-                p1.x,
-                p1.y,
-                (long * 0.08).min(3.),
-                fade(WHITE, light),
-            );
+            // 바닥에서 잘린 자리에는 흰 테가 없다.
+            let whole = |a: Vec2, p: Vec2| p.y >= self.mid.y + a.y * self.r.y;
+            if whole(a, p0) && whole(b, p1) {
+                let wide = (long * 0.08).min(3.);
+                draw_line(p0.x, p0.y, p1.x, p1.y, wide, fade(WHITE, light));
+            }
         }
     }
 }
@@ -196,6 +194,8 @@ struct Trail {
     rush: bool,
     /// 검끝의 길을 도는 가운데로 당기는 비율. 망치는 머리가 검끝보다 안쪽에 있다.
     reach: f32,
+    /// 올려 벤 빛의 배를 맞는 네모의 끝까지 앞으로 더 내미는 비율.
+    belly: f32,
     /// 그림자의 검이 남기는 빛.
     dusk: bool,
 }
@@ -238,8 +238,14 @@ impl Trail {
                 (crate::combat::Weapon::Hammer, _) => 0.94,
                 // 공중의 빛은 칼끝보다 조금 멀리 뻗는다. 맞는 네모가 땅에서보다 넓다.
                 (_, 4) => 1.18,
-                (_, 5) => 1.2,
+                (_, 5) => 1.15,
                 _ => 1.,
+            },
+            belly: match (s.weapon, chain) {
+                (crate::combat::Weapon::Hammer, 5) => 0.2,
+                (crate::combat::Weapon::Sword, 5) => 0.2,
+                (crate::combat::Weapon::Spear, 5) => 0.7,
+                _ => 0.,
             },
             dusk: false,
         })
@@ -266,7 +272,10 @@ impl Trail {
         // 공중의 첫 타는 비스듬히 내려다본 고리라, 몸 앞을 지나는 쪽이 더 처진다.
         let y = if self.chain == 4 { y - z * 0.5 } else { y };
         let hub = self.hub();
-        (hub + (vec2(x * self.face, y) - hub) * self.reach, z)
+        // 빛의 머리는 검끝에 붙고, 맞는 높이에서만 앞으로 나온다.
+        let bulge = (1. - ((y + 45.) / 60.).powi(2)).max(0.);
+        let reach = vec2(self.reach + self.belly * bulge, self.reach);
+        (hub + (vec2(x * self.face, y) - hub) * reach, z)
     }
     /// `near`면 몸보다 앞에 있는 쪽만 그린다. 첫 타만 몸을 한 바퀴 감는다.
     fn draw(&self, foot: Vec2, near: bool, map: Option<&Map>) {
@@ -302,10 +311,8 @@ impl Trail {
             };
             let w = inward * (width * (x * (1. - x) * 4.).max(0.).sqrt() * light);
             let set = [foot + p, foot + p + w, foot + p + w * 1.6];
-            (
-                z,
-                set.map(|q| map.map_or(q, |m| above(m, foot.y + hub.y, q))),
-            )
+            let cut = set.map(|q| map.map_or(q, |m| above(m, foot.y + hub.y, q)));
+            (z, cut, cut[0] == set[0])
         };
         let mut last = section(0);
         for i in 1..=N {
@@ -333,7 +340,10 @@ impl Trail {
                     draw_triangle(a[j], b[j], a[j + 1], c);
                     draw_triangle(a[j + 1], b[j], b[j + 1], c);
                 }
-                draw_line(a[0].x, a[0].y, b[0].x, b[0].y, 2., fade(WHITE, light));
+                // 바닥에서 잘린 자리에는 흰 테가 없다.
+                if last.2 && next.2 {
+                    draw_line(a[0].x, a[0].y, b[0].x, b[0].y, 2., fade(WHITE, light));
+                }
             }
             last = next;
         }
@@ -2909,7 +2919,10 @@ impl Show {
             && h.thrown == 0
             && h.down == 0;
         let (goal, cell) = cel::wielded(s, &bare);
+        let start = h.swing.filter(|t| *t < 2 && !hurt && h.chain < 2);
         let cells = match cell {
+            // 줄을 쥐고 달리다 베면 달리는 다리 그대로 검부터 뒤로 넘긴다.
+            None if start.is_some() && h.ground && !matches!(s.rope, Rope::Idle) => cel::PULLS,
             _ if !free => &[],
             // 고리를 들었거나 줄을 놓고 내려오는 손은 제자리를 지킨다.
             Some(187 | 188) if self.aims.on() || cel::letting_go(&self.footing).is_some() => &[],
@@ -3326,6 +3339,25 @@ mod cel_tests {
             s.hero.ground = true;
             s.hero.chain = 1;
             assert_eq!(Trail::of(&s).unwrap().chain, 1);
+        }
+    }
+    /// 올려 벤 빛의 배는 맞는 네모의 앞 끝까지 닿고, 크게 넘지 않는다.
+    #[test]
+    fn the_rising_light_reaches_what_it_hits() {
+        use crate::{combat::Weapon, tuning::Tuning};
+        for weapon in [Weapon::Sword, Weapon::Spear, Weapon::Hammer] {
+            let mut s = Stage::with("######\n#....#\n#..P.#\n######");
+            (s.weapon, s.hero.ground, s.hero.flurry) = (weapon, false, 2);
+            s.hero.swing = Some(s.hero.windup());
+            let t = Trail::of(&s).unwrap();
+            let far = (0..=40)
+                .map(|i| t.at(t.tail + (t.head - t.tail) * i as f32 / 40.).0.x * t.face)
+                .fold(0., f32::max);
+            let edge = BODY.x * 0.5 + weapon.tune(Tuning::default()).reach;
+            assert!(
+                (-4. ..18.).contains(&(far - edge)),
+                "{weapon:?} {far} {edge}"
+            );
         }
     }
     #[test]
