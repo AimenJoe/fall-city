@@ -283,6 +283,7 @@ pub(crate) mod air;
 mod bits;
 mod cel;
 pub(crate) use cel::Imprint;
+mod city;
 mod cloth;
 mod crab;
 mod dial;

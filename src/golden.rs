@@ -105,7 +105,9 @@ fn run(out: &mut String, name: &str, mut w: World, script: Script) {
         if (n + 1) % EVERY != 0 {
             continue;
         }
-        let foes: Vec<_> = w.enemies.iter().map(foe).collect();
+        // 도시에서는 화면 가까이의 적만 적는다. 한 화면 방에서는 모두다.
+        let near = |e: &&Enemy| (e.body.x - p.body.x).abs() <= 960.;
+        let foes: Vec<_> = w.enemies.iter().filter(near).map(foe).collect();
         writeln!(
             out,
             "{} {:?} {:.2} {:.2} {:.2} {:.2} hp{} chain{} at{:?} | {:?} felt{felt} {} {} {} | {} | {trail:.0}",

@@ -22,6 +22,8 @@ mod city_tests;
 #[cfg(test)]
 mod focus_tests;
 #[cfg(test)]
+mod open_tests;
+#[cfg(test)]
 mod pilot;
 #[cfg(test)]
 mod tests;
@@ -29,8 +31,7 @@ use crate::tuning::HOOK as T;
 use focus::Focus;
 use foe::{Foe, Kind, Mood};
 use macroquad::math::{vec2, Vec2};
-pub use map::Map;
-use map::{Cell, Tile, TILE};
+pub use map::{Cell, Map, Tile, TILE};
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Input {
     /// 스틱. 오른쪽과 아래가 양수.

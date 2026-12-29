@@ -167,6 +167,14 @@ impl Enemy {
             motion: Default::default(),
         }
     }
+    /// 발을 `foot`에 놓고 선다.
+    pub fn at(kind: Kind, foot: macroquad::math::Vec2) -> Self {
+        let mut e = Self::new(kind, foot.x);
+        e.body.x -= e.body.w * 0.5;
+        e.body.y = foot.y - e.body.h;
+        e.floor = foot.y;
+        e
+    }
     pub fn squad(foes: &[(Kind, f32)]) -> Vec<Self> {
         foes.iter().map(|&(kind, x)| Self::new(kind, x)).collect()
     }

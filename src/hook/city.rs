@@ -24,6 +24,38 @@ impl Stage {
         }
         s
     }
+    /// 문 없이 이어진 도시. 들어설 때 한 번 다 읽고, 안에서는 다시 읽지 않는다.
+    /// 금 간 기둥은 무너지는 규칙이 들어올 때까지 성한 돌로 선다.
+    pub fn city() -> Self {
+        let mut s = Self::with(&include_str!("open.txt").replace('x', "#"));
+        s.foes.clear();
+        s
+    }
+    /// 발치에 가까이 온 종.
+    pub fn bell_near(&self, body: crate::collision::Aabb) -> Option<usize> {
+        let mid = vec2(body.mid(), body.y + body.h * 0.5);
+        self.bells
+            .iter()
+            .position(|b| (b.at - mid).abs().cmplt(vec2(46., 50.)).all())
+    }
+    /// 지도에 적힌 자리의 적. 게와 뛰는 것을 번갈아 세운다.
+    pub fn dwellers(&self) -> Vec<Enemy> {
+        let kinds = [crate::enemy::Kind::Patrol, crate::enemy::Kind::Leaper];
+        let foot = self.map.crabs.iter().chain(&self.map.guards);
+        foot.enumerate()
+            .map(|(i, &p)| Enemy::at(kinds[i % 2], p))
+            .collect()
+    }
+    /// 방금 놓인 자리에서 그림이 끌려오지 않게 한다.
+    pub fn start(&mut self, p: &Player) {
+        self.hero.at = vec2(p.body.mid() - BODY.x / 2., p.body.bottom() - BODY.y);
+        self.hero.was = self.hero.at;
+    }
+    pub fn toll(&mut self, i: usize) {
+        if !std::mem::replace(&mut self.bells[i].rung, true) {
+            self.events.push(Event::Bell(self.bells[i].at));
+        }
+    }
     fn project(&mut self, p: &Player, enemies: &[Enemy], route: &Route) {
         let h = &mut self.hero;
         h.at = vec2(p.body.mid() - BODY.x / 2., p.body.bottom() - BODY.y);
@@ -33,7 +65,7 @@ impl Stage {
         h.ground = p.grounded;
         h.hurt = p.hurt;
         h.holding = None;
-        for y in 0..12 {
+        for y in 0..if route.room.open() { 0 } else { 12 } {
             self.map.set(
                 Cell(17, y),
                 if route.room == crate::route::Room::F && !route.gate && route.chime == 0 {

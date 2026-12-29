@@ -1,7 +1,10 @@
-//! 몸이 딛고 부딪히는 땅. 한 화면 방은 네모 몇 개다.
+//! 몸이 딛고 부딪히는 땅. 한 화면 방은 네모 몇 개이고, 이어진 도시는 칸 지도다.
 //! 몸과 적과 탄은 땅에게만 묻는다. 방의 너비나 바닥의 높이를 숫자로 알지 않는다.
-use crate::collision::{move_body, Aabb};
-use macroquad::math::Vec2;
+use crate::{
+    collision::{move_body, Aabb},
+    hook::{Cell, Map, Tile, BODY, TILE},
+};
+use macroquad::math::{vec2, Vec2};
 
 /// 막힌 것. 옆, 위아래, 그리고 바닥에 섰는가.
 pub type Hit = (bool, bool, bool);
@@ -16,6 +19,10 @@ pub trait Ground {
     }
     /// 바닥에 발이 닿아 있는가.
     fn stands(&self, b: &Aabb) -> bool;
+    /// 뚫고 내려갈 수 있는 널빤지에만 서 있는가.
+    fn thin(&self, _: &Aabb) -> bool {
+        false
+    }
     /// 돌에 묻히지 않았는가.
     fn clear(&self, b: &Aabb) -> bool;
     /// 줄에 끌려오거나 들린 적이 돌에 묻혔으면 주인공 `by` 곁의 빈자리로 꺼낸다.
@@ -57,5 +64,102 @@ impl<const N: usize> Ground for [Aabb; N] {
     }
     fn top(&self) -> f32 {
         84.
+    }
+}
+fn corner(b: &Aabb, size: Vec2) -> Vec2 {
+    vec2(b.mid() - size.x * 0.5, b.bottom() - size.y)
+}
+/// 줄에 매달려 모서리에 살짝 걸린 몸을 비켜 주는 만큼.
+const NUDGE: [f32; 4] = [6., 12., 18., 24.];
+const LEAN: [f32; 6] = [6., -6., 12., -12., 18., -18.];
+/// 적이 사람을 알아보는 거리.
+const SIGHT: Vec2 = vec2(430., 110.);
+
+/// 이어진 도시.
+impl Ground for Map {
+    fn carry(&self, b: &mut Aabb, v: Vec2) -> Hit {
+        let size = vec2(b.w, b.h);
+        let mut at = vec2(b.x, b.y);
+        let (x, y, landed) = self.slide(&mut at, size, v, true);
+        (b.x, b.y) = (at.x, at.y);
+        (x, y, landed || v.y >= 0. && self.stands(b))
+    }
+    /// 그림의 키만큼 머리 위를 비워 두고 옮긴다. 맞는 몸(28×48)은 그대로다.
+    fn walk(&self, b: &mut Aabb, v: Vec2, hung: bool) -> Hit {
+        let from = corner(b, BODY);
+        let mut at = from;
+        let (mut x, mut y, mut landed) = self.slide(&mut at, BODY, v, true);
+        if x && !y && (hung || v.y >= 0. && !self.stands(b)) {
+            let ahead = vec2(v.x.signum() * 6., 0.);
+            let up = NUDGE.map(|n| from - vec2(0., n));
+            if let Some(mut p) = up
+                .into_iter()
+                .find(|&p| self.free(p, BODY) && self.free(p + ahead, BODY))
+            {
+                self.slide(&mut p, BODY, vec2(v.x, 0.), true);
+                (at, x, landed) = (p, false, false);
+            }
+        } else if y && v.y < -2. {
+            let side = LEAN.map(|n| from + vec2(n, 0.));
+            if let Some(mut p) = side
+                .into_iter()
+                .find(|&p| self.free(p, BODY) && self.free(p - vec2(0., 8.), BODY))
+            {
+                self.slide(&mut p, BODY, vec2(0., v.y), true);
+                (at, y, landed) = (p, false, false);
+            }
+        }
+        b.x = at.x + (BODY.x - b.w) * 0.5;
+        b.y = at.y + BODY.y - b.h;
+        (x, y, landed || v.y >= 0. && self.stands(b))
+    }
+    fn stands(&self, b: &Aabb) -> bool {
+        let y = (b.bottom() / TILE).round() * TILE;
+        (b.bottom() - y).abs() < 0.02
+            && Self::cover(vec2(b.x, y), vec2(b.w, 1.)).any(|c| {
+                let t = self.get(c);
+                t.blocks() || t == Tile::Plank
+            })
+    }
+    fn thin(&self, b: &Aabb) -> bool {
+        self.stands(b)
+            && Self::cover(
+                vec2(b.mid() - BODY.x * 0.5, b.bottom() + 0.5),
+                vec2(BODY.x, 1.),
+            )
+            .all(|c| !self.get(c).blocks())
+    }
+    fn clear(&self, b: &Aabb) -> bool {
+        self.free(vec2(b.x, b.y), vec2(b.w, b.h))
+    }
+    fn settle(&self, b: &mut Aabb, by: &Aabb) {
+        if self.clear(b) {
+            return;
+        }
+        let low = by.bottom() - b.h;
+        let high = (by.y - b.h - 5.).min(low);
+        let rows = (0..).map(|n| high + n as f32 * 4.).take_while(|y| *y < low);
+        for y in rows.chain([low]) {
+            for x in [0., 5., -5., 10., -10.] {
+                let to = Aabb::new(by.mid() - b.w * 0.5 + x, y, b.w, b.h);
+                if self.clear(&to) {
+                    *b = to;
+                    return;
+                }
+            }
+        }
+    }
+    fn span(&self) -> (f32, f32) {
+        (0., self.size().x)
+    }
+    fn brink(&self, b: &Aabb, dir: f32) -> bool {
+        let toe = vec2(b.mid() + dir * (b.w * 0.5 + 6.), b.bottom() + 1.);
+        let t = self.get(Cell::at(toe));
+        !t.blocks() && t != Tile::Plank
+    }
+    fn notices(&self, foe: &Aabb, hero: &Aabb) -> bool {
+        let mid = |b: &Aabb| vec2(b.mid(), b.y + b.h * 0.5);
+        let d = (mid(hero) - mid(foe)).abs();
+        d.x < SIGHT.x && d.y < SIGHT.y && self.sees(mid(foe), mid(hero))
     }
 }

@@ -20,7 +20,7 @@ fn bricks(m: &Map) -> usize {
 }
 /// 종까지 남은 칸 수. 벽돌은 파며 갈 수 있어서 조금 멀게만 친다.
 fn field(m: &Map, to: Vec2) -> Vec<f32> {
-    let mut far = vec![200.; (m.w * m.h) as usize];
+    let mut far = vec![1000.; (m.w * m.h) as usize];
     let mut next = VecDeque::from([(Cell::at(to), 0.)]);
     while let Some((c, d)) = next.pop_front() {
         if c.0 < 0 || c.1 < 0 || c.0 >= m.w || c.1 >= m.h {

@@ -9,7 +9,15 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
-const ROOMS: [(char, Room); 6] = [('a', A), ('b', B), ('c', C), ('d', D), ('e', E), ('f', F)];
+const ROOMS: [(char, Room); 7] = [
+    ('a', A),
+    ('b', B),
+    ('c', C),
+    ('d', D),
+    ('e', E),
+    ('f', F),
+    ('g', City),
+];
 /// 지금 형식. 뒤에 키를 더하는 것으로는 올리지 않고, 있던 키의 뜻이 바뀔 때만 올린다.
 const FORMAT: u32 = 1;
 
@@ -69,6 +77,7 @@ impl Record {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Progress {
     pub checkpoint: Room,
+    bell: Option<u8>,
     ability: bool,
     shortcut: bool,
     reward: bool,
@@ -83,6 +92,7 @@ impl Progress {
         let r = &w.route;
         Self {
             checkpoint: r.checkpoint,
+            bell: r.bell,
             ability: r.ability,
             shortcut: r.shortcut,
             reward: r.reward,
@@ -111,6 +121,7 @@ impl Progress {
         let checkpoint = at.unwrap_or(A);
         Some(Self {
             checkpoint,
+            bell: r.get("bell").parse().ok(),
             ability: r.on("ability"),
             shortcut: r.on("shortcut"),
             reward: r.on("beacon"),
@@ -132,6 +143,9 @@ impl Progress {
         r.set_rooms("won", self.wins);
         r.set_rooms("seen", self.visited);
         r.set("deaths", self.deaths);
+        if let Some(bell) = self.bell {
+            r.set("bell", bell);
+        }
         if self.moves != 0 {
             r.set("moves", self.moves);
         }
@@ -149,6 +163,7 @@ impl Progress {
         r.boss = self.wins & (1 << D as u16) != 0;
         r.deaths = self.deaths;
         r.checkpoint = self.checkpoint;
+        r.bell = self.bell;
         w.wake();
         w
     }
@@ -532,11 +547,12 @@ mod tests {
         for (_, checkpoint) in ROOMS {
             let p = Progress {
                 checkpoint,
+                bell: Some(3),
                 ability: true,
                 shortcut: true,
                 reward: true,
                 gate: true,
-                wins: 1 << B as u16 | 1 << C as u16 | 1 << D as u16,
+                wins: 1 << B as u16 | 1 << C as u16 | 1 << D as u16 | 1 << City as u16,
                 visited: ROOMS.iter().fold(0, |v, (_, r)| v | 1 << *r as u16),
                 deaths: u32::MAX,
                 moves: 726,

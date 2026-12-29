@@ -48,7 +48,7 @@ impl World {
         if let Some(x) = spec.start {
             player.body.x = x;
         }
-        Self {
+        let mut w = Self {
             line: crate::hook::Stage::street(),
             route: crate::route::Route::new(spec.room),
             visited: if scene == Scene::Explore {
@@ -69,7 +69,11 @@ impl World {
             weapon: Default::default(),
             fight: Default::default(),
             training: scene == Scene::Training,
+        };
+        if spec.room.open() {
+            w.enter(spec.room, 0.);
         }
+        w
     }
     pub fn step(&mut self, a: Actions, t: Tuning) {
         if a.hook || !self.pending.hook {
@@ -137,11 +141,11 @@ impl World {
             && self.player.grounded
             && self.player.dash == 0
             && !a.dodge
-            && self.route.ledge().is_some_and(|s| {
+            && (self.route.ledge().is_some_and(|s| {
                 self.player.body.bottom() == s.y
                     && self.player.body.right() > s.x
                     && self.player.body.x < s.right()
-            })
+            }) || self.route.ground(&self.line.map).thin(&self.player.body))
         {
             self.player.drop_through();
             a.jump = false;

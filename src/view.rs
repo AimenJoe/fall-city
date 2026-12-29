@@ -6,7 +6,7 @@ use crate::{
     enemy::{Kind, Phase},
     hook::Show,
     interface::{Page, Panel},
-    route::Room,
+    route::{Room, TO_CITY, TO_HALL},
     tuning::Tuning,
     world::World,
 };
@@ -37,8 +37,12 @@ pub fn frame(f: Frame) {
     let mut screen = Camera2D::from_display_rect(view);
     screen.zoom.y *= -1.;
     set_camera(&screen);
-    panel.background(world);
-    if panel.page != Page::Title {
+    if panel.page != Page::Title && world.route.room.open() {
+        city(&f, vec2(width, vh));
+    } else {
+        panel.background(world);
+    }
+    if panel.page != Page::Title && !world.route.room.open() {
         let body = world.seen_body(alpha);
         let mut camera = Camera2D::from_display_rect(view);
         camera.zoom.y *= -1.;
@@ -76,50 +80,8 @@ pub fn frame(f: Frame) {
             );
             draw_circle(x as f32 + 20., 197., 3., GOLD);
         }
-        foes(world, show, alpha);
-        for p in &world.projectiles {
-            let body = Aabb {
-                x: p.body.x - p.vx * (1. - alpha),
-                ..p.body
-            };
-            rect(body, if p.reflected { SKYBLUE } else { ORANGE });
-            border(body, YELLOW);
-        }
-        if let Some(old) = world.echo.seen_anchor(alpha) {
-            if (old.body.x - body.x).abs() > 8. || (old.body.y - body.y).abs() > 10. {
-                show.ghost(old, false);
-            }
-        }
-        if let Some(ghost) = world.echo.seen_ghost(alpha) {
-            show.ghost(ghost, true);
-        }
-        if world.fight.timer > 30 {
-            let fight = &world.fight;
-            let col = if matches!(fight.last, combat::Move::Parry | combat::Move::Reflect) {
-                SKYBLUE
-            } else {
-                GOLD
-            };
-            draw_circle_lines(
-                fight.x,
-                fight.y,
-                20. + (43 - fight.timer) as f32 * 2.,
-                3.,
-                col,
-            );
-        }
         let size = vec2(width, vh);
-        if let Some(back) = world.echo.rewind() {
-            let wash = 0.2 * (back.progress() * std::f32::consts::PI).sin();
-            draw_rectangle(left, -540., width, 1620., Color::new(0.2, 0.1, 0.42, wash));
-            show.rewind(back);
-        } else {
-            show.actor(&world.line, alpha, (camera.target - size * 0.5, size));
-        }
-        if world.echo.guard > 0 {
-            let left = f32::from(world.echo.guard) / f32::from(crate::tuning::RETURN_GUARD);
-            show.guard(body, left);
-        }
+        people(world, show, alpha, (camera.target - size * 0.5, size));
         camera.target.y += offset;
         set_camera(&camera);
         if flash > 0. {
@@ -132,6 +94,78 @@ pub fn frame(f: Frame) {
     }
     set_camera(&screen);
     panel.draw(world);
+}
+/// 이어진 도시. 카메라가 지도 안에서 주인공을 따라간다.
+fn city(f: &Frame, screen: Vec2) {
+    let (world, show) = (f.world, f.show);
+    let look = |at: Vec2, size: Vec2| {
+        let mut camera = Camera2D::from_display_rect(Rect::new(at.x, at.y, size.x, size.y));
+        camera.zoom.y *= -1.;
+        set_camera(&camera);
+    };
+    let (mut left, size) = show.view(&world.line, screen, f.alpha);
+    left.y += f.look * 52.;
+    look(Vec2::ZERO, size);
+    show.far(&world.line, &f.panel.sky, (left, size));
+    look(left, size);
+    show.land(&world.line, (left, size), f.alpha);
+    let home = world.line.map.start;
+    door(vec2(TO_HALL, home.y), Sign::Up, SKYBLUE);
+    people(world, show, f.alpha, (left, size));
+    if f.flash > 0. {
+        let shade = Color::new(1., 1., 1., f.flash * 0.8);
+        draw_rectangle(left.x, left.y, size.x, size.y, shade);
+    }
+}
+/// 적과 탄, 그림자, 그리고 주인공. `view`는 보이는 자리의 왼쪽 위와 크기.
+fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
+    let body = world.seen_body(alpha);
+    foes(world, show, alpha);
+    for p in &world.projectiles {
+        let body = Aabb {
+            x: p.body.x - p.vx * (1. - alpha),
+            ..p.body
+        };
+        rect(body, if p.reflected { SKYBLUE } else { ORANGE });
+        border(body, YELLOW);
+    }
+    if let Some(old) = world.echo.seen_anchor(alpha) {
+        if (old.body.x - body.x).abs() > 8. || (old.body.y - body.y).abs() > 10. {
+            show.ghost(old, false);
+        }
+    }
+    if let Some(ghost) = world.echo.seen_ghost(alpha) {
+        show.ghost(ghost, true);
+    }
+    if world.fight.timer > 30 {
+        let fight = &world.fight;
+        let col = if matches!(fight.last, combat::Move::Parry | combat::Move::Reflect) {
+            SKYBLUE
+        } else {
+            GOLD
+        };
+        draw_circle_lines(
+            fight.x,
+            fight.y,
+            20. + (43 - fight.timer) as f32 * 2.,
+            3.,
+            col,
+        );
+    }
+    if let Some(back) = world.echo.rewind() {
+        let wash = 0.2 * (back.progress() * std::f32::consts::PI).sin();
+        let shade = Color::new(0.2, 0.1, 0.42, wash);
+        let (at, size) = view;
+        // 흔들리는 화면의 가장자리까지 덮는다.
+        draw_rectangle(at.x, at.y - 60., size.x, size.y + 120., shade);
+        show.rewind(back);
+    } else {
+        show.actor(&world.line, alpha, view);
+    }
+    if world.echo.guard > 0 {
+        let left = f32::from(world.echo.guard) / f32::from(crate::tuning::RETURN_GUARD);
+        show.guard(body, left);
+    }
 }
 fn foes(world: &World, show: &Show, alpha: f32) {
     for (i, e) in world.seen_enemies(alpha).iter().enumerate() {
@@ -275,6 +309,56 @@ fn text(s: &str, x: f32, y: f32, size: f32, c: Color) {
         },
     );
 }
+/// 문 위의 표지.
+#[derive(Clone, Copy, PartialEq)]
+enum Sign {
+    Left,
+    Right,
+    /// 위를 누르고 있으면 들어가는 문.
+    Up,
+    Locked,
+    Lamp(bool),
+}
+/// 발치 가운데가 `foot`인 문.
+fn door(foot: Vec2, sign: Sign, color: Color) {
+    let (cx, floor) = (foot.x, foot.y);
+    let (x, top) = (cx - 32.5, floor - 98.);
+    draw_rectangle(x, top, 65., 98., Color::from_rgba(8, 15, 24, 255));
+    draw_circle(cx, top, 32.5, color_u8!(8, 15, 24, 255));
+    draw_circle_lines(cx, top, 32., 3., color);
+    for d in [0., 65.] {
+        draw_line(x + d, top, x + d, floor, 3., color)
+    }
+    // Keep wayfinding above the mobile controls, even with large buttons.
+    let y = floor - 285.;
+    draw_line(cx, y + 23., cx, y + 155., 2., color_u8!(35, 46, 58, 255));
+    draw_poly(cx, y, 4, 24., 0., color);
+    draw_poly(cx, y, 4, 21., 0., color_u8!(8, 15, 24, 255));
+    match sign {
+        Sign::Locked => {
+            draw_circle_lines(cx, y - 3., 5., 3., color);
+            draw_rectangle(cx - 7., y - 2., 14., 9., color);
+            for i in 0..4 {
+                let bar = x + 10. + 14. * i as f32;
+                draw_line(bar, top + 1., bar, floor, 3., GRAY);
+            }
+        }
+        Sign::Lamp(lit) => {
+            draw_poly(cx, y, 4, 9., 0., if lit { GOLD } else { PINK });
+        }
+        Sign::Up => {
+            for k in [-1., 1.] {
+                draw_line(cx, y - 5., cx + k * 9., y + 4., 3., color);
+            }
+        }
+        Sign::Left | Sign::Right => {
+            let d = if sign == Sign::Right { 1. } else { -1. };
+            for k in [-1., 1.] {
+                draw_line(cx + 5. * d, y, cx - 4. * d, y + k * 9., 3., color);
+            }
+        }
+    }
+}
 fn place(w: &World, t: Tuning, alpha: f32) {
     use Room::*;
     let r = &w.route;
@@ -317,40 +401,16 @@ fn place(w: &World, t: Tuning, alpha: f32) {
         if label.is_empty() {
             continue;
         }
-        draw_rectangle(x, 382., 65., 98., Color::from_rgba(8, 15, 24, 255));
-        draw_circle(x + 32.5, 382., 32.5, color_u8!(8, 15, 24, 255));
-        draw_circle_lines(x + 32.5, 382., 32., 3., color);
-        for d in [0., 65.] {
-            draw_line(x + d, 382., x + d, 480., 3., color)
-        }
-        // Keep wayfinding above the mobile controls, even with large buttons.
-        let cx = x + 32.5;
-        draw_line(cx, 218., cx, 350., 2., color_u8!(35, 46, 58, 255));
-        draw_poly(cx, 195., 4, 24., 0., color);
-        draw_poly(cx, 195., 4, 21., 0., color_u8!(8, 15, 24, 255));
-        if label == "LOCKED" {
-            draw_circle_lines(cx, 192., 5., 3., color);
-            draw_rectangle(cx - 7., 193., 14., 9., color);
-        } else if label == "BEACON" {
-            draw_poly(cx, 195., 4, 9., 0., if r.reward { GOLD } else { PINK });
-        } else {
-            let d = if x > 400. { 1. } else { -1. };
-            for k in [-1., 1.] {
-                draw_line(cx + 5. * d, 195., cx - 4. * d, 195. + k * 9., 3., color);
-            }
-        }
-        if label == "LOCKED" {
-            for i in 0..4 {
-                draw_line(
-                    x + 10. + 14. * i as f32,
-                    383.,
-                    x + 10. + 14. * i as f32,
-                    480.,
-                    3.,
-                    GRAY,
-                );
-            }
-        }
+        let sign = match label {
+            "LOCKED" => Sign::Locked,
+            "BEACON" => Sign::Lamp(r.reward),
+            _ if x > 400. => Sign::Right,
+            _ => Sign::Left,
+        };
+        door(vec2(x + 32.5, 480.), sign, color);
+    }
+    if r.room == A {
+        door(vec2(TO_CITY, 480.), Sign::Up, color);
     }
     if let Some(s) = r.ledge() {
         rect(s, color_u8!(18, 34, 52, 255));

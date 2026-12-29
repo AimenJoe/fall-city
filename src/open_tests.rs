@@ -1,0 +1,241 @@
+//! 이어진 도시를 탐험의 몸으로 다닌다(docs/decisions/0014-open-city.md).
+use crate::{
+    collision::Aabb,
+    ground::Ground,
+    hook::{Cell, BODY, TILE},
+    input::Actions,
+    route::{Room, TO_CITY, TO_HALL},
+    scene::Scene,
+    tuning::Tuning,
+    world::World,
+};
+use macroquad::math::{vec2, Vec2};
+
+const UP: Actions = Actions {
+    vertical: -1,
+    ..STILL
+};
+const STILL: Actions = Actions {
+    axis: 0.,
+    vertical: 0,
+    drop: false,
+    jump: false,
+    jump_held: false,
+    attack: false,
+    dodge: false,
+    aim: 0,
+    echo: false,
+    hook: false,
+    hook_held: false,
+    lean: Vec2::ZERO,
+};
+fn run(w: &mut World, a: Actions, n: usize) {
+    for _ in 0..n {
+        w.step(a, Tuning::default());
+    }
+}
+struct Dice(u32);
+impl Dice {
+    fn unit(&mut self) -> f32 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 17;
+        self.0 ^= self.0 << 5;
+        (self.0 >> 8) as f32 / (1u32 << 24) as f32
+    }
+}
+/// 막 다루는 손. 1초마다 옆과 위를 섞어 걸고, 뛰고, 베고, 가끔 내려가고 회피한다.
+struct Hand {
+    dice: Dice,
+    face: f32,
+    tilt: f32,
+    last: Vec2,
+}
+impl Hand {
+    fn new(seed: u32) -> Self {
+        Self {
+            dice: Dice(seed * 7919 + 13),
+            face: if seed.is_multiple_of(2) { 1. } else { -1. },
+            tilt: 30.,
+            last: Vec2::ZERO,
+        }
+    }
+    fn next(&mut self, w: &World, i: usize) -> Actions {
+        if i.is_multiple_of(60) {
+            self.tilt = -15. + 90. * self.dice.unit();
+            if self.dice.unit() < 0.08 {
+                self.face = -self.face;
+            }
+        }
+        let at = vec2(w.player.body.x, w.player.body.y);
+        if i % 120 == 119 {
+            if (at - self.last).length() < 60. {
+                self.face = -self.face;
+            }
+            self.last = at;
+        }
+        let a = self.tilt.to_radians();
+        let lean = vec2(a.cos() * self.face, -a.sin());
+        Actions {
+            axis: self.face,
+            lean,
+            hook: i % 60 == 10,
+            hook_held: (10..15).contains(&(i % 60)),
+            jump: i % 180 == 100 || w.player.grounded && i % 50 == 25,
+            jump_held: true,
+            drop: i % 400 < 50,
+            attack: i % 40 == 5,
+            dodge: i % 330 == 200,
+            echo: i % 700 == 600,
+            ..STILL
+        }
+    }
+}
+fn hull(w: &World) -> Aabb {
+    let b = w.player.body;
+    Aabb::new(b.mid() - BODY.x * 0.5, b.bottom() - BODY.y, BODY.x, BODY.y)
+}
+#[test]
+fn the_hall_opens_to_the_city_and_back_only_on_a_fresh_look_up() {
+    let mut w = World::new(Scene::Explore);
+    w.player.body.x = TO_CITY - 14.;
+    // 문 앞에서 잠깐 올려다보거나 겨누는 것으로는 나가지 않는다.
+    run(&mut w, UP, 12);
+    run(&mut w, STILL, 2);
+    let aim = Actions {
+        hook_held: true,
+        lean: vec2(0., -1.),
+        ..UP
+    };
+    run(&mut w, Actions { hook: true, ..aim }, 1);
+    run(&mut w, aim, 60);
+    assert_eq!(w.route.room, Room::A);
+    let mut w = World::new(Scene::Explore);
+    w.player.body.x = TO_CITY - 14.;
+    run(&mut w, UP, 20);
+    assert_eq!((w.route.room, w.route.checkpoint), (Room::City, Room::City));
+    assert!((w.player.body.mid() - TO_HALL).abs() < 1.);
+    // 누르고 있던 위로는 되돌아가지 않는다. 놓았다가 다시 눌러야 한다.
+    run(&mut w, UP, 90);
+    assert_eq!(w.route.room, Room::City);
+    run(&mut w, STILL, 1);
+    run(&mut w, UP, 20);
+    assert_eq!(w.route.room, Room::A);
+    assert!((w.player.body.mid() - TO_CITY).abs() < 1.);
+}
+/// 몸은 돌에 묻히거나 바닥 아래로 빠지지 않고, 다시 읽는 때도 없다.
+#[test]
+fn a_careless_hand_roams_for_minutes_without_a_seam() {
+    let all: Vec<_> = std::thread::scope(|scope| {
+        let hands: Vec<_> = (0..12)
+            .map(|seed| scope.spawn(move || roam(seed)))
+            .collect();
+        hands.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let mut seen: Vec<_> = all.iter().map(|t| t.0).collect();
+    seen.sort_by(f32::total_cmp);
+    let speed = all.iter().map(|t| t.1).sum::<f32>() / all.len() as f32;
+    let deaths: u32 = all.iter().map(|t| t.2).sum();
+    println!("3분에 본 화면 {seen:.0?}, 속도 {speed:.1}, 쓰러짐 {deaths}");
+    assert!(seen[seen.len() / 2] >= 15. && speed > Tuning::default().speed);
+}
+fn roam(seed: u32) -> (f32, f32, u32) {
+    let mut w = World::new(Scene::City);
+    let (mut hand, size) = (Hand::new(seed), w.line.map.size());
+    let mut seen = std::collections::HashSet::new();
+    let mut far = 0.;
+    for i in 0..60 * 180 {
+        let was = vec2(w.player.body.x, w.player.body.y);
+        let deaths = w.route.deaths;
+        // 이 손은 문을 열지 않는다.
+        let a = hand.next(&w, i);
+        w.step(a, Tuning::default());
+        w.line.events.clear();
+        w.events.clear();
+        assert_eq!(w.route.room, Room::City);
+        let b = hull(&w);
+        assert!(w.line.map.clear(&b), "{seed} {i} {b:?}");
+        assert!(b.bottom() <= size.y && b.x >= 0. && b.right() <= size.x);
+        for e in w.enemies.iter().filter(|e| e.hp > 0) {
+            assert!(
+                matches!(e.motion, crate::combat::Motion::Pulled) || w.line.map.clear(&e.body),
+                "{seed} {i} {:?} {:?} {b:?}",
+                e.motion,
+                e.body
+            );
+            assert!(e.body.bottom() <= size.y);
+        }
+        if w.route.deaths == deaths {
+            far += (vec2(w.player.body.x, w.player.body.y) - was).length();
+        }
+        if i % 6 == 0 {
+            let c = Cell::at(vec2(b.mid(), b.y));
+            for y in c.1 - 6..=c.1 + 6 {
+                for x in c.0 - 11..=c.0 + 11 {
+                    if (0..w.line.map.w).contains(&x) && (0..w.line.map.h).contains(&y) {
+                        seen.insert((x, y));
+                    }
+                }
+            }
+        }
+    }
+    (
+        seen.len() as f32 / (23. * 13.),
+        far / (60. * 180.),
+        w.route.deaths,
+    )
+}
+/// 널빤지에는 아래에서 올라서고, 아래와 점프로 내려온다.
+#[test]
+fn planks_hold_from_above_and_let_go_downward() {
+    let mut w = World::new(Scene::City);
+    // 문 위의 널빤지.
+    let map = &w.line.map;
+    let top = (0..map.h)
+        .rev()
+        .find(|&y| map.get(Cell(3, y)) == crate::hook::Tile::Plank)
+        .unwrap() as f32
+        * TILE;
+    w.player.body.x = 3.5 * TILE - 14.;
+    w.player.body.y = top - 60.;
+    run(&mut w, STILL, 40);
+    assert!(w.player.grounded && w.player.body.bottom() == top);
+    let down = Actions {
+        jump: true,
+        drop: true,
+        ..STILL
+    };
+    run(&mut w, down, 1);
+    run(&mut w, STILL, 60);
+    assert!(w.player.grounded && w.player.body.bottom() > top + 40.);
+}
+/// 종은 체력을 채우고, 쓰러지면 그 곁에서 다시 선다.
+#[test]
+fn a_bell_is_where_you_stand_up_again() {
+    let mut w = World::new(Scene::City);
+    for i in 0..w.line.bells.len() {
+        let foot = w.line.bells[i].at + vec2(0., TILE * 0.5);
+        w.player.body.x = foot.x - 14.;
+        w.player.body.y = foot.y - 48.;
+        w.player.hp = 2;
+        run(&mut w, STILL, 1);
+        assert_eq!((w.route.bell, w.player.hp), (Some(i as u8), 6));
+        assert!(w.line.bells[i].rung);
+        w.player.hp = 0;
+        run(&mut w, STILL, 30);
+        assert_eq!((w.player.hp, w.route.checkpoint), (6, Room::City));
+        assert!((w.player.body.mid() - foot.x).abs() < 1., "{i}");
+        assert!(w.line.map.clear(&hull(&w)) && w.player.grounded, "{i}");
+    }
+}
+/// 적은 벼랑에서 걸어 떨어지지 않고, 벽 너머의 사람을 쫓지 않는다.
+#[test]
+fn dwellers_keep_to_their_own_ledge() {
+    let mut w = World::new(Scene::City);
+    let floor: Vec<_> = w.enemies.iter().map(|e| e.body.bottom()).collect();
+    run(&mut w, STILL, 60 * 60);
+    for (e, y) in w.enemies.iter().zip(floor) {
+        assert_eq!(e.body.bottom(), y, "{:?}", e.body);
+        assert_eq!(e.phase, crate::enemy::Phase::Approach);
+    }
+    assert_eq!(w.player.hp, 6);
+}

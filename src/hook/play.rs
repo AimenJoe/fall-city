@@ -17,6 +17,7 @@ impl Play {
         if s.ticks == 0 {
             self.show.reset(s);
         }
+        self.show.follow(s);
         let h = &s.hero;
         // 앞 틱에 바닥을 딛고 있었는가.
         let was = crate::collision::Aabb::new(h.was.x + 1., h.was.y + 14., 28., 48.);
