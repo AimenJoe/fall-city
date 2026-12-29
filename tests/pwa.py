@@ -66,11 +66,11 @@ with sync_playwright() as pw:
     page.goto(url, wait_until='commit')
     page.wait_for_function('()=>window.seen?.at(-1)>=15')
     page.screenshot(path=f'tests/loading-{play.strip("/") or "dev"}.png')
-    assert page.evaluate("()=>document.querySelector('#stage img').naturalWidth") == 1380
-    # Same place as the title in src/interface.rs: 145 left of the middle, from 84 down.
+    assert page.evaluate("()=>document.querySelector('#stage img').naturalWidth") == 1410
+    # Same place as the title in src/interface/title.rs: 54 from the left, from 92 down.
     title, u = box('#stage img'), 390 / 540
-    assert abs(title['x'] + title['width'] / 2 - (422 - 145 * u)) < 1 and abs(title['y'] - 84 * u) < 1, title
-    assert abs(box('#bar')['y'] + 1 - 243 * u) < 2 and not page.locator('#turn').is_visible()
+    assert abs(title['x'] - 54 * u) < 1 and abs(title['y'] - 92 * u) < 1, title
+    assert abs(box('#bar')['y'] + 1 - 261 * u) < 2 and not page.locator('#turn').is_visible()
     ready()
     seen = page.evaluate('()=>seen')
     assert seen == sorted(seen) and len({v for v in seen if 0 < v < 60}) > 5, seen

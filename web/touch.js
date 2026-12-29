@@ -50,6 +50,8 @@
  miniquad_add_plugin({name:"fall_city_probe",version:1,register_plugin(i){
   const env=i.env;
   env.pointer_sample=k=>k===4?(points.shift(),0):points[0]?.[k]??0;
+  // 0 asks for less motion; 1 and 2 are the shares of the width covered on the left and right.
+  env.surroundings=k=>window.fallCityAround?.[k]??0;
   env.has_touch=()=>navigator.maxTouchPoints>0?1:0;
   env.fall_city_state=(scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips,weapon,holding,moves,enemyAge)=>{
    window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips,weapon,holding,moves,enemyAge,version:"0.1.9"};

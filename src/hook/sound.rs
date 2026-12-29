@@ -3,7 +3,7 @@ use super::Event;
 use macroquad::audio::{load_sound_from_bytes, play_sound, PlaySoundParams, Sound};
 use std::f32::consts::TAU;
 const RATE: f32 = 22050.;
-fn wav(seconds: f32, mut f: impl FnMut(f32, f32) -> f32) -> Vec<u8> {
+pub(crate) fn wav(seconds: f32, mut f: impl FnMut(f32, f32) -> f32) -> Vec<u8> {
     let n = (RATE * seconds) as u32;
     let mut b = b"RIFF".to_vec();
     b.extend((36 + n * 2).to_le_bytes());
@@ -27,14 +27,17 @@ fn wav(seconds: f32, mut f: impl FnMut(f32, f32) -> f32) -> Vec<u8> {
     }
     b
 }
-struct Noise(u32, f32);
+pub(crate) struct Noise(u32, f32);
 impl Noise {
+    pub(crate) fn new(seed: u32) -> Self {
+        Self(seed, 0.)
+    }
     fn raw(&mut self) -> f32 {
         self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         (self.0 >> 8) as f32 / 8_388_608. - 1.
     }
     /// 낮을수록 둔하다.
-    fn soft(&mut self, k: f32) -> f32 {
+    pub(crate) fn soft(&mut self, k: f32) -> f32 {
         let r = self.raw();
         self.1 += (r - self.1) * k;
         self.1

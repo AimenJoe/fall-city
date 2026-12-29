@@ -2,6 +2,12 @@
 
 [첫 도시 설정집](district/README.md) · [현재 게임의 CEL 시트](../../assets/hook/) · [리그와 동작 제작법](../../tools/hero_motion/README.md)
 
+## 05　돛눈 · 비행 적 시안
+
+[![돛눈의 날갯짓](sail-eye/flight.gif)](sail-eye/README.md)
+
+[원화](sail-eye/original.png) · [다섯 자세와 좌표](sail-eye/README.md) · [명암 비교](sail-eye/contrast.png)
+
 ## 04　고리 아래 사는 사람들
 
 [![봉합모와 바람깃 삼면도와 표정](district/crew.webp)](district/original/crew.webp)

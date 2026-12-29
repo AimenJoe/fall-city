@@ -45,7 +45,7 @@ impl Guide {
         self.attacked |= p.attack_age.is_some();
         self.dodged |= p.dash > 0;
         self.echoed |= w.echo.uses > 0;
-        self.raised |= w.line.hung_from().is_some_and(|y| y < p.body.y);
+        self.raised |= w.line.anchor().is_some_and(|at| at.y < p.body.y);
         self.missed = if w.line.missed() {
             200
         } else {
