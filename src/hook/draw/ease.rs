@@ -280,6 +280,7 @@ mod tests {
                 index: 64,
                 legs: 0,
                 turn: None,
+                pass: None,
                 hold: cel::Hold::Hang,
                 held: None,
                 stride: None,

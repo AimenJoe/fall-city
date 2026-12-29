@@ -124,8 +124,9 @@ def loose(cell):
     return mask.histogram()[255]
 
 
+sheets = []
 for name, n, w, h, cols in [
-    ("moves", 229, 192, 192, 11),
+    ("moves", 237, 192, 192, 11),
     ("arc", 102, 288, 224, 6),
     ("palm", 17, 288, 192, 6),
     ("followups", 41, 288, 224, 6),
@@ -145,10 +146,22 @@ for name, n, w, h, cols in [
         if name == "moves" and (100 <= i < 117 or 220 <= i < 227):
             # Pulling from the ground keeps a sole down. Two running poses hop.
             assert abs(b - 2 * (h - 41)) <= (8 if i in (108, 116) else 4), (i, b)
-        if name == "moves" and (165 <= i < 172 or i >= 227):
+        if name == "moves" and (165 <= i < 172 or 227 <= i < 229):
             # Lying down. The floor hides the coat tail under the back.
             frame.paste((0, 0, 0, 0), (0, 2 * (h - 41) + 1, 2 * w, 2 * h))
         cell = frame.resize((w, h), Image.Resampling.LANCZOS)
         assert loose(cell) < 9, (name, i, loose(cell))
         sheet.paste(silhouette(cell), (i % cols * w, i // cols * h))
-    sheet.save(out / (("cels" if name == "moves" else name) + ".png"))
+    sheets.append((("cels" if name == "moves" else name) + ".png", sheet))
+# One palette for the whole body, so its colours hold when a pose comes from another sheet.
+# A quarter of the bytes, and the difference does not show at four times the size.
+stack = Image.new("RGBA", (max(s.width for _, s in sheets), sum(s.height for _, s in sheets)))
+y = 0
+for _, sheet in sheets:
+    stack.paste(sheet, (0, y))
+    y += sheet.height
+stack = stack.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+y = 0
+for name, sheet in sheets:
+    stack.crop((0, y, sheet.width, y + sheet.height)).save(out / name, optimize=True)
+    y += sheet.height

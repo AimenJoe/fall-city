@@ -7,8 +7,8 @@ use std::f32::consts::{PI, TAU};
 
 /// 꺼내는 데와 거두는 데 드는 틱.
 const DRAWN: u8 = 3;
-/// 매달려 겨누고 나서 등의 검을 다시 쥐는 칸. 자루를 잡고, 뒤로 뽑아, 아래로 내린다.
-const DRAW: [usize; 3] = [STOWED, 157, 158];
+/// 매달려 겨누고 나서 등의 검을 다시 쥐는 칸. 자루를 잡고, 아래로 뽑아 내린다.
+const DRAW: [usize; 2] = [STOWED, 158];
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Ready {
@@ -248,7 +248,7 @@ mod tests {
         r.step(&s, true, None);
         assert!(r.held(None, Vec2::ZERO, 0.).is_none());
     }
-    /// 매달려 겨누면 검을 등에 메고 겨눈 쪽으로 팔을 뻗고, 던진 뒤 세 틱에 걸쳐 다시 쥔다.
+    /// 매달려 겨누면 검을 등에 메고 겨눈 쪽으로 팔을 뻗고, 던진 뒤 두 틱에 걸쳐 다시 쥔다.
     #[test]
     fn a_hanging_arm_points_at_the_catch_and_draws_the_sword_again() {
         for face in [1., -1.] {
@@ -279,7 +279,7 @@ mod tests {
             };
             r.step(&s, true, Some(0.));
             assert_eq!((r.loosed(), r.hung()), (hand, Some(DRAW[0])));
-            for cell in [Some(DRAW[1]), Some(DRAW[2]), None] {
+            for cell in [Some(DRAW[1]), None] {
                 r.step(&s, true, Some(0.));
                 assert_eq!((r.loosed(), r.hung()), (None, cell));
             }
