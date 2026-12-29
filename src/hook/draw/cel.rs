@@ -854,6 +854,18 @@ pub(super) fn dodge(ground: bool, age: u8, left: u8) -> Option<usize> {
     };
     Some(cell)
 }
+/// 물러나기 시작하는 한두 틱의 칸. `turn`은 앞 틱의 무기 각도다. 앞에 낮게 든 검은 한 틱,
+/// 등 뒤의 검은 아래를 지나 두 틱에 앞으로 오고, 머리 뒤로 넘긴 검은 위로 넘어온다.
+pub(super) fn draws_back(turn: f32) -> [usize; 2] {
+    match turn {
+        t if (-1.6..-0.5).contains(&t) => [62, 63],
+        t if (-2.9..-0.5).contains(&t) => [259, 63],
+        t if t.abs() < 1.2 => [258, 63],
+        _ => [256, 257],
+    }
+}
+/// 물러난 몸이 일어서는 여섯 틱. 겨눈 검을 그대로 앞에 내린다.
+pub(super) const RISES: [usize; 6] = [67, 67, 68, 68, 69, 69];
 /// 물러나는 몸. 칼끝은 적에게 두고 윗몸을 젖힌 채 앞발을 들어 미끄러지고, 멈추며 자세를 낮춘다.
 pub(super) fn retreat(ground: bool, age: u8, left: u8) -> Option<usize> {
     let cell = match (ground, age, left) {
@@ -1416,7 +1428,7 @@ pub(super) fn wielded(s: &Stage, pose: &Pose) -> (f32, Option<usize>) {
 fn front(cell: usize) -> bool {
     matches!(
         cell,
-        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191 | 218 | 220 | 226 | 229 | 232 | 240..=246 | 248..=254
+        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191 | 218 | 220 | 226 | 229 | 232 | 240..=246 | 248..=254 | 257 | 258
     )
 }
 
@@ -1476,7 +1488,8 @@ fn kind(cell: usize) -> u8 {
         240..=243 => 25,
         244..=246 => 26,
         247 => 1,
-        248..=255 => 8,
+        248..=255 | 260 => 8,
+        256..=259 => 7,
         _ => 17,
     }
 }
@@ -1653,7 +1666,7 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 256),
+            (Sheet::Moves, 261),
             (Sheet::Arc, 102),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),
@@ -2192,6 +2205,29 @@ mod tests {
             assert!(cells.iter().all(|c| row.contains(c)), "{cells:?}");
             assert!(cells.windows(2).all(|w| w[1] - w[0] <= 1), "{cells:?}");
             assert_eq!((cells[0], cells[10]), (*row.start(), *row.end()));
+        }
+    }
+    /// 검이 어디 있었든 물러나기 시작할 때와 일어설 때 한 장에 뒤집히지 않는다.
+    #[test]
+    fn a_retreat_brings_the_blade_round_in_steps() {
+        let gap = |a: f32, b: f32| ((b - a + PI).rem_euclid(PI * 2.) - PI).abs();
+        // 선 몸, 달리는 몸, 멈추는 몸, 베고 난 몸, 넘긴 검.
+        for from in [0, 12, 16, 183, 186, 241, 242, 247] {
+            let mut turn = blade(from);
+            for c in draws_back(turn).into_iter().chain([63]) {
+                assert!(gap(turn, blade(c)) < 1.35, "{from}: {c}");
+                turn = blade(c);
+            }
+        }
+        for w in [66]
+            .iter()
+            .chain(&RISES)
+            .chain(&[0])
+            .copied()
+            .collect::<Vec<_>>()
+            .windows(2)
+        {
+            assert!(gap(blade(w[0]), blade(w[1])) < 0.5, "{w:?}");
         }
     }
     /// 물러나는 몸도 한 칸씩 넘어가 멈춘다. 공중에서는 땅의 칸을 쓰지 않는다.

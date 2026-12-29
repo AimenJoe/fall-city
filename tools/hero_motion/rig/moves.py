@@ -88,6 +88,13 @@ HOOKS = [
     (76, (0.27, -0.19, -0.32), 21),
     (77, (0.29, -0.16, -0.35), 28),
     (71, (0.12, -0.22, -0.3), 56),
+    # The first ticks of a step back: from behind, from low ahead, from over the shoulder.
+    (62, (0.04, -0.22, -0.3), 84),
+    (63, (0.24, -0.2, -0.3), 22),
+    (62, (0.3, -0.2, -0.2), -10),
+    (62, (0.12, -0.2, 0.36), -106),
+    # A slide in that starts from rest takes the sword back past the hip.
+    (71, (-0.04, -0.22, -0.22), 98),
 ]
 COUNT = CATCH + len(KNOCK) + len(HOOKS)
 # Ground passing under one frame of the sixteen.

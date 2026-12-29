@@ -57,7 +57,8 @@ impl Parry {
         if self.age == 0 {
             self.guard &= dodge.is_some();
             self.cell = dodge.filter(|_| self.guard).and_then(|c| match c {
-                71 if !self.ahead => Some(DRAWS),
+                71 | 260 if !self.ahead => Some(DRAWS),
+                260 => Some(GUARD),
                 71..=77 => Some(GUARD + c - 71),
                 // 공중에서는 검을 앞에 내민 채 날아간다.
                 202.. => Some(MIDAIR + 2),
