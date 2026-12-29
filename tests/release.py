@@ -46,7 +46,14 @@ with sync_playwright() as pw:
  tap(100,147);wait('fallCityState.tips===1')
  tap(100,290);menu(1);tap(100,204);menu(0)
  wait('fallCityState.lesson===1')
+ canvas=p.locator('canvas')
+ def contact(kind,i,x,y):
+  px,py=point(x,y)
+  canvas.dispatch_event('pointer'+kind,dict(pointerType='touch',pointerId=16777216+i,clientX=px,clientY=py))
+ # The hook flies where the stick points: straight up to the rail.
+ contact('down',1,87,273);wait('fallCityState.look===-1')
  tap(783,218);wait('fallCityHook.hanging===1&&!fallCityHook.ground')
+ contact('up',1,87,273)
  assert state()['uses']==0 and state()['dash']==0
  tap(683,335);wait('!fallCityHook.hanging')
  wait('fallCityHook.ground')
@@ -57,7 +64,6 @@ with sync_playwright() as pw:
  start_over()
  wait('fallCityState.lesson===1')
  wait("fallCityState.ready")
- canvas=p.locator('canvas')
  def frames():
   p.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(1)))))')
  def sizes():
@@ -92,9 +98,6 @@ with sync_playwright() as pw:
  print('title, settings, map, echo, jump, attack, dodge, confirm OK',flush=True)
  # Keep jump down while steering changes hands. Use large IDs to exercise the
  # f32 bridge and release the old stick only after the new one is pressed.
- def contact(kind,i,x,y):
-  px,py=point(x,y)
-  canvas.dispatch_event('pointer'+kind,dict(pointerType='touch',pointerId=16777216+i,clientX=px,clientY=py))
  contact('down',1,126,318);wait('fallCityState.lesson===2')
  contact('up',1,126,318);tap(696,335);wait('fallCityState.lesson===3')
  tap(778,319);wait('fallCityState.lesson===0')

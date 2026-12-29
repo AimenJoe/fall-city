@@ -157,8 +157,9 @@ with sync_playwright() as p:
     hook("fallCityHook.paused===1")
     press("Enter")
     hook("fallCityHook.tick>32&&!fallCityHook.paused")
-    # One tap goes up and forward, holds without the key, and jump releases the same tether.
-    press("i");hook("fallCityHook.hanging===1&&fallCityHook.ground===0")
+    # A tap goes where the keys point, holds without the key, and jump releases the same tether.
+    page.keyboard.down("ArrowUp");press("i");hook("fallCityHook.hanging===1&&fallCityHook.ground===0")
+    page.keyboard.up("ArrowUp")
     assert state()['dash']==0 and state()['uses']==0
     press("Space");hook("fallCityHook.hanging===0&&fallCityHook.vy<0")
     page.screenshot(path=str(ROOT/"tests/hook-smoke.png"))

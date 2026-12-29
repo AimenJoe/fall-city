@@ -2131,8 +2131,8 @@ impl Show {
         let far = d.length().max(1.);
         let n = d / far;
         // A short gold notch shows manual aim when assistance bends the dotted line.
-        let (intent, loose) = s.heading();
-        if !loose && intent.dot(n) < 0.99 {
+        let (intent, _) = s.heading();
+        if intent.dot(n) < 0.99 {
             let u = vec2(-intent.y, intent.x);
             let tip = from + intent * 49.;
             for side in [-1., 1.] {

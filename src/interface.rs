@@ -823,9 +823,9 @@ impl Panel {
         if w.route.room == Room::A && w.line.hooks == 0 && (100..340).contains(&w.ticks) {
             return (
                 self.device(
-                    "갈고리를 누르고 방향을 정한 뒤 떼 보세요",
-                    "Y를 누르고 방향을 정한 뒤 떼 보세요",
-                    "I를 누르고 방향을 정한 뒤 떼 보세요",
+                    "높은 곳은 스틱을 위로 밀고 갈고리",
+                    "높은 곳은 스틱을 위로 밀고 Y",
+                    "높은 곳은 위쪽을 누르고 I",
                 ),
                 Some(4),
             );
