@@ -2,11 +2,14 @@ use crate::{
     collision::Aabb,
     combat::Weapon,
     enemy::{Enemy, Kind},
+    ground::Ground,
+    hook::{Cell, Map, Stage, TILE},
     input::Actions,
     player::Player,
     tuning::Tuning,
     world::{Event, World, TERRAIN},
 };
+use macroquad::math::{vec2, Vec2};
 pub const PAD: Aabb = Aabb::new(300., 480., 180., 6.);
 /// 종탑에 들어와 종을 등지고 서는 자리.
 pub const BELFRY_DOOR: f32 = 190.;
@@ -28,6 +31,8 @@ pub enum Room {
     E,
     Drill,
     F,
+    /// 문 없이 이어진 큰 도시(docs/decisions/0014-open-city.md).
+    City,
 }
 use Room::*;
 #[derive(Default, Clone, Debug)]
@@ -56,6 +61,14 @@ pub struct Route {
     /// 방에 내릴 때 바로 곁의 문 쪽으로 누르고 있던 방향. 한 번 뗄 때까지 그 문을 받지 않는다.
     held: f32,
     pub checkpoint: Room,
+    /// 도시에서 마지막으로 닿은 종. 쓰러지면 그 곁에서 다시 선다.
+    pub bell: Option<u8>,
+    /// 한 번이라도 울린 종의 비트. 아직 안 간 종을 가리키는 화살표와 지도가 읽는다.
+    pub rang: u32,
+    /// 지금 종 곁에 있다. 떠났다가 다시 와야 체력이 또 찬다.
+    at_bell: bool,
+    /// 위로 난 문을 막 지나왔다. 위를 놓을 때까지 그 문을 다시 받지 않는다.
+    risen: bool,
     pub notice: u8,
     pub unlock_tick: u64,
     pub return_tick: u64,
@@ -80,6 +93,8 @@ enum Side {
     Right,
     /// 발판 왼쪽 끝.
     Upper,
+    /// 방 가운데로 난 문. 앞에 서서 위를 누르고 있으면 들어간다.
+    Gate(f32),
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Need {
@@ -103,6 +118,11 @@ const WEST: f32 = 80.;
 const EAST: f32 = 850.;
 /// 거점에서 다시 서는 자리.
 const REST: f32 = 140.;
+/// 회랑에서 도시로 나가는 문과, 도시에서 회랑으로 돌아오는 문의 가운데.
+pub const TO_CITY: f32 = 620.;
+pub const TO_HALL: f32 = 220.;
+/// 문 앞으로 치는 너비의 절반.
+const STEP: f32 = 34.;
 const HIGH: Aabb = Aabb::new(185., 290., 385., 12.);
 const EMPTY: Spec = Spec {
     foes: &[],
@@ -112,6 +132,10 @@ const EMPTY: Spec = Spec {
     exits: &[],
 };
 impl Room {
+    /// 한 화면을 넘어 이어진 방인가. 땅은 칸 지도가 주고 카메라가 따라간다.
+    pub fn open(self) -> bool {
+        self == City
+    }
     pub const fn spec(self) -> Spec {
         use Need::*;
         use Side::*;
@@ -134,6 +158,7 @@ impl Room {
                         exit(Upper, Shortcut, E, 360.),
                         exit(Left, Shortcut, D, REST),
                         exit(Right, Nothing, B, WEST),
+                        exit(Gate(TO_CITY), Nothing, City, TO_HALL - 14.),
                     ]
                 },
                 ..EMPTY
@@ -167,6 +192,11 @@ impl Room {
                 refuge: true,
                 exits: const { &[exit(Upper, Nothing, A, REST), exit(Left, Nothing, F, EAST)] },
             },
+            City => Spec {
+                refuge: true,
+                exits: const { &[exit(Gate(TO_HALL), Nothing, A, TO_CITY - 14.)] },
+                ..EMPTY
+            },
             E => Spec {
                 refuge: true,
                 exits: const { &[exit(Left, Beacon, A, REST)] },
@@ -184,12 +214,27 @@ impl Route {
             ..Self::default()
         }
     }
-    pub fn solids(&self) -> &'static [Aabb] {
-        if self.room == F && !self.gate && self.chime == 0 {
+    /// 이 방의 땅. 큰 도시는 칸 지도가 곧 땅이다.
+    pub fn ground<'a>(&self, map: &'a Map) -> &'a dyn Ground {
+        if self.room.open() {
+            map
+        } else if self.room == F && !self.gate && self.chime == 0 {
             &GATED
         } else {
             &TERRAIN
         }
+    }
+    /// 도시에 처음 들어와 아직 첫 자리에 있는가.
+    pub fn fresh(&self, line: &Stage) -> bool {
+        self.room.open() && self.rang == 0 && (line.hero.at - line.map.start).length() < 420.
+    }
+    /// 위로 난 문 앞에 서 있는가.
+    pub fn at_gate(&self, x: f32) -> bool {
+        self.room
+            .spec()
+            .exits
+            .iter()
+            .any(|e| matches!(e.side, Side::Gate(g) if (x - g).abs() < STEP))
     }
     pub fn active(&self) -> bool {
         self.room != Arena
@@ -227,8 +272,12 @@ fn runs_to_gate(mut p: Player, weapon: Weapon, ticks: usize) -> bool {
     })
 }
 impl World {
-    fn enter(&mut self, room: Room, x: f32) {
-        self.line = crate::hook::Stage::street();
+    pub(crate) fn enter(&mut self, room: Room, x: f32) {
+        self.line = if room.open() {
+            Stage::city()
+        } else {
+            Stage::street()
+        };
         self.echo = Default::default();
         self.fight.timer = 0;
         self.visited |= 1 << room as u16;
@@ -240,6 +289,8 @@ impl World {
         r.chime = 0;
         r.rung = false;
         r.by_echo = false;
+        r.risen = true;
+        r.at_bell = false;
         // 수직로에 있다면 문을 이미 지난 것이다. 문이 없던 때의 저장도 여기서 맞는다.
         r.gate |= room == D;
         self.pending = Actions::default();
@@ -258,6 +309,16 @@ impl World {
         }
         if r.wins & (1 << room as u16) == 0 {
             self.enemies = Enemy::squad(room.spec().foes);
+            if room.open() {
+                self.enemies = self.line.dwellers();
+            }
+        }
+        if room.open() {
+            self.player.face = 1.;
+            self.stand(self.line.map.start);
+            for (i, b) in self.line.bells.iter_mut().enumerate() {
+                b.rung = self.route.rang & (1 << i) != 0;
+            }
         }
         self.line.sync(
             &self.player,
@@ -267,6 +328,60 @@ impl World {
             self.weapon.tune(Tuning::default()),
         );
         self.line.hero.was = self.line.hero.at;
+    }
+    /// 아직 울린 적 없는 종 가운데 가는 길이 가장 짧은 것. 벽 너머의 종은 돌아가는 만큼 멀다.
+    ///
+    /// 가리키던 종(`old`)은 새 종까지의 길이 그 절반보다 짧고 여덟 칸 넘게 가까울 때만 바꾼다. 두 종 사이에서 화살표가 뒤집히지 않는다.
+    pub fn next_bell(&self, old: Option<Vec2>) -> Option<Vec2> {
+        let map = &self.line.map;
+        let all: Vec<_> = (0..self.line.bells.len())
+            .filter(|i| self.route.room.open() && self.route.rang & (1 << i) == 0)
+            .map(|i| (Cell::at(self.line.bells[i].at), self.line.bells[i].at))
+            .collect();
+        if all.is_empty() {
+            return None;
+        }
+        let b = &self.player.body;
+        let mut seen = vec![false; (map.w * map.h) as usize];
+        let old = old.filter(|p| all.iter().any(|b| b.1 == *p));
+        // 처음 찾은 종과 거기까지의 칸 수.
+        let mut first: Option<(Vec2, i32)> = None;
+        let start = Cell::at(vec2(b.mid(), b.y + 8.));
+        let mut next = std::collections::VecDeque::from([(start, 0)]);
+        while let Some((c, n)) = next.pop_front() {
+            if let Some((at, _)) = first.filter(|f| f.1 * 2 < n && f.1 + 8 < n) {
+                return Some(at);
+            }
+            let inside = c.0 >= 0 && c.1 >= 0 && c.0 < map.w && c.1 < map.h;
+            if !inside || map.get(c).blocks() {
+                continue;
+            }
+            if std::mem::replace(&mut seen[(c.1 * map.w + c.0) as usize], true) {
+                continue;
+            }
+            if let Some(hit) = all.iter().find(|b| b.0 == c) {
+                if old.is_none_or(|p| p == hit.1) {
+                    return Some(hit.1);
+                }
+                first = first.or(Some((hit.1, n)));
+            }
+            let near = [(1, 0), (0, -1), (0, 1), (-1, 0)];
+            next.extend(near.map(|d| (Cell(c.0 + d.0, c.1 + d.1), n + 1)));
+        }
+        if let Some((at, _)) = first {
+            return Some(at);
+        }
+        // 벽돌로 막힌 방의 종만 남았으면 곧은 거리로 고른다.
+        let me = vec2(b.mid(), b.y);
+        let far = |p: Vec2| (p - me).length();
+        all.iter()
+            .map(|b| b.1)
+            .min_by(|a, b| far(*a).total_cmp(&far(*b)))
+    }
+    /// 발을 `foot`에 놓는다.
+    fn stand(&mut self, foot: Vec2) {
+        let b = &mut self.player.body;
+        (b.x, b.y) = (foot.x - b.w * 0.5, foot.y - b.h);
     }
     /// 방에 막 내렸을 때 부른다. 누르던 방향의 문이 가까운 쪽이면 떼기 전까지 닫아 둔다.
     /// 그러지 않으면 0.5초 만에 왔던 길로 되돌아간다.
@@ -287,6 +402,14 @@ impl World {
         self.player.hp = 6;
         self.enter(self.route.checkpoint, REST);
         self.route.notice = 90;
+        let bell = self.route.bell.map(usize::from);
+        if let Some(b) = bell.and_then(|i| self.line.bells.get_mut(i)) {
+            b.rung = true;
+            self.route.at_bell = true;
+            let foot = b.at + vec2(0., TILE * 0.5);
+            self.stand(foot);
+            self.line.start(&self.player);
+        }
     }
     /// 종탑. 지금의 나와 잔상 누구의 검이든 종을 울린다.
     pub fn toll(&mut self, t: Tuning) {
@@ -344,6 +467,26 @@ impl World {
             runs_to_gate(p, self.weapon, gate_shuts(n) - 1)
         })
     }
+    /// 도시의 종. 닿으면 울리고, 체력이 차고, 쓰러졌을 때 다시 서는 자리가 된다.
+    fn refuge(&mut self) {
+        let near = self.line.bell_near(self.player.body);
+        let r = &mut self.route;
+        let came = !std::mem::replace(&mut r.at_bell, near.is_some());
+        let Some(i) = near else {
+            return;
+        };
+        r.rang |= 1 << i;
+        let fresh = r.bell != Some(i as u8);
+        if fresh || came && self.player.hp < 6 {
+            r.bell = Some(i as u8);
+            r.checkpoint = r.room;
+            r.notice = 90;
+            self.player.hp = 6;
+            // 울렸던 종도 쉬게 해 줄 때는 다시 울린다.
+            self.line.bells[i].rung = false;
+        }
+        self.line.toll(i);
+    }
     pub fn surface(&mut self, t: Tuning, before: f32) {
         let r = &mut self.route;
         let p = &mut self.player;
@@ -394,8 +537,12 @@ impl World {
         }
     }
     pub fn travel(&mut self, a: Actions, steer: f32) {
+        if self.route.room.open() {
+            self.refuge();
+        }
         let p = &self.player;
         let x = p.body.mid();
+        let raised = p.grounded && p.look() < 0.;
         let r = &mut self.route;
         if !self.enemies.is_empty()
             && self.enemies.iter().all(|e| e.hp == 0)
@@ -419,6 +566,9 @@ impl World {
         if steer * r.held <= 0. {
             r.held = 0.;
         }
+        // 오래 올려다본 때에만 들어간다. 위로 겨누려고 잠깐 민 스틱은 문을 열지 않는다.
+        r.risen &= a.vertical < 0;
+        let up = raised && !r.risen;
         let left = x <= 22. && a.axis < 0. && r.held == 0.;
         let right = x >= 938. && a.axis > 0. && r.held == 0.;
         let from = r.room;
@@ -441,6 +591,7 @@ impl World {
                 Side::Left => left,
                 Side::Right => right,
                 Side::Upper => upper,
+                Side::Gate(g) => up && (x - g).abs() < STEP,
             };
             at && r.meets(e.need)
         });
@@ -569,7 +720,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(seen.len(), 6, "{seen:?}");
+        assert_eq!(seen.len(), 7, "{seen:?}");
     }
     /// 왼쪽을 누른 채 방에 내리면 곁의 왼쪽 문은 한 번 뗄 때까지 열리지 않는다.
     #[test]

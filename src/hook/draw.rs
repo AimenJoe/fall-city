@@ -327,6 +327,7 @@ mod bits;
 mod cel;
 pub(crate) use cel::Imprint;
 mod cable;
+mod city;
 mod cloth;
 mod crab;
 mod dial;
@@ -341,6 +342,8 @@ use bits::{Bit, Bits, Kind as Spray, Look};
 use cel::Cel;
 
 pub struct Show {
+    /// 화살표가 가리킬 새 종.
+    pub goal: Option<Vec2>,
     clamp: Texture2D,
     cel: Cel,
     impact: Option<Star>,
@@ -576,6 +579,7 @@ impl Show {
             t.set_filter(FilterMode::Linear);
         }
         Self {
+            goal: None,
             cel: Cel::load(),
             clamp: Texture2D::from_file_with_format(
                 include_bytes!("../../assets/hook/clamp.png"),

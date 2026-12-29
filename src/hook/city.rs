@@ -24,6 +24,38 @@ impl Stage {
         }
         s
     }
+    /// 문 없이 이어진 도시. 들어설 때 한 번 다 읽고, 안에서는 다시 읽지 않는다.
+    /// 금 간 기둥은 무너지는 규칙이 들어올 때까지 성한 돌로 선다.
+    pub fn city() -> Self {
+        let mut s = Self::with(&include_str!("open.txt").replace('x', "#"));
+        s.foes.clear();
+        s
+    }
+    /// 발치에 가까이 온 종.
+    pub fn bell_near(&self, body: crate::collision::Aabb) -> Option<usize> {
+        let mid = vec2(body.mid(), body.y + body.h * 0.5);
+        self.bells
+            .iter()
+            .position(|b| (b.at - mid).abs().cmplt(vec2(46., 50.)).all())
+    }
+    /// 지도에 적힌 자리의 적. 게와 뛰는 것을 번갈아 세운다.
+    pub fn dwellers(&self) -> Vec<Enemy> {
+        let kinds = [crate::enemy::Kind::Patrol, crate::enemy::Kind::Leaper];
+        let foot = self.map.crabs.iter().chain(&self.map.guards);
+        foot.enumerate()
+            .map(|(i, &p)| Enemy::at(kinds[i % 2], p))
+            .collect()
+    }
+    /// 방금 놓인 자리에서 그림이 끌려오지 않게 한다.
+    pub fn start(&mut self, p: &Player) {
+        self.hero.at = vec2(p.body.mid() - BODY.x / 2., p.body.bottom() - BODY.y);
+        self.hero.was = self.hero.at;
+    }
+    pub fn toll(&mut self, i: usize) {
+        if !std::mem::replace(&mut self.bells[i].rung, true) {
+            self.events.push(Event::Bell(self.bells[i].at));
+        }
+    }
     /// 바닥 없는 하늘. 첫 화면에 매달린 몸이 허공에 그림자를 드리우지 않는다.
     pub fn sky() -> Self {
         let mut s = Self::street();
@@ -44,7 +76,7 @@ impl Stage {
         h.hurt = p.hurt;
         h.holding = None;
         self.ledge = route.ledge();
-        for y in 0..12 {
+        for y in 0..if route.room.open() { 0 } else { 12 } {
             self.map.set(
                 Cell(17, y),
                 if route.room == crate::route::Room::F && !route.gate && route.chime == 0 {
@@ -56,6 +88,7 @@ impl Stage {
                 },
             );
         }
+        let ground = route.ground(&self.map);
         self.foes.truncate(enemies.len());
         for (i, e) in enemies.iter().enumerate() {
             let foot = vec2(e.body.mid(), e.body.bottom());
@@ -69,7 +102,7 @@ impl Stage {
             f.at = foot - f.size() * vec2(0.5, 1.);
             f.face = e.face;
             f.v = vec2(e.vx, e.vy);
-            f.ground = e.body.bottom() >= 480.;
+            f.ground = ground.stands(&e.body);
             f.age = e.age.into();
             f.mood = if e.hp == 0
                 || matches!(
@@ -266,14 +299,17 @@ impl World {
             self.freeze = self.freeze.max(std::mem::take(&mut s.freeze));
         }
         p.tethered = s.hanging();
+        let ground = self.route.ground(&s.map);
         for (i, e) in self.enemies.iter_mut().enumerate() {
             let f = &s.foes[i];
             if matches!(s.rope, Rope::Yank { foe, .. } if foe == i) {
                 if e.motion != Motion::Pulled {
                     e.send(Motion::Pulled, 0., 0.);
                 }
-                e.body.x = (f.mid().x - e.body.w / 2.).clamp(0., 960. - e.body.w);
-                e.body.y = (f.at.y + f.size().y).min(480.) - e.body.h;
+                let (left, right) = ground.span();
+                e.body.x = (f.mid().x - e.body.w / 2.).clamp(left, right - e.body.w);
+                e.body.y = f.at.y + f.size().y - e.body.h;
+                ground.settle(&mut e.body, &p.body);
             } else if e.motion == Motion::Pulled {
                 if s.hero.holding == Some(i) {
                     e.send(Motion::Held, 0., 0.);

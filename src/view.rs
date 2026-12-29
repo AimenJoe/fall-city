@@ -5,9 +5,9 @@ use crate::{
     combat,
     enemy::{Enemy, Kind},
     hook::Show,
-    interface::Panel,
+    interface::{Page, Panel},
     painted,
-    route::{Room, PAD},
+    route::{Room, PAD, TO_CITY, TO_HALL},
     tuning::Tuning,
     world::World,
 };
@@ -39,8 +39,14 @@ pub fn frame(f: Frame) {
     screen.zoom.y *= -1.;
     set_camera(&screen);
     let mut mark = None;
-    panel.background(world, show, alpha, vh);
-    if !panel.at_title() {
+    let town = !panel.at_title() && world.route.room.open();
+    if town {
+        let seen = city(&f, vec2(width, vh));
+        mark = under_thumb(&f, seen).then_some(seen);
+    } else {
+        panel.background(world, show, alpha, vh);
+    }
+    if !panel.at_title() && !town {
         let body = world.seen_body(alpha);
         let mut camera = Camera2D::from_display_rect(view);
         camera.zoom.y *= -1.;
@@ -68,60 +74,10 @@ pub fn frame(f: Frame) {
             place(world, t, alpha);
         }
         show.cable(&world.line, alpha);
-        foes(world, show, alpha);
-        for p in &world.projectiles {
-            let body = Aabb {
-                x: p.body.x - p.vx * (1. - alpha),
-                ..p.body
-            };
-            rect(body, if p.reflected { SKYBLUE } else { ORANGE });
-            border(body, YELLOW);
-        }
-        if let Some(old) = world.echo.seen_anchor(alpha) {
-            if (old.body.x - body.x).abs() > 8. || (old.body.y - body.y).abs() > 10. {
-                show.ghost(old, false);
-            }
-        }
-        if let Some(ghost) = world.echo.seen_ghost(alpha) {
-            show.ghost(ghost, true);
-        }
-        if world.fight.timer > 30 {
-            let fight = &world.fight;
-            let col = if matches!(fight.last, combat::Move::Parry | combat::Move::Reflect) {
-                SKYBLUE
-            } else {
-                GOLD
-            };
-            draw_circle_lines(
-                fight.x,
-                fight.y,
-                20. + (43 - fight.timer) as f32 * 2.,
-                3.,
-                col,
-            );
-        }
-        show.dusk(Rect::new(left, -540., width, 1620.));
         let size = vec2(width, vh);
-        if let Some(back) = world.echo.rewind() {
-            let wash = 0.2 * (back.progress() * std::f32::consts::PI).sin();
-            draw_rectangle(left, -540., width, 1620., Color::new(0.2, 0.1, 0.42, wash));
-            show.rewind(&world.line, back);
-        } else {
-            let seen = (camera.target - size * 0.5, size);
-            show.actor(&world.line, alpha, seen);
-            // 겨눈 자리가 터치 버튼 밑에 들면, 버튼을 그린 뒤 그 위에 다시 그린다.
-            let at = world.line.aim().at;
-            if panel
-                .covers(camera.world_to_screen(at) * width / screen_width().max(1.) + view.point())
-            {
-                mark = Some((camera.target, seen));
-            }
-        }
-        show.shade(&world.echo.shade, alpha);
-        if world.echo.guard > 0 {
-            let left = f32::from(world.echo.guard) / f32::from(crate::tuning::RETURN_GUARD);
-            show.guard(body, left);
-        }
+        let seen = (camera.target - size * 0.5, size);
+        people(world, show, alpha, seen);
+        mark = under_thumb(&f, seen).then_some(seen);
         camera.target.y += offset;
         set_camera(&camera);
         if flash > 0. {
@@ -134,9 +90,8 @@ pub fn frame(f: Frame) {
     }
     set_camera(&screen);
     panel.draw(world);
-    if let Some((target, seen)) = mark {
-        screen.target = target;
-        set_camera(&screen);
+    if let Some(seen) = mark {
+        look_at(seen);
         show.sight(&world.line, alpha, seen);
     }
 }
@@ -177,6 +132,186 @@ fn strike(r: Aabb) {
     for (out, wide, c) in [(2., 9., INK), (0., 5., LIT)] {
         let (w, h) = (r.w + out * 2., r.h + out * 2.);
         draw_rectangle_lines(r.x - out, r.y - out, w, h, wide * 2., c);
+    }
+}
+/// 세계의 `at`부터 `size`만큼을 화면에 채운다.
+fn look_at((at, size): (Vec2, Vec2)) {
+    let mut camera = Camera2D::from_display_rect(Rect::new(at.x, at.y, size.x, size.y));
+    camera.zoom.y *= -1.;
+    set_camera(&camera);
+}
+/// 겨눈 자리가 터치 버튼 밑에 드는가. 그러면 버튼을 그린 뒤 그 위에 다시 그린다.
+fn under_thumb(f: &Frame, seen: (Vec2, Vec2)) -> bool {
+    f.world.echo.rewind().is_none() && f.panel.covers(on_panel(f, seen, f.world.line.aim().at))
+}
+/// 세계의 `p`가 메뉴와 버튼을 그리는 화면(너비 `width`, 높이 540)의 어디인가. 태블릿은 위아래가 더 보인다.
+fn on_panel(f: &Frame, (left, size): (Vec2, Vec2), p: Vec2) -> Vec2 {
+    let k = size.x / f.panel.width;
+    (p - left) / k - vec2(0., (size.y / k - 540.) * 0.5)
+}
+/// 이어진 도시. 카메라가 지도 안에서 주인공을 따라간다.
+/// 보이는 자리를 돌려준다.
+fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
+    let (world, show) = (f.world, f.show);
+    let (mut left, size) = show.view(&world.line, screen, f.alpha);
+    left.y += f.look * 52.;
+    look_at((Vec2::ZERO, size));
+    show.far(&world.line, &f.panel.sky, (left, size));
+    look_at((left, size));
+    show.land(&world.line, (left, size), f.alpha);
+    let home = world.line.map.start;
+    // 회랑보다 낮게 걸어 들어서자마자 표지가 보이게 한다.
+    door(vec2(TO_HALL, home.y), 178., Sign::Up, SKYBLUE);
+    people(world, show, f.alpha, (left, size));
+    if f.panel.page == Page::Play && !f.panel.hide_tips {
+        pointer(f, (left, size));
+    }
+    if f.flash > 0. {
+        let shade = Color::new(1., 1., 1., f.flash * 0.8);
+        draw_rectangle(left.x, left.y, size.x, size.y, shade);
+    }
+    (left, size)
+}
+/// 화면 밖의 가장 가까운 새 종을 가장자리에서 가리킨다. 종이 보이면 사라진다.
+fn pointer(f: &Frame, seen: (Vec2, Vec2)) {
+    let Some(bell) = f.show.goal else {
+        return;
+    };
+    let screen = vec2(f.panel.width, 540.);
+    let body = f.world.seen_body(f.alpha);
+    let me = on_panel(f, seen, vec2(body.mid(), body.y));
+    let to = on_panel(f, seen, bell);
+    // 화면 한 점의 크기와, 화면의 왼쪽 위가 놓인 세계의 자리.
+    let k = seen.1.x / screen.x;
+    let left = bell - to * k;
+    // 화살표는 터치 버튼이 시작하는 곳 앞에 선다.
+    let wall = if f.panel.touch {
+        f.panel.wall()
+    } else {
+        screen.x
+    };
+    let half = screen * 0.5;
+    let shown = (to - half).abs().cmplt(half - vec2(24., 30.)).all();
+    // 위의 안내 글 바로 밑. 거점 알림이 뜬 동안에는 그 밑으로 내린다.
+    let top = if f.world.route.notice > 0 { 140. } else { 112. };
+    let p = edge(me, to, screen, wall, top);
+    // 버튼에 가린 종은 안 보이는 것으로 치되, 화살표 바로 곁이면 겹치므로 거둔다.
+    if shown && (!f.panel.covers(to) || (to - p).length() < 190.) {
+        return;
+    }
+    let d = (to - me).normalize_or_zero();
+    let side = d.perp();
+    let at = |q: Vec2| left + q * k;
+    let beat = (f.world.ticks as f32 * 0.09).sin() * 3.;
+    let tip = p + d * (34. + beat);
+    for (grow, c) in [(5., NIGHT), (0., GOLD)] {
+        let (a, b, c0) = (
+            tip + d * grow,
+            p + d * (17. + beat - grow * 0.4) + side * (13. + grow),
+            p + d * (17. + beat - grow * 0.4) - side * (13. + grow),
+        );
+        draw_triangle(at(a), at(b), at(c0), c);
+    }
+    let c = at(p);
+    draw_circle(c.x, c.y, 21. * k, NIGHT);
+    draw_circle_lines(c.x, c.y, 19. * k, 2.2 * k, GOLD);
+    // 속이 빈 종. 어깨가 둥글고 입이 벌어졌다.
+    let bell = [
+        (-10., 6.),
+        (-7., 1.),
+        (-6., -5.),
+        (0., -10.),
+        (6., -5.),
+        (7., 1.),
+        (10., 6.),
+        (-10., 6.),
+    ];
+    for l in bell.windows(2) {
+        let [a, b] = [l[0], l[1]].map(|q| at(p + vec2(q.0, q.1)));
+        draw_line(a.x, a.y, b.x, b.y, 2.4 * k, GOLD);
+    }
+    let tongue = at(p + vec2(0., 9.));
+    draw_circle(tongue.x, tongue.y, 2.8 * k, GOLD);
+}
+/// `me`에서 `to`로 그은 선이 화면 안쪽 테두리와 만나는 곳. 위의 글과 터치 버튼은 비켜 간다.
+fn edge(me: Vec2, to: Vec2, screen: Vec2, wall: f32, top: f32) -> Vec2 {
+    let (low, high) = (
+        vec2(48., top),
+        vec2(wall.min(screen.x) - 48., screen.y - 48.),
+    );
+    let me = me.clamp(low, high);
+    let d = to - me;
+    let span = |a: f32, d: f32, lo: f32, hi: f32| {
+        if d > 0. {
+            (hi - a) / d
+        } else if d < 0. {
+            (lo - a) / d
+        } else {
+            f32::INFINITY
+        }
+    };
+    let t = span(me.x, d.x, low.x, high.x).min(span(me.y, d.y, low.y, high.y));
+    let mut p = me + d * t.min(1.);
+    // 왼쪽 아래의 조이스틱도 비킨다.
+    if wall < screen.x && p.x < 250. && p.y > 310. {
+        if d.y.abs() > d.x.abs() {
+            p.x = 250.;
+        } else {
+            p.y = 310.;
+        }
+    }
+    p
+}
+/// 적과 탄, 그림자, 그리고 주인공. `view`는 보이는 자리의 왼쪽 위와 크기.
+fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
+    let body = world.seen_body(alpha);
+    foes(world, show, alpha);
+    for p in &world.projectiles {
+        let body = Aabb {
+            x: p.body.x - p.vx * (1. - alpha),
+            ..p.body
+        };
+        rect(body, if p.reflected { SKYBLUE } else { ORANGE });
+        border(body, YELLOW);
+    }
+    if let Some(old) = world.echo.seen_anchor(alpha) {
+        if (old.body.x - body.x).abs() > 8. || (old.body.y - body.y).abs() > 10. {
+            show.ghost(old, false);
+        }
+    }
+    if let Some(ghost) = world.echo.seen_ghost(alpha) {
+        show.ghost(ghost, true);
+    }
+    if world.fight.timer > 30 {
+        let fight = &world.fight;
+        let col = if matches!(fight.last, combat::Move::Parry | combat::Move::Reflect) {
+            SKYBLUE
+        } else {
+            GOLD
+        };
+        draw_circle_lines(
+            fight.x,
+            fight.y,
+            20. + (43 - fight.timer) as f32 * 2.,
+            3.,
+            col,
+        );
+    }
+    let (at, size) = view;
+    show.dusk(Rect::new(at.x, at.y - 60., size.x, size.y + 120.));
+    if let Some(back) = world.echo.rewind() {
+        let wash = 0.2 * (back.progress() * std::f32::consts::PI).sin();
+        let shade = Color::new(0.2, 0.1, 0.42, wash);
+        // 흔들리는 화면의 가장자리까지 덮는다.
+        draw_rectangle(at.x, at.y - 60., size.x, size.y + 120., shade);
+        show.rewind(&world.line, back);
+    } else {
+        show.actor(&world.line, alpha, view);
+    }
+    show.shade(&world.echo.shade, alpha);
+    if world.echo.guard > 0 {
+        let left = f32::from(world.echo.guard) / f32::from(crate::tuning::RETURN_GUARD);
+        show.guard(body, left);
     }
 }
 fn foes(world: &World, show: &Show, alpha: f32) {
@@ -335,6 +470,55 @@ fn text(s: &str, x: f32, y: f32, size: f32, c: Color) {
         },
     );
 }
+/// 회랑의 문 위에 표지를 거는 높이. 터치 버튼이 커도 그 위로 보인다.
+const SIGN: f32 = 285.;
+const NIGHT: Color = color_u8!(8, 15, 24, 255);
+/// 문 위의 표지.
+#[derive(Clone, Copy, PartialEq)]
+enum Sign {
+    Left,
+    Right,
+    /// 위를 누르고 있으면 들어가는 문.
+    Up,
+    Locked,
+    Lamp(bool),
+}
+/// 발치 가운데가 `foot`인 문. 표지는 바닥에서 `high`만큼 위에 건다.
+fn door(foot: Vec2, high: f32, sign: Sign, color: Color) {
+    let (cx, floor) = (foot.x, foot.y);
+    let (x, top) = (cx - 32.5, floor - 98.);
+    art::portal(foot, color);
+    // Keep wayfinding above the mobile controls, even with large buttons.
+    let y = floor - high;
+    let hung = floor - 130.;
+    draw_line(cx, y + 23., cx, hung, 2., color_u8!(35, 46, 58, 255));
+    draw_poly(cx, y, 4, 24., 0., color);
+    draw_poly(cx, y, 4, 21., 0., color_u8!(8, 15, 24, 255));
+    match sign {
+        Sign::Locked => {
+            draw_circle_lines(cx, y - 3., 5., 3., color);
+            draw_rectangle(cx - 7., y - 2., 14., 9., color);
+            for i in 0..4 {
+                let bar = x + 10. + 14. * i as f32;
+                draw_line(bar, top + 1., bar, floor, 3., GRAY);
+            }
+        }
+        Sign::Lamp(lit) => {
+            draw_poly(cx, y, 4, 9., 0., if lit { GOLD } else { PINK });
+        }
+        Sign::Up => {
+            for k in [-1., 1.] {
+                draw_line(cx, y - 5., cx + k * 9., y + 4., 3., color);
+            }
+        }
+        Sign::Left | Sign::Right => {
+            let d = if sign == Sign::Right { 1. } else { -1. };
+            for k in [-1., 1.] {
+                draw_line(cx + 5. * d, y, cx - 4. * d, y + k * 9., 3., color);
+            }
+        }
+    }
+}
 fn place(w: &World, t: Tuning, alpha: f32) {
     use Room::*;
     let r = &w.route;
@@ -377,35 +561,16 @@ fn place(w: &World, t: Tuning, alpha: f32) {
         if label.is_empty() {
             continue;
         }
-        art::portal(x, color);
-        // Keep wayfinding above the mobile controls, even with large buttons.
-        let cx = x + 32.5;
-        draw_line(cx, 218., cx, 350., 2., color_u8!(35, 46, 58, 255));
-        draw_poly(cx, 195., 4, 24., 0., color);
-        draw_poly(cx, 195., 4, 21., 0., color_u8!(8, 15, 24, 255));
-        if label == "LOCKED" {
-            draw_circle_lines(cx, 192., 5., 3., color);
-            draw_rectangle(cx - 7., 193., 14., 9., color);
-        } else if label == "BEACON" {
-            draw_poly(cx, 195., 4, 9., 0., if r.reward { GOLD } else { PINK });
-        } else {
-            let d = if x > 400. { 1. } else { -1. };
-            for k in [-1., 1.] {
-                draw_line(cx + 5. * d, 195., cx - 4. * d, 195. + k * 9., 3., color);
-            }
-        }
-        if label == "LOCKED" {
-            for i in 0..4 {
-                draw_line(
-                    x + 10. + 14. * i as f32,
-                    383.,
-                    x + 10. + 14. * i as f32,
-                    480.,
-                    3.,
-                    GRAY,
-                );
-            }
-        }
+        let sign = match label {
+            "LOCKED" => Sign::Locked,
+            "BEACON" => Sign::Lamp(r.reward),
+            _ if x > 400. => Sign::Right,
+            _ => Sign::Left,
+        };
+        door(vec2(x + 32.5, 480.), SIGN, sign, color);
+    }
+    if r.room == A {
+        door(vec2(TO_CITY, 480.), SIGN, Sign::Up, color);
     }
     if let Some(s) = r.ledge() {
         rect(s, color_u8!(18, 34, 52, 255));

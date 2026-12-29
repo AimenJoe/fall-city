@@ -122,7 +122,7 @@ impl World {
         (0..=n).all(|i| {
             let q = a.lerp(b, i as f32 / n as f32);
             let dot = Aabb::new(q.x - 4., q.y - 4., 8., 8.);
-            !self.route.solids().iter().any(|r| r.overlaps(dot))
+            self.route.ground(&self.line.map).clear(&dot)
         })
     }
     /// 그림자가 쫓을 적. 벤 적이 먼저고, 없으면 가장 가까운 적이다.

@@ -10,6 +10,7 @@ mod echo;
 mod enemy;
 #[cfg(test)]
 mod evade_tests;
+mod ground;
 mod hook;
 mod input;
 #[cfg(feature = "dev")]
@@ -191,6 +192,7 @@ async fn main() {
             panel.guide.observe(&world);
             acc -= 1. / 60.;
         }
+        hook.show.touch = panel.touch;
         let alpha = world.alpha(acc * 60.);
         let t = world.weapon.tune(t);
         if real {
@@ -243,3 +245,7 @@ mod motion_tests;
 
 #[cfg(test)]
 mod golden;
+#[cfg(test)]
+mod open_fight_tests;
+#[cfg(test)]
+mod open_tests;
