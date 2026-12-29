@@ -31,6 +31,7 @@ mod text;
 mod tuning;
 mod view;
 mod way;
+mod words;
 mod world;
 use input::{Begin, Input, Latch};
 use macroquad::prelude::*;

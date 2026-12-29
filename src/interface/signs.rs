@@ -1,7 +1,8 @@
 //! 놀이 중에 화면 위쪽에 뜨는 글의 자리. 엔진을 부르지 않으므로 모든 안내를 시험이 돌며 본다.
 //! 체력, 버튼, 지도 버튼을 비키고, 넘치면 두 줄이 되고, 그래도 넘치면 시간을 두고 다음 장으로 넘긴다.
-use super::{board::Loom, button, corner, letters::Grain, ARRIVED};
+use super::{board::Loom, button, corner, letters::Grain};
 use crate::text::{caption, lane, page_at, Caption, Node, Pad, Pane, Side, Told, Type};
+use crate::words::{fill, Say};
 use macroquad::prelude::{vec2, Rect, Vec2};
 use std::collections::HashMap;
 #[cfg(test)]
@@ -24,11 +25,11 @@ pub(super) struct Cues {
     pub large: bool,
     /// 놀이 중인가. 메뉴에서는 저장 실패만 알린다.
     pub play: bool,
-    pub hint: &'static str,
+    pub hint: Say,
     pub key: Option<usize>,
-    pub skill: &'static str,
+    pub skill: Say,
     /// 방금 닿은 거점의 이름.
-    pub arrived: Option<&'static str>,
+    pub arrived: Option<Say>,
     pub warning: bool,
 }
 #[derive(Default)]
@@ -100,7 +101,7 @@ pub(super) fn compose(c: &Cues, m: &Loom) -> Signs {
             tail,
             ..told(22, vec2(27., 6.04), 2, 0.)
         };
-        let hint = caption(m.ruler, &(m.say)(c.hint), told, &[top]);
+        let hint = caption(m.ruler, &m.say(c.hint), told, &[top]);
         out.cap = cap.map(|p| p.moved(hint.tail.point() - vec2(1., 0.)));
         out.hint = Some(hint);
     }
@@ -114,7 +115,7 @@ pub(super) fn compose(c: &Cues, m: &Loom) -> Signs {
             mid: 191.,
             ..told(18, vec2(8., 1.76), 2, 154.)
         };
-        out.skill = Some(caption(m.ruler, &(m.say)(c.skill), told, &lanes));
+        out.skill = Some(caption(m.ruler, &m.say(c.skill), told, &lanes));
     }
     // 오른쪽 위의 버튼과 터치 버튼.
     let keys = (0..if c.touch { 5 } else { 0 }).map(|i| button(c.width, c.large, i));
@@ -130,14 +131,14 @@ pub(super) fn compose(c: &Cues, m: &Loom) -> Signs {
     };
     let mut low = out.hint.as_ref().map_or(0., foot);
     if let Some(place) = c.arrived.filter(|_| c.play) {
-        let s = format!("{}   ·   {}", (m.say)(place), (m.say)(ARRIVED));
+        let s = m.say(&fill(m.words.arrived, &[&place]));
         let lanes = below((low + 6.).max(80.), [34., 60.]);
         let sign = caption(m.ruler, &s, told(18, vec2(23., 4.76), 2, 0.), &lanes);
         low = foot(&sign);
         out.arrived = Some(sign);
     }
     if c.warning {
-        let s = (m.say)("이 기기에 저장하지 못했습니다");
+        let s = m.say(m.words.save_failed);
         let lanes = if c.play {
             below((low + 8.).max(110.), [40., 67.])
         } else {
@@ -151,7 +152,7 @@ pub(super) fn compose(c: &Cues, m: &Loom) -> Signs {
 /// 가로로 돌려 달라는 화면. 첫 네모가 화면 그림이다.
 pub(super) fn turned(width: f32, m: &Loom) -> Pane<bool> {
     let text = |s: &str, ty, tag| Node::Text {
-        say: (m.say)(s),
+        say: m.say(s),
         ty,
         side: Side::Middle,
         tag,
@@ -166,9 +167,9 @@ pub(super) fn turned(width: f32, m: &Loom) -> Pane<bool> {
             tag: true,
         },
         gap(26.),
-        text("가로로 돌려 주세요", Type::serif(50), true),
+        text(m.words.turn, Type::serif(50), true),
         gap(24.9),
-        text("돌아오면 이어서 플레이합니다", Type::body(31), false),
+        text(m.words.turn_back, Type::body(31), false),
     ];
     let all = Node::Cell {
         least: Vec2::ZERO,
@@ -185,8 +186,8 @@ pub(super) fn turned(width: f32, m: &Loom) -> Pane<bool> {
     let y = 230.5 - pane.size().y * 0.5;
     pane.moved(vec2(0., y))
 }
-/// 지금 읽히고 있는 안내. 한 장짜리는 상황이 바뀌는 대로 바뀐다. 여러 장짜리는 상황이 끝나도
-/// 마지막 장까지 남고, 다른 안내에 밀려나면 다음에 뜰 때 읽던 장부터 보인다.
+/// 지금 읽히고 있는 안내. 상황이 바뀌는 대로 바뀐다. 이미 한 일을 하라는 말이 남으면 안 되므로
+/// 여러 장짜리도 상황과 함께 사라지고, 같은 상황이 오면 읽던 장부터 보인다.
 #[derive(Default)]
 pub(super) struct Reader {
     pub hint: (&'static str, Option<usize>),
@@ -199,10 +200,8 @@ impl Reader {
     pub fn hear(&mut self, now: (&'static str, Option<usize>), many: usize, dt: f32) {
         self.age += dt;
         let unread = many > 1 && self.age < many as f32 * EACH;
-        if now.0 == self.hint.0 || (now.0.is_empty() && unread) {
-            if !now.0.is_empty() {
-                self.hint = now;
-            }
+        if now.0 == self.hint.0 {
+            self.hint = now;
             return;
         }
         if unread {
