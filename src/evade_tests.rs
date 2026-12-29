@@ -411,3 +411,35 @@ fn a_bare_evade_flows_into_a_cut_or_a_jump() {
         }
     }
 }
+/// 문지기의 예고를 보고 물러난 손은, 언제 베어도 아직 안 끝난 공격 속으로 파고들지 않는다.
+/// 헛친 뒤에는 파고들어 벤다.
+#[test]
+fn a_riposte_waits_out_the_gatekeeper() {
+    for pattern in [Pattern::Slam, Pattern::Double] {
+        let mut cut = 0;
+        for gap in [60., 90., 120.] {
+            for react in [14, 20, 27] {
+                for wait in 2..=40 {
+                    let mut w = duel(Kind::Boss, pattern, gap, 480.);
+                    let hp = w.enemies[0].hp;
+                    for n in 0..90 {
+                        step(
+                            &mut w,
+                            Actions {
+                                dodge: n == react,
+                                attack: n == react + wait,
+                                ..Default::default()
+                            },
+                        );
+                        if w.enemies[0].phase == Phase::Recover && w.player.attack_age.is_none() {
+                            break;
+                        }
+                    }
+                    assert_eq!(w.player.hp, 6, "{pattern:?} {gap} {react} {wait}");
+                    cut += u32::from(w.enemies[0].hp < hp);
+                }
+            }
+        }
+        assert!(cut > 40, "{pattern:?} {cut}");
+    }
+}

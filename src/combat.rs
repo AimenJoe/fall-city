@@ -372,6 +372,14 @@ impl World {
             .filter(stops)
             .map(|e| (side(e) - (e.body.w + p.body.w) * 0.5 - 12.).max(0.))
             .fold(f32::INFINITY, f32::min);
+        // 덩치 큰 적의 공격이 아직 남았으면 그 속으로 파고들지 않는다.
+        p.wary = (p.slips() || p.evade == Evade::Lunge && p.dash > 0)
+            && foes().any(|e| {
+                e.kind == Kind::Boss
+                    && level(e)
+                    && side(e) > 0.
+                    && e.striking(p.body, self.route.ground(&self.line.map))
+            });
         // 위에서 덮치는 적은 그 자리에 서서 받는다.
         let falls = |e: &Enemy| {
             let me = p.body;
