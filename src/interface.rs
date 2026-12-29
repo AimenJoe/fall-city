@@ -28,7 +28,7 @@ const PLACES: [(Room, &str); 6] = [
     (Room::E, "전망대"),
 ];
 /// 기술의 이름. 싸울 때, 무기와 기술, 끝난 화면이 같은 말을 쓴다. 순서는 `combat::Move`와 같다.
-const SKILLS: [&str; 10] = [
+const SKILLS: [&str; 11] = [
     "띄우기",
     "공중 추격",
     "아래 베기 도약",
@@ -39,6 +39,7 @@ const SKILLS: [&str; 10] = [
     "연쇄 충돌",
     "벽 충돌",
     "내리꽂기",
+    "잔상 추격",
 ];
 fn place_name(room: Room) -> &'static str {
     PLACES
@@ -746,9 +747,11 @@ impl Panel {
         if w.holding() {
             return Some(("공격으로 던지기  /  아래 + 공격은 찍기", 0));
         }
-        if w.enemies
-            .iter()
-            .any(|e| e.motion == crate::combat::Motion::Air && e.hp > 0)
+        // 되감는 동안에는 그림자가 띄운 적이 아직 멀다.
+        if w.echo.rewind().is_none()
+            && w.enemies
+                .iter()
+                .any(|e| e.motion == crate::combat::Motion::Air && e.hp > 0)
         {
             return Some(("점프로 따라가 공중에서 공격하세요", 1));
         }
@@ -847,6 +850,20 @@ impl Panel {
                     "높은 곳은 위쪽을 누르고 I",
                 ),
                 Some(4),
+            );
+        }
+        // 세 번 맞힌 바로 그때 한 번 알려 준다. 써 보면 더 띄우지 않는다.
+        if w.echo.shade.marks() == crate::shade::MARKS
+            && w.fight.seen & (1 << crate::combat::Move::Shade as u32) == 0
+            && w.echo_hunts()
+        {
+            return (
+                self.device(
+                    "잔상! 적을 추격해 다시 공격합니다",
+                    "RT로 잔상! 적을 추격해 다시 공격합니다",
+                    "L로 잔상! 적을 추격해 다시 공격합니다",
+                ),
+                Some(3),
             );
         }
         if let Some((tip, key)) = Self::tip(w) {
@@ -1043,6 +1060,15 @@ impl Panel {
     fn arrived(w: &World) -> bool {
         w.route.notice > 0 && w.route.room == w.route.checkpoint
     }
+    /// 잔상이 이어 줄 베기의 수. 맞힌 것이 있을 때만 나오고, 채운 것과 빈 것으로 읽힌다.
+    fn marks(w: &World, p: Vec2, gap: f32) {
+        let n = w.echo.shade.marks();
+        for k in 0..if n > 0 { crate::shade::MARKS } else { 0 } {
+            let x = p.x + (k as f32 - 1.) * gap;
+            diamond(x, p.y, 9., INK);
+            diamond(x, p.y, 7., if k < n { WHITE } else { DARKGRAY });
+        }
+    }
     fn hud(&self, w: &World) {
         let width = self.width;
         let x = width * 0.5;
@@ -1116,6 +1142,9 @@ impl Panel {
             ring(v, 37., 2., LILAC);
         }
         if !self.touch {
+            Self::marks(w, v + vec2(0., 50.), 17.);
+        }
+        if !self.touch {
             return;
         }
         let (o, delta) = self
@@ -1163,6 +1192,9 @@ impl Panel {
                     Color::new(0.02, 0.07, 0.12, 0.46)
                 },
             );
+            if act == 3 {
+                Self::marks(w, p + vec2(0., r + 13.), 22.);
+            }
             if show && key == Some(act) {
                 ring(p, r - 2., 2. + pulse * 3., WHITE);
             }

@@ -162,7 +162,9 @@ fn upright(back: &crate::echo::Rewind) -> bool {
 const SCAR: u8 = 12;
 /// 허공을 내려 벨 때 검끝에서 휘어 내려가는 빛의 크기.
 const HOOK: Vec2 = vec2(46., 62.);
+const DUSK: Color = Color::new(0.82, 0.68, 1., 1.);
 /// 땅에서 앞을 베는 세 타의 빛. 그림을 구울 때 잰 검끝의 길을 그대로 따라간다.
+#[derive(Clone, Copy)]
 struct Trail {
     chain: u8,
     face: f32,
@@ -173,6 +175,8 @@ struct Trail {
     rush: bool,
     /// 검끝의 길을 도는 가운데로 당기는 비율. 망치는 머리가 검끝보다 안쪽에 있다.
     reach: f32,
+    /// 그림자의 검이 남기는 빛.
+    dusk: bool,
 }
 impl Trail {
     fn of(s: &Stage) -> Option<Self> {
@@ -206,6 +210,7 @@ impl Trail {
                 (crate::combat::Weapon::Hammer, _) => 0.94,
                 _ => 1.,
             },
+            dusk: false,
         })
     }
     /// 빛이 도는 가운데.
@@ -240,7 +245,11 @@ impl Trail {
             .sum();
         let width: f32 = [8., 14., 18.][usize::from(self.chain) - 1];
         let width = width.min(long * 0.2);
-        let color = if self.rush { HOT } else { PALE };
+        let color = match (self.dusk, self.rush) {
+            (true, _) => DUSK,
+            (_, true) => HOT,
+            _ => PALE,
+        };
         let light = self.light;
         // 한 자리의 바깥 선, 빛, 붉은 꼬리. 두께는 휜 안쪽으로 붙는다.
         let section = |i: usize| {
@@ -1748,6 +1757,31 @@ impl Show {
         let mut body = Imprint::new(s, &self.stance(s, 1.));
         body.scarf = Some(self.cloth.worn());
         body
+    }
+    /// 적을 쫓아가 베는 그림자. 옅은 빛을 등지고 서서 어두운 몸이 또렷하고, 검의 빛은 나와 색이 다르다.
+    pub fn shade(&self, s: &crate::shade::Shade, alpha: f32) {
+        if let Some((from, to)) = s.leap {
+            let c = Color { a: 0.55, ..DUSK };
+            draw_triangle(from, to + vec2(0., -13.), to + vec2(0., 13.), c);
+        }
+        for &(p, was) in &s.ghosts {
+            let p = p.between(was, alpha);
+            let Some(frame) = p.frame else { continue };
+            let mid = vec2(p.body.mid(), p.body.y + p.body.h * 0.5 - 6.);
+            for i in 0..7 {
+                let r = 46. - i as f32 * 5.;
+                draw_circle(mid.x, mid.y, r, Color { a: 0.075, ..DUSK });
+            }
+            let (foot, light) = frame.light();
+            let light = light.map(|l| Trail { dusk: true, ..l });
+            if let Some(l) = light {
+                l.draw(foot, false);
+            }
+            self.cel.print(frame, Color::new(0.5, 0.34, 0.86, 0.96));
+            if let Some(l) = light {
+                l.draw(foot, true);
+            }
+        }
     }
     pub fn ghost(&self, old: crate::echo::Pose, replay: bool) {
         if let Some(frame) = old.frame {
