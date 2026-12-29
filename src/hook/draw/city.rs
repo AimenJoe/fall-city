@@ -87,6 +87,7 @@ impl Show {
         for w in &self.wrecks {
             self.wreck(w, alpha);
         }
+        self.waves(s);
     }
     /// 금이 갔거나 떨어지는, 화면 가까이의 조각.
     fn worked<'a>(
@@ -114,49 +115,73 @@ impl Show {
         let light = |v: f32| (v + (255. - v) * k * 0.55) / 255.;
         (off, Color::new(light(196.), light(206.), light(216.), 1.))
     }
-    /// 땅이 울리기 전 1초, 딛거나 걸린 자리의 둘레가 점점 크게 떨린다.
+    /// 땅이 울리기 전 1초, 딛거나 걸린 자리의 둘레가 점점 크게 떨린다. 이웃한 칸이 엇갈려 들썩여 윗면이 들쭉날쭉해진다.
     pub(super) fn tremor(&self, s: &Stage, c: Cell) -> Vec2 {
         let Some((at, k)) = s.ruin.as_ref().and_then(|r| r.alarm) else {
             return Vec2::ZERO;
         };
-        let near = 1. - (c.mid() - at).length() / 170.;
+        let near = 1. - (c.mid() - at).length() / 190.;
         let t = self.time as f32;
-        vec2((t * 2.3).sin(), (t * 3.1).cos()) * near.max(0.).sqrt() * (1.2 + 3. * k)
+        let odd = if c.0.rem_euclid(2) == 0 { 1. } else { -1. };
+        let hop = (t * 0.9).sin() * odd * (1.5 + 5.5 * k);
+        vec2((t * 2.3).sin() * (0.8 + 1.6 * k), hop) * near.max(0.).sqrt()
     }
-    /// 울리기 전의 잔돌과 먼지. 땅에서는 튀어 오르고, 걸린 자리에서는 떨어진다.
+    /// 울리기 전의 떨림표. 발밑이나 갈고리의 양옆에 휜 줄이 하나, 둘, 셋으로 는다.
+    fn waves(&self, s: &Stage) {
+        let Some((at, k)) = s.ruin.as_ref().and_then(|r| r.alarm) else {
+            return;
+        };
+        let c = at + vec2(0., if s.hanging() { 18. } else { -18. });
+        let shown = 1 + (k * 3.) as i32;
+        for i in 0..shown.min(3) {
+            let r = 34. + 15. * i as f32 + (self.time as f32 * 1.1 + i as f32).sin() * 2.;
+            for side in [-1., 1.] {
+                let p = |j: i32| {
+                    let a = j as f32 * 0.16;
+                    c + vec2(side * a.cos(), a.sin()) * r
+                };
+                for (w, color) in [(8., INK), (4., color_u8!(240, 246, 248, 255))] {
+                    for j in -3..3 {
+                        let (a, b) = (p(j), p(j + 1));
+                        draw_line(a.x, a.y, b.x, b.y, w, color);
+                        draw_circle(b.x, b.y, w * 0.5, color);
+                    }
+                    draw_circle(p(-3).x, p(-3).y, w * 0.5, color);
+                }
+            }
+        }
+    }
+    /// 울리기 전의 잔돌과 먼지. 땅에서는 튀어 오르고, 걸린 자리에서는 떨어진다. 갈수록 많고 크고 높다.
     fn quake(&mut self, s: &Stage) {
         let Some((at, k)) = s.ruin.as_ref().and_then(|r| r.alarm) else {
             return;
         };
-        if !self.time.is_multiple_of(if k < 0.5 { 5 } else { 3 }) {
+        if !self.time.is_multiple_of(if k < 0.4 { 5 } else { 3 }) {
             return;
         }
-        let stone = color_u8!(178, 196, 204, 255);
-        let side = (self.time as f32 * 1.7).sin() * 62.;
-        let up = if s.hanging() { Vec2::Y } else { -Vec2::Y };
-        let from = at + vec2(side * if s.hanging() { 0.4 } else { 1. }, 0.);
-        self.jet(
-            from,
-            up,
-            0.4,
-            1,
-            3.5 + 3. * k,
-            6. + 4. * k,
-            stone,
-            Look::Chunk,
-            30.,
-        );
-        self.jet(
-            from,
-            up,
-            0.9,
-            1,
-            1.4 + k,
-            13. + 6. * k,
-            stone,
-            Look::Dust,
-            26.,
-        );
+        let (pale, dust) = (color_u8!(222, 234, 238, 255), color_u8!(178, 196, 204, 255));
+        let (up, wide) = if s.hanging() {
+            (Vec2::Y, 34.)
+        } else {
+            (-Vec2::Y, 78.)
+        };
+        for i in 0..1 + (k * 2.5) as i32 {
+            let side = (self.time as f32 * 1.7 + i as f32 * 2.4).sin() * wide;
+            let from = at + vec2(side, 0.);
+            let (fast, big) = (4.5 + 5. * k, 7. + 6. * k);
+            self.jet(from, up, 0.35, 1, fast, big, pale, Look::Chunk, 30.);
+            self.jet(
+                from,
+                up,
+                0.9,
+                1,
+                1.4 + k,
+                13. + 7. * k,
+                dust,
+                Look::Dust,
+                26.,
+            );
+        }
     }
     /// 떨어지기 직전의 돌 밑으로 먼지가 샌다.
     pub fn crumbs(&mut self, s: &Stage) {
