@@ -179,7 +179,7 @@ impl Player {
         } else {
             self.dodge_buffer.saturating_sub(1)
         };
-        if self.link && (a.jump || !self.grounded && a.attack) {
+        if self.link && (a.jump || !self.grounded && self.attack_buffer > 0) {
             self.attack_age = None;
             self.link = false;
         }
@@ -192,7 +192,8 @@ impl Player {
                 || (link
                     && next >= live_end + 2
                     && self.attack_buffer > 0
-                    && self.buffered_aim == 0)
+                    // 앞으로 이어 베거나, 위로 띄우며 이어 간다.
+                    && self.buffered_aim <= 0)
             {
                 self.attack_age = None;
                 self.grace = if link { 6 } else { 0 };
