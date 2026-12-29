@@ -244,4 +244,6 @@ mod motion_tests;
 #[cfg(test)]
 mod golden;
 #[cfg(test)]
+mod open_fight_tests;
+#[cfg(test)]
 mod open_tests;
