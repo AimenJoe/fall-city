@@ -326,6 +326,7 @@ pub(crate) mod air;
 mod bits;
 mod cel;
 pub(crate) use cel::Imprint;
+mod blaze;
 mod cable;
 mod cloth;
 mod crab;
@@ -344,6 +345,8 @@ pub struct Show {
     clamp: Texture2D,
     cel: Cel,
     impact: Option<Star>,
+    /// 줄을 탄 공격이 남긴 빛.
+    blaze: Option<blaze::Blaze>,
     travel: f32,
     legs: SwingLegs,
     footing: cel::Footing,
@@ -580,6 +583,7 @@ impl Show {
                 Some(ImageFormat::Png),
             ),
             impact: None,
+            blaze: None,
             travel: 0.,
             legs: SwingLegs::default(),
             footing: cel::Footing::default(),
@@ -717,6 +721,7 @@ impl Show {
         self.soar = None;
         self.bits.clear();
         self.impact = None;
+        self.blaze = None;
         self.lens = lens::Lens::new(s.hero.at);
         self.cheer = 0;
         self.guards.clear();
@@ -871,6 +876,7 @@ impl Show {
                 self.ring(p, if hard { 74. } else { 38. }, PALE, 12.);
                 self.push(p, if hard { 9. } else { 5. });
             }
+            Event::Feat(p, trick, clean) => self.trick(p, trick, clean),
             Event::Clang(p) => {
                 // 검과 갑옷이 부딪힌 자리에서 위로 솟는다. 얼굴 앞을 지나지 않는다.
                 let side = (p.x - self.mid.x).signum();
@@ -1014,6 +1020,7 @@ impl Show {
         self.impact = self
             .impact
             .and_then(|i| (i.n > 1).then_some(Star { n: i.n - 1, ..i }));
+        blaze::Blaze::step(&mut self.blaze, s);
         self.cheer = self.cheer.saturating_sub(1);
         self.squash *= 0.82;
         self.ready = (self.ready + 1).min(READY);
@@ -1932,6 +1939,9 @@ impl Show {
             }
         }
         self.bits.draw(&s.map, alpha);
+        if let Some(b) = &self.blaze {
+            b.over();
+        }
         if let Some(scar) = self.scar {
             Self::scar(scar, alpha);
         }
@@ -2752,6 +2762,9 @@ impl Show {
             self.shadow(s, foot, h.ground, 25.);
         }
         self.slash(s, at + BODY * 0.5, foot, alpha);
+        if let Some(b) = &self.blaze {
+            b.under();
+        }
         let pose = self.stance(s, alpha);
         if h.down > 0 {
             // 큰 적 앞에 누워도 몸이 갈려 보이게 등 뒤가 은은히 밝다.
@@ -2987,6 +3000,10 @@ impl Show {
             (foot, foot, 0., fade(WHITE, (h.down as f32 / FADE).min(1.)))
         });
         let hold = cel::hold(s, &self.footing);
+        let (pivot, swing) = match cel::trick_cell(s) {
+            Some(_) => (foot + cel::CORE, cel::trick_turn(s)),
+            None => (pivot, swing),
+        };
         cel::Pose {
             index,
             legs: self.legs.frame,
@@ -3002,7 +3019,10 @@ impl Show {
                 }))
                 .or(cel::on_toes(&self.footing)),
             stride,
-            face: fall.map_or(h.face, |f| f.face),
+            face: match h.feat {
+                Some(f) if f.dir.x.abs() > 0.2 => f.dir.x.signum(),
+                _ => fall.map_or(h.face, |f| f.face),
+            },
             own,
             rewind: h.swing.and_then(|t| cel::rewind(h.chain, t, self.linked)),
             foot,
@@ -3036,7 +3056,9 @@ impl Show {
                 .draw(foot, false),
             }
         }
-        let Some(age) = h.swing else { return };
+        let Some(age) = h.swing.filter(|_| h.feat.is_none()) else {
+            return;
+        };
         // 내려앉으며 마저 도는 동안에는 공중에서 남긴 빛만 잦아든다.
         if age < h.windup() || h.rolls() {
             return;
@@ -3053,7 +3075,10 @@ impl Show {
     }
     /// 가로 베기의 빛에서 몸 앞을 지나는 쪽. 몸을 그린 다음에 얹는다.
     fn near(&self, s: &Stage, foot: Vec2) {
-        if let Some(light) = Trail::of(s).filter(Trail::wraps) {
+        let Some(light) = Trail::of(s).filter(|_| s.hero.feat.is_none()) else {
+            return;
+        };
+        if light.wraps() {
             light.draw(foot, true);
         }
     }

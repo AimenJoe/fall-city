@@ -21,6 +21,7 @@ mod sfx;
 mod shade;
 #[cfg(target_arch = "wasm32")]
 mod telemetry;
+mod tow;
 mod tuning;
 mod view;
 mod world;

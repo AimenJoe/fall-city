@@ -40,6 +40,7 @@ pub struct World {
     pub weapon: crate::combat::Weapon,
     pub fight: crate::combat::Fight,
     pub training: bool,
+    pub tow: crate::tow::Tow,
 }
 impl World {
     pub fn new(scene: Scene) -> Self {
@@ -69,6 +70,7 @@ impl World {
             weapon: Default::default(),
             fight: Default::default(),
             training: scene == Scene::Training,
+            tow: Default::default(),
         }
     }
     /// 쓰러지는 한 틱. 다 쓰러졌으면 거짓. 규칙의 몸은 맞은 자리에 멈추고, 날아가 눕는 몸은 그림이 움직인다.
@@ -186,11 +188,14 @@ impl World {
         // 겨누는 동안 몸은 스틱을 따르지 않지만, 문은 손을 떼었는지를 알아야 한다.
         let steer = a.axis;
         let stood = self.player.grounded;
+        self.brace(&mut a, t);
         self.tether(&mut a);
+        self.meet(t);
         self.grip(&mut a);
         self.chase(&mut a, t);
         let before = self.player.body.bottom();
         self.player.tick(a, t, self.route.solids());
+        self.emerge();
         self.turn_to_foe(t);
         if self.route.active() {
             self.surface(t, before);
@@ -202,6 +207,7 @@ impl World {
         self.toll(t);
         self.resolve_combat(t);
         self.line.ticks = self.ticks;
+        self.line.hero.feat = self.tow.feat;
         self.line
             .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
         self.line.rest(stood);

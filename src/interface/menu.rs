@@ -1380,6 +1380,8 @@ mod tests {
             Move::Wall => "벽 충돌",
             Move::Slam => "내리꽂기",
             Move::Shade => "잔상 추격",
+            Move::Return => "맞받아치기",
+            Move::Pierce => "꿰뚫기",
         };
         let all = [
             Move::Launch,
@@ -1393,6 +1395,8 @@ mod tests {
             Move::Wall,
             Move::Slam,
             Move::Shade,
+            Move::Return,
+            Move::Pierce,
         ];
         assert_eq!(all.len(), SKILLS.len());
         for m in all {

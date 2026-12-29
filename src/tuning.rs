@@ -68,6 +68,55 @@ pub const AIR_HITS: u8 = 3;
 pub const AIR_POP: f32 = 4.5;
 /// 떨어지던 나는 적이 다시 날갯짓하기까지.
 pub const FLAP: u8 = 40;
+/// 줄을 탄 공격의 수치. 시간은 틱, 빠르기는 틱마다 가는 거리다.
+pub struct Tow {
+    /// 닿기 전 이만큼 안에 처음 눌렀거나 닿은 뒤 `late` 안에 누르면 딱 맞춘 것이다.
+    pub clean: u8,
+    pub late: u8,
+    /// 되날리는 빠르기와 위로 얹는 만큼.
+    pub send: f32,
+    pub send_clean: f32,
+    pub lift: f32,
+    /// 벽에 건 채 이만큼 안에, 이만큼 비켜서라도 닿을 적을 노린다.
+    pub look: u8,
+    pub swerve: f32,
+    /// 벽에 건 채 스치는 적에게는 이만큼 떨어져서부터 몸을 틀어 파고든다.
+    pub lunge: f32,
+    /// 꿰뚫는 동안 가장 느린 빠르기와, 적의 뒤로 더 나가는 거리.
+    pub pace: f32,
+    pub past: f32,
+    /// 이보다 빠르면 한 대씩 더 들어간다.
+    pub rush: f32,
+    pub fierce: f32,
+    /// 휘두르는 문지기의 앞은 이보다 빨라야 뚫린다.
+    pub through: f32,
+    /// 다 지나간 뒤에도 맞지 않는 틱.
+    pub shield: u8,
+    /// 닿는 순간의 멈춤.
+    pub stop: u8,
+    pub stop_clean: u8,
+    /// 몸짓이 남는 틱.
+    pub show: u8,
+}
+pub const TOW: Tow = Tow {
+    clean: 5,
+    late: 3,
+    send: 16.,
+    send_clean: 20.,
+    lift: 2.5,
+    look: 16,
+    swerve: 26.,
+    lunge: 34.,
+    pace: 13.,
+    past: 30.,
+    rush: 12.,
+    fierce: 17.,
+    through: 17.,
+    shield: 6,
+    stop: 5,
+    stop_clean: 9,
+    show: 18,
+};
 /// 띄우기를 기다렸다가 나가는 점프는 짧게 톡 쳤어도 이만큼 누른 것으로 친다. 보통 점프의 짧은 톡은 그대로 낮다.
 pub const SPRING: u8 = 6;
 

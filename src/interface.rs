@@ -28,7 +28,7 @@ const PLACES: [(Room, &str); 6] = [
     (Room::E, "전망대"),
 ];
 /// 기술의 이름. 싸울 때, 무기와 기술, 끝난 화면이 같은 말을 쓴다. 순서는 `combat::Move`와 같다.
-const SKILLS: [&str; 11] = [
+const SKILLS: [&str; 13] = [
     "띄우기",
     "공중 추격",
     "아래 베기 도약",
@@ -40,6 +40,8 @@ const SKILLS: [&str; 11] = [
     "벽 충돌",
     "내리꽂기",
     "잔상 추격",
+    "맞받아치기",
+    "꿰뚫기",
 ];
 fn place_name(room: Room) -> &'static str {
     PLACES
