@@ -109,7 +109,17 @@ pub fn frame(f: Frame) {
             );
         }
         let size = vec2(width, vh);
-        show.actor(&world.line, alpha, (camera.target - size * 0.5, size));
+        if let Some(back) = world.echo.rewind() {
+            let wash = 0.2 * (back.progress() * std::f32::consts::PI).sin();
+            draw_rectangle(left, -540., width, 1620., Color::new(0.2, 0.1, 0.42, wash));
+            show.rewind(back);
+        } else {
+            show.actor(&world.line, alpha, (camera.target - size * 0.5, size));
+        }
+        if world.echo.guard > 0 {
+            let left = f32::from(world.echo.guard) / f32::from(crate::tuning::RETURN_GUARD);
+            show.guard(world.player.body, left);
+        }
         camera.target.y += offset;
         set_camera(&camera);
         if flash > 0. {

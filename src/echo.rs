@@ -2,7 +2,7 @@
 use crate::{
     collision::Aabb,
     player::Player,
-    tuning::Tuning,
+    tuning::{Tuning, RETURN_GUARD, REWIND},
     world::{Event, World, TERRAIN},
 };
 use macroquad::math::vec2;
@@ -17,8 +17,27 @@ pub struct Pose {
     pub(crate) face: f32,
     grounded: bool,
 }
+/// 되짚어 가는 중인 자취. 오래된 자세가 앞에 있고, 뒤에서 앞으로 간다.
+pub struct Rewind {
+    pub poses: VecDeque<Pose>,
+    pub age: u8,
+}
+impl Rewind {
+    pub fn progress(&self) -> f32 {
+        f32::from(self.age) / f32::from(REWIND)
+    }
+    /// 지금 있는 자취의 번호. 느리게 떠나 빠르게 지나고 느리게 닿는다.
+    pub fn index(&self) -> usize {
+        let k = self.progress();
+        let k = k * k * (3. - 2. * k);
+        ((1. - k) * (self.poses.len() - 1) as f32).round() as usize
+    }
+}
 #[derive(Default)]
 pub struct Echo {
+    rewind: Option<Rewind>,
+    /// 돌아온 뒤 남은 무적 틱. 화면이 고리로 보여 준다.
+    pub guard: u8,
     history: VecDeque<Pose>,
     replay: VecDeque<Pose>,
     pub ghost: Option<Pose>,
@@ -34,6 +53,14 @@ impl Echo {
     }
     pub fn ready(&self) -> bool {
         self.history.len() == DELAY && self.replay.is_empty()
+    }
+    pub fn rewind(&self) -> Option<&Rewind> {
+        self.rewind.as_ref()
+    }
+    /// 되짚어 가는 중이면, 닿을 자세와 거기서부터 이 자리를 마지막으로 베기까지 걸릴 틱.
+    pub fn landing(&self, area: Aabb) -> Option<(Pose, usize)> {
+        let poses = &self.rewind.as_ref()?.poses;
+        Some((*poses.front()?, last_hit(poses, area)?))
     }
     pub fn anchor(&self) -> Option<Pose> {
         self.history.front().copied().filter(|_| self.ready())
@@ -97,16 +124,38 @@ impl World {
         if p.dash > 0 || TERRAIN.iter().any(|r| r.overlaps(old.body)) {
             return;
         }
-        p.resume_pose(&old);
-        self.echo.replay = std::mem::take(&mut self.echo.history);
+        p.cancel();
+        self.echo.rewind = Some(Rewind {
+            poses: std::mem::take(&mut self.echo.history),
+            age: 0,
+        });
         self.echo.uses += 1;
         self.drop_grip();
-        self.events.push(Event::Lift);
+        self.events.push(Event::Rewind);
+    }
+    /// 한 틱 되짚어 간다. 다 닿으면 거짓을 돌려주고, 그 틱부터 다시 움직인다.
+    pub fn rewinding(&mut self) -> bool {
+        let Some(back) = &mut self.echo.rewind else {
+            return false;
+        };
+        back.age += 1;
+        let p = &mut self.player;
+        p.resume_pose(&back.poses[back.index()]);
+        if back.age < REWIND {
+            p.dash_invul = 1;
+            return true;
+        }
+        p.dash_invul = RETURN_GUARD + 1;
+        self.echo.guard = RETURN_GUARD + 1;
+        self.echo.replay = std::mem::take(&mut back.poses);
+        self.echo.rewind = None;
+        false
     }
     pub fn record(&mut self, t: Tuning) {
         let p = &self.player;
         let e = &mut self.echo;
         e.was = [e.anchor(), e.ghost].map(|p| p.map(|p| p.body));
+        e.guard = e.guard.saturating_sub(1);
         if e.history.len() == DELAY {
             e.history.pop_front();
         }
@@ -191,6 +240,9 @@ mod tests {
             w.step(Actions::default(), t);
         }
         assert_eq!(w.echo.uses, 1);
+        while w.echo.rewind().is_some() {
+            w.step(Actions::default(), t);
+        }
         w.player.body.x = 925.;
         w.step(
             Actions {
@@ -205,5 +257,72 @@ mod tests {
         w.player.hp = 0;
         w.step(Actions::default(), t);
         assert_eq!(w.echo.charge(), 0.);
+    }
+    fn walked(scene: Scene) -> World {
+        let mut w = World::new(scene);
+        let right = Actions {
+            axis: 1.,
+            ..Default::default()
+        };
+        w.player.body.x = 60.;
+        for _ in 0..DELAY {
+            w.step(right, Tuning::default());
+        }
+        w
+    }
+    fn press() -> Actions {
+        Actions {
+            echo: true,
+            ..Default::default()
+        }
+    }
+    /// 순간이동하지 않는다. 지나온 자취를 한 방향으로 되짚어 정한 틱에 처음 자리에 닿는다.
+    #[test]
+    fn recall_retraces_the_path_and_lands_on_time() {
+        let mut w = walked(Scene::Footwork);
+        let t = Tuning::default();
+        let home = w.echo.anchor().unwrap().body.x;
+        let mut last = w.player.body.x;
+        let far = last - home;
+        w.step(press(), t);
+        for _ in 1..REWIND {
+            assert!(w.echo.rewind().is_some());
+            assert!(w.player.body.x <= last && last - w.player.body.x < far * 0.12);
+            last = w.player.body.x;
+            w.step(Actions::default(), t);
+        }
+        assert!(w.echo.rewind().is_none());
+        assert_eq!(w.player.body.x, home);
+        assert!(w.echo.ghost.is_some());
+    }
+    /// 되짚는 내내, 그리고 닿은 뒤 정한 틱까지 맞지 않고 그다음에는 맞는다.
+    #[test]
+    fn recall_cannot_be_hit_until_the_guard_ends() {
+        let mut w = walked(Scene::Footwork);
+        let t = Tuning::default();
+        for n in 0..u32::from(REWIND) + u32::from(RETURN_GUARD) - 1 {
+            w.step(if n == 0 { press() } else { Actions::default() }, t);
+            assert!(!w.player.can_be_hit(), "{n}");
+        }
+        w.step(Actions::default(), t);
+        assert!(w.player.can_be_hit() && w.echo.guard == 0);
+    }
+    /// 되짚는 동안 누른 공격은 닿자마자 나간다.
+    #[test]
+    fn attack_pressed_while_rewinding_waits_for_the_landing() {
+        let mut w = walked(Scene::Footwork);
+        let t = Tuning::default();
+        w.step(press(), t);
+        for n in 1..REWIND {
+            assert!(w.player.attack_age.is_none());
+            w.step(
+                Actions {
+                    attack: n == 6,
+                    ..Default::default()
+                },
+                t,
+            );
+        }
+        assert!(w.player.attack_age.is_some());
     }
 }
