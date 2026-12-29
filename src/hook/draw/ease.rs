@@ -2,9 +2,14 @@
 //! 몇 틱에 걸쳐 제자리로 보낸다. 규칙은 읽지도 바꾸지도 않는다.
 use super::cel::{self, Pose};
 use macroquad::prelude::*;
+use std::f32::consts::TAU;
 
 /// 한 틱마다 남는 몫.
 const KEEP: f32 = 0.6;
+/// 재주를 넘다 만 몸이 마저 도는 몫. 세 틱이면 바로 선다.
+const SPIN: f32 = 0.45;
+/// 공중 베기의 갈래.
+const FLIP: u8 = 22;
 
 #[derive(Default)]
 pub(super) struct Ease {
@@ -12,6 +17,8 @@ pub(super) struct Ease {
     off: Vec2,
     /// 윗몸이 제 기울기에서 벗어난 만큼.
     turn: f32,
+    /// 넘다 만 재주를 마저 도는 중인가.
+    spins: bool,
     /// 공중에서 돌아선 뒤 남은 틱.
     flip: u8,
     /// 앞 틱에 그린 몸짓, 보는 쪽, 목, 기울기.
@@ -31,16 +38,25 @@ impl Ease {
             }
             return;
         }
-        let (off, turn) = (self.off * KEEP, self.turn * KEEP);
+        let keep = if self.spins { SPIN } else { KEEP };
+        let (off, turn) = (self.off * KEEP, self.turn * keep);
         (self.off, self.turn) = (off, turn);
         if let Some((kind, face, neck, lean)) = self.last {
             if kind != body.kind {
                 let gap = neck - body.neck;
-                let bend = lean - body.lean;
+                let mut bend = lean - body.lean;
+                self.spins = kind == FLIP && air && bend.abs() >= 1.2;
                 // 재주를 넘는 중에는 이을 기울기가 없다.
                 let near = bend.abs() < 1.2;
                 self.off = gap.clamp_length_max(14.) * 0.7;
-                self.turn = if near {
+                self.turn = if self.spins {
+                    // 돌던 쪽으로 남은 만큼을 돈다. 막 넘기 시작했으면 되돌아온다.
+                    bend = (bend * face).rem_euclid(TAU);
+                    if bend > 2. {
+                        bend -= TAU;
+                    }
+                    bend * face * 0.6
+                } else if near {
                     bend.clamp(-0.5, 0.5) * 0.7
                 } else {
                     0.
@@ -146,6 +162,7 @@ mod tests {
             face: 1.,
             neck: vec2(x, y),
             lean,
+            ahead: false,
         };
         let mut e = Ease::default();
         e.step(&body(1, 0., -56., 0.4), true, false);
@@ -161,6 +178,30 @@ mod tests {
         // 거꾸로 선 몸에는 기울기를 잇지 않는다.
         e.step(&body(22, 6., -10., 3.), true, false);
         assert_eq!(e.turn, 0.);
+    }
+    #[test]
+    fn a_flip_cut_short_turns_the_rest_of_the_way() {
+        // 거꾸로 선 채 줄을 던졌다. 돌던 쪽으로 세 틱에 마저 돌아 바로 선다.
+        for face in [-1., 1.] {
+            let body = |kind, lean: f32| cel::Body {
+                kind,
+                face,
+                neck: vec2(0., -50.),
+                lean: lean * face,
+                ahead: false,
+            };
+            let mut e = Ease::default();
+            e.step(&body(FLIP, -2.47), true, false);
+            let turns: Vec<_> = (0..5)
+                .map(|_| {
+                    e.step(&body(12, 0.1), true, false);
+                    e.turn * face
+                })
+                .collect();
+            assert!((-2.2..-1.2).contains(&turns[0]), "{turns:?}");
+            assert!(turns.windows(2).all(|w| w[0] < w[1]));
+            assert!(turns[2] > -0.5 && turns[4] > -0.12);
+        }
     }
     #[test]
     fn a_blow_presses_at_once_and_lets_go_in_a_few_ticks() {

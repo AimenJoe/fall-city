@@ -155,6 +155,10 @@ pub struct Guard {
     drop: f32,
     swing: f32,
     spin: f32,
+    /// 물레가 돈 각도의 앞 틱과 이번 틱, 빠르기, 아직 덜 감긴 사슬.
+    wheel: [f32; 2],
+    whirl: f32,
+    owed: f32,
     /// 앞 틱에 사슬 끝이 옆으로 움직인 만큼.
     haul: f32,
     seen: Option<(Mood, u16)>,
@@ -187,6 +191,7 @@ impl Guard {
     pub fn tick(&mut self, f: &Foe, roof: f32) {
         self.was = self.now;
         self.slid[0] = self.slid[1];
+        self.wheel[0] = self.wheel[1];
         self.thud = None;
         let size = f.size();
         let foot = f.at + vec2(size.x * 0.5, size.y);
@@ -215,6 +220,10 @@ impl Guard {
         }
         self.act(f, old, roof + ROOM);
         self.now.block.y = self.now.block.y.max(roof + ROOM);
+        self.wind(
+            f,
+            (self.now.block - self.now.tip()).length() - (old.block - old.tip()).length(),
+        );
         if f.mood == Mood::Dead {
             let age = f.age as f32;
             if self.falling(age) == DOWN {
@@ -551,6 +560,25 @@ impl Guard {
             }
         }
     }
+    /// 사슬이 풀리고 감긴 만큼 등의 물레가 돈다. 떨어질 때는 빠르게 돌고 헛돌다 멎으며,
+    /// 감을 때는 무거운 추를 끌어 올리느라 천천히 돈다.
+    fn wind(&mut self, f: &Foe, out: f32) {
+        self.owed += if out.abs() < 0.3 { 0. } else { out / REEL };
+        let step = (self.owed * 0.6).clamp(-0.13, 0.42);
+        self.owed -= step;
+        self.whirl = if step > self.whirl * 0.86 || step < -0.01 {
+            step
+        } else {
+            self.whirl * 0.86
+        };
+        if f.mood == Mood::Dead {
+            // 부스러지기 전에 바퀴살이 그림의 제자리에 와 있게 한다.
+            (self.whirl, self.owed) = (0., 0.);
+            let rest = (self.wheel[1] / SPOKE).round() * SPOKE;
+            self.wheel[1] += (rest - self.wheel[1]) * 0.12;
+        }
+        self.wheel[1] += self.whirl;
+    }
     /// 머리 위. 기절한 별이 숙인 머리를 따라간다.
     pub fn crown(&self, alpha: f32) -> Vec2 {
         self.was.mix(&self.now, alpha).lift(vec2(-55., -128.), 0.)
@@ -596,12 +624,19 @@ impl Guard {
             whole(shards, 3, elbow, lay(shoulder + vec2(q.x * w, q.y)))
         });
         let k = usize::from(!fine);
-        weave(&own.drum[k], tint, shards, |p| {
+        let drum = |p: Vec2| {
             // 등의 물레는 몸 뒤를 돌아 반대편으로 간다.
             let flag = smooth(268., 282., p.x) * ((p.y - 104.) / 78.).clamp(0., 1.).powi(2);
             let q = l.lift(local(p), -31.);
             lay(q + vec2(l.cloth * l.wide() * 4., -l.sag * 0.7) * flag)
-        });
+        };
+        weave(&own.drum[k], tint, shards, drum);
+        if shards.is_none() {
+            let turn = self.wheel[0] + (self.wheel[1] - self.wheel[0]) * alpha;
+            spokes(&own.wheel[k], turn, tint, drum);
+            // 바퀴살 앞에 걸린 천.
+            drape(&own.drum[k], tint, drum);
+        }
         self.body(&own.body[k], &l, tint, shards);
         weave(&own.glove[k], tint, shards, |p| lay(l.glove(p)));
     }
@@ -723,6 +758,8 @@ pub struct Art {
     body: [Texture2D; 2],
     glove: [Texture2D; 2],
     drum: [Texture2D; 2],
+    /// 천에 가린 바퀴살까지 채운 물레.
+    wheel: [Texture2D; 2],
 }
 impl Art {
     pub fn new(atlas: &Image) -> Self {
@@ -744,12 +781,119 @@ impl Art {
             body: keep(|p| !inside(&DRUM, p) && !(inside(&GLOVE, p) && fist(p) > 0.02)),
             glove: keep(|p| inside(&GLOVE, p)),
             drum: keep(|p| inside(&DRUM, p)),
+            wheel: {
+                let i = bare_wheel(&whole);
+                [Texture2D::from_image(&i), Texture2D::from_image(&half(&i))]
+            },
         };
-        for t in art.body.iter().chain(&art.glove).chain(&art.drum) {
+        for t in art
+            .body
+            .iter()
+            .chain(&art.glove)
+            .chain(&art.drum)
+            .chain(&art.wheel)
+        {
             t.set_filter(FilterMode::Linear);
         }
         art
     }
+}
+/// 물레 앞면의 바퀴통과 테 안쪽. 그림의 px이고, 테는 옆에서 봐 납작하다.
+const HUB: Vec2 = Vec2::new(257.5, 80.);
+const RIM: Vec2 = Vec2::new(252.5, 79.);
+const OPEN: Vec2 = Vec2::new(40.5, 57.5);
+/// 바퀴통이 가리는 안쪽 몫.
+const NAVE: f32 = 0.3;
+const SPOKE: f32 = std::f32::consts::FRAC_PI_3;
+/// 사슬이 감기는 반지름.
+const REEL: f32 = 22.;
+/// 앞면의 한 점. `r`은 바퀴통에서 0, 테 안쪽에서 1이다.
+fn wheel(r: f32, a: f32) -> Vec2 {
+    HUB.lerp(RIM, r) + Vec2::from_angle(a) * OPEN * r
+}
+/// 바퀴살 앞에 걸린 천과 손잡이.
+const CLOTH: [(f32, f32); 9] = [
+    (286., 100.),
+    (281., 83.),
+    (287., 82.),
+    (294., 86.),
+    (295., 104.),
+    (290., 122.),
+    (278., 132.),
+    (277., 122.),
+    (280., 100.),
+];
+/// 천이 가린 오른쪽 살을 맞은편 살로 채운다.
+fn bare_wheel(whole: &Image) -> Image {
+    let mut i = whole.clone();
+    let read = |p: Vec2| {
+        let at = |v: f32, n: u16| (v as i32).clamp(0, i32::from(n) - 1) as u32;
+        whole.get_pixel(at(p.x, whole.width), at(p.y, whole.height))
+    };
+    for y in 78..140 {
+        for x in 276..300 {
+            let p = vec2(x as f32 + 0.5, y as f32 + 0.5);
+            // 가운데가 몫을 따라 옮겨 가므로 몇 번 되풀이해 찾는다.
+            let mut r = 0.5;
+            for _ in 0..12 {
+                r = ((p - HUB.lerp(RIM, r)) / OPEN).length();
+            }
+            let a = ((p - HUB.lerp(RIM, r)) / OPEN).to_angle();
+            if r < 1.05 {
+                i.set_pixel(x, y, read(wheel(r, a + std::f32::consts::PI)));
+            }
+        }
+    }
+    i
+}
+/// 바퀴살 앞의 천만 다시 얹는다. 첫 점이 가운데다.
+fn drape(art: &Texture2D, tint: Color, place: impl Fn(Vec2) -> Vec2) {
+    let g = sheet::GUARD;
+    let vertices = CLOTH.map(|p| {
+        let at = place(p.into());
+        Vertex::new(at.x, at.y, 0., p.0 / g.w, p.1 / g.h, tint)
+    });
+    let n = CLOTH.len() as u16;
+    let indices = (1..n)
+        .flat_map(|i| [0, i, if i + 1 < n { i + 1 } else { 1 }])
+        .collect();
+    draw_mesh(&Mesh {
+        vertices: vertices.into(),
+        indices,
+        texture: Some(art.clone()),
+    });
+}
+/// 돌아간 바퀴살. 테와 바퀴통은 그림 그대로 두고 그 사이만 고리 모양 그물로 덮는다.
+fn spokes(art: &Texture2D, turn: f32, tint: Color, place: impl Fn(Vec2) -> Vec2) {
+    const N: u16 = 48;
+    const RINGS: u16 = 4;
+    let g = sheet::GUARD;
+    let mut vertices = Vec::with_capacity(usize::from((N + 1) * (RINGS + 1)));
+    for j in 0..=RINGS {
+        let r = NAVE + (1. - NAVE) * j as f32 / RINGS as f32;
+        for i in 0..=N {
+            let a = i as f32 / N as f32 * std::f32::consts::TAU;
+            let (at, from) = (place(wheel(r, a)), wheel(r, a - turn));
+            vertices.push(Vertex::new(
+                at.x,
+                at.y,
+                0.,
+                from.x / g.w,
+                from.y / g.h,
+                tint,
+            ));
+        }
+    }
+    let row = N + 1;
+    let indices = (0..RINGS)
+        .flat_map(|j| (0..N).map(move |i| j * row + i))
+        .flat_map(|a| [a, a + 1, a + row, a + 1, a + row + 1, a + row])
+        .collect();
+    draw_mesh(&Mesh {
+        vertices,
+        indices,
+        texture: Some(art.clone()),
+    });
 }
 const DRUM: [(f32, f32); 21] = [
     (160., 0.),
@@ -945,6 +1089,41 @@ mod tests {
     use super::super::super::{foe::Kind, Input, Stage};
     use super::*;
 
+    #[test]
+    fn the_wheel_spins_fast_as_the_block_falls_and_slowly_as_it_climbs() {
+        let f = Foe::new(Kind::Guard, vec2(200., 200.));
+        let mut g = Guard::default();
+        let spin = |g: &mut Guard, out: f32, n: usize| -> Vec<f32> {
+            (0..n)
+                .map(|_| {
+                    let old = g.wheel[1];
+                    g.wind(&f, out);
+                    g.wheel[1] - old
+                })
+                .collect()
+        };
+        let most = |v: &[f32]| v.iter().fold(0f32, |m, x| m.max(x.abs()));
+        let fall = spin(&mut g, 12., 7);
+        // 바닥에 닿아도 바로 멎지 않고 조금 헛돈다.
+        let idle = spin(&mut g, 0., 30);
+        assert!(idle[0] > 0.1 && idle[29].abs() < 0.02);
+        let climb = spin(&mut g, -2.4, 35);
+        assert!(climb.iter().all(|x| *x < 0.));
+        assert!(most(&fall) > most(&climb) * 2.5);
+        // 살 하나의 반보다 빨리 돌면 거꾸로 도는 것처럼 보인다.
+        assert!(most(&fall) < SPOKE * 0.5);
+    }
+    #[test]
+    fn the_far_spoke_fills_the_one_behind_the_cloth() {
+        for a in [0.2, 1.4, 3.] {
+            for r in [NAVE, 1.] {
+                let p = wheel(r, a);
+                assert!((0. ..sheet::GUARD.w).contains(&p.x) && p.y > 0.);
+            }
+        }
+        let open = |p: (f32, f32)| ((Vec2::from(p) - RIM) / OPEN).length();
+        assert!(CLOTH.iter().all(|p| open(*p) < 1.2));
+    }
     #[test]
     fn a_guard_with_no_room_ahead_crumbles_on_its_knees() {
         let fall = |room: f32| {
