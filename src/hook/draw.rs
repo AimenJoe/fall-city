@@ -494,6 +494,8 @@ pub struct Show {
     /// 문지기마다 디딘 발과 사슬. 적 순서와 같고, 문지기가 아니면 쓰지 않는다.
     guards: Vec<guard::Guard>,
     crabs: Vec<crab::Crab>,
+    /// 나는 적의 그림만의 기억. 탐험의 적 순서와 같다.
+    pub wings: Vec<crate::painted::flyer::Wing>,
     guard_art: guard::Art,
     pub touch: bool,
 }
@@ -683,11 +685,23 @@ impl Show {
             cheer: 0,
             guards: vec![],
             crabs: vec![],
+            wings: vec![],
             guard_art: guard::Art::new(&full),
             touch: false,
         }
     }
+    /// 규칙이 간 틱마다 나는 적을 본다.
+    pub fn watch(&mut self, foes: &[crate::enemy::Enemy]) {
+        self.wings.truncate(foes.len());
+        for (i, e) in foes.iter().enumerate() {
+            match self.wings.get_mut(i) {
+                Some(w) => w.tick(e),
+                None => self.wings.push(crate::painted::flyer::Wing::new(e)),
+            }
+        }
+    }
     pub fn reset(&mut self, s: &Stage) {
+        self.wings.clear();
         self.props.clear();
         self.focus = prop::Focus::default();
         self.trod = None;

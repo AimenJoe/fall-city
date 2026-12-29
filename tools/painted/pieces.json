@@ -3,12 +3,14 @@
     "name": "나는 적 · 돛눈",
     "grid": [3, 2],
     "poses": [["high", 0, 0], ["level", 1, 0], ["low", 2, 0], ["aim", 0, 1], ["hurt", 1, 1]],
+    "say": {"high": "날개 위", "level": "날개 가운데", "low": "날개 아래", "aim": "겨누기", "hurt": "맞음"},
     "faces": -1,
     "dense": 3,
     "span": 96,
     "measure": ["high", "level", "low"],
     "anchor": "#1B3047",
     "tell": "aim",
-    "nudge": {"high": [221, 262], "level": [738, 262], "low": [1236, 261], "aim": [177, 732], "hurt": [708, 706], "eye": [111, 731]}
+    "nudge": {"high": [221, 262], "level": [738, 262], "low": [1236, 261], "aim": [177, 732], "hurt": [708, 706], "eye": [111, 731]},
+    "nudge_for": "377aeea665375d0d25493dac6a801ac8968b12c2f6d8d7dac654fd39fc8ea505"
   }
 }
