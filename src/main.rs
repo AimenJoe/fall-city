@@ -7,7 +7,6 @@ use interface::Page;
 mod collision;
 mod echo;
 mod enemy;
-#[cfg(feature = "dev")]
 mod hook;
 mod input;
 #[cfg(feature = "dev")]
@@ -146,7 +145,7 @@ fn publish_state(scenario: usize, world: &World, t: tuning::Tuning, panel: &inte
             world.enemies.iter().map(|e| u32::from(e.hp)).sum(),
             world.player.attack_age.map_or(255, u32::from),
             u32::from(world.player.dash),
-            u32::from(t.windup),
+            u32::from(world.player.windup(t)),
             world.enemies.first().map_or(0, |e| e.phase as u32),
             world.route.room as u32,
             u32::from(world.route.ability)
@@ -201,11 +200,10 @@ async fn main() {
     let mut modern = true;
     let mut acc = 0.;
     let mut flash = 0.;
-    let mut stride = 0_f32;
+
     let mut rotated = false;
     let mut look = 0_f32;
-    #[cfg(feature = "dev")]
-    let mut hook = hook::Play::new().await;
+    let mut hook = hook::Play::new(&world.line).await;
     let hit = load_sound_from_bytes(&tone(false)).await.ok();
     let chime = load_sound_from_bytes(&tone(true)).await.ok();
     loop {
@@ -215,17 +213,6 @@ async fn main() {
         panel.resume = saves.resume_room();
         panel.poll(&mut a, &mut ui);
         let mut stored = saves.choose(panel.settings());
-        #[cfg(feature = "dev")]
-        if hook.frame(&mut panel, &a, ui.reset) {
-            latch = Latch::default();
-            acc = 0.;
-            #[cfg(target_arch = "wasm32")]
-            publish_state(scenario, &world, lab.tuning, &panel);
-            panel.draw(&world, modern);
-            set_default_camera();
-            next_frame().await;
-            continue;
-        }
         // 탐험은 늘 장면 7이다.
         let opened = match ui.begin {
             Some(Begin::Resume) => saves.resume(),
@@ -291,6 +278,15 @@ async fn main() {
             latch = Latch::default();
             acc = 0.;
         }
+        if world.ticks == 0 && panel.page != Page::Title {
+            world.line.sync(
+                &world.player,
+                &world.enemies,
+                &world.route,
+                world.weapon.tune(Default::default()),
+            );
+            hook.show.reset(&world.line);
+        }
         let portrait = screen_height() > screen_width();
         if portrait || rotated {
             latch = Latch::default();
@@ -321,13 +317,12 @@ async fn main() {
         }
         rotated = portrait;
         while acc >= 1. / 60. {
-            let x = world.player.body.x;
+            let tick = world.ticks;
             world.step(latch.take(), t);
-            panel.guide.observe(&world);
-            let distance = (world.player.body.x - x).abs();
-            if world.player.grounded && world.player.dash == 0 && distance <= t.speed + 0.01 {
-                stride = (stride + distance) % 60.;
+            if tick != world.ticks {
+                hook.tick(&mut world, panel.quiet);
             }
+            panel.guide.observe(&world);
             acc -= 1. / 60.;
         }
         let t = world.weapon.tune(t);
@@ -340,7 +335,12 @@ async fn main() {
             4.
         };
         #[cfg(target_arch = "wasm32")]
-        publish_state(scenario, &world, t, &panel);
+        {
+            publish_state(scenario, &world, t, &panel);
+            if panel.page != Page::Title {
+                hook.publish(&world.line, &panel);
+            }
+        }
         for e in world.events.drain(..) {
             if !panel.quiet && matches!(e, Event::Lift | Event::Unlock | Event::Parry) {
                 if let Some(s) = &chime {
@@ -384,15 +384,29 @@ async fn main() {
                 0.
             };
             camera.target.y += look * 52.;
+            camera.target += hook.show.shake();
+            camera.target.y = camera.target.y.min(world.player.body.y + vh * 0.5 - 90.);
             camera.target.y -= offset;
             set_camera(&camera);
             let left = camera.target.x - width * 0.5;
             draw_rectangle(left, 480., width, 260., Color::from_rgba(7, 17, 29, 255));
             art::viaduct(left, width);
+            hook.show.street(&world.line);
             if world.route.active() {
                 scene(&world, t);
             }
-            for e in &world.enemies {
+            for x in (0..960).step_by(40) {
+                draw_line(
+                    x as f32,
+                    197.,
+                    x as f32 + 40.,
+                    197.,
+                    4.,
+                    Color::from_rgba(12, 28, 44, 220),
+                );
+                draw_circle(x as f32 + 20., 197., 3., GOLD);
+            }
+            for (i, e) in world.enemies.iter().enumerate() {
                 if e.hp == 0 {
                     continue;
                 }
@@ -425,26 +439,33 @@ async fn main() {
                         );
                     }
                 }
-                let x = b.mid();
-                let bot = b.bottom();
-                let glow = if e.phase == Phase::Tell { YELLOW } else { c };
-                draw_triangle(
-                    vec2(x, bot - b.h),
-                    vec2(b.x - 4., bot),
-                    vec2(b.right() + 4., bot),
-                    color_u8!(18, 16, 34, 255),
-                );
-                draw_poly(x, b.y + b.h * 0.34, 6, b.w * 0.55, 30., glow);
-                draw_circle(x, b.y + b.h * 0.34, b.w * 0.4, color_u8!(29, 21, 35, 255));
-                for d in [-1., 1.] {
+                if matches!(e.kind, Kind::Patrol | Kind::Leaper | Kind::Boss) {
+                    hook.show.city_foe(&world.line, i);
+                } else {
+                    let x = b.mid();
+                    let bot = b.bottom();
+                    let glow = if e.phase == Phase::Tell { YELLOW } else { c };
                     draw_triangle(
-                        vec2(x + d * b.w * 0.25, b.y + b.h * 0.32),
-                        vec2(x + d * b.w * 0.53, b.y - 5.),
-                        vec2(x + d * b.w * 0.49, b.y + b.h * 0.41),
-                        glow,
+                        vec2(x, bot - b.h),
+                        vec2(b.x - 4., bot),
+                        vec2(b.right() + 4., bot),
+                        color_u8!(18, 16, 34, 255),
                     );
+                    draw_poly(x, b.y + b.h * 0.34, 6, b.w * 0.55, 30., glow);
+                    draw_circle(x, b.y + b.h * 0.34, b.w * 0.4, color_u8!(29, 21, 35, 255));
+                    for d in [-1., 1.] {
+                        draw_triangle(
+                            vec2(x + d * b.w * 0.25, b.y + b.h * 0.32),
+                            vec2(x + d * b.w * 0.53, b.y - 5.),
+                            vec2(x + d * b.w * 0.49, b.y + b.h * 0.41),
+                            glow,
+                        );
+                    }
+                    draw_line(x - 7., b.y + b.h * 0.36, x + 7., b.y + b.h * 0.36, 4., RED);
                 }
-                draw_line(x - 7., b.y + b.h * 0.36, x + 7., b.y + b.h * 0.36, 4., RED);
+                if e.motion == combat::Motion::Held {
+                    continue;
+                }
                 draw_rectangle(e.body.x, e.body.y - 12., e.body.w, 4., DARKGRAY);
                 draw_rectangle(
                     e.body.x,
@@ -462,11 +483,11 @@ async fn main() {
                 if (old.body.x - world.player.body.x).abs() > 8.
                     || (old.body.y - world.player.body.y).abs() > 10.
                 {
-                    art::afterimage(old, false);
+                    hook.show.ghost(old, false);
                 }
             }
             if let Some(ghost) = world.echo.ghost {
-                art::afterimage(ghost, true);
+                hook.show.ghost(ghost, true);
             }
             if world.fight.timer > 30 {
                 let f = &world.fight;
@@ -477,15 +498,9 @@ async fn main() {
                 };
                 draw_circle_lines(f.x, f.y, 20. + (43 - f.timer) as f32 * 2., 3., col);
             }
+            #[cfg(feature = "dev")]
             let p = &world.player;
-            let c = if p.hurt > 0 && p.hurt % 8 < 4 {
-                PINK
-            } else if p.dash_invul > 0 {
-                SKYBLUE
-            } else {
-                Color::from_rgba(87, 202, 196, 255)
-            };
-            art::runner(&world, t, c, stride, look);
+            hook.show.actor(&world.line, 1.);
             camera.target.y += offset;
             set_camera(&camera);
             if flash > 0. {

@@ -1,97 +1,47 @@
-//! 갈고리 구간을 게임의 메뉴와 입력과 화면에 잇는다.
-use super::{draw::Show, sound::Sounds, Input, Stage};
-use crate::{input::Actions, interface::Panel};
-use macroquad::prelude::*;
+use super::{draw::Show, sound::Sounds, Event, Stage};
+use crate::world::World;
 pub struct Play {
-    pub stage: Stage,
-    show: Show,
+    pub show: Show,
     sounds: Sounds,
-    acc: f32,
-    next: Input,
-    open: bool,
 }
 impl Play {
-    pub async fn new() -> Self {
-        let stage = Stage::new();
+    pub async fn new(s: &Stage) -> Self {
         Self {
-            show: Show::new(&stage),
+            show: Show::new(s),
             sounds: Sounds::load().await,
-            acc: 0.,
-            next: Input::default(),
-            open: false,
-            stage,
         }
     }
-    /// 이번 화면을 이 구간이 그렸으면 참. 메뉴는 `panel`이 그대로 맡는다.
-    pub fn frame(&mut self, panel: &mut Panel, a: &Actions, reset: bool) -> bool {
-        if !panel.hook {
-            self.open = false;
-            return false;
+    pub fn tick(&mut self, w: &mut World, quiet: bool) {
+        let s = &mut w.line;
+        s.freeze = w.freeze;
+        if s.ticks == 0 {
+            self.show.reset(s);
         }
-        if !self.open || reset {
-            self.stage = Stage::new();
-            self.show.reset(&self.stage);
-            self.next = Input::default();
-            self.acc = 0.;
+        let h = &s.hero;
+        let feet = h.at + macroquad::math::vec2(15., 62.);
+        if h.ground && h.was.y < h.at.y {
+            s.events.push(Event::Land(feet, w.player.impact));
         }
-        self.open = true;
-        self.show.touch = panel.touch;
-        let live = panel.playing() && screen_height() <= screen_width();
-        if live {
-            let n = &mut self.next;
-            n.stick = panel.tilt(a);
-            n.hook |= a.echo || a.dodge;
-            n.jump |= a.jump;
-            n.attack |= a.attack;
-            n.hook_held = a.hook_held;
-            n.jump_held = a.jump_held;
-            self.acc += get_frame_time().min(0.1);
-        } else {
-            self.acc = 0.;
-            self.next = Input::default();
+        if !h.ground && h.was.y > h.at.y && h.was.y == 418. {
+            s.events.push(Event::Jump(feet));
         }
-        while self.acc >= 1. / 60. {
-            self.acc -= 1. / 60.;
-            self.stage.step(self.next);
-            self.next.hook = false;
-            self.next.jump = false;
-            self.next.attack = false;
-            let mut heard: Vec<std::mem::Discriminant<super::Event>> = vec![];
-            for e in std::mem::take(&mut self.stage.events) {
-                self.show.feel(e);
-                let kind = std::mem::discriminant(&e);
-                // 벽돌 열 개가 한꺼번에 부서져도 소리는 하나다.
-                if !panel.quiet && !heard.contains(&kind) {
-                    heard.push(kind);
-                    self.sounds.play(e);
-                }
+        if w.player.attack_age == Some(0) {
+            s.events.push(Event::Slash);
+        }
+        if h.hurt == 45 {
+            s.events.push(Event::Hurt(h.chest()));
+        }
+        for e in s.events.drain(..) {
+            self.show.feel(e);
+            if !quiet {
+                self.sounds.play(e);
             }
-            self.show.tick(&self.stage);
         }
-        #[cfg(target_arch = "wasm32")]
-        self.publish(panel);
-        let width = panel.width;
-        let vh = screen_height() * width / screen_width().max(1.);
-        clear_background(color_u8!(6, 16, 29, 255));
-        // 멈춘 틱에는 지난 자리와 섞지 않는다.
-        let alpha = if self.stage.freeze > 0 || !live {
-            1.
-        } else {
-            self.acc * 60.
-        };
-        self.show
-            .world(&self.stage, &panel.sky, vec2(width, vh), alpha);
-        let mut screen = Camera2D::from_display_rect(Rect::new(0., (540. - vh) * 0.5, width, vh));
-        screen.zoom.y *= -1.;
-        set_camera(&screen);
-        if panel.playing() {
-            self.show.gauges(&self.stage);
-        }
-        panel.hook_hud(&self.stage, self.show.cheer, self.show.time);
-        true
+        self.show.tick(s);
+        w.echo.paint(self.show.imprint(s));
     }
     #[cfg(target_arch = "wasm32")]
-    fn publish(&self, panel: &Panel) {
+    pub fn publish(&self, s: &Stage, panel: &crate::interface::Panel) {
         #[link(wasm_import_module = "env")]
         extern "C" {
             fn fall_city_hook(
@@ -110,9 +60,10 @@ impl Play {
                 holding: u32,
                 paused: u32,
                 pose: u32,
+                chain: u32,
             );
         }
-        let s = &self.stage;
+
         unsafe {
             fall_city_hook(
                 s.ticks as u32,
@@ -128,8 +79,11 @@ impl Play {
                 s.rung() as u32,
                 s.hero.hp as u32,
                 s.hero.holding.is_some() as u32,
-                !panel.playing() as u32,
+                (panel.page != crate::interface::Page::Play
+                    || macroquad::prelude::screen_height() > macroquad::prelude::screen_width())
+                    as u32,
                 self.show.pose(s, 1.) as u32,
+                s.hero.chain as u32,
             );
         }
     }

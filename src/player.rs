@@ -5,6 +5,9 @@ use crate::{
 };
 #[derive(Clone, Debug)]
 pub struct Player {
+    pub chain: u8,
+    grace: u8,
+    pub tethered: bool,
     pub body: Aabb,
     pub vx: f32,
     pub vy: f32,
@@ -33,6 +36,9 @@ pub struct Player {
 impl Player {
     pub fn new() -> Self {
         Self {
+            chain: 0,
+            grace: 0,
+            tethered: false,
             body: Aabb::new(140., 432., 28., 48.),
             vx: 0.,
             vy: 0.,
@@ -84,9 +90,22 @@ impl Player {
     pub fn can_be_hit(&self) -> bool {
         self.hurt == 0 && self.dash_invul == 0 && self.hp > 0
     }
+    pub fn cancel(&mut self) {
+        self.chain = 0;
+        self.grace = 0;
+        self.attack_age = None;
+        self.attack_buffer = 0;
+        self.link = false;
+    }
+    pub fn windup(&self, t: Tuning) -> u8 {
+        t.windup + if self.chain == 3 { 3 } else { 0 }
+    }
+    pub fn recovery(&self, t: Tuning) -> u8 {
+        t.recovery + if self.chain == 3 { 4 } else { 0 }
+    }
     pub fn strike(&self, t: Tuning) -> Option<Aabb> {
         let age = self.attack_age?;
-        if age < t.windup || age >= t.windup + t.active {
+        if age < self.windup(t) || age >= self.windup(t) + t.active {
             return None;
         }
         if self.aim != 0 {
@@ -119,8 +138,7 @@ impl Player {
         self.hurt = 45;
         self.vx = if self.body.mid() < origin { -5. } else { 5. };
         self.vy = -5.;
-        self.attack_age = None;
-        self.link = false;
+        self.cancel();
         self.dash = 0;
         true
     }
@@ -148,7 +166,11 @@ impl Player {
         };
         self.attack_buffer = if a.attack {
             self.buffered_aim = a.aim;
-            t.buffer
+            if matches!(self.chain, 1 | 2) {
+                12
+            } else {
+                t.buffer
+            }
         } else {
             self.attack_buffer.saturating_sub(1)
         };
@@ -161,12 +183,31 @@ impl Player {
             self.attack_age = None;
             self.link = false;
         }
+        self.grace = self.grace.saturating_sub(1);
         if let Some(age) = self.attack_age {
-            self.attack_age = if age + 1 >= t.windup + t.active + t.recovery {
-                None
+            let next = age + 1;
+            let link = matches!(self.chain, 1 | 2) && self.grounded;
+            let live_end = self.windup(t) + t.active;
+            if next >= live_end + self.recovery(t)
+                || (link
+                    && next >= live_end + 2
+                    && self.attack_buffer > 0
+                    && self.buffered_aim == 0)
+            {
+                self.attack_age = None;
+                self.grace = if link { 6 } else { 0 };
             } else {
-                Some(age + 1)
-            };
+                self.attack_age = Some(next);
+            }
+        }
+        if a.dodge || (a.jump && self.coyote > 0) || !self.grounded {
+            self.grace = 0;
+        }
+        if (a.dodge || a.jump && self.coyote > 0) && self.chain != 0 && self.attack_age.is_some() {
+            self.cancel();
+        }
+        if self.attack_age.is_none() && self.grace == 0 {
+            self.chain = 0;
         }
         if self.dash > 0 {
             self.dash -= 1;
@@ -207,6 +248,16 @@ impl Player {
             } else {
                 self.buffered_aim
             };
+            self.chain = if self.grounded && self.aim == 0 && !self.dash_cut && !self.tethered {
+                if self.grace > 0 {
+                    self.chain + 1
+                } else {
+                    1
+                }
+            } else {
+                0
+            };
+            self.grace = 0;
             self.attack_age = Some(if self.dash_cut { t.windup } else { 0 });
             self.attack_id = self.attack_id.wrapping_add(1);
             self.attack_buffer = 0;
@@ -214,6 +265,9 @@ impl Player {
         if self.dash > 0 {
             self.vx = self.face * t.dash_speed;
             self.vy = 0.;
+        } else if self.tethered {
+            self.vy += t.gravity;
+            self.jumping = false;
         } else {
             let target = a.axis * t.speed * if self.attack_age.is_some() { 0.65 } else { 1. };
             // Keep knockback and post-dash carry separate from normal steering.
@@ -260,6 +314,7 @@ impl Player {
             };
             self.vy = (self.vy + g).min(18.);
         }
+        self.vy = self.vy.max(84. - self.body.y);
         self.impact = self.vy;
         if self.vy >= 0. {
             self.rising = false;

@@ -561,6 +561,7 @@ enum Sheet {
 }
 
 /// 이 자세로 그릴 칸과 놓는 법.
+#[derive(Clone, Copy)]
 struct Frame {
     sheet: Sheet,
     cell: usize,
@@ -571,6 +572,24 @@ struct Frame {
     swing: f32,
 }
 
+/// A replay carries only the painted body, never a live rope or captured enemy.
+#[derive(Clone, Copy)]
+pub(crate) struct Imprint {
+    frame: Frame,
+    foot: Vec2,
+    pivot: Vec2,
+    face: f32,
+}
+impl Imprint {
+    pub(super) fn new(s: &Stage, p: &Pose) -> Self {
+        Self {
+            frame: Frame::of(s, p),
+            foot: p.foot,
+            pivot: p.pivot,
+            face: p.face,
+        }
+    }
+}
 impl Frame {
     fn of(s: &Stage, pose: &Pose) -> Self {
         let h = &s.hero;
@@ -702,11 +721,13 @@ pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32) {
 }
 
 impl Cel {
-    pub(super) fn draw(&self, s: &Stage, clamp: &Texture2D, pose: Pose) {
-        let h = &s.hero;
-        let Pose {
-            foot, pivot, tint, ..
-        } = pose;
+    pub(super) fn print(&self, imprint: Imprint, tint: Color) {
+        let Imprint {
+            frame,
+            foot,
+            pivot,
+            face,
+        } = imprint;
         let Frame {
             sheet,
             cell,
@@ -715,7 +736,7 @@ impl Cel {
             base,
             scale,
             swing,
-        } = Frame::of(s, &pose);
+        } = frame;
         let sheet = match sheet {
             Sheet::Moves => &self.moves,
             Sheet::Arc => &self.arc,
@@ -737,10 +758,15 @@ impl Cel {
                 dest_size: Some(scale * size),
                 rotation: swing,
                 pivot: Some(pivot),
-                flip_x: pose.face < 0.,
+                flip_x: face < 0.,
                 ..Default::default()
             },
         );
+    }
+    pub(super) fn draw(&self, s: &Stage, clamp: &Texture2D, pose: Pose) {
+        let h = &s.hero;
+        let tint = pose.tint;
+        self.print(Imprint::new(s, &pose), tint);
         if let Some(i) = h.holding {
             let age = usize::from(s.foes[i].age);
             let beat = (age as f32 * (0.26 + 0.004 * age as f32)).sin();

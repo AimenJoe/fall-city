@@ -71,8 +71,9 @@ with sync_playwright() as p:
     page.evaluate("padButtons[0]=false")
     wait("fallCityState.y===432")
     page.evaluate("padButtons[3]=true")
-    wait("fallCityState.windup===5")
+    wait("fallCityHook.hanging===1&&fallCityState.windup===8")
     page.evaluate("padButtons[3]=false")
+    press("Tab");wait("fallCityState.windup===5")
     print("synthetic browser gamepad",state())
     for number,hp in [(2,4),(3,4),(4,3),(5,20),(6,11)]:
         press(str(number));wait(f"fallCityState.scenario==={number-1}&&fallCityState.enemy_hp==={hp}")
@@ -128,13 +129,13 @@ with sync_playwright() as p:
     page.screenshot(path=str(ROOT/"tests/storage-smoke.png"))
     print("damaged and blocked storage",state())
     page.close()
-    # The hook playground opens from the title of a development build and leaves the save alone.
+    # Exploration owns both the save and the CEL rope.
     page=browser.new_page(viewport={"width":960,"height":540})
     page.on("pageerror",lambda e:errors.append(str(e)))
     page.goto(f"http://127.0.0.1:{server.server_port}");wait("document.querySelector('#cover.done')&&fallCityState.menu===1")
     before=saved()
     page.locator("#glcanvas").focus()
-    # Right column, second row, and focus restored when leaving the lab.
+    # Right column, only row, and focus restored when leaving the lab.
     def navigate(key):
         # Sample both the press and the neutral state even on a slow GPU.
         for event in (page.keyboard.down, page.keyboard.up):
@@ -145,42 +146,32 @@ with sync_playwright() as p:
     navigate("Escape");wait("fallCityState.menu===1")
     navigate("Enter");wait("fallCityState.menu===5")
     navigate("Escape");wait("fallCityState.menu===1")
-    page.mouse.click(742,300)
+    page.mouse.click(335,288)
     def hook(expr):
         page.wait_for_function("() => window.fallCityHook && ("+expr+")",timeout=15000)
-    hook("fallCityHook.tick>20&&fallCityHook.ground===1&&fallCityHook.hp===5")
+    hook("fallCityHook.tick>20&&fallCityHook.ground===1&&fallCityHook.hp===6")
     # Pause and resume the sole CEL hero without changing the pose bridge.
     assert page.evaluate("!('costume' in fallCityHook) && Number.isInteger(fallCityHook.pose)")
     page.mouse.click(898,56)
     hook("fallCityHook.paused===1")
     press("Enter")
     hook("fallCityHook.tick>32&&!fallCityHook.paused")
-    # One tap goes up and forward, holds without the key, and a second tap hooks again in the air.
-    press("k");hook("fallCityHook.hanging===1");press("k");hook("fallCityHook.hooks>=2&&fallCityHook.hanging===1&&fallCityHook.ground===0")
-    press("Space");hook("fallCityHook.hanging===0&&fallCityHook.flings>=1&&fallCityHook.vy<0")
+    # One tap goes up and forward, holds without the key, and jump releases the same tether.
+    press("i");hook("fallCityHook.hanging===1&&fallCityHook.ground===0")
+    assert state()['dash']==0 and state()['uses']==0
+    press("Space");hook("fallCityHook.hanging===0&&fallCityHook.vy<0")
     page.screenshot(path=str(ROOT/"tests/hook-smoke.png"))
     press("Escape");hook("fallCityHook.paused===1");held=page.evaluate("fallCityHook.tick")
     page.wait_for_timeout(300);assert page.evaluate("fallCityHook.tick")==held
     press("Enter");hook(f"fallCityHook.paused===0&&fallCityHook.tick>{held}")
     assert saved()==before,saved()
-    print("hook playground",page.evaluate("fallCityHook"))
-    # With no checkpoint, the space below restart is inert.
-    page.evaluate("localStorage.removeItem('fallcity.dev.save')")
-    page.reload();wait("document.querySelector('#cover.done')&&fallCityState.menu===1")
-    page.mouse.click(712,288);hook("fallCityHook.tick>5")
-    page.mouse.click(898,56);hook("fallCityHook.paused===1")
-    page.mouse.click(278,377);navigate("Enter")
-    hook("fallCityHook.paused===0&&fallCityHook.tick>10")
-    assert saved() is None
-    # A checkpoint unlocks a direct return. Up wraps to the last pause item.
     reopen(run)
     wait("document.querySelector('#cover.done')")
-    navigate("ArrowRight");navigate("Enter");hook("fallCityHook.tick>5")
-    navigate("Escape");hook("fallCityHook.paused===1")
-    navigate("ArrowUp");navigate("Enter")
+    navigate("Enter")
     wait("fallCityState.menu===0&&fallCityState.room===5&&fallCityState.deaths===2")
+    hook("fallCityHook.hooks===0&&fallCityHook.hp===fallCityState.hp")
     assert saved()==run, saved()
-    print("direct return from hook and no-save fallback OK")
+    print("unified CEL exploration and checkpoint return OK")
     page.close()
     # A laptop with a touch screen starts in the touch layout. A real mouse must still press
     # the first menu, while a tap and the emulated click after it stay one touch.
