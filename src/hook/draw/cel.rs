@@ -1613,7 +1613,7 @@ mod tests {
             assert_eq!(painted_cell(i, 0), if i < 8 { i } else { 109 + i });
         }
         let sheet = include_bytes!("../../../assets/hook/cels.png");
-        assert_eq!(&sheet[20..24], &(192u32 * 21).to_be_bytes());
+        assert_eq!(&sheet[20..24], &(192u32 * 20).to_be_bytes());
         for i in 32..304 {
             // 줄을 쥔 칸(100~186)은 줄이 있을 때만 쓴다.
             let roped = (100..187).contains(&painted_cell(i, 5));

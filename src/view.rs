@@ -6,7 +6,7 @@ use crate::{
     enemy::{Kind, Phase},
     hook::Show,
     interface::{Page, Panel},
-    route::Room,
+    route::{Room, PAD},
     tuning::Tuning,
     world::World,
 };
@@ -193,6 +193,14 @@ fn foes(world: &World, show: &Show, alpha: f32) {
             SKYBLUE,
         );
     }
+}
+/// 바닥의 바람에 떠밀려 오르는 세기. 느려지며 옅어지고, 줄을 잡거나 바람을 벗어나면 없다.
+fn draft(w: &World) -> Option<f32> {
+    let p = &w.player;
+    let over = (p.body.mid() - PAD.x - PAD.w * 0.5).abs() < PAD.w * 0.5 + 40.;
+    let lifted = over && w.route.spent && p.rising && !w.line.hanging();
+    let k = ((-p.vy - 2.) / 8.).clamp(0., 1.);
+    (lifted && k > 0.).then_some(k)
 }
 #[cfg(feature = "dev")]
 fn overlay(world: &World, lab: &Lab, scene: Scene, camera: &mut Camera2D, offset: f32) {
@@ -394,10 +402,11 @@ fn place(w: &World, t: Tuning, alpha: f32) {
                 }
             }
         }
-        if w.player.rising {
-            let p = w.player.body;
+        if let Some(k) = draft(w) {
+            let p = w.seen_body(alpha);
             for x in [p.x + 4., p.right() - 4.] {
-                draw_line(x, p.bottom(), x, p.bottom() + 26., 2., GOLD);
+                let c = Color::new(GOLD.r, GOLD.g, GOLD.b, k);
+                draw_line(x, p.bottom(), x, p.bottom() + 8. + 22. * k, 2., c);
             }
         }
     }
