@@ -1698,7 +1698,8 @@ impl Show {
     }
     /// `view`는 화면에 보이는 자리의 왼쪽 위와 크기.
     pub fn actor(&self, s: &Stage, alpha: f32, view: (Vec2, Vec2)) {
-        for (shape, age) in &self.wakes {
+        // 갓 남긴 모습은 이번 틱의 자리다. 느려진 동안 틱 사이의 몸보다 앞서 보이지 않게 한 틱 뒤부터 그린다.
+        for (shape, age) in self.wakes.iter().filter(|w| w.1 > 0) {
             let k = 1. - (*age as f32 + alpha) / SHADE as f32;
             self.cel
                 .print(*shape, Color::new(0.75, 0.93, 1., 0.55 * k.max(0.)));
