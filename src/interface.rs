@@ -199,14 +199,7 @@ fn emblem(act: usize, p: Vec2, c: Color) {
                 }
             }
         }
-        2 => {
-            for dx in [-10., 4.] {
-                let a = p + vec2(dx + 9., 0.);
-                for d in [-1., 1.] {
-                    line(a, a + vec2(-12., d * 15.), 4., c)
-                }
-            }
-        }
+        2 => slip(p, -1., c),
         4 => {
             let d = vec2(0.707, -0.707);
             ring(p, 10., 5., c);
@@ -223,6 +216,15 @@ fn emblem(act: usize, p: Vec2, c: Color) {
                 ring(p + vec2(dx, 0.), 13., 4., c)
             }
             diamond(p.x, p.y, 5., c);
+        }
+    }
+}
+/// 회피의 겹친 꺾쇠. `dir`은 지금 누르면 몸이 갈 쪽이다.
+fn slip(p: Vec2, dir: f32, c: Color) {
+    for dx in [-10., 4.] {
+        let a = p + vec2(dir * (dx + 9.), 0.);
+        for d in [-1., 1.] {
+            line(a, a + vec2(dir * -12., d * 15.), 4., c)
         }
     }
 }
@@ -809,13 +811,9 @@ impl Panel {
             return Some(("점프로 따라가 공중에서 공격하세요", 1));
         }
         if w.training || w.route.room == Room::B && w.enemies.iter().any(|e| e.hp > 0) {
-            if w.enemies.iter().any(|e| {
-                e.hp > 0
-                    && e.phase == crate::enemy::Phase::Tell
-                    && e.age + 12 >= e.tell_ticks()
-                    && e.kind == crate::enemy::Kind::Patrol
-            }) {
-                return Some(("정면 공격이 닿기 직전에 공격으로 쳐내기", 0));
+            // 처음 쳐낼 때까지는 예고 내내 보인다. 읽을 틈이 있어야 한다.
+            if !learned(Move::Parry) && w.enemies.iter().any(|e| e.hp > 0 && e.parries()) {
+                return Some(("적이 빛나는 순간 적 쪽으로 회피해 쳐내기", 2));
             }
             if w.enemies.iter().any(|e| {
                 e.hp > 0
@@ -845,6 +843,9 @@ impl Panel {
                 .any(|p| !p.reflected && (p.body.mid() - w.player.body.mid()).abs() < 180.)
         {
             return Some(shot_tip(w));
+        }
+        if w.enemies.iter().any(|e| crate::cue::dread(e).is_some()) {
+            return Some(("가시 고리가 보이면 뒤로 회피하세요", 2));
         }
         if w.route.room == Room::D
             && !w.route.boss
@@ -972,9 +973,9 @@ impl Panel {
             ),
             Dodge => (
                 self.device(
-                    "겹친 꺾쇠를 눌러 회피",
-                    "B로 공격을 피하세요",
-                    "K로 공격을 피하세요",
+                    "겹친 꺾쇠를 눌러 뒤로 회피",
+                    "B를 눌러 뒤로 회피",
+                    "K를 눌러 뒤로 회피",
                 ),
                 Some(2),
             ),
@@ -1272,8 +1273,17 @@ impl Panel {
             }
             ring(p, r - 1., 2., Color { a: 0.68, ..c });
 
-            emblem(act, p, c);
+            if act == 2 {
+                slip(p, self.way_out(w), c);
+            } else {
+                emblem(act, p, c);
+            }
         }
+    }
+    /// 지금 회피하면 갈 쪽.
+    fn way_out(&self, w: &World) -> f32 {
+        let push = self.stick.map_or(0., |(_, _, d)| axis(d.x));
+        w.player.way(push, Default::default()).1
     }
     pub fn draw(&self, w: &World) {
         if screen_height() > screen_width() {
