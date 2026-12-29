@@ -313,10 +313,45 @@ fn the_pointer_leads_to_a_bell_you_can_reach() {
     let mut w = World::new(Scene::City);
     let bells: Vec<Vec2> = w.line.bells.iter().map(|b| b.at).collect();
     // 첫 자리의 바로 밑에도 종이 있지만, 바닥에 막혀 멀리 돌아야 한다.
-    assert!(w.next_bell().unwrap().y < w.line.map.start.y);
+    assert!(w.next_bell(None).unwrap().y < w.line.map.start.y);
     for _ in 0..bells.len() {
-        let next = w.next_bell().unwrap();
+        let next = w.next_bell(None).unwrap();
         w.route.rang |= 1 << bells.iter().position(|b| *b == next).unwrap();
     }
-    assert_eq!((w.next_bell(), w.route.rang), (None, 0xffff));
+    assert_eq!((w.next_bell(None), w.route.rang), (None, 0xffff));
+}
+/// 가까운 종이 엇비슷할 때 화살표가 이쪽저쪽으로 뒤집히지 않는다.
+#[test]
+fn the_pointer_does_not_flip_between_two_bells() {
+    let flips = |keep: bool| {
+        let (mut n, mut back) = (0, 0);
+        for seed in 0..12 {
+            let mut w = World::new(Scene::City);
+            let mut hand = Hand::new(seed);
+            let (mut goal, mut last, mut rang) = (None, None, 0);
+            for i in 0..60 * 60 {
+                let a = hand.next(&w, i);
+                w.step(a, Tuning::default());
+                w.line.events.clear();
+                w.events.clear();
+                if i % 20 != 0 {
+                    continue;
+                }
+                let now = w.next_bell(goal.filter(|_| keep));
+                if w.route.rang == rang && now != goal {
+                    n += 1;
+                    back += i32::from(last == now);
+                    last = goal;
+                }
+                if w.route.rang != rang {
+                    last = None;
+                }
+                (goal, rang) = (now, w.route.rang);
+            }
+        }
+        (n as f32 / 12., back as f32 / 12.)
+    };
+    let (free, held) = (flips(false), flips(true));
+    println!("1분에 화살표가 바뀐 때와 도로 바뀐 때: 붙들지 않으면 {free:.1?}, 붙들면 {held:.1?}");
+    assert!(held.0 < free.0 && held.1 <= 1.);
 }

@@ -138,10 +138,13 @@ fn pointer(f: &Frame, left: Vec2, k: f32) {
     };
     let half = screen * 0.5;
     let seen = (to - half).abs().cmplt(half - vec2(24., 30.)).all();
-    if seen && (to.x < wall || to.y < 130.) {
+    // 위의 안내 글 바로 밑. 거점 알림이 뜬 동안에는 그 밑으로 내린다.
+    let top = if f.world.route.notice > 0 { 140. } else { 112. };
+    let p = edge(me, to, screen, wall, top);
+    // 버튼에 조금 가려도 바로 곁이면 종이 이미 보인다.
+    if seen && (to.x < wall || to.y < 130. || (to - p).length() < 130.) {
         return;
     }
-    let p = edge(me, to, screen, wall);
     let d = (to - me).normalize_or_zero();
     let side = d.perp();
     let at = |q: Vec2| left + q * k;
@@ -177,9 +180,9 @@ fn pointer(f: &Frame, left: Vec2, k: f32) {
     draw_circle(tongue.x, tongue.y, 2.8 * k, GOLD);
 }
 /// `me`에서 `to`로 그은 선이 화면 안쪽 테두리와 만나는 곳. 위의 글과 터치 버튼은 비켜 간다.
-fn edge(me: Vec2, to: Vec2, screen: Vec2, wall: f32) -> Vec2 {
+fn edge(me: Vec2, to: Vec2, screen: Vec2, wall: f32, top: f32) -> Vec2 {
     let (low, high) = (
-        vec2(48., 140.),
+        vec2(48., top),
         vec2(wall.min(screen.x) - 48., screen.y - 48.),
     );
     let me = me.clamp(low, high);
