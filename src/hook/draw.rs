@@ -1699,9 +1699,11 @@ impl Show {
                 ..Default::default()
             },
         );
-        draw_rectangle(0., 0., size.x, size.y, color_u8!(8, 26, 48, 96));
+        let dusk = color_u8!(8, 26, 48, 96);
         if air::LIVELY {
-            air::mist(size, c.x, k.y, self.time as f32);
+            air::veil(size, c.x, k.y, self.time as f32, dusk);
+        } else {
+            draw_rectangle(0., 0., size.x, size.y, dusk);
         }
     }
     fn behind(&self, s: &Stage, a: Cell, b: Cell) {
