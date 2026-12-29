@@ -22,11 +22,13 @@ with sync_playwright() as pw:
   a=0 if x<320 else (844 if x>620 else 422)
   return a+(x-a)*scale,y*scale
  def tap(x,y):p.touchscreen.tap(*point(x,y))
+ # A second tap near the first, right after the screen changed, is dropped as a double tap.
+ # Presses that follow a change of screen therefore land well away from the last one.
  # Starting over lives on the title only. Without a saved run the first row already starts afresh.
  def start_over():
   tap(792,43);menu(2);tap(93,326);menu(1)
   if p.evaluate('k=>localStorage.getItem(k)',KEY) is None:tap(100,204)
-  else:tap(100,299);menu(6);tap(519,252)
+  else:tap(145,299);menu(6);tap(519,252)
   menu(0)
  # The loading cover takes taps until the first frame is on screen.
  def menu(i):wait('document.querySelector("#cover.done")&&fallCityState.menu==='+str(i))
@@ -104,7 +106,7 @@ with sync_playwright() as pw:
  wait('fallCityState.attack===255&&fallCityState.grounded')
  tap(792,43);menu(2);tap(100,140);menu(3);tap(100,349);menu(2)
  # Pause holds nothing that erases the run, and a finger that slides off a row picks nothing.
- contact('down',4,90,326);contact('move',4,400,326);contact('up',4,400,326)
+ contact('down',4,145,326);contact('move',4,400,326);contact('up',4,400,326)
  tap(200,326);p.wait_for_timeout(300);assert state()['menu']==2
  # A double tap on the way back is one press. The second must not leave through the title row beneath it.
  tap(100,227);menu(9)
@@ -259,7 +261,7 @@ with sync_playwright() as pw:
  print('beacon return, checkpoint change and revisit OK',flush=True)
  # Starting over asks first, and then the old run must not come back.
  tap(792,43);menu(2);tap(93,326);menu(1)
- tap(100,299);menu(6);tap(325,252);menu(1);assert 'at=b' in saved()
+ tap(145,299);menu(6);tap(325,252);menu(1);assert 'at=b' in saved()
  tap(100,299);menu(6);tap(519,252);menu(0);wait('fallCityState.room===2&&fallCityState.flags===0')
  assert saved() is None and state()['moves']==0,saved()
  p.reload();menu(1);tap(100,204);menu(0);wait('fallCityState.room===2&&fallCityState.flags===0')
