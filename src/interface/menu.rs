@@ -817,9 +817,9 @@ impl Panel {
         let a = 1. - gone;
         self.aside(a);
         let build = if cfg!(feature = "dev") {
-            "0.1.9   DEV"
+            "0.2.0   DEV"
         } else {
-            "0.1.9"
+            "0.2.0"
         };
         let wide = self.measure(build, 18, false).width;
         self.say(

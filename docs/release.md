@@ -2,7 +2,7 @@
 
 Rust는 rust-toolchain.toml에 고정한다. Linux는 libasound2-dev, libudev-dev, pkg-config, Python 3.11 이상과 Node가 필요하다. cargo run으로 기본 개발판을 실행한다. bash tools/check.sh는 두 설정의 fmt, 테스트, Clippy, WASM 조립과 라이선스 동봉을 검사하고 out에 두 ZIP과 독립 HTML을 쓴다. 마지막 dist는 개발판이다.
 
-- release/v0.1 및 PR은 개발판과 운영판을 빌드해 각각 검사한다. 개발판은 python3 tests/desktop.py 및 python3 -m http.server 8382 --directory dist 실행 후 python3 tests/mobile.py, WebKit은 webkit 인자를 쓴다. Python Playwright와 chromium이 필요하다.
+- release/** 및 PR은 개발판과 운영판을 빌드해 각각 검사한다. 개발판은 python3 tests/desktop.py 및 python3 -m http.server 8382 --directory dist 실행 후 python3 tests/mobile.py, WebKit은 webkit 인자를 쓴다. Python Playwright와 chromium이 필요하다.
 - 운영판 ZIP을 빈 out/worker로 풀고 python3 -m http.server 8389 --directory out/worker 실행 후 python3 tests/release.py http://127.0.0.1:8389/ 로 실제 터치 경로를 검사한다.
 - 로딩 화면, 설치 정보, 오프라인 실행은 python3 tests/pwa.py out/해당판.zip으로 검사한다. 아이콘과 로딩 그림은 python3 tools/icons/make_icons.py(Pillow 필요)로 다시 그려 커밋한다.
 - 개발 웹은 확인된 fall-city Netlify에 dev ZIP 내용만 배포한다. 운영판은 새 전용 Cloudflare Worker web-game-fall-city에 wrangler deploy로 올린다. 다른 게임과 도메인 설정은 공유하지 않는다. 운영 배포 전에 계정과 동일 이름의 기존 리소스 유무를 확인한다.
@@ -26,7 +26,7 @@ Android dev 워크플로가 release 갈래에서 게임이 바뀔 때 네이티�
 
 ## 버전 올리기 = 릴리스
 
-1. release 갈래에서 Cargo.toml의 version과 version_code를 올리고 docs/releases/v버전.md를 쓴다. 이 파일이 Release 본문이 된다.
+1. 낼 판의 갈래([0021](decisions/0021-release-branches.md))에서 Cargo.toml의 version과 version_code를 올리고 docs/releases/v버전.md를 쓴다. 이 파일이 Release 본문이 된다. 버전 글자는 Cargo.lock, src/interface/menu.rs, web/index.html, web/touch.js, tests/release.py, README.md에도 있다.
 2. release/** → main PR을 열고 check가 통과하면 AimenJoe가 Merge한다.
 3. Release 워크플로가 main의 버전을 읽는다. 태그가 아직 없고 본문이 있으면 태그 v버전을 만들고, Native로 앱을 빌드해 GitHub Release에 붙인다. 태그가 이미 있거나 본문이 없으면 아무것도 하지 않는다.
 4. 운영 웹은 따로 Actions → Web → Review deployments에서 승인한다.
