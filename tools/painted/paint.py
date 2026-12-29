@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""그림 생성 앱에서 받은 그림을 게임 그림으로 바꾼다. numpy, scipy, pillow가 필요하다.
+"""그림 생성 도구에서 받은 그림을 게임 그림으로 바꾼다. numpy, scipy, pillow가 필요하다.
 
   paint.py prompt flyer              붙여 넣을 프롬프트를 찍는다
-  paint.py take 받은그림.png flyer "만든 앱"   검사하고, 원본을 WebP로 들이고, 굽는다
+  paint.py take 받은그림.png flyer "만든 도구"  검사하고, 원본을 WebP로 들이고, 굽는다
   paint.py bake                      들여 둔 원본에서 게임 그림과 표를 다시 굽는다
   paint.py look flyer 폴더           게임 크기로 밝은 데, 어두운 데, 흑백, 색약으로 본다
   paint.py tile 벽.png 폴더          이어 붙이는 무늬의 이음매를 잰다
@@ -255,7 +255,7 @@ def bake():
     return some
 
 
-def take(path, piece, app):
+def take(path, piece, tool):
     spec = PIECES[piece]
     image = Image.open(path)
     got = build(image, spec)
@@ -267,7 +267,7 @@ def take(path, piece, app):
         "size": list(image.size),
         "bytes": Path(path).stat().st_size,
         "chunks": chunks(Path(path)),
-        "made_with": app,
+        "made_with": tool,
     }
     (SOURCE / f"{piece}.json").write_text(json.dumps(note, ensure_ascii=False, indent=2) + "\n")
     bake()
@@ -352,7 +352,9 @@ def main(args):
     if args[:1] == ["prompt"]:
         print(prompt(args[1]), end="")
     elif args[:1] == ["take"]:
-        got, note = take(args[1], args[2], args[3])
+        if len(args) < 4 or not args[3].strip():
+            raise Refused('무엇으로 만든 그림인지 적는다. 예: paint.py take 받은그림.png flyer "ChatGPT Image Generation (image_gen)"')
+        got, note = take(args[1], args[2], args[3].strip())
         print(f"{args[2]}: 배율 {got['scale']:.2f}, 눈 {got['eye']}, 버린 조각 {got['dropped']}")
         print("출처 덩어리", note["chunks"], "png", (ART / f"{args[2]}.png").stat().st_size, "바이트")
     elif args == ["bake"]:
