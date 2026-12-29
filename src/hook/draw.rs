@@ -3037,7 +3037,7 @@ impl Show {
             32..=63 if cel::skid(s).is_some() => cel::skid(s),
             // 멈춰 서는 한두 틱에 벌떡 섰다가 다시 달리지 않는다.
             0..=31 if self.skid > 0 => Some(174),
-            0..=63 if self.falls => Some(239),
+            0..=95 if self.falls => Some(239),
             0..=63 if self.halt > 0 => cel::halt(self.halt),
             32..=63 if self.gather > 0 => {
                 Some([115, 114, 113, 112, 31, 239][self.gather as usize - 1])
