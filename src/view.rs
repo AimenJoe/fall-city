@@ -130,7 +130,7 @@ fn pointer(f: &Frame, left: Vec2, k: f32) {
     let body = f.world.seen_body(f.alpha);
     let me = (vec2(body.mid(), body.y) - left) / k;
     let to = (bell - left) / k;
-    // 터치 버튼이 시작하는 곳. 그 밑에 깔린 종은 안 보이는 것으로 친다.
+    // 화살표는 터치 버튼이 시작하는 곳 앞에 선다.
     let wall = if f.panel.touch {
         f.panel.wall()
     } else {
@@ -141,8 +141,8 @@ fn pointer(f: &Frame, left: Vec2, k: f32) {
     // 위의 안내 글 바로 밑. 거점 알림이 뜬 동안에는 그 밑으로 내린다.
     let top = if f.world.route.notice > 0 { 140. } else { 112. };
     let p = edge(me, to, screen, wall, top);
-    // 버튼에 조금 가려도 바로 곁이면 종이 이미 보인다.
-    if seen && (to.x < wall || to.y < 130. || (to - p).length() < 130.) {
+    // 버튼에 가린 종은 안 보이는 것으로 치되, 화살표 바로 곁이면 겹치므로 거둔다.
+    if seen && (!f.panel.hides(to) || (to - p).length() < 190.) {
         return;
     }
     let d = (to - me).normalize_or_zero();
