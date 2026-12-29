@@ -36,7 +36,7 @@ pub(crate) fn run(w: &mut World, a: Actions, n: usize) {
 }
 pub(crate) struct Dice(pub u32);
 impl Dice {
-    fn unit(&mut self) -> f32 {
+    pub(crate) fn unit(&mut self) -> f32 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 17;
         self.0 ^= self.0 << 5;
@@ -44,14 +44,14 @@ impl Dice {
     }
 }
 /// 막 다루는 손. 1초마다 옆과 위를 섞어 걸고, 뛰고, 베고, 가끔 내려가고 회피한다.
-struct Hand {
+pub(crate) struct Hand {
     dice: Dice,
     face: f32,
     tilt: f32,
     last: Vec2,
 }
 impl Hand {
-    fn new(seed: u32) -> Self {
+    pub(crate) fn new(seed: u32) -> Self {
         Self {
             dice: Dice(seed * 7919 + 13),
             face: if seed.is_multiple_of(2) { 1. } else { -1. },
@@ -59,7 +59,7 @@ impl Hand {
             last: Vec2::ZERO,
         }
     }
-    fn next(&mut self, w: &World, i: usize) -> Actions {
+    pub(crate) fn next(&mut self, w: &World, i: usize) -> Actions {
         if i.is_multiple_of(60) {
             self.tilt = -15. + 90. * self.dice.unit();
             if self.dice.unit() < 0.08 {
