@@ -69,7 +69,9 @@ impl Cable {
         }
         for x in (0..wide as i32).step_by(TILE as usize) {
             let p = at(x as f32 + TILE * 0.5);
-            draw_circle(p.x, p.y, 3., GOLD);
+            // 큰 종처럼 누런 그림 앞에서도 점이 갈리게 테를 두른다.
+            draw_circle(p.x, p.y, 5., Color::from_rgba(8, 18, 30, 255));
+            draw_circle(p.x, p.y, 3.2, Color::from_rgba(255, 226, 92, 255));
         }
     }
 }

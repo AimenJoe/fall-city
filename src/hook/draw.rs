@@ -2239,8 +2239,9 @@ impl Show {
         let mut q = 44. + (self.time % 24) as f32 / 24. * 24.;
         while q < far - 16. {
             let p = from + n * q;
-            draw_circle(p.x, p.y, 3.1, fade(INK, 0.5));
-            draw_circle(p.x, p.y, 2., fade(PALE, 0.8));
+            // 흰 구름과 어두운 밤 어디서나 보이게 어두운 테를 두른다.
+            draw_circle(p.x, p.y, 3.8, fade(INK, 0.88));
+            draw_circle(p.x, p.y, 2., PALE);
             q += 24.;
         }
         let beat = 0.5 + 0.5 * (self.time as f32 * 0.16).sin();

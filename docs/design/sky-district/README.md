@@ -25,10 +25,19 @@
 
 [원본 세 장을 이은 그림](plates.png)은 자료용이다. 실행 파일에는 1024×1536 색인 PNG 한 장을 넣고 방마다 색과 빛을 조절한다. 화면 비율에 따라 배경을 잘라 채우며 가장자리 두 픽셀을 비워 인접한 그림이 섞이지 않게 한다. 갈고리 줄과 출입구는 기존 좌표에 남긴다. 연습장과 메뉴의 배경은 유지한다.
 
+그림 속 밧줄, 사슬, 종이 진짜로 걸 수 있는 것처럼 또렷하지 않게, 구울 때 그림마다 넓은 색은 두고 가까운 명암만 65%로 줄인다. 줄의 점과 조준 점에는 어두운 테를 둘러 밝은 구름과 누런 종 앞에서 모두 갈리게 한다. 방을 옮기면 앞 방의 빛이 9틱에 걸쳐 걷힌다.
+
 저장소 최상위에서 배경과 헬멧 기준점을 다시 만들 때 다음 명령을 쓴다.
 
 ```sh
-ffmpeg -i docs/design/sky-district/plates.png -filter_complex 'split[a][b];[a]palettegen=reserve_transparent=0[p];[b][p]paletteuse=dither=bayer:bayer_scale=4' -frames:v 1 assets/district.png
+ffmpeg -i docs/design/sky-district/plates.png -filter_complex '
+  split=3[x][y][z];
+  [x]crop=1024:512:0:0,split[a0][b0];[b0]gblur=22[c0];[a0][c0]blend=all_expr=A*0.65+B*0.35[d0];
+  [y]crop=1024:512:0:512,split[a1][b1];[b1]gblur=22[c1];[a1][c1]blend=all_expr=A*0.65+B*0.35[d1];
+  [z]crop=1024:512:0:1024,split[a2][b2];[b2]gblur=22[c2];[a2][c2]blend=all_expr=A*0.65+B*0.35[d2];
+  [d0][d1][d2]vstack=3,split[d][e];
+  [d]palettegen=reserve_transparent=0[p];[e][p]paletteuse=dither=bayer:bayer_scale=4
+' -frames:v 1 assets/district.png
 CEL_OUT=/tmp/brow66 blender -b -t 2 --python-exit-code 1 -P tools/hero_motion/rig/bake.py -- anchors
 CEL_OUT=/tmp/brow66 python3 tools/hero_motion/rig/pack.py --anchors
 ```

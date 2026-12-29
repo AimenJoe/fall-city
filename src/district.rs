@@ -41,7 +41,7 @@ fn plate(light: Light, view: Vec2, travel: f32) -> Rect {
 }
 
 use crate::hook::air;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 // 안개 색과 밀도는 정점에서 보간한다. 화면 복사와 추가 텍스처가 필요 없다.
 const VERT: &str = r#"#version 100
@@ -65,10 +65,42 @@ void main(){
  gl_FragColor=vec4(mix(texture2D(Texture,uv).rgb,fog.rgb,fog.a),1.);
 }"#;
 
+/// 방을 옮긴 뒤 앞 방의 빛이 남아 있는 틱. 낮에서 비 오는 밤으로 한 장에 떨어지지 않는다.
+const LINGER: f32 = 9.;
+/// 지금 방과 앞 방, 그리고 옮긴 때.
+#[derive(Clone, Copy, Default)]
+struct Turn {
+    room: Option<Room>,
+    /// 앞 방과, 떠날 때 카메라가 가 있던 자리.
+    left: Option<(Room, f32)>,
+    since: f32,
+    seen: f32,
+    travel: f32,
+}
+impl Turn {
+    fn step(&mut self, room: Room, travel: f32, time: f32) {
+        // 새로 시작하거나 배경 없는 방에서 오면 이어 붙이지 않는다.
+        if time < self.seen || self.room.is_none() {
+            self.left = None;
+        } else if self.room != Some(room) {
+            self.left = self.room.map(|r| (r, self.travel));
+            self.since = time;
+        }
+        (self.room, self.seen, self.travel) = (Some(room), time, travel);
+    }
+    /// 앞 방과 그 그림이 덮을 만큼. 다 지났으면 없다.
+    fn over(&self) -> Option<(Room, f32, f32)> {
+        let k = 1. - (self.seen - self.since) / LINGER;
+        let (room, travel) = self.left.filter(|_| k > 0.)?;
+        Some((room, travel, k * k * (3. - 2. * k)))
+    }
+}
+
 pub struct Scene {
     sheet: Texture2D,
     material: Option<Material>,
     grid: RefCell<Mesh>,
+    turn: Cell<Turn>,
 }
 impl Scene {
     pub fn new() -> Self {
@@ -95,6 +127,7 @@ impl Scene {
             grid: RefCell::new(air::bank(Some(sheet.clone()))),
             sheet,
             material,
+            turn: Cell::default(),
         }
     }
 }
@@ -108,9 +141,13 @@ fn set_uv(mesh: &mut Mesh, view: Vec2, src: Rect) {
 }
 
 pub fn draw(scene: &Scene, room: Room, view: Vec2, travel: f32, time: f32) -> bool {
+    let mut turn = scene.turn.get();
     let Some((light, dusk)) = light(room) else {
+        scene.turn.set(Turn::default());
         return false;
     };
+    turn.step(room, travel, time);
+    scene.turn.set(turn);
     let top = (540. - view.y) * 0.5;
     let src = plate(light, view, travel);
     let mist_x = view.x * 0.5 + travel * 170.;
@@ -146,16 +183,44 @@ pub fn draw(scene: &Scene, room: Room, view: Vec2, travel: f32, time: f32) -> bo
             draw_rectangle(0., top, view.x, view.y, dusk);
         }
     }
+    if let Some((old, travel, k)) = turn.over() {
+        linger(scene, old, view, travel, k);
+    }
     weather(light, view, time, travel);
     trim(light, view, time, travel);
     true
 }
 
+/// 앞 방의 그림과 빛을 `k`만큼 덮는다.
+fn linger(scene: &Scene, room: Room, view: Vec2, travel: f32, k: f32) {
+    let Some((light, dusk)) = light(room) else {
+        return;
+    };
+    let top = (540. - view.y) * 0.5;
+    // 그림 위에 빛을 얹은 색이 통째로 k만큼 비치도록 두 겹의 짙기를 나눈다.
+    let shade = k * dusk.a;
+    let picture = (k - shade) / (1. - shade);
+    draw_texture_ex(
+        &scene.sheet,
+        0.,
+        top,
+        Color::new(1., 1., 1., picture),
+        DrawTextureParams {
+            source: Some(plate(light, view, travel)),
+            dest_size: Some(view),
+            ..Default::default()
+        },
+    );
+    let tint = Color::new(dusk.r, dusk.g, dusk.b, shade);
+    draw_rectangle(0., top, view.x, view.y, tint);
+}
+
 // 가까운 처마 장식은 먼 도시보다 빨리 이동한다. 상단 고정점에서만 흔든다.
+// 체력과 지도 버튼 사이에만 매달아 단추로 읽히지 않게 한다.
 fn trim(light: Light, view: Vec2, time: f32, travel: f32) {
     let s = (view.y / 540.).min(view.x / 960.);
     let top = (540. - view.y) * 0.5;
-    for (i, x) in [0.207, 0.766, 0.794].into_iter().enumerate() {
+    for (i, x) in [0.33, 0.655, 0.69].into_iter().enumerate() {
         let n = i as f32;
         let root = vec2(view.x * x - travel * 39. * s, top - 2.);
         let wave = (time * 0.037 + n).sin();
@@ -258,6 +323,27 @@ fn weather(light: Light, view: Vec2, time: f32, travel: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_last_light_fades_in_nine_ticks_and_never_follows_a_new_run() {
+        let mut t = Turn::default();
+        t.step(Room::A, 0.9, 500.);
+        assert!(t.over().is_none());
+        t.step(Room::B, -0.9, 501.);
+        let (room, travel, first) = t.over().unwrap();
+        assert!(room == Room::A && travel == 0.9 && first == 1.);
+        let mut last = first;
+        for i in 1..9 {
+            t.step(Room::B, -0.9, 501. + i as f32);
+            let k = t.over().unwrap().2;
+            assert!(k < last && last - k < 0.17);
+            last = k;
+        }
+        t.step(Room::B, -0.9, 510.);
+        assert!(t.over().is_none());
+        // 처음부터 다시 하면 앞 판의 방이 비치지 않는다.
+        t.step(Room::A, 0., 0.);
+        assert!(t.over().is_none());
+    }
     #[test]
     fn fog_moves_without_bending_the_city_or_reallocating() {
         let mut grid = air::bank(None);
