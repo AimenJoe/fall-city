@@ -1,4 +1,5 @@
 //! 집게(작다, 끌려와 던져진다)와 문지기(크다, 앞에서는 검이 튕긴다).
+#[cfg(test)]
 use super::{map::Map, Event, Stage, BODY, T};
 use macroquad::math::{vec2, Vec2};
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,6 +31,7 @@ pub struct Foe {
     pub hp: u8,
     pub flash: u8,
     pub ground: bool,
+    #[cfg(test)]
     pub last_hit: u32,
     /// 돌아서기까지 남은 시간. 문지기는 굼떠서 등 뒤를 내준다.
     turn: u8,
@@ -38,6 +40,7 @@ pub struct Foe {
 /// 던진 적이 처지는 정도.
 pub const DROP: f32 = 0.22;
 /// 집게가 다시 나올 때까지. 던질 것이 떨어지지 않게 한다.
+#[cfg(test)]
 const RETURN: u16 = 420;
 impl Foe {
     pub fn new(kind: Kind, foot: Vec2) -> Self {
@@ -52,6 +55,7 @@ impl Foe {
             hp: 0,
             flash: 0,
             ground: true,
+            #[cfg(test)]
             last_hit: 0,
             turn: 0,
             home: foot,
@@ -87,18 +91,22 @@ impl Foe {
         self.mood != Mood::Dead
     }
     /// 부딪치고 맞을 수 있는가.
+    #[cfg(test)]
     pub fn solid(&self) -> bool {
         !matches!(self.mood, Mood::Dead | Mood::Held | Mood::Pulled)
     }
+    #[cfg(test)]
     fn go(&mut self, mood: Mood) {
         self.mood = mood;
         self.age = 0;
     }
+    #[cfg(test)]
     pub fn die(&mut self) {
         self.go(Mood::Dead);
         self.hp = 0;
     }
     /// 피해를 준다. 죽으면 참. 예고와 돌진은 맞아도 멈추지 않는다.
+    #[cfg(test)]
     pub fn wound(&mut self, n: u8, push: f32) -> bool {
         self.hp = self.hp.saturating_sub(n);
         self.flash = 7;
@@ -107,12 +115,14 @@ impl Foe {
         }
         self.hp == 0
     }
+    #[cfg(test)]
     pub fn interrupt_windup(&mut self) {
         if self.kind == Kind::Crab && self.mood == Mood::Tell {
             self.go(Mood::Walk);
         }
     }
     /// 막힌 검에는 곧바로 되받아친다.
+    #[cfg(test)]
     pub fn provoke(&mut self) {
         if matches!(self.mood, Mood::Walk | Mood::Rest) {
             self.go(Mood::Tell);
@@ -134,6 +144,7 @@ impl Foe {
         }
     }
 }
+#[cfg(test)]
 impl Stage {
     pub(super) fn foes_tick(&mut self) {
         for i in 0..self.foes.len() {

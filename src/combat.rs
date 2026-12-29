@@ -37,6 +37,7 @@ impl Weapon {
 pub enum Motion {
     #[default]
     Free,
+    Pulled,
     Held,
     Air,
     Thrown,
@@ -67,7 +68,7 @@ pub struct Fight {
     pub y: f32,
 }
 impl Fight {
-    fn show(&mut self, m: Move, b: Aabb) {
+    pub(crate) fn show(&mut self, m: Move, b: Aabb) {
         self.timer = 43;
         self.last = m;
         self.seen |= 1 << m as u32;
@@ -76,7 +77,7 @@ impl Fight {
     }
 }
 impl Enemy {
-    fn light(&self) -> bool {
+    pub(crate) fn light(&self) -> bool {
         matches!(self.kind, Kind::Patrol | Kind::Leaper)
     }
     fn stagger(&mut self) {
@@ -85,7 +86,7 @@ impl Enemy {
         self.vx = 0.;
         self.motion = Motion::Free;
     }
-    fn send(&mut self, m: Motion, vx: f32, vy: f32) {
+    pub(crate) fn send(&mut self, m: Motion, vx: f32, vy: f32) {
         self.stagger();
         self.motion = m;
         self.vx = vx;
@@ -128,6 +129,11 @@ impl World {
                 }
                 self.fight
                     .show(if a.aim < 0 { Move::Launch } else { Move::Throw }, e.body);
+                self.line.hero.thrown = 14;
+                self.line.throws += 1;
+                self.line
+                    .events
+                    .push(crate::hook::Event::Throw(self.line.hero.chest()));
                 a.attack = false;
             }
             return;
@@ -160,6 +166,9 @@ impl World {
                     .total_cmp(&(b.body.mid() - p.body.mid()).abs())
             })
         {
+            self.line
+                .events
+                .push(crate::hook::Event::Grab(self.line.hero.chest()));
             e.send(Motion::Held, 0., 0.);
             self.fight.show(Move::Grip, e.body);
             a.attack = false;
@@ -174,7 +183,16 @@ impl World {
                 continue;
             }
             match e.motion {
+                Motion::Pulled => {
+                    e.age = e.age.wrapping_add(1);
+                    continue;
+                }
                 Motion::Held => {
+                    e.age += 1;
+                    if e.age as u16 >= crate::hook::BREAK_FREE {
+                        e.send(Motion::Air, -self.player.face * 6., -4.);
+                        continue;
+                    }
                     e.body.x = (p.mid() - e.body.w / 2.).clamp(0., 960. - e.body.w);
                     e.body.y = p.y - e.body.h - 5.;
                 }
@@ -184,6 +202,7 @@ impl World {
                     }
                 }
                 _ => {
+                    e.age = e.age.wrapping_add(1);
                     e.vy = (e.vy + 0.5).min(18.);
                     let (wall, _, floor) = move_body(&mut e.body, e.vx, e.vy, &TERRAIN);
                     if wall {
@@ -293,12 +312,16 @@ impl World {
             for e in &mut self.enemies {
                 let follow = e.motion == Motion::Air && !p.grounded;
                 if !(hit.overlaps(e.body) || up && scoop.overlaps(e.body))
-                    || e.motion == Motion::Held
+                    || matches!(e.motion, Motion::Held | Motion::Pulled)
                     || !e.take_strike(p.attack_id)
                 {
                     continue;
                 }
                 self.events.push(Event::Hit);
+                self.line.events.push(crate::hook::Event::Hit(
+                    macroquad::math::vec2(e.body.mid(), e.body.y + e.body.h / 2.),
+                    p.chain == 3,
+                ));
                 self.freeze = self.freeze.max(t.hitstop);
                 if self.weapon == Weapon::Hammer {
                     e.hp = e.hp.saturating_sub(1);
@@ -321,7 +344,7 @@ impl World {
                     self.fight.show(Move::Launch, e.body);
                 } else if p.aim > 0 {
                     e.send(Motion::Spike, p.face * 2., 14.);
-                } else if p.dash_cut || follow || self.weapon == Weapon::Hammer {
+                } else if p.dash_cut || p.chain == 3 || follow || self.weapon == Weapon::Hammer {
                     e.send(Motion::Thrown, p.face * 14., -5.);
                     if !follow {
                         self.fight.show(Move::Throw, e.body);

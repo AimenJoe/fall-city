@@ -121,6 +121,7 @@ at=Image.new('RGBA',(W,H),(0,0,0,0))
 src=["//! tools/hook_art/atlas.py가 쓴 표. 손으로 고치지 않는다.\n","use super::draw::Part;\n"]
 for k in sorted(pos):
     i,p=out[k]; at.paste(i,pos[k])
+    if k == "back": continue  # Preserve atlas coordinates without exporting the retired backdrop.
     src.append(f"pub const {k.upper()}: Part = Part::new({pos[k][0]}., {pos[k][1]}., {i.width}., {i.height}., {p[0]:.1f}, {p[1]:.1f});\n")
 sx,sy=out['guard_shoulder']; src.append(f"/// 문지기 발에서 어깨까지.\npub const SHOULDER: (f32, f32) = ({sx:.1f}, {sy:.1f});\n")
 root=Path(__file__).resolve().parents[2]

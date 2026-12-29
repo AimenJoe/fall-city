@@ -116,6 +116,7 @@ fn runs_to_gate(mut p: Player, weapon: Weapon, ticks: usize) -> bool {
 }
 impl World {
     fn enter(&mut self, room: Room, x: f32) {
+        self.line = crate::hook::Stage::street();
         self.echo = Default::default();
         self.fight.timer = 0;
         self.visited |= 1 << room as u16;
@@ -153,6 +154,13 @@ impl World {
             self.enemies
                 .extend(mob.iter().map(|&(k, x)| Enemy::new(k, x)));
         }
+        self.line.sync(
+            &self.player,
+            &self.enemies,
+            &self.route,
+            self.weapon.tune(Tuning::default()),
+        );
+        self.line.hero.was = self.line.hero.at;
     }
     /// 방에 막 내렸을 때 부른다. 누르던 방향의 문이 가까운 쪽이면 떼기 전까지 닫아 둔다.
     /// 그러지 않으면 0.5초 만에 왔던 길로 되돌아간다.
