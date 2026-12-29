@@ -62,6 +62,11 @@ pub const REWIND: u8 = 20;
 /// 돌아온 뒤에도 이 틱 동안은 맞지 않는다. 적 한가운데로 돌아와도 한 번은 피할 수 있다.
 pub const RETURN_GUARD: u8 = 18;
 
+/// 띄운 적은 공중에서 이만큼 벤다. 마지막 한 대가 날려 버린다.
+pub const AIR_HITS: u8 = 3;
+/// 공중에서 벨 때마다 나와 적이 함께 이만큼 떠오른다. 둘의 중력이 같아서 높이가 어긋나지 않는다.
+pub const AIR_POP: f32 = 4.5;
+
 /// 갈고리 구간의 수치. 길이는 화면 단위(한 칸 40), 시간은 틱(1/60초)이다.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hook {
