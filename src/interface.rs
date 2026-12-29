@@ -325,7 +325,7 @@ impl Panel {
                 }
             }
             Skip => {
-                self.guide.learned = crate::guide::skill::ALL;
+                self.guide.learned |= crate::guide::skill::ALL;
                 self.open(Play);
             }
             Side => self.swapped = !self.swapped,
@@ -1158,7 +1158,10 @@ mod tests {
             let off = (let_go, Some(1));
             // 큰 적에게 끌려간다.
             let w = facing(Kind::Boss, &[]);
-            assert_eq!(seen(w, Vec2::ZERO, &towed, hand), [(KO.tow_out, Some(0))]);
+            // 맞는다는 신호가 뜨면 비켜나고, 줄을 놓으라고도 하지 않는다.
+            let all = seen(w, Vec2::ZERO, &towed, hand);
+            assert_eq!(all[0], (KO.try_tow, Some(0)));
+            assert!(all[1..].iter().all(|h| h.0.is_empty()), "{all:?}");
             let w = facing(Kind::Boss, &[Move::Pierce]);
             assert_eq!(seen(w, Vec2::ZERO, &towed, hand), [off]);
             // 벽에 건 줄.
@@ -1167,10 +1170,10 @@ mod tests {
             assert_eq!(seen(facing(Kind::Dummy, &[]), up, &wall, hand), [off]);
             // 작은 적이 끌려온다.
             let w = facing(Kind::Patrol, &[]);
-            assert_eq!(seen(w, Vec2::ZERO, &yanked, hand), [(KO.tow_in, Some(0))]);
+            assert_eq!(seen(w, Vec2::ZERO, &yanked, hand), [(KO.try_tow, Some(0))]);
             let w = facing(Kind::Patrol, &[Move::Swat]);
             let after = seen(w, Vec2::ZERO, &yanked, hand);
-            assert!(after.iter().all(|h| h.0 != KO.tow_in), "{after:?}");
+            assert!(after.iter().all(|h| h.0 != KO.try_tow), "{after:?}");
             // 띄우고 들고 던져 본 뒤에는 거는 것부터 권한다.
             let mut w = facing(Kind::Patrol, &[Move::Launch, Move::Grip, Move::Crash]);
             w.training = true;

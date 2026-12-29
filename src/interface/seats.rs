@@ -35,8 +35,8 @@ impl Item {
     #[cfg(any(test, feature = "dev"))]
     pub fn may_meet(self, other: Self) -> bool {
         let (a, b) = (self.min(other), self.max(other));
-        // 조이스틱은 엄지를 댄 곳에 선다. 글 자리에 대면 글이 그 위에 보이고, 화살표는 비켜 간다.
-        let thumb = a == Self::Stick && b.wordy() || b == Self::Stick;
+        // 조이스틱은 엄지를 댄 곳에 선다. 글 자리까지 올라가면 글이 그 위에 보인다. 체력과 버튼은 덮지 않는다.
+        let thumb = a == Self::Stick && b.wordy();
         // 체력은 시계에 붙어 있는 한 덩어리다.
         thumb || (a, b) == (Self::Dial, Self::Life)
     }

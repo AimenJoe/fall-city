@@ -204,8 +204,6 @@ words! {
     holding: Say,
     strike: Say,
     /// 작은 적이 끌려오는 동안과, 큰 적에게 끌려가는 동안.
-    tow_in: Say,
-    tow_out: Say,
     leap: Say,
     air_combo: Say,
     dread: Say,

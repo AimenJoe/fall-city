@@ -232,28 +232,51 @@ fn a_hint_pushed_away_goes_on_from_its_page() {
     r.take(None, true, 1, 0.1);
     assert_eq!(r.hint.0, "");
 }
-/// 0.2초 만에 끝나는 상황의 안내도 1.5초는 남는다. 앞서는 안내가 오거나 해 본 뒤에는 바로 비킨다.
+/// 0.2초 만에 끝나는 상황의 안내도 1.5초는 남는다. 앞서는 안내나 피하라는 안내가 오거나,
+/// 이미 지난 일이 되면 바로 비킨다.
 #[test]
 fn a_moment_too_short_to_read_leaves_its_words_behind() {
     let dt = 1. / 60.;
-    let tow = (Tell::TowIn, "닿는 순간 공격");
-    let lasts = |after: Option<(Tell, Say)>, wanted: bool| {
+    let shot = (Tell::ShotCut, "정면으로 베기");
+    let lasts = |after: Option<(Tell, Say)>, stands: bool| {
         let mut r = Reader::default();
         for _ in 0..11 {
-            r.take(Some(tow), true, 1, dt);
+            r.take(Some(shot), true, 1, dt);
         }
         let mut n = 11;
-        while r.hint.0 == tow.1 {
-            r.take(after, wanted, 1, dt);
+        while r.hint.0 == shot.1 {
+            r.take(after, stands, 1, dt);
             n += 1;
         }
         n as f32 * dt
     };
     let read = |t: f32| (1.45..1.6).contains(&t);
     assert!(read(lasts(None, true)));
-    assert!(read(lasts(Some((Tell::Strike, "지금 공격하세요")), true)));
+    assert!(read(lasts(Some((Tell::LearnDodge, "회피하세요")), true)));
     assert!(lasts(Some((Tell::Aiming, "떼면 걸립니다")), true) < 0.21);
+    assert!(lasts(Some((Tell::Gleam, "회피해 쳐내기")), true) < 0.21);
     assert!(lasts(None, false) < 0.21);
+    // 급하지 않은 말은 앞줄이라도 기다린다.
+    assert!(read(lasts(Some((Tell::Eyed, "걸고 공격")), true)));
+    // 쳐내기는 앞줄인 못 막는 공격의 남은 글도 밀어낸다.
+    let mut r = Reader::default();
+    r.take(Some((Tell::Dread, "뒤로")), true, 1, dt);
+    r.take(Some((Tell::Gleam, "앞으로")), true, 1, dt);
+    assert_eq!(r.hint.0, "앞으로");
+}
+/// 너무 짧은 상황은 같은 말이 떠 있을 때만 잇는다. 버튼은 바뀐다.
+#[test]
+fn a_tail_only_carries_on() {
+    let dt = 1. / 60.;
+    let mut r = Reader::default();
+    let words = "닿는 순간 공격";
+    r.take(Some((Tell::TowIn, words)), false, 1, dt);
+    assert_eq!(r.hint, ("", Some(0)));
+    for _ in 0..20 {
+        r.take(Some((Tell::Eyed, words)), false, 1, dt);
+    }
+    r.take(Some((Tell::TowIn, words)), false, 1, dt);
+    assert_eq!(r.hint, (words, Some(0)));
 }
 /// 급하지 않은 안내는 스치기만 할 때 뜨지 않는다. 뜬 뒤에는 상황과 함께 사라진다.
 #[test]

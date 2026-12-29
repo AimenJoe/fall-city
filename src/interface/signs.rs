@@ -235,20 +235,26 @@ impl Reader {
     /// 지금 상황의 안내를 듣는다. `many`는 떠 있는 안내의 장 수다.
     pub fn hear(&mut self, s: &Sit, words: &Words, hand: usize, many: usize, dt: f32) {
         let now = Tell::pick(s).map(|t| (t, t.say(s, words, hand)));
-        let wanted = self.tell.is_some_and(|t| t.wanted(s.w));
-        self.take(now, wanted, many, dt);
+        let stands = self.tell.is_some_and(|t| t.stands(s));
+        self.take(now, stands, many, dt);
     }
-    /// `wanted`는 떠 있는 것이 아직 쓸모 있는 말인가.
-    fn take(&mut self, now: Option<(Tell, Say)>, wanted: bool, many: usize, dt: f32) {
+    /// `stands`는 떠 있는 것이 상황이 끝나도 맞는 말인가.
+    fn take(&mut self, now: Option<(Tell, Say)>, stands: bool, many: usize, dt: f32) {
         self.up += dt;
-        if let Some(old) = self.tell.filter(|t| t.stay() == Stay::Read && wanted) {
-            let first = now.is_none_or(|(n, _)| n > old);
-            if first && self.up < READ * many as f32 {
+        let calm = |t: Tell| t.stay() == Stay::Calm;
+        if let Some(old) = self.tell.filter(|t| t.stay() == Stay::Read && stands) {
+            // 급하지 않은 말은 앞줄이라도 남은 글을 끊지 않는다.
+            let yields = |n: Tell| n.urgent() || n < old && !calm(n);
+            let keep = now.is_none_or(|(n, _)| n == old || !yields(n));
+            if keep && self.up < READ * many as f32 {
                 self.age += dt;
                 return;
             }
         }
-        let calm = |t: Tell| t.stay() == Stay::Calm;
+        let now = now.map(|(t, say)| {
+            let new = t.stay() == Stay::Tail && say != self.hint.0;
+            (t, if new { "" } else { say })
+        });
         if let Some((_, say)) = now.filter(|(t, say)| calm(*t) && *say != self.hint.0) {
             if self.next.0 != say {
                 self.next = (say, 0.);

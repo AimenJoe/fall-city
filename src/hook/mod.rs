@@ -307,6 +307,8 @@ pub struct Stage {
     pub focus: Focus,
     /// 해 본 것. 안내를 거두는 데 쓴다.
     pub hooks: u32,
+    /// 점프로 줄을 놓은 수.
+    pub drops: u32,
     pub flings: u32,
     pub throws: u32,
     #[cfg(test)]
@@ -381,6 +383,7 @@ impl Stage {
             lead: Default::default(),
             focus: Focus::default(),
             hooks: 0,
+            drops: 0,
             flings: 0,
             throws: 0,
             #[cfg(test)]
