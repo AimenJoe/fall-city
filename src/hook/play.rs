@@ -38,6 +38,7 @@ fn cast(seen: &mut Vec<Seen>, enemies: &[Enemy], s: &mut Stage) -> Vec<Event> {
     }
     for ((e, f), old) in enemies.iter().zip(&mut s.foes).zip(seen) {
         f.notice = e.tell_ticks().into();
+        f.springs = e.kind == Kind::Leaper;
         f.way = match e.pattern {
             Pattern::Rush => Way::Rush,
             Pattern::Slam => Way::Drop,
