@@ -130,7 +130,7 @@ impl Wield {
                 // 반대쪽까지 가는 무기도 세 틱이면 닿는다.
                 let step = match cells {
                     // 두 틱에 당기는 검은 더 크게 돈다.
-                    [235, ..] | [103, ..] => 1.2,
+                    [235, ..] | [103, ..] | [31] => 1.2,
                     _ => STEP.max(whole / 3.),
                 };
                 let left = |c: &usize| gap(cel::blade(*c), goal);
@@ -411,6 +411,16 @@ mod tests {
             assert!(n <= 2, "{from} {to}: {n}");
             assert!(widest < 1.1, "{from} {to}: {widest}");
         }
+    }
+    /// 위로 벤 채 내려앉아 곧바로 달려도 검이 한 장에 등 뒤로 가지 않는다.
+    #[test]
+    fn a_high_blade_comes_down_in_front_before_the_run() {
+        let mut w = Wield::default();
+        w.keep(cel::blade(239), false, 1.);
+        assert!(w.high());
+        w.cross(cel::blade(112), cel::LOWERS, 1.);
+        assert_eq!(w.pass(), Some(31));
+        assert!(gap(cel::blade(239), cel::blade(31)) < 1.2);
     }
     /// 줄을 쥐고 달리다 베어도 앞에 든 검이 한 장에 등 뒤로 가지 않는다.
     #[test]

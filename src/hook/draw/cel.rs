@@ -1405,6 +1405,8 @@ pub(super) fn between(cell: usize) -> &'static [usize] {
 }
 /// 줄을 쥐고 달리는 칸. 검이 앞에서 뒤까지 고루 있다.
 pub(super) const PULLS: &[usize] = &[103, 104, 105, 106, 112, 113, 114, 115];
+/// 머리 위의 검이 뒤로 넘어가기 전에 지나는 칸. 웅크려 앞에 든다.
+pub(super) const LOWERS: &[usize] = &[31];
 /// 베기 시작한 첫 틱에 지나는 칸.
 pub(super) fn draws(ground: bool) -> &'static [usize] {
     between(if ground { 0 } else { 24 })

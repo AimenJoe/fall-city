@@ -2971,6 +2971,8 @@ impl Show {
         let cells = match cell {
             // 줄을 쥐고 달리다 베면 달리는 다리 그대로 검부터 뒤로 넘긴다.
             None if start.is_some() && h.ground && !matches!(s.rope, Rope::Idle) => cel::PULLS,
+            // 머리 위까지 벤 채 내려앉아 달리면 검이 앞의 아래를 지난다.
+            Some(8..=23 | 101..=116) if h.ground && self.wield.high() => cel::LOWERS,
             _ if !free => &[],
             // 고리를 들었거나 줄을 놓고 내려오는 손은 제자리를 지킨다.
             Some(187 | 188) if self.aims.on() || cel::letting_go(&self.footing).is_some() => &[],
