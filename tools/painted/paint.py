@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 from scipy import ndimage as nd
 
 HERE = Path(__file__).resolve().parent
@@ -32,7 +32,38 @@ class Refused(Exception):
     """다시 받아야 하는 그림. 글은 무엇을 고쳐 청할지 말한다."""
 
 
+def known(piece):
+    if piece not in PIECES:
+        raise Refused(f"'{piece}'라는 그림 이름이 없다. 있는 것: {', '.join(PIECES)}")
+    return PIECES[piece]
+
+
+def opened(path):
+    """그림 파일을 끝까지 읽는다. 없거나 깨졌으면 한 줄로 말한다."""
+    try:
+        with Image.open(path) as image:
+            image.load()
+        return image
+    except (FileNotFoundError, IsADirectoryError):
+        raise Refused(f"'{path}' 파일이 없다. 자리와 이름을 본다") from None
+    except UnidentifiedImageError:
+        raise Refused(f"'{path}'은 그림 파일이 아니다. 도구에서 내려받은 PNG를 준다") from None
+    except (OSError, SyntaxError):
+        raise Refused(f"'{path}'을 끝까지 읽지 못했다. 받다가 끊긴 파일일 수 있으니 다시 내려받는다") from None
+
+
+def where(spec, name):
+    """멈출 때 어느 자세인지 자리와 우리말로 부른다. 예: 왼쪽 아래 'aim'(겨누기)"""
+    cols, rows = spec["grid"]
+    c, r = next((c, r) for n, c, r in spec["poses"] if n == name)
+    across = {1: [""], 2: ["왼쪽", "오른쪽"], 3: ["왼쪽", "가운데", "오른쪽"]}.get(cols) or [f"{i + 1}번째" for i in range(cols)]
+    down = {1: [""], 2: ["위", "아래"]}.get(rows) or [f"{i + 1}줄" for i in range(rows)]
+    say = spec.get("say", {}).get(name)
+    return f"{across[c]} {down[r]} '{name}'".strip() + (f"({say})" if say else "")
+
+
 def prompt(piece):
+    known(piece)
     text = (HERE / f"prompt/{piece}.txt").read_text()
     for part in ("style", "world"):
         text = text.replace("{%s}" % part, (HERE / f"prompt/{part}.txt").read_text().rstrip("\n"))
@@ -68,7 +99,7 @@ def clear(image):
     key = np.median(rim, 0)
     if (np.abs(rim - key).max(1) > 20).mean() > 0.03:
         raise Refused("바탕이 투명하지도, 한 가지 색이지도 않다(체크무늬나 그림자). 같은 대화에서 "
-                      '"Extract the five drawings onto a fully transparent background."를 청한다')
+                      '"Extract the drawings onto a fully transparent background."를 청한다')
     far = np.abs(c - key).max(2)
     near = far < 26
     lab, _ = nd.label(near)
@@ -122,12 +153,17 @@ def cut(a, spec):
     yy, xx = np.mgrid[0:h, 0:w]
     star = (xx - mx) ** 2 + (yy - my) ** 2 < mr**2
     out = {}
+    # 그림 끝에 닿은 자세는 그 너머가 잘린 것이다.
+    rim = max(3, round(max(w, h) * 0.003))
     for name, own in parts.items():
         if not own or sum(area[i - 1] for i in own) < big * 0.25:
-            raise Refused(f"'{name}' 자세가 제 칸에 없거나 옆 자세와 붙어 있다. 자세마다의 칸과 여백을 다시 청한다")
+            raise Refused(f"{where(spec, name)} 자세가 제 칸에 없거나 옆 자세와 붙어 있다. 자세마다의 칸과 여백을 다시 청한다")
         mine = np.isin(lab, own)
+        ys, xs = np.nonzero(mine & solid)
+        if min(xs.min(), ys.min(), w - 1 - xs.max(), h - 1 - ys.max()) < rim:
+            raise Refused(f"{where(spec, name)} 자세가 그림 끝에 닿아 잘렸다. 칸마다의 여백을 더 청한다")
         if (mine & star & solid).any():
-            raise Refused(f"'{name}' 자세가 ✦가 찍히는 오른쪽 아래와 겹친다. 그 칸을 비워 다시 청한다")
+            raise Refused(f"{where(spec, name)} 자세가 ✦가 찍히는 오른쪽 아래와 겹친다. 그 칸을 비워 다시 청한다")
         out[name] = np.dstack([a[..., :3], a[..., 3] * mine])
     return out, dropped
 
@@ -166,6 +202,33 @@ def shrink(a, k):
     return np.dstack([np.clip(col, 0, 1) * (alpha > 0.004)[..., None], alpha])
 
 
+def middle(a, spec):
+    """자세를 맞출 자리. 몸통 색이 없는 그림(탄)은 테두리의 한가운데를 쓴다."""
+    if spec["anchor"]:
+        return blob(a, spec["anchor"])
+    x0, y0, x1, y1 = box(a)
+    return (x0 + x1) / 2, (y0 + y1) / 2
+
+
+def fits(spec, sha):
+    """nudge는 그림 한 장의 점 자리다. 다른 그림에 쓰면 자세마다 몸이 튄다."""
+    if spec["nudge"] and spec.get("nudge_for") != sha:
+        raise Refused("pieces.json의 nudge는 다른 그림에 맞춘 자리다. 이 그림에서 다시 재어 적고 "
+                      f'"nudge_for"를 "{sha}"로 바꾼다. 재기 전이면 nudge를 {{}}로 비워 몸통 색으로 먼저 찾아 본다')
+
+
+def lens(poses, pins, spec, k):
+    """기준점에서 렌즈까지. 예고 자세의 렌즈는 몸통 맨 앞에 있다. 색으로 찾으면 붉은 천과 헷갈린다."""
+    tell = spec["tell"]
+    px, py = pins[tell]
+    tall = 4 * spec["dense"] / k
+    y0, y1 = int(max(0, py - tall)), int(py + tall)
+    xs = np.nonzero(poses[tell][y0:y1, :, 3] > 0.5)[1]
+    tip = xs.min() if spec["faces"] < 0 else xs.max()
+    at = spec["nudge"].get("eye") or (tip - spec["faces"] * 3 * spec["dense"] / k, py)
+    return [round(float((v - o) * k / spec["dense"]), 1) for v, o in zip(at, (px, py))]
+
+
 def build(image, spec):
     """자세를 몸통에 맞춰 같은 칸에 놓는다. 기준점과 눈의 자리는 게임 단위로 준다."""
     poses, dropped = cut(clear(image), spec)
@@ -175,10 +238,10 @@ def build(image, spec):
         raise Refused(f"그림이 작다(가장 넓은 자세가 {wide}px). 전체 크기로 저장한 파일인지 본다")
     pins = {}
     for name, a in poses.items():
-        pin = spec["nudge"].get(name) or blob(a, spec["anchor"])
+        pin = spec["nudge"].get(name) or middle(a, spec)
         if pin is None:
-            raise Refused(f"'{name}'에서 몸통 색({spec['anchor']})을 한 덩어리로 찾지 못했다. "
-                          "pieces.json의 nudge에 모든 자세에 있는 한 점의 자리를 적는다")
+            raise Refused(f"{where(spec, name)}에서 몸통 색({spec['anchor']})을 한 덩어리로 찾지 못했다. "
+                          "pieces.json의 nudge에 모든 자세에 있는 한 점의 자리를 적고, nudge_for에 받은 파일의 지문(sha256)을 적는다")
         pins[name] = pin
     reach = [0, 0, 0, 0]
     for name, a in poses.items():
@@ -198,15 +261,7 @@ def build(image, spec):
         part = part[: cell.shape[0] - y, : cell.shape[1] - x]
         cell[y : y + part.shape[0], x : x + part.shape[1]] = part
         cells.append(cell)
-    # 예고 자세의 렌즈는 몸통 맨 앞에 있다. 색으로 찾으면 붉은 천과 헷갈린다.
-    tell = spec["tell"]
-    px, py = pins[tell]
-    tall = 4 * spec["dense"] / k
-    y0, y1 = int(max(0, py - tall)), int(py + tall)
-    xs = np.nonzero(poses[tell][y0:y1, :, 3] > 0.5)[1]
-    tip = xs.min() if spec["faces"] < 0 else xs.max()
-    lens = spec["nudge"].get("eye") or (tip - spec["faces"] * 3 * spec["dense"] / k, py)
-    look = [round(float((v - o) * k / spec["dense"]), 1) for v, o in zip(lens, (px, py))]
+    look = lens(poses, pins, spec, k) if spec["tell"] else (0.0, 0.0)
     return {"cells": cells, "pivot": (left, top), "eye": look, "scale": k, "dropped": dropped}
 
 
@@ -247,6 +302,7 @@ def bake():
             rows += f"pub const {piece.upper()}: Option<Sheet> = None;\n"
             continue
         some = True
+        fits(spec, json.loads((SOURCE / f"{piece}.json").read_text())["sha256"])
         got = build(Image.open(raw), spec)
         sheet(got).save(ART / f"{piece}.png", optimize=True)
         rows += row(piece, spec, got)
@@ -256,14 +312,16 @@ def bake():
 
 
 def take(path, piece, tool):
-    spec = PIECES[piece]
-    image = Image.open(path)
+    spec = known(piece)
+    image = opened(path)
+    sha = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    fits(spec, sha)
     got = build(image, spec)
     SOURCE.mkdir(exist_ok=True)
     # 원본 파일은 저장소에 넣지 않는다. 같은 크기의 WebP와, 원본을 가리키는 지문만 둔다.
     image.convert("RGBA").save(SOURCE / f"{piece}.webp", quality=92, alpha_quality=100, method=6)
     note = {
-        "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+        "sha256": sha,
         "size": list(image.size),
         "bytes": Path(path).stat().st_size,
         "chunks": chunks(Path(path)),
@@ -301,7 +359,9 @@ def over(a, ground):
 
 def look(piece, folder):
     """폰(844×390, 세 배 밀도)에서 보이는 점 크기로 줄여 견준다."""
-    spec, folder = PIECES[piece], Path(folder)
+    spec, folder = known(piece), Path(folder)
+    if not (SOURCE / f"{piece}.webp").exists():
+        raise Refused(f"'{piece}'은 아직 들인 그림이 없다. paint.py take로 먼저 들인다")
     folder.mkdir(parents=True, exist_ok=True)
     got = build(Image.open(SOURCE / f"{piece}.webp"), spec)
     phone = [shrink(c, 390 / 540 * 3 / spec["dense"]) for c in got["cells"]]
@@ -323,9 +383,11 @@ def look(piece, folder):
         inner = body & nd.binary_dilation(~body, iterations=6)
         lum = np.percentile(light(a[..., :3])[inner], 75)
         ground = [float(light(np.array(g) / 255)) for g in (NIGHT, CLOUD)]
-        report[name] = {"밤": round(float(max(lum, ground[0]) + 0.05) / float (min(lum, ground[0]) + 0.05), 1)}
+        report[name] = {"밤": round(float(max(lum, ground[0]) + 0.05) / float(min(lum, ground[0]) + 0.05), 1)}
         dark = np.percentile(light(a[..., :3])[inner], 10)
         report[name]["구름"] = round(float((ground[1] + 0.05) / (dark + 0.05)), 1)
+    if not spec["tell"]:
+        return report
     tell = phone[names.index(spec["tell"])][..., 3] > 0.5
     for name, a in zip(names, phone):
         if name != spec["tell"]:
@@ -336,7 +398,7 @@ def look(piece, folder):
 
 def tile(path, folder):
     """이음매에서 뛰는 만큼을, 그림 안에서 이웃한 줄이 뛰는 만큼과 견준다. 1에 가까우면 이어진다."""
-    c = np.asarray(Image.open(path).convert("RGB")).astype(float) / 255
+    c = np.asarray(opened(path).convert("RGB")).astype(float) / 255
     y = srgb(light(c))
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -349,9 +411,14 @@ def tile(path, folder):
 
 
 def main(args):
+    need = {"prompt": 2, "look": 3, "tile": 3}
+    if args and len(args) < need.get(args[0], 1):
+        raise SystemExit(__doc__)
     if args[:1] == ["prompt"]:
         print(prompt(args[1]), end="")
     elif args[:1] == ["take"]:
+        if len(args) > 2:
+            known(args[2])
         if len(args) < 4 or not args[3].strip():
             raise Refused('무엇으로 만든 그림인지 적는다. 예: paint.py take 받은그림.png flyer "ChatGPT Image Generation (image_gen)"')
         got, note = take(args[1], args[2], args[3].strip())
