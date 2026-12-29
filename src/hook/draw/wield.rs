@@ -89,7 +89,8 @@ impl Wield {
             return Way::Stay;
         }
         let through = match cell {
-            100 => 101..=116,
+            // 달리다 선 몸은 딛던 발에 맞는 칸을 따로 고른다.
+            100 if !last.ran => 101..=116,
             141..=146 => 147..=158,
             // 돌아서는 몸에는 도는 칸이 따로 있다.
             32..=37 if face == last.face => 214..=217,
@@ -129,10 +130,12 @@ impl Wield {
                 let whole = gap(last.turn, goal);
                 // 반대쪽까지 가는 무기도 세 틱이면 닿는다.
                 let step = match cells {
+                    // 공중에서 당기는 검은 두 틱이면 닿는다.
+                    [24, ..] if whole > 1.4 => 1.,
                     // 두 틱에 당기는 검은 더 크게 돈다.
                     // 머리 위로 넘기는 검은 앞에서부터 크게 돈다.
                     [241, ..] => 1.4,
-                    [235, ..] | [103, ..] | [31] | [229] => 1.2,
+                    [235, ..] | [103 | 104 | 113, ..] | [31] | [229] | [261..=267] => 1.2,
                     _ => STEP.max(whole / 3.),
                 };
                 let left = |c: &usize| gap(cel::blade(*c), goal);
@@ -155,6 +158,14 @@ impl Wield {
     /// 앞 틱에 그린 무기의 각도.
     pub(super) fn turn(&self) -> f32 {
         self.last.map_or(0., |l| l.turn)
+    }
+    /// 앞 틱에 달리고 있었는가.
+    pub(super) fn ran(&self) -> bool {
+        self.last.is_some_and(|l| l.ran)
+    }
+    /// 무기를 앞에 겨누고 있거나 머리 위에 치켜들고 있는가.
+    pub(super) fn levels(&self) -> bool {
+        self.last.is_some_and(|l| (-2.2..0.45).contains(&l.turn))
     }
     /// 무기를 머리 위에 치켜들고 있는가.
     pub(super) fn high(&self) -> bool {

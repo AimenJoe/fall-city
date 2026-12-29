@@ -126,7 +126,7 @@ def loose(cell):
 
 sheets = []
 for name, n, w, h, cols in [
-    ("moves", 261, 192, 192, 11),
+    ("moves", 268, 192, 192, 11),
     ("arc", 102, 288, 224, 6),
     ("palm", 17, 288, 192, 6),
     ("followups", 41, 288, 224, 6),

@@ -1380,7 +1380,13 @@ impl Show {
         let busy = hurt || !loose || h.holding.is_some() || h.thrown > 0 || h.down > 0;
         self.parry
             .step(s, self.slides(s), h.v.x * h.face > 0.8, busy);
-        let (goal, cell) = cel::wielded(s, &self.bare(s, 1.));
+        let (mut goal, mut cell) = cel::wielded(s, &self.bare(s, 1.));
+        // 달리다 고리를 들거나 던져도 딛던 발이 그대로 이어진다. 두 걸음은 길이가 다르다.
+        let takes = self.aims.on() || !matches!(s.rope, Rope::Idle);
+        if takes && self.wield.ran() && matches!(cell, Some(101..=116)) {
+            self.travel = self.travel.rem_euclid(STRIDE) / STRIDE * HAUL;
+            (goal, cell) = cel::wielded(s, &self.bare(s, 1.));
+        }
         if let wield::Way::Stride(c) = self.wield.step(
             &s.rope,
             self.aims.fresh(),
@@ -3023,8 +3029,15 @@ impl Show {
         let cells = match cell {
             // 줄을 쥐고 달리다 베면 달리는 다리 그대로 검부터 뒤로 넘긴다.
             None if start.is_some() && h.ground && !matches!(s.rope, Rope::Idle) => cel::PULLS,
-            // 머리 위까지 벤 채 내려앉아 달리면 검이 앞의 아래를 지난다.
-            Some(8..=23 | 101..=116) if h.ground && self.wield.high() => cel::LOWERS,
+            // 달리다 고리를 들면 등 뒤의 검이 허리를 지나 앞으로 온다.
+            Some(c @ 106..=112) if self.wield.ran() => &cel::TAKES[c - 106..=c - 106],
+            // 줄을 쥐고 달리다 서면 한두 걸음을 더 디디며 검을 앞에 세운다.
+            Some(100) if self.aims.on() || !matches!(s.rope, Rope::Idle) => {
+                let cycle = if self.wield.ran() { STRIDE } else { HAUL };
+                cel::HALTS[usize::from(self.travel.rem_euclid(cycle) > cycle * 0.5)]
+            }
+            // 앞에 겨누거나 치켜든 검은 달리기 전에 앞의 아래를 지난다.
+            Some(8..=23 | 101..=116) if h.ground && self.wield.levels() => cel::LOWERS,
             _ if !free || self.parry.cell().is_some() => &[],
             // 고리를 들었거나 줄을 놓고 내려오는 손은 제자리를 지킨다.
             Some(187 | 188) if self.aims.on() || cel::letting_go(&self.footing).is_some() => &[],
@@ -3038,6 +3051,7 @@ impl Show {
             None if start.is_some() && h.ground && self.wield.high() => &[241, 242],
             None if first && h.chain < 2 && h.ground && self.wield.turn().abs() < 0.3 => &[229],
             None if first && h.chain < 2 => cel::draws(h.ground),
+            None if start == Some(0) && !h.ground => cel::draws(false),
             _ => &[],
         };
         self.wield.cross(goal, cells, h.face);

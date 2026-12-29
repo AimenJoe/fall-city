@@ -95,6 +95,8 @@ HOOKS = [
     (62, (0.12, -0.2, 0.36), -106),
     # A slide in that starts from rest takes the sword back past the hip.
     (71, (-0.04, -0.22, -0.22), 98),
+    # Running with the hook drawn, seven steps where the sword still comes past the hip.
+    *[(106 + k, (-0.02, -0.22, -0.24), 95) for k in range(7)],
 ]
 COUNT = CATCH + len(KNOCK) + len(HOOKS)
 # Ground passing under one frame of the sixteen.
