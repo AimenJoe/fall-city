@@ -348,10 +348,13 @@ impl Guide {
         use crate::station::Chapter as Ch;
         match (r.room, r.chapter) {
             (Room::City, Ch::Search) => {
-                return match self.street(w) {
-                    step @ (Move | Jump | Attack) if w.player.grounded => step,
-                    _ => Route,
+                if !w.player.grounded || !self.teaching(w) {
+                    return Route;
                 }
+                return match self.street(w) {
+                    step @ (Move | Jump | Attack) => step,
+                    _ => Route,
+                };
             }
             (Room::City, ch) if ch < Ch::Hook => return Route,
             (Room::B, Ch::Dodge) if !self.knows(EVADE) && r.news > 0 => return Dodge,

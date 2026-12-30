@@ -135,11 +135,8 @@ impl Progress {
             .iter()
             .find(|(c, _)| r.get("at") == c.to_string())
             .map(|(_, r)| *r);
-        match r.get("v").parse::<u32>() {
-            Ok(FORMAT) => {}
-            // 형식 번호 줄만 깨졌으면 나머지를 살린다. 더 새로운 형식은 뜻을 모르니 읽지 않는다.
-            Err(_) if at.is_some() => {}
-            _ => return None,
+        if r.get("v").parse::<u32>().ok() != Some(FORMAT) {
+            return None;
         }
         // 없어진 방이면 처음 방에서 다시 선다. 얻은 것은 그대로다.
         let checkpoint = at.unwrap_or(A);
@@ -756,7 +753,8 @@ mod tests {
             "",
             "\0\u{fffd}",
             "====\n=1\n",
-            "v=1",
+            "v=1\nat=d\nability=1\nwon=bc",
+            "v=2\nat=g\nchapter=99",
             "v=9\nat=d\nability=1",
             "v=\nseen=abc",
             "at",
@@ -766,8 +764,7 @@ mod tests {
             assert!(s.resume().is_none(), "{text:?}");
         }
         let s =
-            Shared::with("v=\u{fffd}\nchapter=5\nat=c\nability=yes\ndeaths=-3\nwon=zz\nseen=\n")
-                .open();
+            Shared::with("v=2\nchapter=5\nat=c\nability=yes\ndeaths=-3\nwon=zz\nseen=\n").open();
         let w = s.resume().unwrap();
         assert_eq!((w.route.room, w.route.deaths, w.route.wins), (C, 0, 0));
         assert!(!w.route.ability);

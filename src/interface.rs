@@ -705,6 +705,7 @@ impl Panel {
         };
         Some(match (r.room, r.chapter) {
             (Room::City, Search) => match self.guide.step(w) {
+                Step::Move if self.hide_tips => tell(0),
                 Step::Move => tip(t.learn_move[h], 5),
                 Step::Jump => tip(t.learn_jump[h], 1),
                 Step::Attack => tip(t.learn_brick[h], 0),

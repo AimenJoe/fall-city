@@ -314,13 +314,17 @@ impl Scene {
         let tall = tall(panel.width);
         let size = vec2(panel.width, tall);
         let edge = vec2(0., (540. - tall) * 0.5);
-        // 놓은 뒤에는 화면이 몸을 따라 내려가며 가운데로 데려온다.
+        // 놓은 뒤에는 역의 카메라로 멀어진다. 터치 화면의 엄지 여백까지 맞춘다.
         let k = (fall * 1.25).min(1.);
         let k = k * k * (3. - 2. * k);
         let body = vec2(self.stage.player.body.mid(), self.stage.player.body.y + 20.);
-        let scale = scale(panel.width);
+        let scale = 1. + (scale(panel.width) - 1.) * (1. - k);
         let hung = peg - self.hold * scale;
-        let goal = vec2(panel.width * (0.62 - 0.42 * k), 148. + 94. * fall * fall) - body * scale;
+        let mut x = crate::route::TO_HALL;
+        if panel.touch {
+            x -= super::hook_shift(x, panel.width);
+        }
+        let goal = vec2(x, 148. + 116. * fall * fall) - body * scale;
         let shift = if fall > 0. { hung.lerp(goal, k) } else { hung };
         let from = (edge - shift) / scale;
         let view = Rect::new(from.x, from.y, size.x / scale, size.y / scale);
