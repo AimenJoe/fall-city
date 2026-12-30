@@ -943,6 +943,15 @@ pub(super) fn draws_back(turn: f32) -> [usize; 2] {
         _ => [256, 257],
     }
 }
+/// 앞으로 피하기 시작하는 두 틱의 칸. 앞에 든 검은 허리를 지나 뒤로 가고, 앞으로 뻗었거나
+/// 치켜든 검은 한 틱 먼저 앞으로 내린다.
+pub(super) fn draws_in(turn: f32) -> [usize; 2] {
+    match turn {
+        t if (-1.2..0.25).contains(&t) => [248, 260],
+        t if (0.25..1.5).contains(&t) => [260, 291],
+        _ => [71, 72],
+    }
+}
 /// 물러난 몸이 일어서는 여섯 틱. 겨눈 검을 그대로 앞에 내린다.
 pub(super) const RISES: [usize; 6] = [67, 67, 68, 68, 69, 69];
 /// 물러나는 몸. 칼끝은 적에게 두고 윗몸을 젖힌 채 앞발을 들어 미끄러지고, 멈추며 자세를 낮춘다.
@@ -2120,6 +2129,10 @@ mod tests {
         let mut feet = Footing::default();
         (0..4).for_each(|_| feet.step(&s));
         assert_eq!(hand(&s, &feet, 0.), CORE * vec2(-1., 1.));
+        // 다시 움직일 수 있는 몸은 후려친 자세로 미끄러지지 않는다.
+        assert!(trick_cell(&s).is_some());
+        s.hero.swing = None;
+        assert_eq!(trick_cell(&s), None);
     }
     /// 공중에서 돌던 베기가 끊겨도 거꾸로 선 채 바뀌지 않고 마저 돌아 선다.
     #[test]
@@ -2162,8 +2175,11 @@ mod tests {
         let first = topples(8, None, -1.7);
         assert_eq!((first, topples(7, first, -1.3)), (Some(286), Some(239)));
         assert_eq!(topples(8, None, -1.), Some(239));
-        assert_eq!(topples(7, Some(239), -1.), None);
-        assert!(blade(286) < blade(239));
+        // 바로 웅크리지 않고 앞으로 다 내리기 바로 앞을 한 틱 지난다.
+        assert_eq!(topples(7, Some(239), -0.4), Some(290));
+        assert_eq!(topples(6, Some(290), 0.2), None);
+        let path = [286, 239, 290, 31].map(blade);
+        assert!(path.windows(2).all(|w| (0.3..1.).contains(&(w[1] - w[0]))));
     }
     #[test]
     fn a_throw_without_a_floor_keeps_both_boots_up() {
@@ -2519,6 +2535,19 @@ mod tests {
             .windows(2)
         {
             assert!(gap(blade(w[0]), blade(w[1])) < 0.5, "{w:?}");
+        }
+    }
+    /// 앞으로 피하는 몸의 검도 어디 있었든 한 장에 등 뒤로 넘어가지 않는다.
+    #[test]
+    fn a_dodge_carries_the_blade_past_the_hip() {
+        use std::f32::consts::PI;
+        let gap = |a: f32, b: f32| ((b - a + PI).rem_euclid(PI * 2.) - PI).abs();
+        for from in [0, 12, 100, 172, 184, 186, 240, 243, 247] {
+            let mut turn = blade(from);
+            for c in draws_in(turn).into_iter().chain([73]) {
+                assert!(gap(turn, blade(c)) < 1.3, "{from}: {c}");
+                turn = blade(c);
+            }
         }
     }
     /// 물러나는 몸도 한 칸씩 넘어가 멈춘다. 공중에서는 땅의 칸을 쓰지 않는다.

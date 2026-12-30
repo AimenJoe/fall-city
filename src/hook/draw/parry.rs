@@ -196,6 +196,17 @@ mod tests {
             assert!((0.0..0.7).contains(&cel::blade(c)), "{c}");
         }
         smooth(&[GUARD + 3, CATCH], 1.45);
-        smooth(&[115, DRAWS, GUARD + 1], 1.6);
+        // 뒤에 있던 검은 허리를 지나 두 틱에 앞으로 온다.
+        let mut p = Parry::default();
+        p.slide(true, false);
+        let mut s = Stage::new();
+        s.hero.ground = true;
+        let mut cells = vec![115];
+        for c in 71..=73 {
+            p.step(&s, Some(c), false, false);
+            cells.extend(p.cell());
+        }
+        assert_eq!(cells, [115, 260, DRAWS, GUARD + 2]);
+        smooth(&cells, 0.95);
     }
 }

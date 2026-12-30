@@ -2015,10 +2015,7 @@ impl Show {
             let ahead = parry::ahead(turn);
             self.draws = match turn {
                 t if back => cel::draws_back(t),
-                // 앞으로 뻗었거나 치켜든 무기는 아래로 두 틱에 내린다.
-                t if (-1.2..0.25).contains(&t) => [248, 260],
-                t if (0. ..1.5).contains(&t) => [260, 291],
-                _ => [71, 72],
+                t => cel::draws_in(t),
             };
             self.parry.slide(wary && !back, ahead);
         }
