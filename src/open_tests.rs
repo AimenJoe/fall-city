@@ -1,8 +1,10 @@
 //! 이어진 도시를 탐험의 몸으로 다닌다(docs/decisions/0014-open-city.md).
 use crate::{
     collision::Aabb,
+    combat::Motion,
+    enemy::{Kind, Phase},
     ground::Ground,
-    hook::{Cell, BODY, TILE},
+    hook::{Cell, Tile, BODY, TILE},
     input::Actions,
     route::{Room, TO_CITY, TO_HALL},
     scene::Scene,
@@ -270,6 +272,140 @@ fn dwellers_keep_to_their_own_ledge() {
             assert_eq!(e.phase, crate::enemy::Phase::Approach, "{i} {:?}", e.body);
         }
         assert_eq!(w.player.hp, 6);
+    }
+}
+fn flyers(w: &World) -> Vec<usize> {
+    let all = w.enemies.iter().enumerate();
+    all.filter(|(_, e)| e.kind == Kind::Flyer)
+        .map(|(i, _)| i)
+        .collect()
+}
+/// 나는 적은 처음 배우는 거리와 쉼터 밖에 뜨고, 아무도 없으면 제자리 곁을 돈다. 떨지 않는다.
+#[test]
+fn flyers_hover_near_home_and_away_from_the_first_street() {
+    let mut w = World::new(Scene::City);
+    let all = flyers(&w);
+    assert!(all.len() >= 8, "{}", all.len());
+    for &i in &all {
+        let b = w.enemies[i].body;
+        let at = vec2(b.mid(), b.y + b.h * 0.5);
+        assert!(!w.line.map.nursery(at), "{at}");
+        let bell = |b: &crate::hook::Bell| (b.at - at).abs();
+        assert!(w
+            .line
+            .bells
+            .iter()
+            .map(bell)
+            .all(|d| d.x > 340. || d.y > 200.));
+    }
+    let mut turns = vec![0; w.enemies.len()];
+    for _ in 0..60 * 30 {
+        let face: Vec<_> = w.enemies.iter().map(|e| e.face).collect();
+        run(&mut w, STILL, 1);
+        for &i in &all {
+            let e = &w.enemies[i];
+            assert!((e.body.x - e.home).abs() < 44., "{i} {:?}", e.body);
+            turns[i] += u32::from(e.face != face[i]);
+        }
+    }
+    for &i in &all {
+        assert!((6..30).contains(&turns[i]), "{i} {}", turns[i]);
+    }
+}
+/// 틈 곁의 턱에 선 자리. 나는 적과 같은 높이이고, 적이 보이는 가까운 바닥이다.
+fn beside(w: &World, i: usize) -> Vec<Vec2> {
+    let (e, m) = (&w.enemies[i], &w.line.map);
+    let foot = Cell::at(vec2(e.body.mid(), e.body.bottom() - 1.));
+    let free = |c: Cell| (0..2).all(|u| !m.get(Cell(c.0, c.1 - u)).blocks());
+    let lands = |x: i32| {
+        let c = Cell(foot.0 + x, foot.1);
+        let down = m.get(Cell(c.0, c.1 + 1));
+        let stands = down.blocks() || down == Tile::Plank;
+        (free(c) && stands).then(|| vec2(c.mid().x, (c.1 + 1) as f32 * TILE))
+    };
+    let near = |side: i32| (3..=9).find_map(|n| lands(n * side));
+    [near(-1), near(1)].into_iter().flatten().collect()
+}
+/// 틈 앞에 가만히 서면 예고를 보이고 쏜다. 예고부터 닿기까지 피할 틈이 있고, 갈고리로 끌어올 수 있다.
+#[test]
+fn a_flyer_over_a_gap_warns_shoots_and_can_be_reeled_from_the_ledge() {
+    let count = flyers(&World::new(Scene::City)).len();
+    let all = flyers(&World::new(Scene::City));
+    let (mut spots, mut held) = (0, 0);
+    for i in all {
+        let sides = beside(&World::new(Scene::City), i);
+        assert!(!sides.is_empty(), "{i}: 곁에 설 자리가 없다");
+        for foot in sides {
+            spots += 1;
+            let set = || {
+                let mut w = World::new(Scene::City);
+                w.player.body.x = foot.x - 14.;
+                w.player.body.y = foot.y - 48.;
+                w.enemies = vec![w.enemies[i].clone()];
+                w
+            };
+            let mut w = set();
+            let (mut told, mut hit) = (None, None);
+            for n in 0..60 * 8 {
+                run(&mut w, STILL, 1);
+                if w.enemies[0].phase == Phase::Tell {
+                    told.get_or_insert(n);
+                }
+                if w.player.hp < 6 {
+                    hit = Some(n);
+                    break;
+                }
+            }
+            let (Some(told), Some(hit)) = (told, hit) else {
+                panic!("{i} {foot}: 서 있어도 쏘지 않는다 {told:?} {hit:?}");
+            };
+            assert!(hit - told >= 36, "{i} {foot}: {told} {hit}");
+            let mut w = set();
+            let e = w.enemies[0].body;
+            let to = vec2(e.mid(), e.y + e.h * 0.5) - vec2(foot.x, foot.y - 36.);
+            let shot = Actions {
+                hook: true,
+                lean: to.normalize(),
+                ..STILL
+            };
+            run(&mut w, shot, 1);
+            for _ in 0..60 {
+                run(&mut w, STILL, 1);
+                if w.enemies[0].motion == Motion::Pulled {
+                    held += 1;
+                    break;
+                }
+            }
+        }
+    }
+    assert!(spots >= count && held * 10 >= spots * 9, "{held}/{spots}");
+}
+/// 쫓아오더라도 제자리에서 멀리 가지 않고, 높이가 다르면 헛쏘지 않는다.
+#[test]
+fn a_flyer_keeps_its_leash_and_holds_fire_off_its_level() {
+    let base = World::new(Scene::City);
+    for i in flyers(&base) {
+        let mut seen = 0;
+        for (dx, dy) in [(-300., 0.), (300., 0.), (120., -90.), (-120., 90.)] {
+            let mut w = World::new(Scene::City);
+            w.enemies = vec![w.enemies[i].clone()];
+            let e = w.enemies[0].body;
+            let hull = Aabb::new(e.x + dx - 1., e.y + dy - 14., BODY.x, BODY.y);
+            if !w.line.map.clear(&hull) {
+                continue;
+            }
+            seen += 1;
+            for _ in 0..60 * 5 {
+                // 줄에 매달린 듯 그 자리에 떠 있는 사람.
+                (w.player.body.x, w.player.body.y) = (e.x + dx, e.y + dy);
+                w.player.vy = 0.;
+                run(&mut w, STILL, 1);
+                let now = &w.enemies[0];
+                assert!((now.body.x - now.home).abs() < 164., "{i} {:?}", now.body);
+                assert!(dy == 0. || w.projectiles.is_empty(), "{i} {dx} {dy}");
+            }
+        }
+        assert!(seen > 0, "{i}");
     }
 }
 /// 종 곁과 첫 문 앞에서는 1분을 서 있어도 적이 오지 않는다.

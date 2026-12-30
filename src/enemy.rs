@@ -121,6 +121,8 @@ impl Pattern {
         }
     }
 }
+/// 나는 적이 사람을 못 볼 때 제자리 둘레를 오가는 거리.
+const HOVER: f32 = 40.;
 /// 맞고 움찔하는 틱.
 pub const FLINCH: u8 = 12;
 #[derive(Clone)]
@@ -156,6 +158,8 @@ pub struct Enemy {
     cycle: u8,
     /// 나는 적이 머무는 높이. 끌려 내려가면 여기로 돌아온다.
     pub roost: f32,
+    /// 나는 적이 지키는 자리의 x. 멀리 끌려가면 여기로 돌아온다.
+    pub home: f32,
     /// 제 몸을 못 가누는 중인가. 나는 적은 갈고리에 끌린 뒤 제 높이로 돌아올 때까지만 작은 적처럼 가볍다.
     pub loose: bool,
     /// 갈고리에 다 끌려와 검 앞에 떠 있는가. 위 베기로 띄운 몸과 안내가 다르다.
@@ -198,6 +202,7 @@ impl Enemy {
             floor: spec.foot,
             cycle: 0,
             roost: y,
+            home: x,
             loose: false,
             reeled: false,
             motion: Default::default(),
@@ -209,7 +214,7 @@ impl Enemy {
         e.body.x -= e.body.w * 0.5;
         e.body.y = foot.y - e.body.h;
         e.floor = foot.y;
-        e.roost = e.body.y;
+        (e.roost, e.home) = (e.body.y, e.body.x);
         e
     }
     pub fn squad(foes: &[(Kind, f32)]) -> Vec<Self> {
@@ -369,6 +374,15 @@ impl Enemy {
     }
     /// 사람이 보이지 않으면 제자리에서 느리게 오간다.
     fn stroll(&mut self, ground: &dyn Ground) {
+        if self.kind == Kind::Flyer {
+            let away = self.body.x - self.home;
+            if away.abs() > HOVER || self.vx == 0. && self.age > 40 {
+                self.face = if away > 0. { -1. } else { 1. };
+                self.age = 0;
+            }
+            self.vx = self.face * self.kind.spec().walk * 0.4;
+            return;
+        }
         if self.vx == 0. && self.age > 40 || ground.brink(&self.body, self.face) {
             self.face = -self.face;
             self.age = 0;
@@ -388,10 +402,16 @@ impl Enemy {
                 self.face = if distance >= 0. { 1. } else { -1. };
                 let spec = self.kind.spec();
                 self.vx = self.face * spec.walk;
+                if self.kind == Kind::Flyer && !ground.flies(&self.body, self.face, self.home) {
+                    self.vx = 0.;
+                }
                 // 나는 적은 제 높이로 돌아온 뒤에 겨눈다.
                 let aloft = self.kind != Kind::Flyer || (self.roost - self.body.y).abs() < 1.;
                 self.loose &= !aloft;
-                if aloft && distance.abs() < spec.notice {
+                if aloft
+                    && distance.abs() < spec.notice
+                    && (self.kind != Kind::Flyer || ground.level(&self.body, &player))
+                {
                     self.choose_pattern();
                     let limit = match self.pattern {
                         Pattern::Slam => 96.,

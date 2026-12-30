@@ -38,12 +38,18 @@ impl Stage {
             .iter()
             .position(|b| (b.at - mid).abs().cmplt(vec2(46., 50.)).all())
     }
-    /// 지도에 적힌 자리의 적. 게와 뛰는 것을 번갈아 세운다.
+    /// 지도에 적힌 자리의 적. 게와 뛰는 것을 번갈아 세우고, 틈 위에는 나는 것을 띄운다.
     pub fn dwellers(&self) -> Vec<Enemy> {
         let kinds = [crate::enemy::Kind::Patrol, crate::enemy::Kind::Leaper];
         let foot = self.map.crabs.iter().chain(&self.map.guards);
         foot.enumerate()
             .map(|(i, &p)| Enemy::at(kinds[i % 2], p))
+            .chain(
+                self.map
+                    .flyers
+                    .iter()
+                    .map(|&p| Enemy::at(crate::enemy::Kind::Flyer, p)),
+            )
             .collect()
     }
     /// 방금 놓인 자리에서 그림이 끌려오지 않게 한다.

@@ -140,6 +140,18 @@ fn aim_line(r: Aabb, near: f32) {
     draw_rectangle(r.x, y - 3.5, r.w, 7., INK);
     draw_rectangle(r.x, y - 1.5, r.w, 3., LIT);
 }
+/// 도시에서는 탄이 벽에서 멈춘다. 예고도 거기까지만 긋는다.
+fn clip(world: &World, e: &Enemy, r: Aabb) -> Aabb {
+    let ground = world.route.ground(&world.line.map);
+    let from = e.body.mid();
+    let bit = |n: f32| Aabb::new(from + e.face * n - 2., r.y, 4., r.h);
+    let mut far = 0.;
+    while far < r.w && ground.clear(&bit(far)) {
+        far += 4.;
+    }
+    let x = if e.face > 0. { from } else { from - far };
+    Aabb::new(x, r.y, far, r.h)
+}
 /// 곧 맞을 자리. 바닥에 밝은 받침을 깔고 그 위를 옅게 채운다. 색을 빼고 봐도 갈리게 어두운 테를 두른다.
 /// 뛰어넘을 높이가 읽히게 네 모서리를 깎아 두른다. 위를 다 이으면 디딜 바닥처럼 보이고,
 /// 꺾쇠로 짚으면 겨눈 자리와 섞인다.
@@ -307,7 +319,7 @@ fn foes(world: &World, show: &Show, alpha: f32) {
             // 때가 가까울수록 안이 밝아진다.
             let near = (f32::from(e.age) / 24.).min(1.);
             if e.kind == Kind::Flyer {
-                aim_line(r, near);
+                aim_line(clip(world, e, r), near);
             } else if cue::dread(e).is_none() {
                 omen(r, near);
             }
@@ -666,5 +678,41 @@ mod tests {
         w.player.vy = -12.;
         w.player.body.x += PAD.w + 60.;
         assert_eq!(draft(&w), None);
+    }
+    /// 예고선은 탄이 가는 데까지다. 탄이 뚫는 금 간 기둥에서 끊기지도, 막히는 벽을 넘지도 않는다.
+    #[test]
+    fn the_aim_line_ends_where_the_bolt_does() {
+        let w = World::new(crate::scene::Scene::City);
+        let all = w.enemies.clone();
+        for mut e in all.into_iter().filter(|e| e.kind == Kind::Flyer) {
+            (e.pattern, e.phase) = (crate::enemy::Pattern::Shot, crate::enemy::Phase::Tell);
+            for face in [-1., 1.] {
+                e.face = face;
+                let r = clip(&w, &e, e.telegraph().unwrap());
+                let mut b = Aabb::new(e.body.mid(), e.body.y + 12., 16., 10.);
+                let mut far = 0.;
+                let mut stopped = false;
+                for _ in 0..105 {
+                    b.x += face * 6.8;
+                    if !w.route.ground(&w.line.map).clear(&b) {
+                        stopped = true;
+                        break;
+                    }
+                    far += 6.8;
+                }
+                assert!(
+                    stopped == (r.w < 700.) || far > 660.,
+                    "{:?} {far} {}",
+                    e.body,
+                    r.w
+                );
+                assert!(
+                    !stopped || (far - r.w).abs() < 30.,
+                    "{:?} {far} {}",
+                    e.body,
+                    r.w
+                );
+            }
+        }
     }
 }

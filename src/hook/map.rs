@@ -46,6 +46,8 @@ pub struct Map {
     /// 발이 닿는 자리.
     pub crabs: Vec<Vec2>,
     pub guards: Vec<Vec2>,
+    /// 나는 적이 머무는 자리.
+    pub flyers: Vec<Vec2>,
     pub bells: Vec<Vec2>,
     /// 바람이 불어 올리는 칸의 왼쪽과 오른쪽 x, 위 y.
     pub wind: Option<(f32, f32, f32)>,
@@ -61,6 +63,7 @@ impl Map {
             start: Vec2::ZERO,
             crabs: vec![],
             guards: vec![],
+            flyers: vec![],
             bells: vec![],
             wind: None,
         };
@@ -78,6 +81,7 @@ impl Map {
                     'P' => m.start = foot,
                     'c' => m.crabs.push(foot),
                     'G' => m.guards.push(foot),
+                    'f' => m.flyers.push(foot),
                     'B' => m.bells.push(foot - vec2(0., TILE * 0.5)),
                     'w' => {
                         let (l, r, t) = m.wind.unwrap_or((foot.x, foot.x, y as f32 * TILE));
