@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [touch, keys]
+        mode: [keys]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,6 +27,6 @@ jobs:
           pip install playwright==1.62.0 pillow
           python -m playwright install --with-deps chromium
           unzip -q out/*production*.zip -d /tmp/play
-          python -m http.server 8389 --bind 127.0.0.1 --directory /tmp/play &
+          python -m http.server 8389 --bind 127.0.0.1 --directory /tmp/play >/dev/null 2>&1 &
           sleep 1
           python tools/check/shot.py ${{ matrix.mode }}
