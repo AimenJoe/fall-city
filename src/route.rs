@@ -152,6 +152,8 @@ pub const TO_CITY: f32 = 620.;
 pub const TO_HALL: f32 = 220.;
 /// 문 앞으로 치는 너비의 절반.
 const STEP: f32 = 34.;
+/// 이보다 느리면 문 앞에 멈춰 선 것으로 본다. 위로 민 엄지가 조금 기울면 이만큼은 흐른다.
+pub const STROLL: f32 = 2.5;
 const HIGH: Aabb = Aabb::new(185., 290., 385., 12.);
 const EMPTY: Spec = Spec {
     foes: &[],
@@ -260,7 +262,7 @@ impl Route {
         let near = |e: &Exit| matches!(e.side, Side::Gate(g) if (b.mid() - g).abs() < STEP);
         level && self.room.spec().exits.iter().any(near)
     }
-    /// 문을 등지고 나온 뒤에는 위를 한 번 놓아야 다시 들어간다.
+    /// 문으로 들어온 뒤에는 위를 한 번 놓아야 되돌아간다.
     pub fn gate_armed(&self) -> bool {
         !self.risen
     }
@@ -554,15 +556,15 @@ impl World {
             r.held = 0.;
         }
         // 오래 올려다본 때에만 들어간다. 위로 겨누려고 잠깐 민 스틱은 문을 열지 않는다.
-        // 옆으로 달리며 위를 보고 있던 입력은 문 앞에서 새로 올리기 전까지 살피기로 둔다.
-        let p = &self.player;
-        r.risen = a.vertical < 0
-            && (r.risen
-                || !p.grounded
-                || !r.at_gate(&p.body, &self.line)
-                || steer.abs() > 0.2
-                || p.vx.abs() > 0.1);
-        let up = raised && !r.risen;
+        // 문 앞을 달려 지나거나 뛰는 동안에는 세던 것을 처음으로 돌린다. 잠그지는 않는다. 조금 기운 엄지나,
+        // 달려와 떼지 않고 위로 돌린 엄지도 멈춰 서면 그때부터 센다.
+        r.risen &= a.vertical < 0;
+        let p = &mut self.player;
+        let passing = !p.grounded || steer.abs() > 0.5 || p.vx.abs() > STROLL;
+        if passing && r.at_gate(&p.body, &self.line) {
+            p.look_ticks = 0;
+        }
+        let up = raised && !r.risen && !passing;
         let left = x <= 22. && a.axis < 0. && r.held == 0.;
         let right = x >= 938. && a.axis > 0. && r.held == 0.;
         let from = r.room;

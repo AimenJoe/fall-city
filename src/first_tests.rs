@@ -1,7 +1,7 @@
 //! 처음 하는 손이 도시의 첫 거리에서 무엇을 배우는가(docs/decisions/0014-open-city.md).
 use crate::{
     enemy::{Enemy, Phase},
-    guide::{skill, Guide, Step},
+    guide::{skill, Guide, Step, POST},
     hook::TILE,
     input::Actions,
     open_tests::{run, Dice, STILL},
@@ -556,27 +556,31 @@ fn nothing_cuts_in_between_the_first_lessons() {
     assert!(!g.between(&w));
 }
 
-/// 벽돌을 막 지나 멈춘 손에게 헛발을 권하지 않는다. 처음 권한 자리에서 가만히 톡 쏴도 걸린다.
+/// 갈고리 안내는 벽돌을 지나자마자 나와 읽을 틈이 있고, 기둥 앞에서 가만히 톡 쏘면 걸린다. 그 앞에서 헛쏴도
+/// 위로 겨누라는 어려운 말로 바뀌지 않는다.
 #[test]
-fn the_first_hook_prompt_is_in_reach() {
-    let mut w = World::fresh();
-    let mut g = Guide::default();
-    g.learned = skill::MOVE | skill::JUMP | skill::CUT;
-    let start = (17..26)
-        .find(|x| {
-            w.player.body.x = (*x as f32) * TILE - 14.;
-            g.step(&w) == Step::Hook
-        })
-        .unwrap();
-    assert_eq!(start, 24);
-    w.step(
-        Actions {
-            hook: true,
-            hook_held: true,
-            ..STILL
-        },
-        Tuning::default(),
-    );
-    run(&mut w, STILL, 36);
-    assert!(w.line.hooks > 0, "x={start} {:?}", w.line.rope);
+fn the_first_hook_prompt_comes_early_and_its_post_is_in_reach() {
+    let tap = Actions {
+        hook: true,
+        hook_held: true,
+        ..STILL
+    };
+    let shoot = |x: f32| {
+        let mut w = World::fresh();
+        let mut g = Guide::default();
+        g.learned = skill::MOVE | skill::JUMP | skill::CUT;
+        w.player.body.x = x * TILE - 14.;
+        g.observe(&w);
+        assert_eq!(g.step(&w), Step::Hook, "{x}");
+        for i in 0..90 {
+            w.step(if i == 0 { tap } else { STILL }, Tuning::default());
+            g.observe(&w);
+            assert!(w.line.hooks > 0 || g.step(&w) == Step::Hook && !g.high(&w));
+        }
+        w.line.hooks > 0
+    };
+    for x in [POST - 0.5, POST, POST + 1., POST + 2.] {
+        assert!(shoot(x), "{x}");
+    }
+    assert!(!shoot(17.));
 }
