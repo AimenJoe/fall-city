@@ -173,6 +173,8 @@ words! {
     ring_first: Say,
     rang_all: Say,
     next_bell: Say,
+    city_out: Say,
+    city_back: Say,
     a_upper: Say,
     a_bounce: Say,
     a_locked: Say,
@@ -190,6 +192,7 @@ words! {
     f_latch: Say,
     f_latch_bell: Say,
     f_bell_latch: Say,
+    d_guard: Say,
     d_upper: Say,
     d_back: Say,
     d_bounce: Say,
@@ -212,6 +215,7 @@ words! {
     try_throw: Say,
     try_tow: Say,
     boss_choice: Say,
+    boss_fight: Say,
 
     // 조작의 안내
     aiming: Hands,

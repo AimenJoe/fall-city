@@ -470,7 +470,8 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{input::Actions, tuning::Tuning};
+    use crate::{hook::TILE, input::Actions, tuning::Tuning};
+    use macroquad::math::vec2;
     use std::{cell::RefCell, rc::Rc};
     #[derive(Default)]
     struct Memory {
@@ -681,6 +682,58 @@ mod tests {
         chosen.learned = 5;
         assert!(s.choose(chosen) && s.restart());
         assert_eq!(disk.open().settings().learned, 5);
+    }
+    /// 도시로 나가라는 안내는 문지기를 이기고 아직 첫 거리 밖을 못 본 사람에게 나온다. 어느 판에서 시작했든 같다.
+    #[test]
+    fn whoever_has_not_seen_the_city_is_sent_out() {
+        let waits = |text: &str| {
+            let w = Shared::with(text).open().resume().unwrap();
+            w.city_waits()
+        };
+        // 방에서 시작하던 때의 진행. 도시가 없었으니 문지기를 이겼으면 나오고, 아직이면 하던 대로 둔다.
+        assert!(waits("v=1\nat=a\nability=1\nseen=abcd\nwon=bcd\n"));
+        assert!(waits(
+            "v=1\nat=e\nability=1\nshortcut=1\nseen=abcde\nwon=bcd\n"
+        ));
+        assert!(!waits("v=1\nat=d\nability=1\nseen=abcd\nwon=bc\n"));
+        // 도시에서 종을 울렸거나 첫 거리 밖을 다닌 진행.
+        assert!(!waits("v=1\nat=g\nbell=5\nseen=abcdg\nwon=bcd\n"));
+        let mut far = crate::route::Trail::default();
+        far.walk(crate::hook::Cell(60, 40));
+        let far = far.0.map(|r| format!("{r:x}")).join(",");
+        assert!(!waits(&format!(
+            "v=1\nat=a\nseen=abcdg\nwon=bcd\nbeen={far}\n"
+        )));
+        let mut w = World::story();
+        for x in [2., 12., 22.] {
+            w.stand(vec2(x, 54.) * TILE);
+            w.step(Actions::default(), Tuning::default());
+        }
+        w.route.chapter = crate::station::Chapter::Echo;
+        w.route.ability = true;
+        w.enter(D, 100.);
+        assert!(!w.city_waits());
+        w.enemies.iter_mut().for_each(|e| e.hp = 0);
+        w.step(Actions::default(), Tuning::default());
+        assert!(w.city_waits());
+        let disk = Shared::default();
+        let mut s = disk.open();
+        let mut again = |w: &World| {
+            s.keep(w);
+            disk.open().resume().unwrap().city_waits()
+        };
+        assert!(again(&w));
+        // 문을 나선 것만으로는 아직이다. 첫 거리를 벗어나면 껐다 켜도 다시 나오지 않는다.
+        w.enter(City, 0.);
+        w.step(Actions::default(), Tuning::default());
+        assert!(again(&w));
+        w.stand(vec2(26., 54.) * TILE);
+        w.step(Actions::default(), Tuning::default());
+        assert!(!w.city_waits());
+        // 지도만 넓어진 것은 한 화면만큼 모였을 때 적는다.
+        w.stand(vec2(46., 54.) * TILE);
+        w.step(Actions::default(), Tuning::default());
+        assert!(!again(&w));
     }
     /// 울린 종을 적지 않던 저장도 마지막 종은 안다.
     #[test]

@@ -305,7 +305,8 @@ impl Guide {
     pub fn high(&self, w: &World) -> bool {
         let turn = w.ticks.checked_sub(100).is_some_and(|t| t % 480 < 240);
         let first = turn || w.ticks >= 100 && self.step(w) == Step::Route;
-        let new = w.route.room == Room::A && first;
+        // 도시로 가는 문을 알리는 동안에는 윗길로 오르라고 하지 않는다.
+        let new = w.route.room == Room::A && first && !w.city_waits();
         let busy = w.route.room.open() && self.step(w) != Step::Route;
         // 앞으로 거는 법도 모르는 손에게 위로 겨누라고 하지 않는다.
         let missed = self.missed > 0 && self.knows(HOOK);

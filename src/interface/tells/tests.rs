@@ -9,6 +9,7 @@ use crate::{
     open_tests::STILL,
     route::{TO_CITY, TO_HALL},
     scene::Scene,
+    station::Chapter,
     words::KO,
 };
 use macroquad::math::{vec2, Vec2};
@@ -213,6 +214,10 @@ fn belfry(w: &World, _: usize) -> Actions {
         ..STILL
     }
 }
+/// 문지기를 이기고 아직 도시에 나가 보지 않았다.
+fn freed(w: &mut World) {
+    w.route.boss = true;
+}
 /// 그 목표가 놀이 중에 뜨는 상황. 멈춘 화면에만 나오는 것은 `false`를 함께 준다.
 fn place(g: Goal) -> (Case, bool) {
     use Goal::*;
@@ -238,6 +243,8 @@ fn place(g: Goal) -> (Case, bool) {
             away((1 << n) - 1)
         }
         NextBell => away(1),
+        CityOut => Case::room(A, 140.).with(freed),
+        CityBack => market().with(freed),
         AUpper => hall(300.).with(up),
         ABounce => hall(300.),
         ALocked => Case::room(A, 30.),
@@ -266,6 +273,7 @@ fn place(g: Goal) -> (Case, bool) {
         FLatch => Case::room(F, 440.),
         FLatchBell => tower(),
         FBellLatch => tower(),
+        DGuard => Case::room(D, 100.).with(|w| w.route.chapter = Chapter::Echo),
         DUpper => Case::room(D, 100.).with(up),
         DBack => Case::room(D, 600.).with(|w| (w.route.boss, w.enemies) = (true, vec![])),
         DBounce => Case::room(D, 100.),
@@ -303,6 +311,44 @@ fn every_goal_has_its_moment() {
         .collect();
     assert!(lost.is_empty(), "다른 안내에 늘 가려 안 나온다: {lost:?}");
 }
+/// 장갑을 돌려준 바로 다음 틱부터 위를 계속 누르고 있어도 나루의 말이 다 나온 뒤에 들어간다.
+#[test]
+fn a_held_thumb_hears_naru_out() {
+    use crate::station::FILED;
+    let mut w = World::story();
+    w.route.chapter = Chapter::Carry;
+    w.enter(City, 0.);
+    w.stand(w.line.map.start);
+    w.step(STILL, Default::default());
+    assert_eq!(w.route.chapter, Chapter::Filed);
+    let mut g = Guide::default();
+    let mut shown = [0; 3];
+    let up = Actions {
+        vertical: -1,
+        ..STILL
+    };
+    for tick in 0..FILED + 30 {
+        w.heed(&up, 1. / 60., false);
+        w.step(up, Default::default());
+        if w.route.room == A {
+            // 말이 끝나면 다시 누르지 않아도 곧 들어간다.
+            assert!(tick + 1 < FILED + 10, "{tick}");
+            break;
+        }
+        g.observe(&w);
+        assert!(!w.telling() || g.depth(1.) == 0.);
+        // 들어가는 그림이 시작되면 글은 비킨다.
+        let line = station_hint(&w, &g, &KO, 0, false).unwrap().0;
+        for (n, say) in shown.iter_mut().zip(&KO.station[2..5]) {
+            *n += i32::from(line == *say && g.passage(&w, 0.).is_none());
+        }
+    }
+    assert_eq!(w.route.room, A);
+    assert!(
+        shown[0] >= 40 && shown[1] >= 65 && shown[2] >= 60,
+        "{shown:?}"
+    );
+}
 /// 표에 적은 안내의 글은 하나도 빠짐없이 언젠가 화면에 나온다. 부르는 곳이 없는 글이 남지 않는다.
 #[test]
 fn every_word_of_the_hints_is_said() {
@@ -322,7 +368,24 @@ fn every_word_of_the_hints_is_said() {
             Goal::pick(s.w) == Some(g)
         });
     }
+    // 문지기가 길을 막는 동안에는 닫힌 윗길로 보내지 않고, 문지기가 선택이라고도 하지 않는다.
     use crate::station::Chapter as Ch;
+    for (x, y) in [
+        (100., 432.),
+        (100., 200.),
+        (540., 432.),
+        (600., 200.),
+        (700., 432.),
+    ] {
+        let mut c = Case::room(D, x).with(|w| w.route.chapter = Ch::Echo);
+        c.w.player.body.y = y;
+        let line = told(&c.w, &c.guide, &KO, 0).0;
+        assert!(
+            [KO.d_guard, KO.boss_fight].contains(&line),
+            "{x} {y} {line}"
+        );
+        said.insert(line);
+    }
     let mut w = World::story();
     for _ in 0..40 {
         w.step(STILL, Default::default());
@@ -538,5 +601,101 @@ fn both_gates_say_how_to_go_through() {
             let t = Tell::pick(s);
             t.is_some_and(|t| (t, t.say(s, &KO, 0), t.key()) == (Tell::Gate, text, Some(5)))
         }));
+    }
+}
+/// 문지기가 가시 고리를 준비하다 쓰러져도 피하라는 글이 남아 갈 곳을 가리지 않는다.
+#[test]
+fn a_fallen_gatekeeper_leaves_no_warning() {
+    for chapter in [Chapter::Echo, Chapter::Hook] {
+        // 준비하는 틱마다 그때 쓰러뜨려 본다.
+        for nth in 1..=30 {
+            let Case {
+                mut w, mut guide, ..
+            } = Case::room(D, 140.).with(|w| w.route.chapter = chapter);
+            let mut step = |w: &mut World| {
+                w.player.hp = 6;
+                w.step(STILL, Default::default());
+                guide.observe(w);
+                told(w, &guide, &KO, 0).0
+            };
+            let mut warned = 0;
+            for _ in 0..60 * 60 {
+                warned += i32::from(step(&mut w) == KO.dread);
+                if warned == nth {
+                    break;
+                }
+            }
+            assert_eq!(warned, nth);
+            w.enemies.iter_mut().for_each(|e| e.hp = 0);
+            let said: Vec<_> = (0..240).map(|_| step(&mut w)).collect();
+            assert!(!said.contains(&KO.dread), "{chapter:?} {nth}");
+            assert_eq!(said.last(), Some(&KO.d_bounce));
+        }
+    }
+}
+/// 갈고리를 얻은 문지기 방에서 도시로 나갈 때까지, 안내만 따라가면 끊기지 않고 도시에 선다.
+#[test]
+fn the_hints_lead_from_the_gatekeeper_to_the_city() {
+    let play = |learned: u8| {
+        let mut w = World::story();
+        w.step(STILL, Default::default());
+        w.route.chapter = Chapter::Echo;
+        w.route.ability = true;
+        w.enter(D, 100.);
+        w.enemies.iter_mut().for_each(|e| e.hp = 0);
+        let mut g = Guide::default();
+        g.learned = learned;
+        let (mut said, mut read) = (vec![], 0);
+        for i in 0..900 {
+            let x = w.player.body.mid();
+            let a = match w.route.room {
+                // 갈고리 안내를 읽고 윗길로 나간다.
+                D if i < 300 => STILL,
+                D => Actions { axis: -1., ..STILL },
+                A if i < 700 => STILL,
+                A if x < TO_CITY - 8. => Actions { axis: 1., ..STILL },
+                A => Actions {
+                    vertical: -1,
+                    ..STILL
+                },
+                _ => return (said, read),
+            };
+            if i == 300 {
+                w.stand(vec2(300., 290.));
+            }
+            w.heed(&a, 1. / 60., false);
+            w.step(a, Default::default());
+            w.events.clear();
+            g.observe(&w);
+            let line = station_hint(&w, &g, &KO, 0, false)
+                .unwrap_or_else(|| told(&w, &g, &KO, 0))
+                .0;
+            if w.route.room == A {
+                read += i32::from(line == KO.city_out);
+                // 회랑에서는 처음부터 끝까지 도시 이야기만 한다.
+                assert!([KO.city_out, KO.to_city].contains(&line), "{i} {line}");
+            }
+            if said.last() != Some(&line) {
+                said.push(line);
+            }
+        }
+        panic!("도시에 나가지 못했다 {said:?}");
+    };
+    for learned in [skill::BASIC, skill::ALL & !skill::AIM, skill::ALL] {
+        let (said, read) = play(learned);
+        assert!(read > 300, "{read}");
+        for line in [KO.station[9], KO.d_upper, KO.city_out, KO.to_city] {
+            assert!(said.contains(&line), "{line} {said:?}");
+        }
+    }
+    // 다른 방으로 가 버려도, 전망대에 먼저 올라도 회랑으로 돌아가라고 한다. 다녀온 뒤에는 방마다 하던 말로 돌아간다.
+    for (room, x) in [(B, 80.), (C, 400.), (F, 200.), (E, 400.)] {
+        let mut c = Case::room(room, x).with(freed);
+        c.w.route.ability = true;
+        c.w.route.gate = true;
+        c.w.enemies.clear();
+        assert_eq!(goal(&c.w, &KO), KO.city_back, "{room:?}");
+        c.w.route.rang = 1;
+        assert_ne!(goal(&c.w, &KO), KO.city_back, "{room:?}");
     }
 }

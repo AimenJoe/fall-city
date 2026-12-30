@@ -157,6 +157,8 @@ pub static KO: Words = Words {
     ring_first: "종을 울리면 거점이 됩니다",
     rang_all: "종을 모두 울렸습니다",
     next_bell: "화살표를 따라 다음 종으로",
+    city_out: "화살표 문 앞에서 위를 길게 눌러 도시로",
+    city_back: "왼쪽 회랑으로 돌아가 도시로 나가세요",
     a_upper: "윗길을 따라 왼쪽 전망대로",
     a_bounce: "금빛 바닥에 착지해 왼쪽 윗길로",
     a_locked: "잠긴 지름길입니다. 오른쪽 시장으로",
@@ -174,6 +176,7 @@ pub static KO: Words = Words {
     f_latch: "금빛 걸쇠 위로 점프한 뒤 아래 + 공격",
     f_latch_bell: "오른쪽 걸쇠 또는 왼쪽 종과 잔상",
     f_bell_latch: "왼쪽 종과 잔상 또는 오른쪽 걸쇠",
+    d_guard: "문지기를 이기면 갈고리를 얻습니다",
     d_upper: "왼쪽 윗길로 나가 지름길을 여세요",
     d_back: "왼쪽 금빛 바닥으로 돌아가세요",
     d_bounce: "금빛 바닥에 착지해 왼쪽 윗길로",
@@ -194,6 +197,7 @@ pub static KO: Words = Words {
     try_throw: "적을 다른 적 쪽으로 던져 보세요",
     try_tow: "적에게 갈고리를 걸고 닿는 순간 공격",
     boss_choice: "문지기는 선택입니다. 땅울림은 점프",
+    boss_fight: "문지기를 이기세요. 땅울림은 점프",
 
     aiming: [
         "떼면 걸립니다 / 회피로 취소",
