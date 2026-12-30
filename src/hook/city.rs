@@ -274,6 +274,7 @@ impl World {
     }
     /// 화면 한 장만큼 갈고리의 손을 읽고, 그동안 세상이 갈 시간을 돌려준다.
     pub fn heed(&mut self, a: &Actions, dt: f32, cut: bool) -> f32 {
+        self.route.rest_look(a.vertical);
         if cut {
             self.pending.hook = false;
         }

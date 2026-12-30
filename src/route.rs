@@ -272,6 +272,10 @@ impl Route {
     pub fn gate_armed(&self) -> bool {
         !self.risen
     }
+    /// 위를 놓았는가. 틱이 돌지 않은 짧은 프레임에 놓고 다시 올려도 놓은 것으로 친다.
+    pub fn rest_look(&mut self, vertical: i8) {
+        self.risen &= vertical < 0;
+    }
     pub fn active(&self) -> bool {
         self.room != Arena
     }
@@ -578,7 +582,7 @@ impl World {
         // 오래 올려다본 때에만 들어간다. 위로 겨누려고 잠깐 민 스틱은 문을 열지 않는다.
         // 문 앞을 달려 지나거나 뛰는 동안에는 세던 것을 처음으로 돌린다. 잠그지는 않는다. 조금 기운 엄지나,
         // 달려와 떼지 않고 위로 돌린 엄지도 멈춰 서면 그때부터 센다.
-        r.risen &= a.vertical < 0;
+        r.rest_look(a.vertical);
         let p = &mut self.player;
         let passing = !p.grounded || steer.abs() > 0.5 || p.vx.abs() > STROLL;
         if passing && r.at_gate(&p.body, &self.line) {

@@ -360,4 +360,32 @@ mod tests {
             assert!(!w.steamed());
         }
     }
+    /// 문을 지난 뒤 위를 놓은 프레임에 틱이 없었어도, 다시 올리면 되돌아 나간다.
+    #[test]
+    fn letting_go_between_ticks_still_opens_the_door() {
+        let up = Actions {
+            axis: 0.2,
+            vertical: -1,
+            ..Default::default()
+        };
+        for let_go in [false, true] {
+            let mut w = World::story();
+            w.route.chapter = Filed;
+            w.enter(A, crate::route::TO_CITY - 14.);
+            let straight = Actions { axis: 0., ..up };
+            for _ in 0..60 {
+                w.heed(&straight, 1. / 60., false);
+                w.step(straight, Tuning::default());
+            }
+            assert_eq!(w.route.room, A);
+            if let_go {
+                w.heed(&Actions::default(), 0.001, false);
+            }
+            for _ in 0..60 {
+                w.heed(&up, 1. / 60., false);
+                w.step(up, Tuning::default());
+            }
+            assert_eq!(w.route.room == City, let_go);
+        }
+    }
 }
