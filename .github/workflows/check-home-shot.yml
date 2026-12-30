@@ -1,0 +1,32 @@
+name: Check home shot
+on:
+  push:
+    branches: ['check/home-shot*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  shot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [touch, keys]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: fall-city-web
+          path: out
+          run-id: 52639372248
+          github-token: ${{ github.token }}
+      - run: |
+          pip install playwright==1.62.0 pillow
+          python -m playwright install --with-deps chromium
+          unzip -q out/*production*.zip -d /tmp/play
+          python -m http.server 8389 --bind 127.0.0.1 --directory /tmp/play &
+          sleep 1
+          python tools/check/shot.py ${{ matrix.mode }}
