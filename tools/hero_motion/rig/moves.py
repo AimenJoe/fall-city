@@ -101,7 +101,20 @@ HOOKS = [
 # On the floor with the fist still up on the rope: soles flat, then the same twelve frames of
 # the hanging cut over planted boots.
 STAND = CATCH + len(KNOCK) + len(HOOKS)
-COUNT = STAND + 1 + CUTS
+# Struck with the sword behind or down: it stays there while the body folds.
+STRUCK = [
+    (159, (-0.2, -0.2, -0.36), 128),
+    (160, (-0.22, -0.2, -0.3), 136),
+    (161, (-0.24, -0.2, -0.3), 142),
+]
+# Struck from behind: the hips are shoved ahead of the head and the legs trail. The sword stays
+# on the side where it was.
+SHOVED = [(150, 0.6, 142), (24, 0.58, 14)]
+# Landing with the sword still over the shoulder: it starts down the front.
+TOPPLE = [(31, (0.2, -0.2, 0.34), -74)]
+# The same bare stance with the hook out, the sword left behind by a run that has just stopped.
+TRAILED = [(100, (-0.2, -0.2, -0.34), 138)]
+COUNT = STAND + 1 + CUTS + len(STRUCK) + len(SHOVED) + len(TOPPLE) + len(TRAILED)
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16
 
@@ -143,7 +156,23 @@ def planted(k):
     return B
 
 
+def shoved(k):
+    B = body(0, 0.16, 0.9, -40, 8, 2)
+    legs(B, -1, trail(-1, -0.46, 0.5, 74))
+    legs(B, 1, trail(1, -0.24, 0.34, 56))
+    way, reach, blade = SHOVED[k]
+    swing(B, way, reach, blade, (-0.32, 0.2, 0.2))
+    flutter(B, 1.4, 48, 26)
+    return B
+
+
 def move(i):
+    if i > STAND + CUTS:
+        i -= STAND + CUTS + 1
+        if i < len(STRUCK):
+            return carried(*STRUCK[i])
+        i -= len(STRUCK)
+        return shoved(i) if i < len(SHOVED) else carried(*(TOPPLE + TRAILED)[i - len(SHOVED)])
     if i > STAND:
         return planted(i - STAND - 1)
     if CATCH + len(KNOCK) <= i < STAND:
