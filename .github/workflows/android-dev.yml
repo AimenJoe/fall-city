@@ -26,8 +26,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-env:
-  CARGO_QUAD_APK_REV: d411c8fe1c08339e46d7dc6b40ac04ea5e3a01b6
 # 새 커밋이 오면 앞 실행의 빌드와 시험은 그만두고, 올리는 일은 끝까지 한다.
 jobs:
   build:
@@ -48,9 +46,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cargo/bin/cargo-quad-apk
-          key: cargo-quad-apk-${{ runner.os }}-${{ env.CARGO_QUAD_APK_REV }}
+          key: cargo-quad-apk-${{ runner.os }}-${{ hashFiles('tools/android/quad_apk.sh') }}
       - if: steps.quad.outputs.cache-hit != 'true'
-        run: cargo install --locked --git https://github.com/not-fl3/cargo-quad-apk --rev "$CARGO_QUAD_APK_REV"
+        run: bash tools/android/quad_apk.sh
       - run: |
           rustup target add aarch64-linux-android
           bash tools/android/native_dev_apk.sh dev/fall-city-dev.apk

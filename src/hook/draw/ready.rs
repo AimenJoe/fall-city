@@ -8,7 +8,7 @@ use std::f32::consts::{PI, TAU};
 /// 꺼내는 데와 거두는 데 드는 틱.
 const DRAWN: u8 = 3;
 /// 매달려 겨누고 나서 등의 검을 다시 쥐는 칸. 자루를 잡고, 아래로 뽑아 내린다.
-const DRAW: [usize; 2] = [STOWED, 158];
+const DRAW: [usize; 2] = [STOWED, 237];
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Ready {

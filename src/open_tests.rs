@@ -454,7 +454,69 @@ fn every_bell_names_its_own_quarter() {
     let mut seen = std::collections::BTreeMap::new();
     for b in &w.line.bells {
         *seen.entry(quarter(b.at)).or_insert(0) += 1;
-        assert_eq!(quarter(b.at) == "지하", b.at.y > 55. * TILE);
+        assert_eq!(quarter(b.at) == 5, b.at.y > 55. * TILE);
     }
-    assert_eq!((seen.len(), seen["지하"]), (6, 4), "{seen:?}");
+    assert_eq!((seen.len(), seen[&5]), (6, 4), "{seen:?}");
+}
+
+#[test]
+fn looking_up_on_the_run_never_enters_a_building() {
+    let mut w = World::new(Scene::Explore);
+    w.player.body.x = TO_CITY - 150.;
+    for _ in 0..60 {
+        w.step(Actions { axis: 1., ..UP }, Tuning::default());
+        assert_eq!(w.route.room, Room::A);
+    }
+    assert!(w.player.body.mid() > TO_CITY);
+}
+/// 문턱은 조작을 잠그지 않는다. 위를 놓거나, 도착하자마자 뛰거나 베면 즉시 평소 자세다.
+#[test]
+fn depth_walk_follows_the_real_gate_and_never_owns_input() {
+    use crate::guide::Guide;
+    let mut w = World::fresh();
+    let mut g = Guide::default();
+    let step = |w: &mut World, g: &mut Guide, a: Actions| {
+        w.step(a, Tuning::default());
+        g.observe(w);
+        g.passage(w, 0.5)
+    };
+    assert_eq!(step(&mut w, &mut g, STILL), None);
+    for _ in 0..9 {
+        step(&mut w, &mut g, UP);
+    }
+    assert!(matches!(g.passage(&w, 0.), Some((false, _))));
+    assert_eq!(step(&mut w, &mut g, STILL), None);
+    assert_eq!(w.route.room, Room::City);
+    for room in [Room::A, Room::City] {
+        let mut last = 0.;
+        for _ in 1..crate::tuning::LOOK_HOLD {
+            if let Some((out, t)) = step(&mut w, &mut g, UP) {
+                assert!(!out && t > last);
+                last = t;
+            }
+        }
+        assert!(last > 0.9);
+        assert!(matches!(step(&mut w, &mut g, UP), Some((true, _))));
+        assert_eq!(w.route.room, room);
+        if room == Room::A {
+            for _ in 0..35 {
+                step(&mut w, &mut g, UP);
+            }
+            assert_eq!(w.route.room, room);
+            assert_eq!(step(&mut w, &mut g, STILL), None);
+        } else {
+            assert_eq!(
+                step(
+                    &mut w,
+                    &mut g,
+                    Actions {
+                        jump: true,
+                        ..STILL
+                    }
+                ),
+                None
+            );
+            assert!(!w.player.grounded);
+        }
+    }
 }

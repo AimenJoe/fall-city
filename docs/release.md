@@ -2,7 +2,7 @@
 
 Rust는 rust-toolchain.toml에 고정한다. Linux는 libasound2-dev, libudev-dev, pkg-config, Python 3.11 이상과 Node가 필요하다. cargo run으로 기본 개발판을 실행한다. bash tools/check.sh는 두 설정의 fmt, 테스트, Clippy, WASM 조립과 라이선스 동봉을 검사하고 out에 두 ZIP과 독립 HTML을 쓴다. 마지막 dist는 개발판이다.
 
-- release/v0.1 및 PR은 개발판과 운영판을 빌드해 각각 검사한다. 개발판은 python3 tests/desktop.py 및 python3 -m http.server 8382 --directory dist 실행 후 python3 tests/mobile.py, WebKit은 webkit 인자를 쓴다. Python Playwright와 chromium이 필요하다.
+- release/** 및 PR은 개발판과 운영판을 빌드해 각각 검사한다. 개발판은 python3 tests/desktop.py 및 python3 -m http.server 8382 --directory dist 실행 후 python3 tests/mobile.py, WebKit은 webkit 인자를 쓴다. Python Playwright와 chromium이 필요하다.
 - 운영판 ZIP을 빈 out/worker로 풀고 python3 -m http.server 8389 --directory out/worker 실행 후 python3 tests/release.py http://127.0.0.1:8389/ 로 실제 터치 경로를 검사한다.
 - 로딩 화면, 설치 정보, 오프라인 실행은 python3 tests/pwa.py out/해당판.zip으로 검사한다. 아이콘과 로딩 그림은 python3 tools/icons/make_icons.py(Pillow 필요)로 다시 그려 커밋한다.
 - 개발 웹은 확인된 fall-city Netlify에 dev ZIP 내용만 배포한다. 운영판은 새 전용 Cloudflare Worker web-game-fall-city에 wrangler deploy로 올린다. 다른 게임과 도메인 설정은 공유하지 않는다. 운영 배포 전에 계정과 동일 이름의 기존 리소스 유무를 확인한다.
@@ -11,13 +11,9 @@ Rust는 rust-toolchain.toml에 고정한다. Linux는 libasound2-dev, libudev-de
 ## 네이티브
 Native 워크플로는 release/** push와 수동 실행에서 운영 설정을 빌드한다. Windows zip, macOS universal app zip, Linux tar.gz, Android 테스트 APK와 iOS 미서명 IPA를 별도 Actions 아티팩트로 받고, Release에 붙일 모습 그대로 모은 것을 release-files로 받는다. main에서는 새 버전일 때만 Release 워크플로가 Native를 부른다. 배포용 인증서·스토어 업로드는 사용하지 않는다.
 
-APK는 저장소 시크릿 ANDROID_DEBUG_KEYSTORE_B64의 디버그 키로 서명한다. 시크릿이 없으면 빌드마다 키가 달라져 이전 앱을 지워야 설치된다. 한 번만 만들고 바꾸지 않는다. 키는 GitHub의 러너 안에서 만들어져 시크릿에 바로 들어가므로 컴퓨터가 없어도 된다. 시크릿은 다시 꺼내 볼 수 없으니 지우지 않는다.
+APK는 저장소 시크릿 ANDROID_DEBUG_KEYSTORE_B64의 디버그 키로 서명한다. 시크릿이 없으면 빌드마다 키가 달라져 이전 앱을 지워야 설치된다. 한 번만 만들고 바꾸지 않는다. 시크릿은 다시 꺼내 볼 수 없으니 지우지 않는다. 키는 컴퓨터 없이 GitHub의 러너 안에서 만들어 바로 넣었다. 그 워크플로는 PR #101에 있고 다 써서 지웠다.
 
-1. GitHub → Settings → Developer settings → Fine-grained tokens에서 이 저장소 하나에 Secrets: Read and write만 주는 토큰을 짧은 기한으로 만든다.
-2. 저장소의 Settings → Secrets and variables → Actions에 SECRETS_TOKEN이라는 이름으로 넣는다.
-3. signing-key.yml을 넣는 PR을 합친다. Signing key가 한 번 돌고 요약에 "넣었다"가 나온다. 시크릿이 이미 있으면 덮어쓰지 않고 끝난다. 토큰보다 먼저 합치면 아무 일도 하지 않는다. 시크릿은 실행이 줄에 설 때 읽히므로 그 실행을 다시 돌리는 데 기대지 않는다.
-4. SECRETS_TOKEN 시크릿과 그 토큰을 지운다.
-5. signing-key.yml과 이 순서를 지우는 PR에서 android-dev.yml과 android-web.yml도 함께 고친다. 합치면 두 앱의 새 실행이 생겨 개발판 APK 둘이 새 키로 다시 올라간다. 키를 넣기 전에 깐 앱은 한 번 지우고 깔며, 그 뒤로는 덮어 깐다.
+릴리스 갈래의 빌드 기록에 나오는 "인증서"가 서명 키의 지문이다. 판이 바뀌어도, 두 앱 사이에도 같아야 한다. PR의 빌드는 그때만 쓰는 키라 매번 다르다.
 
 ## 개발판 APK
 
@@ -30,7 +26,7 @@ Android dev 워크플로가 release 갈래에서 게임이 바뀔 때 네이티�
 
 ## 버전 올리기 = 릴리스
 
-1. release 갈래에서 Cargo.toml의 version과 version_code를 올리고 docs/releases/v버전.md를 쓴다. 이 파일이 Release 본문이 된다.
+1. 낼 판의 갈래([0021](decisions/0021-release-branches.md))에서 Cargo.toml의 version과 version_code를 올리고 docs/releases/v버전.md를 쓴다. 이 파일이 Release 본문이 된다. 버전 글자는 Cargo.lock, src/interface/menu.rs, web/index.html, web/touch.js, tests/release.py, README.md에도 있다.
 2. release/** → main PR을 열고 check가 통과하면 AimenJoe가 Merge한다.
 3. Release 워크플로가 main의 버전을 읽는다. 태그가 아직 없고 본문이 있으면 태그 v버전을 만들고, Native로 앱을 빌드해 GitHub Release에 붙인다. 태그가 이미 있거나 본문이 없으면 아무것도 하지 않는다.
 4. 운영 웹은 따로 Actions → Web → Review deployments에서 승인한다.

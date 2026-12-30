@@ -257,7 +257,7 @@ fn first(seed: u32) -> First {
     }
     o.fell = w.route.deaths;
     o.bells = w.route.rang.count_ones();
-    o.learned = g.learned.count_ones();
+    o.learned = (g.learned & skill::ALL).count_ones();
     o
 }
 fn middle(mut v: Vec<f32>) -> f32 {
@@ -382,6 +382,8 @@ fn evading_is_learned_by_getting_past_a_blow() {
             if g.learned & skill::EVADE != 0 {
                 break;
             }
+            // 버튼이 같은 쳐내기 안내가 회피 안내 앞에서 번쩍이지 않는다.
+            assert!(!g.parries(&w));
             let tells = w.enemies[0].phase == Phase::Tell;
             if tells {
                 told = told.or(Some(i));
@@ -511,4 +513,70 @@ fn the_arrow_leads_to_the_next_bell() {
     let (corner, bell) = (reach(true), reach(false));
     println!("다음 종까지 120초: 길 {corner}/96, 종 {bell}/96");
     assert!(corner >= 87);
+}
+/// 미리 눌러 봐서 배운 것으로 친 조작도, 그것을 묻는 자리에서 한참 막히면 다시 알려 준다. 다 배운 사람에게는 뜨지 않는다.
+#[test]
+fn a_stuck_hand_is_told_again() {
+    use crate::guide::skill::{ALL, EVADE};
+    for (x, step) in [
+        (5.5, Step::Move),
+        (10.2, Step::Jump),
+        (15.3, Step::Attack),
+        (24.5, Step::Hook),
+        (52., Step::Aim),
+    ] {
+        for learned in [ALL & !EVADE, ALL] {
+            let mut w = World::fresh();
+            let mut g = Guide::default();
+            g.learned = learned;
+            (w.player.body.x, w.player.body.y) = (x * TILE - 14., 54. * TILE - 48.);
+            let mut told = None;
+            for i in 0..60 * 12 {
+                w.step(STILL, Tuning::default());
+                g.observe(&w);
+                if g.step(&w) != Step::Route {
+                    told.get_or_insert((i / 60, g.step(&w)));
+                }
+            }
+            let want = (learned != ALL).then_some((8, step));
+            assert_eq!(told, want, "{x}");
+        }
+    }
+}
+/// 첫 거리의 안내 사이에는 다른 글이 끼어들지 않고, 넷을 배우면 종으로 가라고 한다.
+#[test]
+fn nothing_cuts_in_between_the_first_lessons() {
+    use crate::guide::skill::{CUT, HOOK, JUMP, MOVE};
+    let w = World::fresh();
+    let mut g = Guide::default();
+    for bit in [MOVE, JUMP, CUT, HOOK] {
+        assert!(g.between(&w));
+        g.learned |= bit;
+    }
+    assert!(!g.between(&w));
+}
+
+/// 벽돌을 막 지나 멈춘 손에게 헛발을 권하지 않는다. 처음 권한 자리에서 가만히 톡 쏴도 걸린다.
+#[test]
+fn the_first_hook_prompt_is_in_reach() {
+    let mut w = World::fresh();
+    let mut g = Guide::default();
+    g.learned = skill::MOVE | skill::JUMP | skill::CUT;
+    let start = (17..26)
+        .find(|x| {
+            w.player.body.x = (*x as f32) * TILE - 14.;
+            g.step(&w) == Step::Hook
+        })
+        .unwrap();
+    assert_eq!(start, 24);
+    w.step(
+        Actions {
+            hook: true,
+            hook_held: true,
+            ..STILL
+        },
+        Tuning::default(),
+    );
+    run(&mut w, STILL, 36);
+    assert!(w.line.hooks > 0, "x={start} {:?}", w.line.rope);
 }

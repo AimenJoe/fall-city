@@ -155,6 +155,15 @@ with sync_playwright() as p,picture('desktop') as watch:
     navigate("Escape");wait("fallCityState.menu===1")
     navigate("Enter");wait("fallCityState.menu===5")
     navigate("Escape");wait("fallCityState.menu===1")
+    # A close look at the city map pans with the arrows. One more press at its foot steps down
+    # to the choices, so the way back can be picked without a mouse.
+    reopen("");wait("document.querySelector('#cover.done')")
+    navigate("Enter");wait("fallCityState.menu===0&&fallCityState.room===9")
+    navigate("p");wait("fallCityState.menu===3")
+    navigate("ArrowRight");navigate("Enter")
+    page.keyboard.down("ArrowDown");page.wait_for_timeout(2500);page.keyboard.up("ArrowDown")
+    navigate("ArrowDown");navigate("ArrowLeft");navigate("Enter");wait("fallCityState.menu===0")
+    print("close map returns by keyboard OK")
     reopen(hall);wait("document.querySelector('#cover.done')");before=saved()
     page.mouse.click(150,282)
     def hook(expr):
@@ -234,6 +243,10 @@ with sync_playwright() as p,picture('desktop') as watch:
     tap(150,130);assert state()["menu"]==0 and state()["touch"]==1,state()
     page.mouse.click(888,60);wait("fallCityState.menu===2&&fallCityState.touch===0")
     print("mouse on a touch laptop",state())
+    # The development edition has a row more than production, so rows are found by name.
+    def spot(name):
+        r=page.evaluate("window.fallCityRows")[name];c=page.locator("canvas").bounding_box()
+        return c["x"]+150,c["y"]+(r["y"]+r["h"]/2)*c["height"]
     # Touch-only settings come and go with the hand in use. The press that brings them
     # was aimed at the old rows, so it picks nothing. Hidden values are kept.
     page.mouse.click(150,374);wait("fallCityState.menu===4")
@@ -245,10 +258,13 @@ with sync_playwright() as p,picture('desktop') as watch:
     assert state()["menu"]==4 and state()["swap"]==1 and not quiet(),state()
     press("Enter");page.wait_for_timeout(400);assert quiet()
     press("Enter");page.wait_for_timeout(400);assert not quiet()
-    tap(150,401);assert state()["menu"]==4 and state()["touch"]==1,state()
-    page.mouse.click(150,401);wait("fallCityState.touch===0");page.wait_for_timeout(400)
+    tap(*spot('돌아가기'));assert state()["menu"]==4 and state()["touch"]==1,state()
+    page.mouse.click(*spot('돌아가기'));wait("fallCityState.touch===0");page.wait_for_timeout(400)
     assert state()["menu"]==4 and state()["swap"]==1,state()
-    page.mouse.click(150,269);wait("fallCityState.menu===2")
+    # The stand-in for a longer language stretches every row, and the rows still answer.
+    page.mouse.click(*spot('긴 이름 보기'));wait("'돌아가기가기' in fallCityRows")
+    page.mouse.click(*spot('긴긴 이름름 보기기'));wait("'돌아가기' in fallCityRows")
+    page.mouse.click(*spot('돌아가기'));wait("fallCityState.menu===2")
     print("settings follow the hand in use",state())
     assert not errors, errors
     print("browser smoke ok; no unexpected errors")

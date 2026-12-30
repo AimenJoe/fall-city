@@ -40,6 +40,7 @@ pub struct World {
     pub weapon: crate::combat::Weapon,
     pub fight: crate::combat::Fight,
     pub training: bool,
+    pub tow: crate::tow::Tow,
 }
 impl World {
     pub fn new(scene: Scene) -> Self {
@@ -69,6 +70,7 @@ impl World {
             weapon: Default::default(),
             fight: Default::default(),
             training: scene == Scene::Training,
+            tow: Default::default(),
         };
         if spec.room.open() {
             w.enter(spec.room, 0.);
@@ -117,6 +119,7 @@ impl World {
             0 => {
                 // 돌아갈 자취와 재현하던 잔상은 쓰러지는 순간 사라진다.
                 self.echo = Default::default();
+                self.let_go();
                 FALL
             }
             n if rise && FALL - n + 1 >= laid => 0,
@@ -186,6 +189,7 @@ impl World {
         if self.pending.echo {
             self.pending.echo = false;
             if self.echo.rewind().is_none() {
+                self.let_go();
                 self.recall();
             }
         }
@@ -227,12 +231,15 @@ impl World {
         // 겨누는 동안 몸은 스틱을 따르지 않지만, 문은 손을 떼었는지를 알아야 한다.
         let steer = a.axis;
         let stood = self.player.grounded;
+        self.brace(&mut a, t);
         self.tether(&mut a);
+        self.meet(t);
         self.grip(&mut a);
         self.chase(&mut a, t);
         self.watch_threat(&a);
         let (was, cut) = (self.player.body, self.player.attack_id);
         self.player.tick(a, t, self.route.ground(&self.line.map));
+        self.emerge();
         self.turn_to_foe(t);
         if self.player.attack_id != cut {
             self.turn_back(t);
@@ -250,6 +257,8 @@ impl World {
         self.toll(t);
         self.resolve_combat(t);
         self.line.ticks = self.ticks;
+        self.line.hero.feat = self.tow.feat;
+        self.line.hero.through = self.tow.through();
         self.line
             .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
         self.line.rest(stood);

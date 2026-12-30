@@ -1,12 +1,16 @@
 //! 한 화면을 넘어 이어진 도시를 그린다. 보이는 칸만 칠하므로 지도가 커도 그리는 양은 같다.
 use super::*;
 use crate::hook::crumble::{Piece, State};
-/// 주인공은 화면 끝에서 이만큼 안쪽에 늘 있다. 되감거나 튕겨 날아가도 놓치지 않는다.
+/// 주인공은 화면 끝에서 이만큼 안쪽에 늘 있다. 위의 안내 글이 두 줄이면 그 밑이다. 되감거나 튕겨 날아가도 놓치지 않는다.
 const KEEP: Vec2 = vec2(150., 96.);
 /// 화면 밖이라도 이만큼까지는 그린다. 종틀과 적의 그림이 자리보다 크다.
 const MARGIN: f32 = 220.;
 /// 거리의 높이. 이 아래 빈 칸은 하늘이 아니라 땅속이다.
 const STREET: i32 = 54;
+/// 땅 밑에서 주인공 둘레를 밝히는 반지름.
+const GLOW: f32 = 190.;
+/// 버튼에서 적의 가운데까지 남기는 틈, 화면이 비켜 주는 적까지의 거리, 가장 많이 비키는 만큼.
+const ASIDE: (f32, f32, f32) = (44., 420., 150.);
 /// 이 칸에 햇빛도 풀도 닿지 않는가.
 pub(super) fn buried(s: &Stage, c: Cell) -> bool {
     s.ruin.is_some() && c.1 > STREET + 2
@@ -25,16 +29,34 @@ impl Show {
         let hero = mix(s.hero.was, s.hero.at, alpha);
         let (near, far) = self.edges(s, size, hero.y);
         let mid = hero + BODY * 0.5;
-        let slack = (size * 0.5 - KEEP).max(Vec2::ZERO);
+        let keep = vec2(KEEP.x, KEEP.y + self.brow - LINE);
+        let slack = (size * 0.5 - keep).max(Vec2::ZERO);
         let c = self.lens.seen(alpha).clamp(mid - slack, mid + slack);
         let mut c = c.clamp(near, far) + self.shake(alpha);
         if self.touch {
+            let (was, now) = self.aside;
+            c.x = (c.x + was + (now - was) * alpha).min(far.x.max(c.x));
             // 화면 효과까지 더한 자리에서 엄지가 가리는 만큼을 비킨다.
             let zoom = self.lens.zoom;
             let x = (mid.x - c.x) * zoom + screen.x * 0.5;
             c.x += crate::interface::hook_shift(x, screen.x) / zoom;
         }
         (c - size * 0.5, size)
+    }
+    /// 곁의 적이 오른쪽 버튼 밑에 들면 화면이 그만큼 천천히 비킨다. 적이 치려는 몸짓을 엄지가 가리지 않게 한다.
+    pub(super) fn step_aside(&mut self, s: &Stage) {
+        let me = s.hero.at + BODY * 0.5;
+        let screen = self.screen.get().x;
+        let left = self.lens.seen(1.).x - screen * 0.5 / self.lens.zoom;
+        let edge = crate::interface::thumb_edge(screen) - ASIDE.0;
+        let near = |p: Vec2| (0. ..ASIDE.1).contains(&(p.x - me.x)) && (p.y - me.y).abs() < 100.;
+        let foes = s.foes.iter().filter(|f| self.touch && f.solid());
+        let goal = foes
+            .map(|f| f.mid())
+            .filter(|p| near(*p) && s.map.sees(me, *p))
+            .map(|p| ((p.x - left) * self.lens.zoom - edge).clamp(0., ASIDE.2))
+            .fold(0., f32::max);
+        self.aside = (self.aside.1, self.aside.1 + (goal - self.aside.1) * 0.06);
     }
     /// 먼 하늘. 지도를 다니는 동안 조금만 따라 움직인다.
     pub fn far(&self, s: &Stage, sky: &Texture2D, (left, size): (Vec2, Vec2)) {
@@ -110,6 +132,12 @@ impl Show {
         let solid = |x: i32, y: i32| s.map.get(Cell(x, y)).blocks();
         let (art, k) = self.sheet();
         let whole = art.size();
+        // 남색 옷이 벽에 묻히지 않게 주인공의 뒤를 등불이 비추듯 밝힌다.
+        let me = s.hero.at + BODY * 0.5;
+        let lit = |at: Vec2| {
+            let t = (1. - at.distance(me) / GLOW).clamp(0., 1.);
+            t * t * (3. - 2. * t)
+        };
         for y in a.1.max(STREET)..=b.1.min(s.map.h - 1) {
             let (mut wall, mut stone) = (vec![], vec![]);
             let mut indices = vec![];
@@ -127,7 +155,9 @@ impl Show {
                         .filter(|d| solid(cx + d.0, cy + d.1))
                         .count() as f32;
                     let dark = 1. - 0.16 * hug;
-                    let tone = Color::new(0.045 * dark, 0.085 * dark, 0.135 * dark, deep);
+                    let glow = 1. + 1.5 * lit(at);
+                    let tone = [0.045, 0.085, 0.135].map(|c| c * dark * glow);
+                    let tone = Color::new(tone[0], tone[1], tone[2], deep);
                     wall.push(Vertex::new2(at.extend(0.), Vec2::ZERO, tone));
                     let u = (x.rem_euclid(4) * 96) as f32 + 0.5 + 95. * dx as f32;
                     let v = (y.rem_euclid(4) * 96) as f32 + 0.5 + 95. * dy as f32;

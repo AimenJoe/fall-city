@@ -2,7 +2,7 @@ use crate::{
     collision::Aabb,
     ground::Ground,
     input::Actions,
-    tuning::{Tuning, DEFLECT, DEFLECT_GUARD, HASTY, PATIENCE},
+    tuning::{Tuning, DEFLECT, DEFLECT_GUARD, HASTY, LOOK_HOLD, PATIENCE},
 };
 /// 회피가 몸을 옮기는 길.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -109,7 +109,7 @@ impl Player {
         }
     }
     pub fn look(&self) -> f32 {
-        if self.look_ticks.abs() >= 18 {
+        if self.look_ticks.abs() >= LOOK_HOLD {
             self.look_ticks.signum() as f32
         } else {
             0.
@@ -284,7 +284,7 @@ impl Player {
         if a.attack || a.jump || a.dodge || self.attack_age.is_some() || self.dash > 0 {
             self.look_ticks = 0;
         } else {
-            self.look_ticks = (self.look_ticks + a.vertical).clamp(-18, 18);
+            self.look_ticks = (self.look_ticks + a.vertical).clamp(-LOOK_HOLD, LOOK_HOLD);
         }
         self.hurt = self.hurt.saturating_sub(1);
         self.cooldown = self.cooldown.saturating_sub(1);
