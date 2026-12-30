@@ -28,6 +28,7 @@ fn gauge(width: f32) -> Gauge {
         stick: None,
         key: None,
         first_aims: false,
+        first_move: true,
         aimed: None,
         lead: None,
         page: 0,

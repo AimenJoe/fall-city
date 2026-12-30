@@ -682,7 +682,7 @@ impl Panel {
         if self.page != Play || screen_height() > screen_width() {
             return;
         }
-        if self.hide_tips {
+        if self.hide_tips || self.guide.passage(w, 0.).is_some() {
             self.reader.clear();
             return;
         }
@@ -760,6 +760,7 @@ impl Panel {
             stick: self.stick.map(|(_, o, x)| (o, x)),
             key: self.reader.hint.1,
             first_aims: tells::first_aims(w),
+            first_move: self.guide.step(w) == crate::guide::Step::Move,
             aimed,
             lead,
             page: self.reader.page(pages),

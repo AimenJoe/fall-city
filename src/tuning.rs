@@ -291,3 +291,6 @@ pub const HOOK: Hook = Hook {
     recovery: 8,
     rush: 10.5,
 };
+
+/// 위아래 살피기와 세로 문턱을 넘기까지 유지하는 시간.
+pub const LOOK_HOLD: i8 = 18;

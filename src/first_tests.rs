@@ -555,3 +555,28 @@ fn nothing_cuts_in_between_the_first_lessons() {
     }
     assert!(!g.between(&w));
 }
+
+/// 벽돌을 막 지나 멈춘 손에게 헛발을 권하지 않는다. 처음 권한 자리에서 가만히 톡 쏴도 걸린다.
+#[test]
+fn the_first_hook_prompt_is_in_reach() {
+    let mut w = World::fresh();
+    let mut g = Guide::default();
+    g.learned = skill::MOVE | skill::JUMP | skill::CUT;
+    let start = (17..26)
+        .find(|x| {
+            w.player.body.x = (*x as f32) * TILE - 14.;
+            g.step(&w) == Step::Hook
+        })
+        .unwrap();
+    assert_eq!(start, 24);
+    w.step(
+        Actions {
+            hook: true,
+            hook_held: true,
+            ..STILL
+        },
+        Tuning::default(),
+    );
+    run(&mut w, STILL, 36);
+    assert!(w.line.hooks > 0, "x={start} {:?}", w.line.rope);
+}
