@@ -2091,6 +2091,74 @@ mod tests {
         assert!(turn.windows(2).all(|w| w[0] <= w[1]) && turn.len() < 12);
         assert_eq!(skid(&s), None);
     }
+    /// 꿰뚫는 몸은 나온 뒤에야 돌아보고, 치는 동안 던진 줄은 손이 아니라 허리에서 나간다.
+    #[test]
+    fn a_pierce_turns_after_it_is_through_and_a_strike_belts_the_rope() {
+        let mut s = Stage::with("######\n#.P..#\n######");
+        let feat = |trick| crate::tow::Feat {
+            trick,
+            age: 4,
+            clean: false,
+            dir: vec2(1., 0.),
+            at: Vec2::ZERO,
+            id: 1,
+        };
+        (s.hero.ground, s.hero.v, s.hero.face) = (true, vec2(4., 0.), -1.);
+        s.hero.swing = Some(9);
+        s.hero.feat = Some(feat(Trick::Pierce));
+        s.hero.through = true;
+        assert!(trick_cell(&s).is_some() && skid(&s).is_none());
+        s.hero.through = false;
+        assert_eq!((trick_cell(&s), skid(&s)), (None, Some(172)));
+        s.hero.feat = Some(feat(Trick::Swat));
+        let mut feet = Footing::default();
+        (0..4).for_each(|_| feet.step(&s));
+        assert_eq!(hand(&s, &feet, 0.), CORE * vec2(-1., 1.));
+    }
+    /// 공중에서 돌던 베기가 끊겨도 거꾸로 선 채 바뀌지 않고 마저 돌아 선다.
+    #[test]
+    fn a_dropped_spin_rolls_until_it_is_upright() {
+        let mut s = Stage::with("######\n#....#\n#.P..#\n######");
+        let mut feet = Footing::default();
+        s.hero.ground = false;
+        for age in 0..5 {
+            s.hero.swing = Some(age);
+            feet.step(&s);
+        }
+        s.hero.swing = None;
+        let rest: Vec<_> = (0..5)
+            .map(|_| {
+                feet.step(&s);
+                feet.coast()
+            })
+            .collect();
+        assert_eq!(rest, [Some(5), Some(6), Some(7), None, None]);
+    }
+    /// 맞은 몸은 무기를 있던 쪽에 두고, 등을 맞으면 앞으로 젖혀진다.
+    #[test]
+    fn a_blow_leaves_the_weapon_on_its_side() {
+        let ahead = |c: usize| blade(c).cos() > 0.;
+        for tossed in 1..12 {
+            for shoved in [false, true] {
+                let cell = |behind| {
+                    let blow = Blow { behind, shoved };
+                    blow.cell(tossed, 0, 64).unwrap()
+                };
+                assert!(!ahead(cell(true)), "{tossed} {shoved}");
+                assert_ne!(cell(true), cell(false));
+            }
+            assert_eq!(Blow::default().cell(tossed, 0, 0), None);
+        }
+    }
+    /// 뒤로 넘어가 있던 검은 머리 위를 지나 내려앉는다.
+    #[test]
+    fn a_landing_carries_the_blade_over_the_head() {
+        let first = topples(8, None, -1.7);
+        assert_eq!((first, topples(7, first, -1.3)), (Some(286), Some(239)));
+        assert_eq!(topples(8, None, -1.), Some(239));
+        assert_eq!(topples(7, Some(239), -1.), None);
+        assert!(blade(286) < blade(239));
+    }
     #[test]
     fn a_throw_without_a_floor_keeps_both_boots_up() {
         let mut s = Stage::with("######\n#.P..#\n######");

@@ -493,6 +493,15 @@ mod tests {
         }
     }
     #[test]
+    fn a_turned_body_no_longer_leads_with_its_weapon() {
+        let mut w = Wield::default();
+        assert!(!w.leads(1.));
+        w.keep(0.4, false, 1.);
+        assert!(w.leads(1.) && !w.leads(-1.));
+        w.keep(2.6, false, 1.);
+        assert!(!w.leads(1.) && w.trails());
+    }
+    #[test]
     fn running_legs_keep_their_step_and_others_start_where_the_blade_is() {
         let mut w = Wield::default();
         w.keep(0.6, true, 1.);
