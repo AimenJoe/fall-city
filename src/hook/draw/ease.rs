@@ -25,6 +25,8 @@ pub(super) struct Ease {
     spins: bool,
     /// 공중에서 돌아선 뒤 남은 틱.
     flip: u8,
+    /// 멀리 뻗은 무기를 든 채 돌아섰는가. 무기를 늘어뜨린 도는 칸을 거치지 않는다.
+    reaches: bool,
     /// 앞 틱에 그린 목과 기울기에서, 이번 틱의 몸을 앞 틱의 자리에 놓았을 때까지의 차이.
     /// 시간이 느려진 동안 틱 사이의 몸이 이만큼 물러났다가 제자리로 온다.
     slip: (Vec2, f32),
@@ -35,6 +37,10 @@ pub(super) struct Ease {
 }
 
 impl Ease {
+    /// 돌아서는 틱에 무기를 멀리 뻗고 있었는가.
+    pub(super) fn reaches(&mut self, far: bool) {
+        self.reaches = far;
+    }
     /// `pose`는 손대지 않은 자세다.
     pub(super) fn step(&mut self, body: &cel::Body, air: bool, still: bool) {
         // 맞고 때린 순간 멈춘 동안에도 돌아서던 몸은 마저 돈다.
@@ -145,7 +151,7 @@ impl Ease {
         // 줄을 쥔 팔은 도는 동안에도 줄이 있는 곳에 있다. 팔을 옮기던 칸은 그대로 두고 좁히기만 한다.
         let first = match self.last.filter(|_| pose.held.is_none()) {
             Some((2 | 4 | 12, ..)) if hung => 199,
-            Some((2 | 4, ..)) => 197,
+            Some((2 | 4, ..)) if !self.reaches => 197,
             Some((12, ..)) => 199,
             _ => {
                 pose.stretch.x *= [1., 0.94, 0.88, 0.82][usize::from(self.flip.min(3))];

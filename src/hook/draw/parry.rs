@@ -57,8 +57,11 @@ impl Parry {
         if self.age == 0 {
             self.guard &= dodge.is_some();
             self.cell = dodge.filter(|_| self.guard).and_then(|c| match c {
-                71 | 260 if !self.ahead => Some(DRAWS),
-                260 => Some(GUARD),
+                // 뒤에 있던 검은 허리를 지나 두 틱에 앞으로 나온다.
+                71 | 260 if !self.ahead => Some(260),
+                72 | 291 if !self.ahead => Some(DRAWS),
+                291 => Some(GUARD + 1),
+                248 | 260 => Some(GUARD),
                 71..=77 => Some(GUARD + c - 71),
                 // 공중에서는 검을 앞에 내민 채 날아간다.
                 202.. => Some(MIDAIR + 2),
@@ -82,7 +85,8 @@ impl Parry {
             (None, 1) if self.air => Some(MIDAIR),
             (None, 1) => Some(CATCH),
             (None, 2..=3) if self.air => Some(MIDAIR + 1),
-            (None, 4..=5) if self.air && !h.ground => Some(MIDAIR + 2),
+            (None, 4) if self.air && !h.ground => Some(MIDAIR),
+            (None, 5) if self.air && !h.ground => Some(MIDAIR + 2),
             _ if self.air || !h.ground => None,
             (None, 2) => Some(CATCH + 1),
             (None, 3) => Some(CATCH + 2),
@@ -90,7 +94,8 @@ impl Parry {
             _ if runs => None,
             (None, 4..=6) => Some(CATCH + 2),
             (None, 7) => Some(CATCH + 1),
-            (None, 8..=9) => Some(CATCH + 3),
+            (None, 8) => Some(CATCH),
+            (None, 9) => Some(CATCH + 3),
             _ => None,
         };
         if self.cell.is_none() {
@@ -191,6 +196,17 @@ mod tests {
             assert!((0.0..0.7).contains(&cel::blade(c)), "{c}");
         }
         smooth(&[GUARD + 3, CATCH], 1.45);
-        smooth(&[115, DRAWS, GUARD + 1], 1.6);
+        // 뒤에 있던 검은 허리를 지나 두 틱에 앞으로 온다.
+        let mut p = Parry::default();
+        p.slide(true, false);
+        let mut s = Stage::new();
+        s.hero.ground = true;
+        let mut cells = vec![115];
+        for c in 71..=73 {
+            p.step(&s, Some(c), false, false);
+            cells.extend(p.cell());
+        }
+        assert_eq!(cells, [115, 260, DRAWS, GUARD + 2]);
+        smooth(&cells, 0.95);
     }
 }
