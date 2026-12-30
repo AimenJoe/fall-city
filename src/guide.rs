@@ -64,6 +64,7 @@ pub struct Guide {
     deaths: u32,
     returning: bool,
     elapsed: u32,
+    emerging: bool,
     /// 도시에서 맴돌기 시작한 자리와, 그 둘레에 머문 틱.
     spot: Vec2,
     stay: u32,
@@ -118,16 +119,48 @@ impl Guide {
     pub fn teaching(&self, w: &World) -> bool {
         w.route.room.open() && w.route.rang == 0 && self.learned & ALL != ALL
     }
+    /// 문 안쪽으로 걷는 뒷모습, 바깥으로 걷는 앞모습. 틱 사이만 보간한다.
+    pub fn passage(&self, w: &World, alpha: f32) -> Option<(bool, f32)> {
+        let p = &w.player;
+        if !p.grounded
+            || p.hurt > 0
+            || p.hp == 0
+            || w.line.sighted()
+            || !w.route.at_gate(&p.body, &w.line)
+        {
+            return None;
+        }
+        let span = crate::tuning::LOOK_HOLD as f32;
+        if self.emerging {
+            return Some((true, (self.elapsed as f32 - 1. + alpha) / span));
+        }
+        let held = -p.look_ticks;
+        (w.route.gate_armed() && held >= 4 && p.vx.abs() < 0.1)
+            .then_some((false, (held as f32 - 4. + alpha) / (span - 4.)))
+    }
     pub fn observe(&mut self, w: &World) {
         if self.room != Some(w.route.room) || self.deaths != w.route.deaths {
             self.elapsed = 0;
             self.returning = self.room.is_some() && self.deaths != w.route.deaths;
+            self.emerging = !self.returning
+                && matches!(
+                    (self.room, w.route.room),
+                    (Some(Room::City), Room::A) | (Some(Room::A), Room::City)
+                );
             self.room = Some(w.route.room);
             self.retry = None;
             self.deaths = w.route.deaths;
         }
         self.elapsed = self.elapsed.saturating_add(1);
         let p = &w.player;
+        // 문에서 나오다가 움직인 순간부터 평소 동작. 이후 서도 나오기를 되풀이하지 않는다.
+        self.emerging &= self.elapsed < crate::tuning::LOOK_HOLD as u32
+            && p.vx.abs() < 0.1
+            && p.grounded
+            && p.attack_age.is_none()
+            && p.hurt == 0
+            && p.dash == 0
+            && !w.line.sighted();
         // 도시에서는 앞으로 톡 친 갈고리도 조금 위에 걸린다. 머리 두 칸 위부터 겨눈 것으로 본다.
         let far = if w.route.room.open() { 80. } else { 10. };
         let up = w.line.anchor().is_some_and(|at| at.y < p.body.y - far);

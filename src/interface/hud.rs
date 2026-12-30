@@ -48,6 +48,7 @@ pub(super) struct Gauge {
     /// 안내가 말하는 버튼.
     pub key: Option<usize>,
     pub first_aims: bool,
+    pub first_move: bool,
     /// 버튼 밑에 드는 조준 표시의 자리.
     pub aimed: Option<Vec2>,
     pub lead: Option<Lead>,
@@ -188,6 +189,13 @@ fn stick(g: &Gauge, key: Option<usize>, pulse: f32, out: &mut Sheet) {
     let mut b = out.take(Item::Stick, Shape::Disc(o, 103.));
     if key == Some(5) {
         b.ring(o, 96., 3. + pulse * 4., ICE);
+        // 엄지 원 자체는 입력과 일치한다. 손을 대기 전 오른쪽에만 밀어 가는 빛을 얹는다.
+        if g.first_move && g.stick.is_none() {
+            let p = o + vec2(48. + 29. * pulse, 0.);
+            for h in [-1., 1.] {
+                b.line(p, p + vec2(-10., h * 11.), 5., ICE);
+            }
+        }
     }
     b.disc(o, 94., Color::new(0.02, 0.06, 0.1, 0.47));
     b.ring(o, 91., 2., Color::new(0.9, 0.88, 0.72, 0.67));
@@ -231,6 +239,14 @@ fn touch(g: &Gauge, key: Option<usize>, pulse: f32, i: usize, out: &mut Sheet) {
     let bare = g.aimed.is_none_or(|at| (at - p).length() > r + 14.);
     let lit = key == Some(act) || act == DODGE && g.first_aims;
     if lit && bare {
+        b.disc(
+            p,
+            r - 5.,
+            Color {
+                a: 0.19 + 0.12 * pulse,
+                ..c
+            },
+        );
         b.ring(p, r - 2., 2. + pulse * 3., WHITE);
     }
     if act == 2 && g.cooldown > 0 {

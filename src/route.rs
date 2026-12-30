@@ -260,6 +260,10 @@ impl Route {
         let near = |e: &Exit| matches!(e.side, Side::Gate(g) if (b.mid() - g).abs() < STEP);
         level && self.room.spec().exits.iter().any(near)
     }
+    /// 문을 등지고 나온 뒤에는 위를 한 번 놓아야 다시 들어간다.
+    pub fn gate_armed(&self) -> bool {
+        !self.risen
+    }
     pub fn active(&self) -> bool {
         self.room != Arena
     }
@@ -550,7 +554,14 @@ impl World {
             r.held = 0.;
         }
         // 오래 올려다본 때에만 들어간다. 위로 겨누려고 잠깐 민 스틱은 문을 열지 않는다.
-        r.risen &= a.vertical < 0;
+        // 옆으로 달리며 위를 보고 있던 입력은 문 앞에서 새로 올리기 전까지 살피기로 둔다.
+        let p = &self.player;
+        r.risen = a.vertical < 0
+            && (r.risen
+                || !p.grounded
+                || !r.at_gate(&p.body, &self.line)
+                || steer.abs() > 0.2
+                || p.vx.abs() > 0.1);
         let up = raised && !r.risen;
         let left = x <= 22. && a.axis < 0. && r.held == 0.;
         let right = x >= 938. && a.axis > 0. && r.held == 0.;

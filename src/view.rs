@@ -1,4 +1,5 @@
 //! 월드를 읽어 한 프레임을 그린다. 여기서는 규칙의 값을 바꾸지 않는다.
+mod threshold;
 use crate::{
     art,
     collision::Aabb,
@@ -77,7 +78,7 @@ pub fn frame(f: Frame) {
         show.cable(&world.line, alpha);
         let size = vec2(width, vh);
         let seen = (camera.target - size * 0.5, size);
-        people(world, show, alpha, seen);
+        people(&f, seen);
         mark = under_thumb(&f, seen).then_some(seen);
         camera.target.y += offset;
         set_camera(&camera);
@@ -209,7 +210,8 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     let home = world.line.map.start;
     // 회랑보다 낮게 걸어 들어서자마자 표지가 보이게 한다.
     door(vec2(TO_HALL, home.y), 178., Sign::Up, SKYBLUE);
-    people(world, show, f.alpha, (left, size));
+    threshold::lesson(f);
+    people(f, (left, size));
     if f.flash > 0. {
         let shade = Color::new(1., 1., 1., f.flash * 0.8);
         draw_rectangle(left.x, left.y, size.x, size.y, shade);
@@ -219,7 +221,9 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
 /// 다음 새 종이 있는 쪽을 화면의 자리로 옮긴다. 화살표를 어디에 둘지는 자리표가 정한다.
 fn lead(f: &Frame, seen: (Vec2, Vec2)) -> Option<Lead> {
     let on = f.panel.page == Page::Play && !f.panel.hide_tips;
-    let goal = f.show.goal.filter(|_| on)?;
+    let goal = f.show.goal.filter(|_| {
+        on && !threshold::local(f) && f.panel.guide.passage(f.world, f.alpha).is_none()
+    })?;
     let body = f.world.seen_body(f.alpha);
     Some(Lead {
         me: on_panel(f, seen, vec2(body.mid(), body.y)),
@@ -228,7 +232,8 @@ fn lead(f: &Frame, seen: (Vec2, Vec2)) -> Option<Lead> {
     })
 }
 /// 적과 탄, 그림자, 그리고 주인공. `view`는 보이는 자리의 왼쪽 위와 크기.
-fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
+fn people(f: &Frame, view: (Vec2, Vec2)) {
+    let (world, show, alpha) = (f.world, f.show, f.alpha);
     let body = world.seen_body(alpha);
     foes(world, show, alpha);
     for p in &world.projectiles {
@@ -273,6 +278,8 @@ fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
         // 흔들리는 화면의 가장자리까지 덮는다.
         draw_rectangle(at.x, at.y - 60., size.x, size.y + 120., shade);
         show.rewind(&world.line, back);
+    } else if let Some((out, progress)) = f.panel.guide.passage(world, alpha) {
+        threshold::walk(world, out, progress);
     } else {
         show.actor(&world.line, alpha, view);
     }
@@ -472,6 +479,9 @@ fn door(foot: Vec2, high: f32, sign: Sign, color: Color) {
     let (cx, floor) = (foot.x, foot.y);
     let (x, top) = (cx - 32.5, floor - 98.);
     art::portal(foot, color);
+    if sign == Sign::Up {
+        threshold::hall(foot, color);
+    }
     // Keep wayfinding above the mobile controls, even with large buttons.
     let y = floor - high;
     let hung = floor - 130.;
