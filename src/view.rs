@@ -592,6 +592,9 @@ fn place(w: &World, t: Tuning, alpha: f32) {
     }
     if r.room == A {
         door(vec2(TO_CITY, 480.), SIGN, Sign::Up, color);
+        if w.city_waits() {
+            threshold::beckon(vec2(TO_CITY, 480. - SIGN), w.ticks as f32 + alpha);
+        }
     }
     if let Some(s) = r.ledge() {
         rect(s, color_u8!(18, 34, 52, 255));

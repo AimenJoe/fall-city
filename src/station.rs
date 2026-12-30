@@ -28,6 +28,8 @@ pub const STEAM: Aabb = Aabb::new(300., 0., 26., 480.);
 pub const NARU: f32 = 226.;
 /// 장갑을 돌려준 뒤 이어지는 세 줄이 떠 있는 틱.
 pub const FILED: u16 = 190;
+/// 이만큼 남았을 때 문이 열린다. 마지막 줄까지 읽을 틈을 두고, 그때부터 위로 미는 스틱이 빛난다.
+pub const HEARD: u16 = 20;
 impl Chapter {
     pub fn read(s: &str) -> Option<Self> {
         [Search, Carry, Filed, Dodge, Echo, Hook]
@@ -68,6 +70,10 @@ impl World {
             for y in 45..54 {
                 self.line.map.set(Cell(23, y), Tile::Stone);
             }
+            // 창구 왼쪽의 널은 지하 길로 내려가는 옆문이다. 갈고리 없이 내려가면 올라오지 못한다.
+            for x in 1..3 {
+                self.line.map.set(Cell(x, 54), Tile::Stone);
+            }
         }
         if chapter != Search {
             for y in 51..54 {
@@ -91,6 +97,17 @@ impl World {
             a.hook_held = false;
         }
         a
+    }
+    /// 나루가 아직 말하는 중인가. 그동안은 위를 누르고 있어도 문으로 들어가지 않는다.
+    pub fn telling(&self) -> bool {
+        let r = &self.route;
+        r.room == Room::City && r.chapter == Filed && r.news > HEARD
+    }
+    /// 문지기의 갈고리를 얻고도 아직 넓은 도시에 나가 보지 않았는가. 그동안은 어디서나 도시로 가는 문을 먼저 알린다.
+    /// 방에서 시작하던 때의 진행도 같다. 그때는 도시가 없었으니 이 사람들도 처음 본다.
+    pub fn city_waits(&self) -> bool {
+        let r = &self.route;
+        r.boss && r.chapter == Hook && r.rang == 0 && !r.trail.left_street()
     }
     /// 시장의 증기가 아직 길을 막는가.
     pub fn steamed(&self) -> bool {
@@ -179,9 +196,11 @@ mod tests {
     use super::*;
     use crate::{
         guide::{Guide, Step},
+        hook::TILE,
         route::Room::*,
         tuning::Tuning,
     };
+    use macroquad::math::vec2;
 
     #[test]
     fn descent_and_skipping_do_not_bypass_the_station() {
@@ -292,7 +311,89 @@ mod tests {
         assert!(w.route.chapter.permits(4));
         w.enter(City, 0.);
         assert_eq!(w.line.map.get(Cell(23, 50)), Tile::Air);
+        assert_eq!(w.line.map.get(Cell(1, 54)), Tile::Plank);
         assert!(!w.enemies.is_empty());
+    }
+    /// 갈고리를 얻기 전에는 어느 단계에서 어떻게 움직여도 첫 거리를 벗어나지 못한다. 벗어나면 돌아올 길이 없다.
+    #[test]
+    fn nothing_leaves_the_street_before_the_hook() {
+        use crate::open_tests::Dice;
+        let far = |w: &World| {
+            let b = w.player.body;
+            b.right() > 23. * TILE + 1. || b.bottom() > 54. * TILE + 1. || b.y < 45. * TILE
+        };
+        let leaks = |chapter: Chapter, seed: u32| {
+            let mut dice = Dice(seed * 7919 + 13);
+            let mut w = World::story();
+            w.route.chapter = chapter;
+            w.route.ability = chapter == Echo;
+            w.enter(City, 0.);
+            let mut a = Actions::default();
+            (0..60 * 180).any(|_| {
+                let mut on = |k: f32| dice.unit() < k;
+                let jump = on(0.06);
+                a = Actions {
+                    axis: match (on(0.06), on(0.5)) {
+                        (true, left) => 1. - 2. * f32::from(left),
+                        _ => a.axis,
+                    },
+                    vertical: if on(0.3) { 1 } else { 0 },
+                    aim: i8::from(on(0.3)) - i8::from(on(0.3)),
+                    jump,
+                    jump_held: on(0.8),
+                    drop: jump && on(0.4),
+                    attack: on(0.05),
+                    dodge: on(0.03),
+                    echo: on(0.01),
+                    hook: on(0.02),
+                    ..a
+                };
+                w.heed(&a, 1. / 60., false);
+                w.step(a, Tuning::default());
+                w.events.clear();
+                assert!(w.route.room == City && !w.line.hanging());
+                far(&w)
+            })
+        };
+        std::thread::scope(|s| {
+            for chapter in [Search, Carry, Filed, Dodge, Echo] {
+                s.spawn(move || {
+                    for seed in 0..24 {
+                        assert!(!leaks(chapter, seed), "{chapter:?} {seed}");
+                    }
+                });
+            }
+        });
+        // 창구 왼쪽의 널이 그 옆문이었다. 갈고리를 얻으면 열린다.
+        for (chapter, opens) in [(Dodge, false), (Echo, false), (Hook, true)] {
+            let mut w = World::story();
+            w.route.chapter = chapter;
+            w.enter(City, 0.);
+            w.enemies.clear();
+            w.stand(vec2(1.6, 54.) * TILE);
+            for i in 0..60 {
+                let a = Actions {
+                    vertical: 1,
+                    jump: i == 5,
+                    drop: i == 5,
+                    ..Default::default()
+                };
+                w.step(a, Tuning::default());
+            }
+            assert_eq!(far(&w), opens, "{chapter:?}");
+        }
+    }
+    /// 이미 갇힌 채 저장된 진행은 먼 종이 아니라 창구에서 다시 선다.
+    #[test]
+    fn a_far_bell_rung_without_the_hook_wakes_at_the_counter() {
+        for (chapter, home) in [(Echo, true), (Hook, false)] {
+            let mut w = World::story();
+            w.route.chapter = chapter;
+            w.route.bell = Some(12);
+            w.wake();
+            assert_eq!(w.route.room, City);
+            assert_eq!(w.player.body.mid() == w.line.map.start.x, home);
+        }
     }
     /// 시장의 증기는 회피로만 지난다. 걷기, 점프, 베기로는 못 지나고, 다치지도 않고, 그동안 적도 오지 않는다.
     #[test]
