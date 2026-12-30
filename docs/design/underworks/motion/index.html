@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>물길 아래 · 움직임 연구</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071421;color:#ffedcc;font:16px system-ui}main{max-width:1000px;margin:auto}nav,footer{display:flex;justify-content:center;gap:5px;padding:5px}button{font:inherit;font-size:clamp(12px,2vw,16px);min-height:44px;padding:0 10px;background:#162c40;color:inherit;border:1px solid #826847;border-radius:8px;touch-action:manipulation}button[aria-pressed=true]{background:#fdd390;color:#162c40}canvas{display:block;width:100%;max-height:calc(100dvh - 110px);object-fit:contain;touch-action:manipulation}input{min-width:40px;width:32%;accent-color:#ffbf75}p{text-align:center;color:#c1d3db;font-size:14px}@media(max-height:550px){p{display:none}}
+</style>
+<main>
+<nav><button>권양문지기</button><button>종루의 악사</button><button>심부름꾼</button></nav>
+<canvas width="844" height="390" aria-label="동작 비교. 누르면 재생 또는 정지"></canvas>
+<footer><button>정지</button><button>느리게</button><input type="range" min="0" max="119" value="0" aria-label="동작 시간"><button>효과</button><button>확대</button></footer>
+<p>화면을 눌러 멈춘 뒤 슬라이더를 움직이면 자세와 효과를 비교할 수 있습니다.</p>
+</main>
+<script>
+const c=document.querySelector('canvas').getContext('2d'),buttons=[...document.querySelectorAll('button')],slider=document.querySelector('input')
+const clips=[
+ ['warden','권양문지기',[[0,0,'대기'],[27,1,'들기'],[40,2,'예고'],[55,1,'내리기'],[58,3,'충돌'],[78,1,'회수'],[90,0,'대기']]],
+ ['maestro','종루의 악사',[[0,0,'부유'],[21,1,'벌리기'],[36,2,'예고'],[54,3,'공명'],[77,1,'풀기'],[94,0,'부유']]],
+ ['courier','심부름꾼',[[0,0,'살피기'],[18,1,'들기'],[34,2,'비춰 보기'],[65,3,'불기'],[91,1,'내리기'],[107,0,'살피기']]]
+]
+let scene=0,tick=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,slow=false,fx=true,zoom=false
+async function picture(src){const i=new Image();i.src=src;await i.decode();return i}
+async function start(){
+ const [cells,hall,market,kit,props,frames,tiles,objects]=await Promise.all([
+ ...['cells.webp','../original/cistern.webp','../../sky-district/plates.png','../atlas.webp','../../skyworks/atlas.webp'].map(picture),
+ ...['cells.json','../atlas.json','../../skyworks/atlas.json'].map(async path=>(await fetch(path)).json())])
+ const floor=document.createElement('canvas')
+ floor.width=966;floor.height=64
+ for(let j=0;j<23;j++)floor.getContext('2d').drawImage(kit,...tiles.sprites.solid.rect,j*42,0,43,43)
+ function sprite(img,{rect,pivot},x,y,s){
+  c.drawImage(img,...rect,x-pivot[0]*s,y-pivot[1]*s,rect[2]*s,rect[3]*s)
+ }
+ function prop(id,x,y,s){sprite(props,objects.sprites[id],x,y,s)}
+ function draw(){
+  const [name,label,keys]=clips[scene],t=Math.floor(tick),[,pose,phase]=keys.filter(k=>k[0]<=t).at(-1)
+  const pan=fx?Math.sin(t*Math.PI/60)*17:0
+  const x=([366,422,398][scene])-pan,y=scene===1?163+Math.sin(t*Math.PI/60)*7:305
+  const size=[1,1,.66][scene]*(zoom?1.5:1)
+  if(scene===2)c.drawImage(market,12,534,1000,462,-16-pan*.22,0,876,390)
+  else c.drawImage(hall,-16-pan*.22,-24,876,438)
+  c.fillStyle='#05172a64';c.fillRect(0,0,844,390)
+  if(scene===2){
+   prop('basket',211-pan,305,.84);prop('oranges',639-pan,305,.76)
+  }
+  c.drawImage(floor,-55-pan,304)
+  c.fillStyle='#06111f';c.fillRect(0,346,844,44)
+  c.fillStyle='#030c19ab';c.beginPath();c.ellipse(scene===2?x+12:422-pan,304,scene===2?38:82,7,0,0,Math.PI*2);c.fill()
+  sprite(cells,frames[name][pose],x,y,size)
+  if(fx){
+   const age=t-[58,54,65][scene]
+   if(age>=0&&age<24){
+    c.save();c.translate(x+[94,0,68][scene]*size,y+[0,38,-98][scene]*size)
+    c.globalAlpha=1-age/24
+    c.strokeStyle=scene===2?'#96fafa':'#ffd887';c.lineWidth=2
+    if(scene===0){
+     for(let i=-5;i<=5;i++){
+      const dx=i*2.9,dy=-(Math.abs(i*17)%7+3)
+      const point=k=>[dx*k,Math.min(0,dy*k+.54*k*k)]
+      if(point(age)[1]===0&&age>0)continue
+      c.beginPath();c.moveTo(...point(Math.max(0,age-1)));c.lineTo(...point(age));c.stroke()
+     }
+     c.fillStyle='#fff5c3';c.fillRect(-40,-3,80,4)
+    }else{
+     for(const delay of [0,6])if(age>=delay){
+      const r=5+(age-delay)*(scene===1?6:1.2)
+      c.beginPath();c.arc(0,0,r,scene===1?0:-.85,scene===1?Math.PI*2:.85);c.stroke()
+     }
+    }
+    c.restore()
+   }
+  }
+  for(const a of [61,781])prop('rail',a-pan*1.8,350,1.12)
+  c.fillStyle='#ffdfa7';c.textAlign='center';c.font='bold 17px system-ui';c.fillText(label+'     /     '+phase,422,375)
+  slider.value=t
+ }
+ let last=performance.now()
+ function update(){
+  buttons[3].textContent=playing?'정지':'재생'
+  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===scene||i===4&&slow||i===5&&fx||i===6&&zoom)))
+  last=performance.now();draw()
+ }
+ buttons.forEach((b,i)=>b.onclick=()=>{
+  if(i<3){scene=i;tick=0}
+  else if(i===3)playing=!playing
+  else if(i===4)slow=!slow
+  else if(i===5)fx=!fx
+  else zoom=!zoom
+  update()
+ })
+ c.canvas.onclick=()=>buttons[3].click()
+ slider.oninput=()=>{playing=false;tick=Number(slider.value);update()}
+ function animate(now){
+  const prev=Math.floor(tick)
+  if(playing)tick=(tick+Math.max(0,Math.min(80,now-last))*(slow?.018:.06))%120
+  if(prev!==Math.floor(tick))draw()
+  last=now;requestAnimationFrame(animate)
+ }
+ update();requestAnimationFrame(animate)
+}
+start()
+</script></html>
