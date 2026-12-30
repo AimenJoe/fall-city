@@ -157,6 +157,8 @@ pub static KO: Words = Words {
     ring_first: "종을 울리면 거점이 됩니다",
     rang_all: "종을 모두 울렸습니다",
     next_bell: "화살표를 따라 다음 종으로",
+    city_out: "화살표 문 앞에서 위를 길게 눌러 도시로",
+    city_back: "왼쪽 회랑으로 돌아가 도시로 나가세요",
     a_upper: "윗길을 따라 왼쪽 전망대로",
     a_bounce: "금빛 바닥에 착지해 왼쪽 윗길로",
     a_locked: "잠긴 지름길입니다. 오른쪽 시장으로",

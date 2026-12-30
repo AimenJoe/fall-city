@@ -301,6 +301,10 @@ table!(Goal(World) {
     RangAll: |_, t, _| t.rang_all
         => |w| w.route.room == City && w.route.rang.count_ones() as usize == w.line.bells.len();
     NextBell: |_, t, _| t.next_bell => |w| w.route.room == City;
+    /// 갈고리를 얻으면 넓은 도시가 열린다. 한 번 나가 볼 때까지 전망대와 지름길보다 먼저 알린다.
+    CityOut: |_, t, _| t.city_out => |w| w.route.room == A && w.city_waits();
+    CityBack: |_, t, _| t.city_back
+        => |w| matches!(w.route.room, B | C | E | F) && w.city_waits();
     AUpper: |_, t, _| t.a_upper => |w| opened(w) && w.player.body.y < 260.;
     ABounce: |_, t, _| t.a_bounce => |w| opened(w);
     ALocked: |_, t, _| t.a_locked => |w| w.route.room == A && w.player.body.x < 56.;

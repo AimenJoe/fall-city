@@ -58,6 +58,11 @@ impl Trail {
             self.0[y as usize] |= row;
         }
     }
+    /// 첫 거리를 벗어나 봤는가. 거리의 끝에 서도 화면에 보여 적히는 곳은 9칸째 네모 앞, 10~14줄까지다.
+    pub fn left_street(&self) -> bool {
+        let street = |y: usize| if (10..15).contains(&y) { 0x1ff } else { 0 };
+        self.0.iter().enumerate().any(|(y, r)| r & !street(y) != 0)
+    }
     pub fn count(&self) -> u32 {
         self.0.iter().map(|r| r.count_ones()).sum()
     }

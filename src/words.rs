@@ -173,6 +173,8 @@ words! {
     ring_first: Say,
     rang_all: Say,
     next_bell: Say,
+    city_out: Say,
+    city_back: Say,
     a_upper: Say,
     a_bounce: Say,
     a_locked: Say,

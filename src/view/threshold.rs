@@ -85,6 +85,16 @@ fn dart(p: Vec2, dir: Vec2, k: f32) {
         }
     }
 }
+/// 갈 문의 표지 `at`을 양옆에서 가리킨다. 버튼에 가리지 않게 문이 아니라 표지 곁에 둔다.
+pub(super) fn beckon(at: Vec2, time: f32) {
+    let push = 5. * (time * 0.09).sin();
+    for side in [-1., 1.] {
+        for i in 0..2 {
+            let far = 50. + 38. * i as f32 + push;
+            dart(at + vec2(far * side, 0.), vec2(-side, 0.), 1.);
+        }
+    }
+}
 /// 구멍 뚫린 유실물 표. 끈에 매달려 있다.
 fn tag(p: Vec2) {
     draw_rectangle(p.x - 14., p.y - 9., 28., 18., EDGE);
