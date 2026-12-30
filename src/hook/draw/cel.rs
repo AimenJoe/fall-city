@@ -307,6 +307,9 @@ pub(super) fn sink(s: &Stage, footing: &Footing) -> Vec2 {
 pub(super) fn hand(s: &Stage, footing: &Footing, sway: f32) -> Vec2 {
     let turn = Vec2::from_angle(sway);
     let side = vec2(s.hero.face, 1.);
+    if strikes(s) {
+        return footing.from.lerp(CORE, footing.belt) * side;
+    }
     if let Some(age) = footing.cuts(s).filter(|_| !hangs(s, footing)) {
         // 공중제비 중에는 빈손이 줄을 쥔다. 땅의 베기에서는 줄이 허리에 걸린다.
         return if s.hero.ground {
@@ -566,7 +569,7 @@ impl Footing {
         self.last = now.or(back.then_some(Hold::Tow)).map(|h| (h, s.hero.face));
         let goal = if trails(s, self) { 1. } else { 0. };
         self.drag += f32::clamp(goal - self.drag, -0.34, 0.34);
-        let low = cuts && s.hero.ground && hung != Hold::Hang;
+        let low = cuts && s.hero.ground && hung != Hold::Hang || strikes(s);
         let goal = if low { 1. } else { 0. };
         if self.belt == 0. {
             // 머리 위의 줄도 손이 있던 자리에서부터 허리로 내려온다.
@@ -1016,6 +1019,10 @@ pub(super) fn trick_cell(s: &Stage) -> Option<usize> {
         Trick::Bounce => &[4, 5, 6, 6, 7, 7, 8, 8, 9, 10, 11],
     };
     Some(cells[usize::from(f.age).min(cells.len() - 1)])
+}
+/// 후려치거나 튕겨 나는 몸짓이 남아 있는가. 두 손이 바쁜 동안 새로 던진 줄은 허리에 걸린다.
+fn strikes(s: &Stage) -> bool {
+    s.hero.feat.is_some() && !spent(s)
 }
 /// 꿰뚫고 나왔는가. 규칙은 이때 적을 돌아보게 한다. 땅에서는 앞서 가던 쪽으로 미끄러지며
 /// 일어서고, 공중에서는 도는 두 칸을 지난다.
