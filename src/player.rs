@@ -133,6 +133,9 @@ impl Player {
     pub fn can_be_hit(&self) -> bool {
         self.hurt == 0 && self.dash_invul == 0 && self.hp > 0
     }
+    pub(crate) fn end_chain(&mut self) {
+        self.grace = 0;
+    }
     pub fn cancel(&mut self) {
         self.chain = 0;
         self.grace = 0;

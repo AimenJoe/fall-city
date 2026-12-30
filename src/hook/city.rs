@@ -257,7 +257,13 @@ impl World {
             self.pending.hook = false;
         }
         let still = self.freeze > 0;
-        self.line.heed(a.lean, a.hook_held, dt, cut, still)
+        self.line.heed(
+            a.lean,
+            a.hook_held && self.route.chapter.permits(4),
+            dt,
+            cut,
+            still,
+        )
     }
     /// 앞 틱과 이번 틱 사이의 어디를 그릴까. 제 속도에서는 늘 이번 틱(1)이고, 느려진 만큼만 사이를 잇는다.
     /// 멈춘 동안과 멈춤이 막 풀린 때에는 지난 자리로 되돌아가지 않는다.

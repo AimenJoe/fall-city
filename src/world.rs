@@ -147,6 +147,7 @@ impl World {
         true
     }
     pub fn step(&mut self, a: Actions, t: Tuning) {
+        let a = self.lesson_input(a);
         if a.hook || !self.pending.hook {
             self.pending.lean = a.lean;
         }
@@ -234,11 +235,16 @@ impl World {
         self.brace(&mut a, t);
         self.tether(&mut a);
         self.meet(t);
-        self.grip(&mut a);
+        if self.route.chapter >= crate::station::Chapter::Echo {
+            self.grip(&mut a);
+        }
         self.chase(&mut a, t);
         self.watch_threat(&a);
         let (was, cut) = (self.player.body, self.player.attack_id);
         self.player.tick(a, t, self.route.ground(&self.line.map));
+        if self.route.chapter < crate::station::Chapter::Dodge {
+            self.player.end_chain();
+        }
         self.emerge();
         self.turn_to_foe(t);
         if self.player.attack_id != cut {
@@ -252,7 +258,9 @@ impl World {
         }
         // Enemy state and motion are updated before hit resolution so telegraphs and danger share the same phase.
         self.enemies_step();
-        self.record(t);
+        if self.route.chapter.permits(3) {
+            self.record(t);
+        }
         self.shade_step(t, false);
         self.toll(t);
         self.resolve_combat(t);

@@ -28,6 +28,7 @@ pub struct Lead {
 /// 월드와 손에서 읽은 것.
 #[derive(Clone, Debug)]
 pub(super) struct Gauge {
+    pub chapter: crate::station::Chapter,
     pub width: f32,
     /// 화면 양쪽에서 노치가 가리는 만큼.
     pub inset: [f32; 2],
@@ -130,14 +131,16 @@ pub(super) fn compose(g: &Gauge, signs: &Signs) -> Sheet {
     let mut out = Sheet::default();
     let pulse = 0.5 + 0.5 * (g.ticks as f32 * 0.1).sin();
     let v = vec2(80., 61.);
-    let mut b = out.take(Item::Dial, Shape::Disc(v, 39.));
-    b.disc(v, 36., INK);
-    b.ring(v, 33., 2., BRASS);
-    let hand = Vec2::from_angle(g.charge * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2);
-    b.line(v, v + hand * 17., 3., LILAC);
-    b.diamond(v, 5., BRASS);
-    if g.ready {
-        b.ring(v, 37., 2., LILAC);
+    if g.chapter.permits(3) {
+        let mut b = out.take(Item::Dial, Shape::Disc(v, 39.));
+        b.disc(v, 36., INK);
+        b.ring(v, 33., 2., BRASS);
+        let hand = Vec2::from_angle(g.charge * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2);
+        b.line(v, v + hand * 17., 3., LILAC);
+        b.diamond(v, 5., BRASS);
+        if g.ready {
+            b.ring(v, 37., 2., LILAC);
+        }
     }
     let mut b = out.take(Item::Life, Shape::Slab(Rect::new(116., 37., 148., 28.)));
     for j in 0..6 {
@@ -145,7 +148,7 @@ pub(super) fn compose(g: &Gauge, signs: &Signs) -> Sheet {
         b.diamond(p, 14., INK);
         b.diamond(p, 10., if j < g.hp { ICE } else { DARKGRAY });
     }
-    if !g.touch {
+    if !g.touch && g.chapter.permits(3) {
         marks(&mut out, Item::Marks, g.marks, v + vec2(0., 50.), 17.);
     }
     for i in 0..2 {
@@ -173,7 +176,9 @@ pub(super) fn compose(g: &Gauge, signs: &Signs) -> Sheet {
     if g.touch {
         stick(g, key, pulse, &mut out);
         for i in 0..5 {
-            touch(g, key, pulse, i, &mut out);
+            if g.chapter.permits(action(g.swapped, i)) {
+                touch(g, key, pulse, i, &mut out);
+            }
         }
     }
     words(g, signs, &mut out);

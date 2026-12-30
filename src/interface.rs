@@ -71,6 +71,7 @@ pub enum Page {
 use Page::*;
 type Kept<A, B> = RefCell<Option<(A, Rc<B>)>>;
 pub struct Panel {
+    pub chapter: crate::station::Chapter,
     #[cfg(not(target_arch = "wasm32"))]
     fingers: std::collections::HashSet<u64>,
     pub page: Page,
@@ -105,6 +106,7 @@ pub struct Panel {
     /// 위아래와 좌우를 이미 누르고 있었는지. 한쪽을 누른 채 다른 쪽을 새로 누를 수 있다.
     nav: [bool; 2],
     pub sky: Texture2D,
+    pub courier: Texture2D,
     district: crate::district::Scene,
     letters: Letters,
     /// 마지막으로 놓은 메뉴와 놀이 중의 글. 놓을 것이 그대로면 다시 쓴다.
@@ -221,6 +223,7 @@ impl Panel {
         #[cfg(not(target_arch = "wasm32"))]
         let touch = cfg!(any(target_os = "android", target_os = "ios"));
         Self {
+            chapter: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
             fingers: Default::default(),
             page: Title,
@@ -248,6 +251,10 @@ impl Panel {
             width: 960.,
             district: crate::district::Scene::new(),
             sky: Texture2D::from_image(&sky),
+            courier: Texture2D::from_file_with_format(
+                include_bytes!("../assets/courier.png"),
+                Some(ImageFormat::Png),
+            ),
             letters: Letters::new(),
             kept: Default::default(),
             shown: Default::default(),
@@ -325,7 +332,11 @@ impl Panel {
                 }
             }
             Skip => {
-                self.guide.learned |= crate::guide::skill::ALL;
+                self.guide.learned |= if self.chapter.permits(4) {
+                    crate::guide::skill::ALL
+                } else {
+                    crate::guide::skill::BASIC
+                };
                 self.open(Play);
             }
             Side => self.swapped = !self.swapped,
@@ -363,6 +374,9 @@ impl Panel {
         self.touch
             && self.page == Play
             && (0..5).any(|i| {
+                if !self.chapter.permits(self.action(i)) {
+                    return false;
+                }
                 let (at, r) = button(self.width, self.large, i);
                 (p - at).length() < r + 14.
             })
@@ -464,6 +478,9 @@ impl Panel {
             return;
         }
         for i in 0..self.keys() {
+            if !self.chapter.permits(self.action(i)) {
+                continue;
+            }
             let (q, r) = self.key(i);
             if p.distance(q) <= r + 9. {
                 self.held.push((id, i));
@@ -673,6 +690,49 @@ impl Panel {
         }
     }
     /// 월드가 움직인 뒤 한 번 읽어 둔다. 메뉴와 안내의 글은 이때의 모습을 말한다.
+    fn station_hint(&self, w: &World) -> Option<(Say, Option<usize>)> {
+        use crate::{guide::Step, station::Chapter::*};
+        let (t, h, r) = (self.words(), self.hand(), &w.route);
+        let lines = t.station;
+        let tell = |i| (lines[i], None);
+        let quiet = ("", None);
+        let tip = |s, key| {
+            if self.hide_tips {
+                quiet
+            } else {
+                (s, Some(key))
+            }
+        };
+        Some(match (r.room, r.chapter) {
+            (Room::City, Search) => match self.guide.step(w) {
+                Step::Move => tip(t.learn_move[h], 5),
+                Step::Jump => tip(t.learn_jump[h], 1),
+                Step::Attack => tip(t.learn_brick[h], 0),
+                _ if w.player.grounded => tell(0),
+                _ => quiet,
+            },
+            (Room::City, Carry) => tell(1),
+            (Room::City, Filed) if r.news > 198 => tell(2),
+            (Room::City, Filed) if r.news > 105 => tell(3),
+            (Room::City, Filed) if r.news > 0 => tell(4),
+            (Room::City, c) if c < Hook => tip(lines[5], 5),
+            (Room::A, Filed) => tell(6),
+            (Room::B, Dodge) if r.news > 125 => tell(7),
+            (Room::B, Dodge) if r.news > 0 => tip(t.learn_dodge[h], 2),
+            (Room::C, Echo) if r.news > 125 => tell(8),
+            (Room::C, Echo) if r.news > 0 => tip(t.learn_echo[h], 3),
+            (Room::D, Hook) if r.news > 125 => tell(9),
+            (Room::D, Hook) if r.news > 0 => tip(t.learn_aim[h], 4),
+            (_, c) if c < Echo => {
+                if self.hide_tips {
+                    quiet
+                } else {
+                    (tells::goal(w, t), None)
+                }
+            }
+            _ => return None,
+        })
+    }
     pub fn heed(&mut self, w: &World, dt: f32) {
         self.clock += dt;
         if self.page == Map && w.route.room.open() {
@@ -682,7 +742,19 @@ impl Panel {
         if self.page != Play || screen_height() > screen_width() {
             return;
         }
-        if self.hide_tips || self.guide.passage(w, 0.).is_some() {
+        if self.guide.passage(w, 0.).is_some() {
+            self.reader.clear();
+            return;
+        }
+        if let Some(hint) = self.station_hint(w) {
+            if self.reader.hint != hint {
+                self.reader.clear();
+                self.reader.hint = hint;
+            }
+            self.reader.age += dt;
+            return;
+        }
+        if self.hide_tips {
             self.reader.clear();
             return;
         }
@@ -744,6 +816,7 @@ impl Panel {
         let push = self.stick.map_or(0., |(_, _, d)| axis(d.x));
         let pages = signs.hint.as_ref().map_or(1, |s| s.pages.len());
         let gauge = hud::Gauge {
+            chapter: w.route.chapter,
             width: self.width,
             inset: self.inset(),
             touch: self.touch,

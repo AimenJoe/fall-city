@@ -46,7 +46,7 @@ with sync_playwright() as pw,picture():
  def pick(name):
   x,y,w,h=row(name)
   press(max((x+w*k for k in (.15,.5,.85)),key=lambda at:abs(at-last[0])),y+h/2)
- # A new run starts in the city. The rooms are tested from a run saved in the hall, as an old
+ # A new run starts in the city. The rooms are tested from a run saved in the hall, as a late-game
  # save would open, on a device that has learned nothing yet. The next page writes that itself
  # before the game starts: the old page still runs until the reload, and a skill it learns in
  # its last frames would put back the lessons erased here.
@@ -55,7 +55,7 @@ with sync_playwright() as pw,picture():
   localStorage.setItem(run,text);
   localStorage.setItem(kept,(localStorage.getItem(kept)||'v=1\\n').replace(/^learned=.*\\n?/m,''))})()''')
  def start_over():
-  p.evaluate("seed=>sessionStorage.setItem('seed',JSON.stringify(seed))",[KEY,'v=1\nat=a\n'])
+  p.evaluate("seed=>sessionStorage.setItem('seed',JSON.stringify(seed))",[KEY,'v=2\nchapter=5\nat=a\n'])
   p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===2&&fallCityState.x===140')
  # The loading cover takes taps until the first frame is on screen.
  def menu(i):wait('document.querySelector("#cover.done")&&fallCityState.menu==='+str(i))
@@ -81,6 +81,7 @@ with sync_playwright() as pw,picture():
  def finger(kind,i,x,y):
   canvas.dispatch_event('pointer'+kind,dict(pointerType='touch',pointerId=16777216+i,clientX=x,clientY=y))
  def contact(kind,i,x,y):finger(kind,i,*point(x,y))
+ wait('fallCityState.grounded')
  # The first street asks for one thing at a time. Pause can end the lessons, and they stay ended.
  contact('down',1,126,318);wait('fallCityState.lesson===2');contact('up',1,126,318)
  tap(696,335);wait('fallCityState.lesson!==2&&fallCityState.grounded')
@@ -89,8 +90,26 @@ with sync_playwright() as pw,picture():
  tap(792,43);menu(2);assert '안내 마치기' not in rows();pick('첫 화면');menu(1)
  pick('탐험 시작');menu(0);wait('fallCityState.room===9&&fallCityState.lesson===0')
  print('a new run learns in the city, and skipping lasts OK',flush=True)
- # Start from a neutral stick: the menu can close before the first tick.
- wait('fallCityState.tick>=2&&fallCityState.gaze===0')
+ # Skip only the street lessons. A closed doorway and locked actions remain locked.
+ wait('fallCityState.grounded')
+ contact('down',7,87,273);wait('fallCityState.look===-1')
+ tap(783,218);p.wait_for_timeout(400)
+ assert state()['room']==9 and not p.evaluate('fallCityHook.hanging')
+ contact('up',7,87,273);wait('fallCityState.gaze===0')
+ contact('down',1,126,318);wait('fallCityState.x>=360')
+ contact('down',2,683,335);wait('fallCityState.x>=520')
+ contact('up',2,683,335);wait('fallCityState.x>=580&&fallCityState.grounded')
+ tap(779,321);wait('fallCityState.x>=760')
+ contact('up',1,126,318)
+ def checkpoint(n):wait(f"(localStorage.getItem('{KEY}')||'').includes('chapter={n}')")
+ checkpoint(1)
+ p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.x>730')
+ contact('down',1,42,318);wait('fallCityState.x<=586')
+ contact('down',2,683,335);wait('fallCityState.x<420')
+ contact('up',2,683,335);wait('fallCityState.x<=227')
+ contact('up',1,42,318);checkpoint(2)
+ p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.grounded&&fallCityState.tick>=2')
+ print('first errand, locked skills, return and resume OK',flush=True)
  # Skipping hints never disables the building. A held thumb must not bounce through again.
  contact('down',7,87,273)
  wait('fallCityState.room===2')
@@ -322,6 +341,7 @@ with sync_playwright() as pw,picture():
  assert saved() is None and state()['moves']==0,saved()
  p.reload();menu(1);pick('탐험 시작');menu(0);wait('fallCityState.room===9&&fallCityState.flags===0')
  print('settings and run survive reload, start over clears it OK',flush=True)
+ start_over()
  # Weapons change from pause, stay on the device and leave the run alone.
  def armory():
   tap(792,43);menu(2);pick('무기와 기술');menu(8)
@@ -329,13 +349,13 @@ with sync_playwright() as pw,picture():
  pick('창');wait('fallCityState.weapon===1')
  pick('망치');wait('fallCityState.weapon===2')
  p.reload();menu(1);wait('fallCityState.weapon===2')
- pick('탐험 시작');menu(0);armory()
+ pick('이어하기');menu(0);armory()
  pick('검');wait('fallCityState.weapon===0')
  pick('창');wait('fallCityState.weapon===1')
  pick('돌아가기');menu(2);pick('계속하기');menu(0)
  wait('fallCityState.windup===7')
  tap(792,43);menu(2);pick('첫 화면');menu(1)
- assert saved() is None
+ assert 'at=a' in saved()
  print('armory from pause OK',flush=True)
  assert not errors,errors
  print('OK',state());b.close()

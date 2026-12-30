@@ -144,7 +144,7 @@ impl Scene {
         a.jump = fall.is_some() && w.line.hanging();
         w.step(a, Tuning::default());
         // 늘 도시 쪽을 바라본다. 흔들릴 때마다 돌아서면 부산하다.
-        w.player.face = -1.;
+        w.player.face = if fall.is_some() { 1. } else { -1. };
         if fall.is_some() {
             // 방의 바닥은 여기서는 없다. 화면이 따라 내려가므로 몸은 그 자리에서 계속 떨어진다.
             w.player.body.y = w.player.body.y.min(300.);
@@ -320,7 +320,7 @@ impl Scene {
         let body = vec2(self.stage.player.body.mid(), self.stage.player.body.y + 20.);
         let scale = scale(panel.width);
         let hung = peg - self.hold * scale;
-        let goal = vec2(panel.width * 0.62, 300. - 90. * fall) - body * scale;
+        let goal = vec2(panel.width * (0.62 - 0.42 * k), 148. + 94. * fall * fall) - body * scale;
         let shift = if fall > 0. { hung.lerp(goal, k) } else { hung };
         let from = (edge - shift) / scale;
         let view = Rect::new(from.x, from.y, size.x / scale, size.y / scale);

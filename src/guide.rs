@@ -17,6 +17,7 @@ pub mod skill {
     /// 위로 겨누어 걸기.
     pub const AIM: u8 = 16;
     pub const EVADE: u8 = 32;
+    pub const BASIC: u8 = MOVE | JUMP | CUT;
     /// 첫 거리에서 배우는 것 모두.
     pub const ALL: u8 = 63;
     /// 점프로 줄 놓기. 땅이 묻지 않으므로 `ALL`에 들지 않는다.
@@ -126,7 +127,12 @@ impl Guide {
     }
     /// 첫 거리에서 아직 배울 것이 남았는가. 그동안만 한꺼번에 건너뛰는 칸을 보인다.
     pub fn teaching(&self, w: &World) -> bool {
-        w.route.room.open() && w.route.rang == 0 && self.learned & ALL != ALL
+        let mask = if w.route.chapter.permits(4) {
+            ALL
+        } else {
+            BASIC
+        };
+        w.route.room.open() && w.route.rang == 0 && self.learned & mask != mask
     }
     /// 문 안쪽으로 걷는가(거짓), 바깥으로 나오는가(참), 그리고 얼마나 했는가. 틱 사이만 보간한다.
     pub fn passage(&self, w: &World, alpha: f32) -> Option<(bool, f32)> {
@@ -339,6 +345,21 @@ impl Guide {
     pub fn step(&self, w: &World) -> Step {
         use Step::*;
         let r = &w.route;
+        use crate::station::Chapter as Ch;
+        match (r.room, r.chapter) {
+            (Room::City, Ch::Search) => {
+                return match self.street(w) {
+                    step @ (Move | Jump | Attack) if w.player.grounded => step,
+                    _ => Route,
+                }
+            }
+            (Room::City, ch) if ch < Ch::Hook => return Route,
+            (Room::B, Ch::Dodge) if !self.knows(EVADE) && r.news > 0 => return Dodge,
+            (Room::C, Ch::Echo) if r.news > 0 && !self.echoed => return Echo,
+            (Room::D, Ch::Hook) if r.news > 0 => return Hook,
+            (_, ch) if ch < Ch::Echo => return Route,
+            _ => (),
+        }
         if self.returning && self.elapsed < 75 {
             return Return;
         }

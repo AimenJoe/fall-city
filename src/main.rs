@@ -25,6 +25,7 @@ mod save;
 mod scene;
 mod sfx;
 mod shade;
+mod station;
 #[cfg(target_arch = "wasm32")]
 mod telemetry;
 mod text;
@@ -84,6 +85,7 @@ async fn main() {
         panel.resume = saves.resume_room();
         panel.town.here = world.route.room.open();
         panel.town.next = hook.show.goal.map(|g| g.bell);
+        panel.chapter = world.route.chapter;
         panel.teaching = panel.guide.teaching(&world);
         panel.poll(&mut a, &mut ui);
         // 손가락이 끊기거나 화면을 벗어나면 갈고리를 쏘지 않고 거둔다.
@@ -101,7 +103,7 @@ async fn main() {
             }
             Some(_) => {
                 stored &= saves.restart();
-                Some(World::fresh())
+                Some(World::story())
             }
             None => None,
         };
@@ -187,7 +189,11 @@ async fn main() {
         #[cfg(not(feature = "dev"))]
         let t = Tuning::default();
         if world.player.attack_age.is_none() {
-            world.weapon = panel.weapon;
+            world.weapon = if world.route.chapter >= station::Chapter::Echo {
+                panel.weapon
+            } else {
+                Default::default()
+            };
         }
         if !paused && !rotated {
             acc += world.heed(&a, get_frame_time().min(0.1), cut);

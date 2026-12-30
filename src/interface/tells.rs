@@ -334,5 +334,12 @@ fn rings(w: &World) -> bool {
 }
 /// 다음에 갈 곳. 놀이 중의 안내와 멈춤, 지도가 같은 말을 쓴다.
 pub(super) fn goal(w: &World, t: &Words) -> Say {
-    Goal::pick(w).map_or("", |g| g.say(w, t, 0))
+    use crate::station::Chapter::*;
+    match (w.route.room, w.route.chapter) {
+        (City, Search) => t.station[0],
+        (City, Carry) => t.station[1],
+        (City, c) if c < Hook => t.station[5],
+        (A, Filed) => t.station[6],
+        _ => Goal::pick(w).map_or("", |g| g.say(w, t, 0)),
+    }
 }
