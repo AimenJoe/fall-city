@@ -492,7 +492,7 @@ pub struct Show {
     ahead: bool,
     gather: u8,
     /// 머리 위로 벤 채 막 내려앉은 틱인가.
-    falls: bool,
+    falls: Option<usize>,
     parry: parry::Parry,
     ember: Option<(Glow, u8)>,
     /// 맞고 뒤로 뜬 뒤로 지난 틱.
@@ -723,7 +723,7 @@ impl Show {
             wake: 0,
             ahead: false,
             gather: 0,
-            falls: false,
+            falls: None,
             parry: parry::Parry::default(),
             tossed: 0,
             blow: cel::Blow::default(),
@@ -1232,7 +1232,8 @@ impl Show {
         let runs = runs && matches!(s.rope, Rope::Idle);
         // 머리 위까지 벤 검은 앞을 지나 내려온다. 등 뒤로 한 장에 넘어가지 않는다.
         let high = self.wield.high();
-        self.falls = h.ground && self.landing == 8 && high;
+        self.falls = cel::topples(self.landing, self.falls, self.wield.turn())
+            .filter(|_| h.ground && (high || self.landing == 7));
         let lands = runs && self.landing == 8 && (self.ahead || high);
         let stops = self.gather == LANDS && self.pace - pace > 0.4;
         // 웅크려 멈추던 몸이 다시 달리는 틱부터 앞의 검을 넘긴다.
@@ -3137,18 +3138,32 @@ impl Show {
             }
             // 앞에 겨누거나 치켜든 검은 달리기 전에 앞의 아래를 지난다.
             Some(8..=23 | 101..=116) if h.ground && self.wield.levels() => cel::LOWERS,
+            // 끌려온 적을 치려고 기다리거나 막 붙잡는 몸은 앞의 검을 허리로 지나 당긴다.
+            None if s.meet && matches!(s.rope, Rope::Yank { .. }) => cel::HALTS[1],
+            Some(38..=61) if h.ground && self.wield.levels() => cel::HALTS[1],
+            // 뒤에 있던 검은 웅크려 멈추는 몸의 허리를 지나 앞으로 온다.
+            Some(30 | 31) if h.ground && !hurt && h.holding.is_none() => cel::STOOPS,
             _ if !free || self.parry.cell().is_some() => &[],
+            // 어깨 너머에 있던 검은 등 뒤로 내려온다. 앞을 돌아오지 않는다.
+            Some(24..=29 | 187..=191 | 232..=233) if self.wield.slung() => cel::SLINGS,
+            Some(8..=23) if self.wield.slung() => &[247],
+            // 앞 위로 치켜든 검은 앞으로 내린다.
+            Some(24..=29 | 187..=191 | 232..=233) if self.wield.high() => &[29, 191],
             // 고리를 들었거나 줄을 놓고 내려오는 손은 제자리를 지킨다.
             Some(187 | 188) if self.aims.on() || cel::letting_go(&self.footing).is_some() => &[],
             Some(c) if self.cuts(s).is_none() => cel::between(c),
             None if h.aloft() && h.flurry > 0 => {
                 cel::joins(h.flurry * u8::from(h.swing.is_some_and(|t| t < 2)))
             }
+            // 치켜든 검으로 위를 베면 앞으로 내렸다가 올린다.
+            None if start.is_some() && h.ground && h.swing_dir.y < 0. && self.wield.high() => {
+                &[240, 243]
+            }
+            None if start.is_some() && !h.ground && self.wield.high() => &[234],
             // 앞에 치켜든 검은 머리 위로 넘겨 당긴다.
             None if start.is_some() && h.ground && self.wield.high() => &[241, 242],
-            None if first && h.chain < 2 && h.ground && self.wield.turn().abs() < 0.3 => &[229],
             None if first && h.chain < 2 => cel::draws(h.ground),
-            None if start == Some(0) && !h.ground => cel::draws(false),
+            None if start.is_some() && !h.ground => cel::draws(false),
             _ => &[],
         };
         self.wield.cross(goal, cells, h.face);
@@ -3241,7 +3256,7 @@ impl Show {
             32..=63 if cel::skid(s).is_some() => cel::skid(s),
             // 멈춰 서는 한두 틱에 벌떡 섰다가 다시 달리지 않는다.
             0..=31 if self.skid > 0 => Some(174),
-            0..=95 if self.falls => Some(239),
+            0..=95 if self.falls.is_some() => self.falls,
             0..=63 if self.halt > 0 => cel::halt(self.halt),
             32..=63 if self.gather > 0 => {
                 Some([115, 114, 113, 112, 31, 239][self.gather as usize - 1])

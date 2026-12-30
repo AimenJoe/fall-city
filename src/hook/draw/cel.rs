@@ -1577,10 +1577,22 @@ pub(super) const TAKES: [usize; 7] = [261, 262, 263, 264, 265, 266, 267];
 pub(super) const HALTS: [&[usize]; 2] = [&[104, 105, 106, 107], &[113, 112, 111]];
 /// 머리 위의 검이 뒤로 넘어가기 전에 지나는 칸. 웅크려 앞에 든다.
 pub(super) const LOWERS: &[usize] = &[31];
+/// 뒤에 있던 검이 앞으로 올 때, 웅크린 몸이 지나는 칸.
+pub(super) const STOOPS: &[usize] = &[174, 172, 173, 185];
+/// 어깨 너머의 검이 등 뒤로 내려올 때 공중에서 지나는 칸.
+pub(super) const SLINGS: &[usize] = &[217, 216, 234, 24, 25];
+/// 머리 위의 검을 든 채 내려앉는 두 틱. 뒤로 넘어가 있던 검은 한 틱 먼저 머리 위를 지난다.
+pub(super) fn topples(landing: u8, was: Option<usize>, turn: f32) -> Option<usize> {
+    match (landing, was) {
+        (8, _) if turn < -1.4 => Some(286),
+        (8, _) | (7, Some(286)) => Some(239),
+        _ => None,
+    }
+}
 /// 베기 시작한 첫 틱에 지나는 칸.
 pub(super) fn draws(ground: bool) -> &'static [usize] {
     if ground {
-        between(0)
+        &[230, 229, 231]
     } else {
         &[24, 25, 26, 27, 28, 29]
     }
@@ -1805,7 +1817,7 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 286),
+            (Sheet::Moves, 287),
             (Sheet::Arc, 102),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),

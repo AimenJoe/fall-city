@@ -110,7 +110,9 @@ STRUCK = [
 # Struck from behind: the hips are shoved ahead of the head and the legs trail. The sword stays
 # on the side where it was.
 SHOVED = [(150, 0.6, 142), (24, 0.58, 14)]
-COUNT = STAND + 1 + CUTS + len(STRUCK) + len(SHOVED)
+# Landing with the sword still over the shoulder: it starts down the front.
+TOPPLE = [(31, (0.2, -0.2, 0.34), -74)]
+COUNT = STAND + 1 + CUTS + len(STRUCK) + len(SHOVED) + len(TOPPLE)
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16
 
@@ -165,7 +167,10 @@ def shoved(k):
 def move(i):
     if i > STAND + CUTS:
         i -= STAND + CUTS + 1
-        return carried(*STRUCK[i]) if i < len(STRUCK) else shoved(i - len(STRUCK))
+        if i < len(STRUCK):
+            return carried(*STRUCK[i])
+        i -= len(STRUCK)
+        return shoved(i) if i < len(SHOVED) else carried(*TOPPLE[i - len(SHOVED)])
     if i > STAND:
         return planted(i - STAND - 1)
     if CATCH + len(KNOCK) <= i < STAND:

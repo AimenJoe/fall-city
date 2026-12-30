@@ -131,11 +131,16 @@ impl Wield {
                 // 반대쪽까지 가는 무기도 세 틱이면 닿는다.
                 let step = match cells {
                     // 공중에서 당기는 검은 두 틱이면 닿는다.
-                    [24, ..] if whole > 1.4 => 1.,
+                    [24, ..] if whole > 1.4 => 1.15,
                     // 두 틱에 당기는 검은 더 크게 돈다.
                     // 머리 위로 넘기는 검은 앞에서부터 크게 돈다.
-                    [241, ..] => 1.4,
+                    [230 | 241, ..] => 1.4,
+                    // 치켜든 검은 바로 앞으로 내려온다.
+                    [29 | 240, ..] => 1.5,
+                    [234] => 1.25,
                     [235, ..] | [103 | 104 | 113, ..] | [31] | [229] | [261..=267] => 1.2,
+                    [174, ..] | [247] => 1.2,
+                    [217 | 229, ..] => 0.85_f32.max(whole / 3.),
                     _ => STEP.max(whole / 3.),
                 };
                 let left = |c: &usize| gap(cel::blade(*c), goal);
@@ -174,6 +179,10 @@ impl Wield {
     /// 무기를 머리 위에 치켜들고 있는가.
     pub(super) fn high(&self) -> bool {
         self.last.is_some_and(|l| (-2.2..-0.3).contains(&l.turn))
+    }
+    /// 무기를 머리 위에서 등 뒤로 넘겨 들고 있는가.
+    pub(super) fn slung(&self) -> bool {
+        self.last.is_some_and(|l| (-2.9..-1.2).contains(&l.turn))
     }
     /// 달리기 시작할 때 앞에 든 검을 뒤로 넘기는 데 드는 틱. 이미 뒤에 있으면 0이다.
     pub(super) fn tuck(&self) -> u8 {
