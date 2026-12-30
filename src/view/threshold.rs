@@ -67,7 +67,7 @@ pub(super) fn lesson(f: &Frame) {
         for (width, c) in [(6., EDGE), (3., LIGHT)] {
             draw_line(p.x - 15., p.y + 14., p.x + 15., p.y - 14., width, c);
         }
-        p + vec2(-22., -30. + 5. * z)
+        p + vec2(0., -45. + 5. * z)
     } else if x < 26. && !f.panel.guide.knows(crate::guide::skill::HOOK) && x >= 16.5 {
         vec2((x + 4.).min(27.) * TILE, 53. * TILE + 5. * z)
     } else {

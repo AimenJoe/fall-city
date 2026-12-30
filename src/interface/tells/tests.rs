@@ -192,7 +192,7 @@ fn scene(t: Tell) -> Case {
         LearnCut => Case::at(Scene::Explore).knows(MOVE | JUMP).x(300.),
         LearnDodge => Case::room(B, 80.).knows(MOVE | JUMP | CUT),
         LearnEcho => Case::room(B, 80.).knows(MOVE | JUMP | CUT | EVADE),
-        LearnHook => street(MOVE | JUMP | CUT, 20.),
+        LearnHook => street(MOVE | JUMP | CUT, 24.),
         LearnAim => street(ALL & !AIM, 50.),
         Way => Case::room(A, 300.),
     }

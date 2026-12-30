@@ -28,7 +28,8 @@ const SPOTS: [(u8, Step, f32, f32); 5] = [
     (MOVE, Step::Move, 0., 10.),
     (JUMP, Step::Jump, 7., 13.),
     (CUT, Step::Attack, 12., 17.),
-    (HOOK, Step::Hook, 16.5, 34.),
+    // 35칸째 맞은편 벽이 사거리(470)에 들어온 다음에만 던지라고 한다.
+    (HOOK, Step::Hook, 24., 34.),
     (AIM, Step::Aim, 45., 55.),
 ];
 /// 첫 회피에 성공한 뒤, 같은 버튼을 쓰는 쳐내기 안내가 나오기까지 쉬는 틱.

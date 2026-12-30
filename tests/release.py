@@ -89,6 +89,9 @@ with sync_playwright() as pw,picture():
  tap(792,43);menu(2);assert '안내 마치기' not in rows();pick('첫 화면');menu(1)
  pick('탐험 시작');menu(0);wait('fallCityState.room===9&&fallCityState.lesson===0')
  print('a new run learns in the city, and skipping lasts OK',flush=True)
+ # Let the neutral stick reach the simulation. The menu can close before the first tick,
+ # and Up already held on that tick is intentionally treated as menu input.
+ wait('fallCityState.tick>=2&&fallCityState.gaze===0')
  # Skipping hints never disables the building. A held thumb must not bounce through again.
  contact('down',7,87,273)
  wait('fallCityState.room===2')
