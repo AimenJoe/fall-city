@@ -334,5 +334,66 @@ fn rings(w: &World) -> bool {
 }
 /// 다음에 갈 곳. 놀이 중의 안내와 멈춤, 지도가 같은 말을 쓴다.
 pub(super) fn goal(w: &World, t: &Words) -> Say {
-    Goal::pick(w).map_or("", |g| g.say(w, t, 0))
+    use crate::station::Chapter::*;
+    match (w.route.room, w.route.chapter) {
+        (City, Search) => t.station[0],
+        (City, Carry) => t.station[1],
+        (City, c) if c < Hook => t.station[5],
+        (A, Filed) => t.station[6],
+        _ => Goal::pick(w).map_or("", |g| g.say(w, t, 0)),
+    }
+}
+
+/// 첫 접수와 습득 장소에서만 쓰는 안내. 조작을 가려도 의뢰는 남는다.
+pub(super) fn station_hint(
+    w: &World,
+    guide: &Guide,
+    t: &Words,
+    h: usize,
+    hide: bool,
+) -> Option<(Say, Option<usize>)> {
+    use crate::station::Chapter::*;
+    let r = &w.route;
+    let lines = t.station;
+    let tell = |i| (lines[i], None);
+    let quiet = ("", None);
+    let tip = |s, key| {
+        if hide {
+            quiet
+        } else {
+            (s, Some(key))
+        }
+    };
+    Some(match (r.room, r.chapter) {
+        (Room::City, Search) => match guide.step(w) {
+            Step::Move if hide => tell(0),
+            Step::Move => tip(t.learn_move[h], 5),
+            Step::Jump => tip(t.learn_jump[h], 1),
+            Step::Attack => tip(t.learn_brick[h], 0),
+            _ if w.player.grounded => tell(0),
+            _ => quiet,
+        },
+        (Room::City, Carry) => tell(1),
+        (Room::City, Filed) if r.news > 145 => tell(2),
+        (Room::City, Filed) if r.news > 75 => tell(3),
+        // 문 앞에 이미 서 있다. 말을 듣는 동안 위로 미는 스틱이 먼저 빛난다.
+        (Room::City, Filed) if r.news > 0 => (lines[4], (!hide).then_some(5)),
+        (Room::City, c) if c < Hook => tip(lines[5], 5),
+        (Room::A, Filed) => tell(6),
+        // 길을 막은 것을 지나는 법이라, 조작 안내를 꺼도 글은 남는다.
+        (Room::B, _) if w.steamed() => (t.learn_slip[h], (!hide).then_some(2)),
+        (Room::B, Dodge) if r.news > 0 => tell(7),
+        (Room::C, Echo) if r.news > 125 => tell(8),
+        (Room::C, Echo) if r.news > 0 => tip(t.learn_echo[h], 3),
+        (Room::D, Hook) if r.news > 125 => tell(9),
+        (Room::D, Hook) if r.news > 0 => tip(t.learn_aim[h], 4),
+        (_, c) if c < Echo => {
+            if hide {
+                quiet
+            } else {
+                (goal(w, t), None)
+            }
+        }
+        _ => return None,
+    })
 }

@@ -64,6 +64,10 @@ impl Trail {
 }
 #[derive(Default, Clone, Debug)]
 pub struct Route {
+    pub chapter: crate::station::Chapter,
+    pub news: u16,
+    /// 시장의 증기를 회피로 지났다. 그 뒤로는 새지 않는다.
+    pub slipped: bool,
     pub room: Room,
     pub ability: bool,
     pub shortcut: bool,
@@ -260,11 +264,17 @@ impl Route {
         // 도시에서는 문 위아래로도 다른 땅이 있다.
         let level = !self.room.open() || (b.bottom() - line.map.start.y).abs() < 60.;
         let near = |e: &Exit| matches!(e.side, Side::Gate(g) if (b.mid() - g).abs() < STEP);
-        level && self.room.spec().exits.iter().any(near)
+        self.chapter >= crate::station::Chapter::Filed
+            && level
+            && self.room.spec().exits.iter().any(near)
     }
     /// 문으로 들어온 뒤에는 위를 한 번 놓아야 되돌아간다.
     pub fn gate_armed(&self) -> bool {
         !self.risen
+    }
+    /// 위를 놓았는가. 틱이 돌지 않은 짧은 프레임에 놓고 다시 올려도 놓은 것으로 친다.
+    pub fn rest_look(&mut self, vertical: i8) {
+        self.risen &= vertical < 0;
     }
     pub fn active(&self) -> bool {
         self.room != Arena
@@ -314,6 +324,7 @@ impl World {
         self.visited |= 1 << room as u16;
         let r = &mut self.route;
         r.room = room;
+        r.news = 0;
         r.notice = 0;
         r.spent = false;
         r.held = 0.;
@@ -343,10 +354,20 @@ impl World {
             if room.open() {
                 self.enemies = self.line.dwellers();
             }
+            if self.steamed() {
+                self.hold_back();
+            }
         }
         if room.open() {
             self.player.face = 1.;
-            self.stand(self.line.map.start);
+            let mut start = self.line.map.start;
+            if self.route.chapter == crate::station::Chapter::Carry {
+                start.x = crate::station::GLOVE;
+            }
+            self.stand(start);
+            if self.route.chapter != crate::station::Chapter::Hook || self.route.boss {
+                self.station();
+            }
             for (i, b) in self.line.bells.iter_mut().enumerate() {
                 b.rung = self.route.rang & (1 << i) != 0;
             }
@@ -550,6 +571,9 @@ impl World {
             self.player.hp = 6;
             self.events.push(Event::Unlock);
         }
+        self.route.news = self.route.news.saturating_sub(1);
+        self.milestone();
+        let r = &mut self.route;
         let upper =
             self.player.grounded && self.player.body.bottom() == 290. && x < 290. && a.axis < 0.;
         if steer * r.held <= 0. {
@@ -558,7 +582,7 @@ impl World {
         // 오래 올려다본 때에만 들어간다. 위로 겨누려고 잠깐 민 스틱은 문을 열지 않는다.
         // 문 앞을 달려 지나거나 뛰는 동안에는 세던 것을 처음으로 돌린다. 잠그지는 않는다. 조금 기운 엄지나,
         // 달려와 떼지 않고 위로 돌린 엄지도 멈춰 서면 그때부터 센다.
-        r.risen &= a.vertical < 0;
+        r.rest_look(a.vertical);
         let p = &mut self.player;
         let passing = !p.grounded || steer.abs() > 0.5 || p.vx.abs() > STROLL;
         if passing && r.at_gate(&p.body, &self.line) {
@@ -586,7 +610,7 @@ impl World {
             let at = match e.side {
                 Side::Left => left,
                 Side::Right => right,
-                Side::Upper => upper,
+                Side::Upper => upper && (from != D || r.chapter == crate::station::Chapter::Hook),
                 Side::Gate(_) => up && gate,
             };
             at && r.meets(e.need)

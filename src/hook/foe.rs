@@ -1,7 +1,13 @@
 //! 집게(작다, 끌려와 던져진다)와 문지기(크다, 앞에서는 검이 튕긴다).
 #[cfg(test)]
 use super::{map::Map, Event, Stage, BODY, T};
+use crate::{
+    combat::Motion,
+    enemy::{Enemy, Pattern},
+};
 use macroquad::math::{vec2, Vec2};
+/// 맞은 틱의 `flash`.
+const STRUCK: u8 = 7;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
     Crab,
@@ -50,6 +56,10 @@ pub struct Foe {
     pub age: u16,
     pub hp: u8,
     pub flash: u8,
+    /// 앞 틱에 본 체력. 막 나타난 적은 없다.
+    known: Option<u8>,
+    /// 쓰러진 뒤로 지난 틱.
+    fallen: u16,
     pub way: Way,
     /// 알림의 길이. 0이면 제 종류의 길이다.
     pub notice: u16,
@@ -81,6 +91,8 @@ impl Foe {
             age: 0,
             hp: 0,
             flash: 0,
+            known: None,
+            fallen: 0,
             way: Way::Smash,
             notice: 0,
             ground: true,
@@ -102,6 +114,46 @@ impl Foe {
         self.mood = Mood::Walk;
         self.age = 0;
         self.hp = self.full();
+    }
+    /// 규칙이 한 틱을 마친 적에게서 그림이 읽을 것을 옮긴다. 틱마다 한 번만 부른다.
+    pub(super) fn dress(&mut self, e: &Enemy) {
+        self.notice = e.tell_ticks().into();
+        self.springs = e.kind == crate::enemy::Kind::Leaper;
+        self.way = match e.pattern {
+            Pattern::Rush => Way::Rush,
+            Pattern::Slam => Way::Drop,
+            Pattern::Double => Way::Twice,
+            Pattern::Leap => Way::Leap,
+            Pattern::Swipe | Pattern::Shot => Way::Bite,
+        };
+        let before = self.known.replace(e.hp);
+        if before.is_none() {
+            // 들어서기 전에 쓰러진 적은 다시 쓰러지지 않는다.
+            self.fallen = if e.hp == 0 { u16::MAX } else { 0 };
+        }
+        let struck = before.is_some_and(|hp| e.hp < hp);
+        self.flash = if struck {
+            STRUCK
+        } else {
+            self.flash.saturating_sub(1)
+        };
+        if !e.crawls() {
+            // 허수아비와 나는 적은 제 그림이 따로 있다.
+            self.age = u16::MAX;
+        } else if e.hp == 0 {
+            if !struck {
+                self.fallen = self.fallen.saturating_add(1);
+            }
+            (self.mood, self.age) = (Mood::Dead, self.fallen);
+        }
+        if self.mood == Mood::Stunned && e.motion == Motion::Free && e.light() {
+            // 한 대 맞고 움찔한 것이다. 뒤집히는 것은 떠오른 몸뿐이다.
+            self.mood = Mood::Rest;
+        }
+    }
+    /// 이 틱에 맞았는가.
+    pub fn struck(&self) -> bool {
+        self.flash == STRUCK
     }
     pub fn full(&self) -> u8 {
         match self.kind {
@@ -139,7 +191,7 @@ impl Foe {
     #[cfg(test)]
     pub fn wound(&mut self, n: u8, push: f32) -> bool {
         self.hp = self.hp.saturating_sub(n);
-        self.flash = 7;
+        self.flash = STRUCK;
         if self.kind == Kind::Crab && !matches!(self.mood, Mood::Tell | Mood::Strike) {
             self.v.x = push;
         }

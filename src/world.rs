@@ -146,7 +146,18 @@ impl World {
         self.crumble(t);
         true
     }
+    /// 고정 틱 하나. 그림이 읽을 모습까지 여기서 끝낸다. 앱은 읽기만 한다.
     pub fn step(&mut self, a: Actions, t: Tuning) {
+        let before = self.ticks;
+        self.advance(a, t);
+        if self.ticks == before {
+            self.line.hold(self.freeze);
+        } else {
+            self.line.dress(&self.enemies, self.freeze);
+        }
+    }
+    fn advance(&mut self, a: Actions, t: Tuning) {
+        let a = self.lesson_input(a);
         if a.hook || !self.pending.hook {
             self.pending.lean = a.lean;
         }
@@ -234,11 +245,16 @@ impl World {
         self.brace(&mut a, t);
         self.tether(&mut a);
         self.meet(t);
-        self.grip(&mut a);
+        if self.route.chapter >= crate::station::Chapter::Echo {
+            self.grip(&mut a);
+        }
         self.chase(&mut a, t);
         self.watch_threat(&a);
         let (was, cut) = (self.player.body, self.player.attack_id);
         self.player.tick(a, t, self.route.ground(&self.line.map));
+        if self.route.chapter < crate::station::Chapter::Dodge {
+            self.player.end_chain();
+        }
         self.emerge();
         self.turn_to_foe(t);
         if self.player.attack_id != cut {
@@ -250,9 +266,12 @@ impl World {
         if stood {
             self.player.stay_on(was);
         }
+        self.steam(was);
         // Enemy state and motion are updated before hit resolution so telegraphs and danger share the same phase.
         self.enemies_step();
-        self.record(t);
+        if self.route.chapter.permits(3) {
+            self.record(t);
+        }
         self.shade_step(t, false);
         self.toll(t);
         self.resolve_combat(t);
@@ -262,6 +281,7 @@ impl World {
         self.line
             .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
         self.line.rest(stood);
+        self.touch_down();
         self.crumble(t);
         self.spare();
         if self.route.active() {

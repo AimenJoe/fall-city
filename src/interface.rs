@@ -71,6 +71,7 @@ pub enum Page {
 use Page::*;
 type Kept<A, B> = RefCell<Option<(A, Rc<B>)>>;
 pub struct Panel {
+    pub chapter: crate::station::Chapter,
     #[cfg(not(target_arch = "wasm32"))]
     fingers: std::collections::HashSet<u64>,
     pub page: Page,
@@ -105,6 +106,7 @@ pub struct Panel {
     /// 위아래와 좌우를 이미 누르고 있었는지. 한쪽을 누른 채 다른 쪽을 새로 누를 수 있다.
     nav: [bool; 2],
     pub sky: Texture2D,
+    pub courier: Texture2D,
     district: crate::district::Scene,
     letters: Letters,
     /// 마지막으로 놓은 메뉴와 놀이 중의 글. 놓을 것이 그대로면 다시 쓴다.
@@ -221,6 +223,7 @@ impl Panel {
         #[cfg(not(target_arch = "wasm32"))]
         let touch = cfg!(any(target_os = "android", target_os = "ios"));
         Self {
+            chapter: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
             fingers: Default::default(),
             page: Title,
@@ -248,6 +251,10 @@ impl Panel {
             width: 960.,
             district: crate::district::Scene::new(),
             sky: Texture2D::from_image(&sky),
+            courier: Texture2D::from_file_with_format(
+                include_bytes!("../assets/courier.png"),
+                Some(ImageFormat::Png),
+            ),
             letters: Letters::new(),
             kept: Default::default(),
             shown: Default::default(),
@@ -325,7 +332,11 @@ impl Panel {
                 }
             }
             Skip => {
-                self.guide.learned |= crate::guide::skill::ALL;
+                self.guide.learned |= if self.chapter.permits(4) {
+                    crate::guide::skill::ALL
+                } else {
+                    crate::guide::skill::BASIC
+                };
                 self.open(Play);
             }
             Side => self.swapped = !self.swapped,
@@ -363,6 +374,9 @@ impl Panel {
         self.touch
             && self.page == Play
             && (0..5).any(|i| {
+                if !self.chapter.permits(self.action(i)) {
+                    return false;
+                }
                 let (at, r) = button(self.width, self.large, i);
                 (p - at).length() < r + 14.
             })
@@ -464,6 +478,9 @@ impl Panel {
             return;
         }
         for i in 0..self.keys() {
+            if !self.chapter.permits(self.action(i)) {
+                continue;
+            }
             let (q, r) = self.key(i);
             if p.distance(q) <= r + 9. {
                 self.held.push((id, i));
@@ -682,7 +699,21 @@ impl Panel {
         if self.page != Play || screen_height() > screen_width() {
             return;
         }
-        if self.hide_tips || self.guide.passage(w, 0.).is_some() {
+        if self.guide.passage(w, 0.).is_some() {
+            self.reader.clear();
+            return;
+        }
+        if let Some(hint) =
+            tells::station_hint(w, &self.guide, self.words(), self.hand(), self.hide_tips)
+        {
+            if self.reader.hint != hint {
+                self.reader.clear();
+                self.reader.hint = hint;
+            }
+            self.reader.age += dt;
+            return;
+        }
+        if self.hide_tips {
             self.reader.clear();
             return;
         }
@@ -744,6 +775,7 @@ impl Panel {
         let push = self.stick.map_or(0., |(_, _, d)| axis(d.x));
         let pages = signs.hint.as_ref().map_or(1, |s| s.pages.len());
         let gauge = hud::Gauge {
+            chapter: w.route.chapter,
             width: self.width,
             inset: self.inset(),
             touch: self.touch,

@@ -43,7 +43,8 @@ impl Show {
         }
         (c - size * 0.5, size)
     }
-    /// 곁의 적이 오른쪽 버튼 밑에 들면 화면이 그만큼 천천히 비킨다. 적이 치려는 몸짓을 엄지가 가리지 않게 한다.
+    /// 곁의 적이나 아직 울리지 않은 종이 오른쪽 버튼 밑에 들면 화면이 그만큼 천천히 비킨다.
+    /// 적이 치려는 몸짓과 지금 가야 할 곳을 엄지가 가리지 않게 한다.
     pub(super) fn step_aside(&mut self, s: &Stage) {
         let me = s.hero.at + BODY * 0.5;
         let screen = self.screen.get().x;
@@ -51,8 +52,10 @@ impl Show {
         let edge = crate::interface::thumb_edge(screen) - ASIDE.0;
         let near = |p: Vec2| (0. ..ASIDE.1).contains(&(p.x - me.x)) && (p.y - me.y).abs() < 100.;
         let foes = s.foes.iter().filter(|f| self.touch && f.solid());
+        let bells = s.bells.iter().filter(|b| self.touch && !b.rung);
         let goal = foes
             .map(|f| f.mid())
+            .chain(bells.map(|b| b.at))
             .filter(|p| near(*p) && s.map.sees(me, *p))
             .map(|p| ((p.x - left) * self.lens.zoom - edge).clamp(0., ASIDE.2))
             .fold(0., f32::max);

@@ -1,5 +1,5 @@
 //! 탐험의 갈고리 규칙. 예전 시험 지형은 물리 회귀 시험에서만 불러온다.
-//! 규칙만 있고 그리지 않는다. 그리기는 draw.rs, 소리는 sound.rs.
+//! 규칙만 있고 그리지 않는다. 그리기는 draw/, 소리는 sound.rs.
 mod cel_map;
 mod city;
 pub mod crumble;

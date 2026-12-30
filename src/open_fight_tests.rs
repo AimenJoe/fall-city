@@ -105,7 +105,7 @@ fn the_air_combo_holds_on_every_kind_of_floor() {
 /// 되감을 때 남는 그림자는 도시의 벽과 바닥 너머의 적을 쫓지 않는다.
 #[test]
 fn the_shade_never_hunts_through_a_wall() {
-    let foot = vec2(18.5, 54.) * TILE;
+    let foot = vec2(18.5, 52.) * TILE;
     let fought = || {
         let mut w = spar(foot, Weapon::Sword, 30);
         run(&mut w, STILL, 90);
@@ -139,7 +139,7 @@ fn the_shade_never_hunts_through_a_wall() {
     println!("{} / {hunted} / {}", seen.len(), hidden.len());
     assert!(hunted * 10 > seen.len() * 8 && hidden.len() > 20);
     // 바닥 모서리 너머의 적은 다치지 않고, 같은 거리의 트인 적은 셋을 다 맞는다.
-    for (at, hurt) in [(vec2(27., 58.), 0), (vec2(23.5, 53.), 3)] {
+    for (at, hurt) in [(vec2(27., 58.), 0), (vec2(23.5, 51.), 3)] {
         let mut w = fought();
         (w.enemies[0].body.x, w.enemies[0].body.y) = (at.x * TILE, at.y * TILE - 8.);
         // 셋째 대에 날아가던 몸을 멈춘다.

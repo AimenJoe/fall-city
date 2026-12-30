@@ -38,12 +38,18 @@ impl Stage {
             .iter()
             .position(|b| (b.at - mid).abs().cmplt(vec2(46., 50.)).all())
     }
-    /// 지도에 적힌 자리의 적. 게와 뛰는 것을 번갈아 세운다.
+    /// 지도에 적힌 자리의 적. 게와 뛰는 것을 번갈아 세우고, 틈 위에는 나는 것을 띄운다.
     pub fn dwellers(&self) -> Vec<Enemy> {
         let kinds = [crate::enemy::Kind::Patrol, crate::enemy::Kind::Leaper];
         let foot = self.map.crabs.iter().chain(&self.map.guards);
         foot.enumerate()
             .map(|(i, &p)| Enemy::at(kinds[i % 2], p))
+            .chain(
+                self.map
+                    .flyers
+                    .iter()
+                    .map(|&p| Enemy::at(crate::enemy::Kind::Flyer, p)),
+            )
             .collect()
     }
     /// 방금 놓인 자리에서 그림이 끌려오지 않게 한다.
@@ -128,6 +134,21 @@ impl Stage {
                     _ => Mood::Walk,
                 }
             };
+        }
+    }
+    /// 한 틱을 마친 모습. 규칙이 스스로 적으므로 시험도 게임과 같은 상태를 본다.
+    pub(crate) fn dress(&mut self, enemies: &[Enemy], freeze: u8) {
+        self.freeze = freeze;
+        for (f, e) in self.foes.iter_mut().zip(enemies) {
+            f.dress(e);
+        }
+    }
+    /// 맞고 때린 멈춤 동안. 아무것도 움직이지 않는다.
+    pub(crate) fn hold(&mut self, freeze: u8) {
+        self.freeze = freeze.max(1);
+        self.hero.was = self.hero.at;
+        for f in &mut self.foes {
+            f.was = f.at;
         }
     }
     pub fn sync(
@@ -253,11 +274,18 @@ impl World {
     }
     /// 화면 한 장만큼 갈고리의 손을 읽고, 그동안 세상이 갈 시간을 돌려준다.
     pub fn heed(&mut self, a: &Actions, dt: f32, cut: bool) -> f32 {
+        self.route.rest_look(a.vertical);
         if cut {
             self.pending.hook = false;
         }
         let still = self.freeze > 0;
-        self.line.heed(a.lean, a.hook_held, dt, cut, still)
+        self.line.heed(
+            a.lean,
+            a.hook_held && self.route.chapter.permits(4),
+            dt,
+            cut,
+            still,
+        )
     }
     /// 앞 틱과 이번 틱 사이의 어디를 그릴까. 제 속도에서는 늘 이번 틱(1)이고, 느려진 만큼만 사이를 잇는다.
     /// 멈춘 동안과 멈춤이 막 풀린 때에는 지난 자리로 되돌아가지 않는다.
@@ -283,7 +311,7 @@ impl World {
     pub fn tether(&mut self, a: &mut Actions) {
         let s = &mut self.line;
         s.events.clear();
-        // Play copied the previous hit stop for display. Only new rope impacts can stop time.
+        // The last tick left its hit stop here for display. Only new rope impacts can stop time.
         s.freeze = 0;
         let p = &mut self.player;
         s.project(p, &self.enemies, &self.route);
@@ -579,7 +607,6 @@ mod tests {
         let mut w = World::new(Scene::Dummy);
         w.player.body.x = 275.;
         let advance = |w: &mut World, attack| {
-            let before = w.ticks;
             tick(
                 w,
                 Actions {
@@ -587,10 +614,6 @@ mod tests {
                     ..Default::default()
                 },
             );
-            // main calls Play::tick on live steps only.
-            if w.ticks != before {
-                w.line.freeze = w.freeze;
-            }
         };
         for n in 0..15 {
             advance(&mut w, n == 0);

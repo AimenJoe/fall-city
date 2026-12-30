@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 
 fn gauge(width: f32) -> Gauge {
     Gauge {
+        chapter: Default::default(),
         width,
         inset: [0.; 2],
         touch: true,

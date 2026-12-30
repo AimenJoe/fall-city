@@ -329,6 +329,13 @@ impl Panel {
     pub(super) fn items(&self) -> Vec<Item> {
         let t = self.words();
         let mut all = items(self.page, self.resume.is_some(), self.touch, t);
+        if self.page == Pause {
+            all.retain(|i| match i.0 {
+                Go::To(Armory) => self.chapter >= crate::station::Chapter::Echo,
+                Go::To(Guide) => self.chapter.permits(4),
+                _ => true,
+            });
+        }
         if self.page == Map && self.town.here {
             let name = if self.town.near {
                 t.zoom_out
@@ -478,7 +485,7 @@ impl Panel {
         ui.begin = Some(how);
         self.menu.fall = None;
         self.open(Play);
-        self.menu.clear = CLEAR;
+        self.menu.clear = if how == Begin::Resume { CLEAR } else { 0.14 };
         self.menu.fresh = false;
     }
     /// 연습은 떨어지지 않고 안개만 걷고 연다.

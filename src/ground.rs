@@ -41,6 +41,14 @@ pub trait Ground {
     fn sees(&self, _a: Vec2, _b: Vec2) -> bool {
         true
     }
+    /// 나는 적이 `dir` 쪽으로 더 가도 되는가. `home`은 제자리의 x다.
+    fn flies(&self, _: &Aabb, _dir: f32, _home: f32) -> bool {
+        true
+    }
+    /// 옆으로 곧게 쏜 것이 닿을 높이인가. 한 화면 방에서는 늘 쏜다.
+    fn level(&self, _foe: &Aabb, _hero: &Aabb) -> bool {
+        true
+    }
     /// 적이 사람을 알아보는가. 한 화면 방에서는 늘 서로 보인다.
     fn notices(&self, _foe: &Aabb, _hero: &Aabb) -> bool {
         true
@@ -78,6 +86,10 @@ const NUDGE: [f32; 4] = [6., 12., 18., 24.];
 const LEAN: [f32; 6] = [6., -6., 12., -12., 18., -18.];
 /// 적이 사람을 알아보는 거리.
 const SIGHT: Vec2 = vec2(430., 110.);
+/// 나는 적이 제자리에서 벗어나는 거리. 도시 끝까지 따라오지 않는다.
+const ROAM: f32 = 160.;
+/// 나는 적이 쏘는 높이 차이. 살짝 뛰거나 내려가면 닿는 만큼만 넓다.
+const LEVEL: f32 = 48.;
 /// 처음 배우는 거리(칸). 돌이 무너지지 않고, 땅이 울리지 않고, 마지막 체력을 잃지 않는다.
 const NURSERY: (Vec2, Vec2) = (vec2(0., 42.), vec2(66., 62.));
 /// 종과 첫 문에서 이만큼은 쉼터다. 적이 걸어 들어오지 않고, 밖에서는 안의 사람을 알아보지 못한다.
@@ -97,6 +109,10 @@ impl Map {
         let p = p / TILE;
         p.cmpge(NURSERY.0).all() && p.cmplt(NURSERY.1).all()
     }
+}
+/// 쉼터 안으로 가는 걸음인가. 끌려 들어온 적이 나가는 것은 막지 않는다.
+fn intrudes(m: &Map, toe: Vec2, from: f32, dir: f32) -> bool {
+    haven(m, toe).is_some_and(|c| (c.x - from) * dir > 0.)
 }
 /// 이어진 도시.
 impl Ground for Map {
@@ -181,9 +197,14 @@ impl Ground for Map {
     fn brink(&self, b: &Aabb, dir: f32) -> bool {
         let toe = vec2(b.mid() + dir * (b.w * 0.5 + 6.), b.bottom() + 1.);
         let t = self.get(Cell::at(toe));
-        // 쉼터 쪽으로는 가지 않는다. 끌려 들어온 적이 나가는 것은 막지 않는다.
-        let calm = haven(self, vec2(toe.x, mid(b).y)).is_some_and(|c| (c.x - b.mid()) * dir > 0.);
-        calm || !t.blocks() && t != Tile::Plank
+        intrudes(self, vec2(toe.x, mid(b).y), b.mid(), dir) || !t.blocks() && t != Tile::Plank
+    }
+    fn flies(&self, b: &Aabb, dir: f32, home: f32) -> bool {
+        let toe = vec2(b.mid() + dir * (b.w * 0.5 + 6.), mid(b).y);
+        (b.x - home) * dir < ROAM && !intrudes(self, toe, b.mid(), dir)
+    }
+    fn level(&self, foe: &Aabb, hero: &Aabb) -> bool {
+        (mid(foe).y - mid(hero).y).abs() < LEVEL
     }
     fn notices(&self, foe: &Aabb, hero: &Aabb) -> bool {
         let d = (mid(hero) - mid(foe)).abs();

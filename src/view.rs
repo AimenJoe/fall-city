@@ -74,6 +74,7 @@ pub fn frame(f: Frame) {
         show.street(&world.line, alpha);
         if world.route.active() {
             place(world, t, alpha);
+            threshold::market(&f);
         }
         show.cable(&world.line, alpha);
         let size = vec2(width, vh);
@@ -140,6 +141,18 @@ fn aim_line(r: Aabb, near: f32) {
     draw_rectangle(r.x, y - 3.5, r.w, 7., INK);
     draw_rectangle(r.x, y - 1.5, r.w, 3., LIT);
 }
+/// 도시에서는 탄이 벽에서 멈춘다. 예고도 거기까지만 긋는다.
+fn clip(world: &World, e: &Enemy, r: Aabb) -> Aabb {
+    let ground = world.route.ground(&world.line.map);
+    let from = e.body.mid();
+    let bit = |n: f32| Aabb::new(from + e.face * n - 2., r.y, 4., r.h);
+    let mut far = 0.;
+    while far < r.w && ground.clear(&bit(far)) {
+        far += 4.;
+    }
+    let x = if e.face > 0. { from } else { from - far };
+    Aabb::new(x, r.y, far, r.h)
+}
 /// 곧 맞을 자리. 바닥에 밝은 받침을 깔고 그 위를 옅게 채운다. 색을 빼고 봐도 갈리게 어두운 테를 두른다.
 /// 뛰어넘을 높이가 읽히게 네 모서리를 깎아 두른다. 위를 다 이으면 디딜 바닥처럼 보이고,
 /// 꺾쇠로 짚으면 겨눈 자리와 섞인다.
@@ -197,11 +210,18 @@ fn on_panel(f: &Frame, (left, size): (Vec2, Vec2), p: Vec2) -> Vec2 {
     let k = size.x / f.panel.width;
     (p - left) / k - vec2(0., (size.y / k - 540.) * 0.5)
 }
+fn home_camera(floor: f32, height: f32, hero: f32, top: f32) -> f32 {
+    (floor - height * 0.61).min(hero - height * 0.18).min(top)
+}
 /// 이어진 도시. 카메라가 지도 안에서 주인공을 따라간다.
 /// 보이는 자리를 돌려준다.
 fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     let (world, show) = (f.world, f.show);
     let (mut left, size) = show.view(&world.line, screen, f.alpha);
+    // 첫 거리에서는 발밑 빈 공간보다 지붕과 착지할 바닥을 보인다.
+    if !world.route.chapter.permits(4) {
+        left.y = home_camera(world.line.map.start.y, size.y, world.player.body.y, left.y);
+    }
     left.y += f.look * 52.;
     look_at((Vec2::ZERO, size));
     show.far(&world.line, &f.panel.sky, (left, size));
@@ -209,7 +229,12 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     show.land(&world.line, (left, size), f.alpha);
     let home = world.line.map.start;
     // 회랑보다 낮게 걸어 들어서자마자 표지가 보이게 한다.
-    door(vec2(TO_HALL, home.y), 178., Sign::Up, SKYBLUE);
+    if world.route.chapter >= crate::station::Chapter::Filed {
+        door(vec2(TO_HALL, home.y), 178., Sign::Up, SKYBLUE);
+    } else {
+        threshold::hall(home, SKYBLUE);
+    }
+    threshold::counter(f, home);
     threshold::lesson(f);
     people(f, (left, size));
     if f.flash > 0. {
@@ -222,7 +247,9 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
 fn lead(f: &Frame, seen: (Vec2, Vec2)) -> Option<Lead> {
     let on = f.panel.page == Page::Play && !f.panel.hide_tips;
     let goal = f.show.goal.filter(|_| {
-        on && !threshold::local(f) && f.panel.guide.passage(f.world, f.alpha).is_none()
+        on && f.world.route.chapter.permits(4)
+            && !threshold::local(f)
+            && f.panel.guide.passage(f.world, f.alpha).is_none()
     })?;
     let body = f.world.seen_body(f.alpha);
     Some(Lead {
@@ -307,7 +334,7 @@ fn foes(world: &World, show: &Show, alpha: f32) {
             // 때가 가까울수록 안이 밝아진다.
             let near = (f32::from(e.age) / 24.).min(1.);
             if e.kind == Kind::Flyer {
-                aim_line(r, near);
+                aim_line(clip(world, e, r), near);
             } else if cue::dread(e).is_none() {
                 omen(r, near);
             }
@@ -666,5 +693,41 @@ mod tests {
         w.player.vy = -12.;
         w.player.body.x += PAD.w + 60.;
         assert_eq!(draft(&w), None);
+    }
+    /// 예고선은 탄이 가는 데까지다. 탄이 뚫는 금 간 기둥에서 끊기지도, 막히는 벽을 넘지도 않는다.
+    #[test]
+    fn the_aim_line_ends_where_the_bolt_does() {
+        let w = World::new(crate::scene::Scene::City);
+        let all = w.enemies.clone();
+        for mut e in all.into_iter().filter(|e| e.kind == Kind::Flyer) {
+            (e.pattern, e.phase) = (crate::enemy::Pattern::Shot, crate::enemy::Phase::Tell);
+            for face in [-1., 1.] {
+                e.face = face;
+                let r = clip(&w, &e, e.telegraph().unwrap());
+                let mut b = Aabb::new(e.body.mid(), e.body.y + 12., 16., 10.);
+                let mut far = 0.;
+                let mut stopped = false;
+                for _ in 0..105 {
+                    b.x += face * 6.8;
+                    if !w.route.ground(&w.line.map).clear(&b) {
+                        stopped = true;
+                        break;
+                    }
+                    far += 6.8;
+                }
+                assert!(
+                    stopped == (r.w < 700.) || far > 660.,
+                    "{:?} {far} {}",
+                    e.body,
+                    r.w
+                );
+                assert!(
+                    !stopped || (far - r.w).abs() < 30.,
+                    "{:?} {far} {}",
+                    e.body,
+                    r.w
+                );
+            }
+        }
     }
 }

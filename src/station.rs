@@ -1,0 +1,391 @@
+//! 첫 접수에서 문지기까지. 안내를 읽었는지와 실제로 얻었는지는 별개다.
+use crate::{
+    collision::Aabb,
+    hook::{Cell, Rope, Tile},
+    input::Actions,
+    player::Evade,
+    route::{Room, TO_HALL},
+    world::{Event, World},
+};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[repr(u8)]
+pub enum Chapter {
+    Search,
+    Carry,
+    Filed,
+    Dodge,
+    Echo,
+    /// 문지기 이후. 독립 연습 장면도 모든 조작을 쓴다.
+    #[default]
+    Hook,
+}
+use Chapter::*;
+pub const GLOVE: f32 = 780.;
+/// 시장 입구에서 새는 증기. 천장까지 막아 뛰어넘을 수 없고, 다치지 않으며, 회피로만 지난다.
+pub const STEAM: Aabb = Aabb::new(300., 0., 26., 480.);
+/// 증기 앞에서 회피를 일러 주는 나루가 선 자리.
+pub const NARU: f32 = 226.;
+/// 장갑을 돌려준 뒤 이어지는 세 줄이 떠 있는 틱.
+pub const FILED: u16 = 190;
+impl Chapter {
+    pub fn read(s: &str) -> Option<Self> {
+        [Search, Carry, Filed, Dodge, Echo, Hook]
+            .get(s.parse::<usize>().ok()?)
+            .copied()
+    }
+    pub fn permits(self, key: usize) -> bool {
+        match key {
+            2 => self >= Dodge,
+            3 => self >= Echo,
+            4 => self == Hook,
+            _ => true,
+        }
+    }
+}
+impl World {
+    pub fn story() -> Self {
+        let mut w = Self::fresh();
+        w.route.chapter = Search;
+        w.station();
+        w.player.body.y -= 264.;
+        w.player.vy = 4.;
+        w.player.grounded = false;
+        w.line.start(&w.player);
+        w
+    }
+    /// 첫 거리와 넓은 도시의 경계는 실제 벽이다. 되살아날 때도 같은 길을 만든다.
+    pub(crate) fn station(&mut self) {
+        let chapter = self.route.chapter;
+        if chapter != Hook {
+            self.enemies.clear();
+            // 갈고리를 던지는 디딤돌은 갈고리를 얻은 뒤에 있다. 그 전에는 장갑이 놓인 평평한 거리다.
+            for x in 18..23 {
+                for y in 52..54 {
+                    self.line.map.set(Cell(x, y), Tile::Air);
+                }
+            }
+            for y in 45..54 {
+                self.line.map.set(Cell(23, y), Tile::Stone);
+            }
+        }
+        if chapter != Search {
+            for y in 51..54 {
+                self.line.map.set(Cell(16, y), Tile::Air);
+            }
+        }
+    }
+    pub(crate) fn lesson_input(&self, mut a: Actions) -> Actions {
+        let ch = self.route.chapter;
+        if ch < Dodge {
+            a.dodge = false;
+            a.aim = 0;
+            a.drop = false;
+            a.attack &= self.player.attack_age.is_none();
+        }
+        if ch < Echo {
+            a.echo = false;
+        }
+        if ch < Hook {
+            a.hook = false;
+            a.hook_held = false;
+        }
+        a
+    }
+    /// 시장의 증기가 아직 길을 막는가.
+    pub fn steamed(&self) -> bool {
+        let r = &self.route;
+        r.room == Room::B && r.chapter <= Dodge && !r.slipped
+    }
+    /// 증기를 막 지난 몸이 숨을 고를 만큼 적을 뒤로 물린다.
+    pub(crate) fn hold_back(&mut self) {
+        for (e, x) in self.enemies.iter_mut().zip([700., 860.]) {
+            e.body.x = x;
+            e.home = x;
+        }
+    }
+    /// 회피한 몸만 지난다. 한 번 지나면 증기가 멎어 돌아올 때 다시 묻지 않는다.
+    pub(crate) fn steam(&mut self, was: Aabb) {
+        if !self.steamed() || !self.player.body.overlaps(STEAM) {
+            return;
+        }
+        let p = &mut self.player;
+        if p.dash > 0 && p.evade != Evade::Lunge {
+            self.route.slipped = true;
+            self.route.news = 150;
+            self.events.push(Event::Unlock);
+            return;
+        }
+        p.body.x = if was.mid() < STEAM.mid() {
+            STEAM.x - p.body.w
+        } else {
+            STEAM.right()
+        };
+        p.vx = 0.;
+    }
+    /// 배우는 거리에서 처음 몇 번은, 줄을 타고 건너가 땅을 밟으면 줄이 저절로 놓인다.
+    /// 놓는 법을 모르는 손이 진자처럼 틈으로 되돌아가지 않는다.
+    pub(crate) fn touch_down(&mut self) {
+        let p = &mut self.player;
+        let Some(at) = self.line.anchor() else {
+            return;
+        };
+        let past = (p.body.mid() - at.x) * p.vx.signum();
+        if self.route.room.open()
+            && self.line.hooks <= 3
+            && p.grounded
+            && p.vx.abs() > 3.
+            && past > 20.
+            && self.line.map.nursery(at)
+        {
+            self.line.rope = Rope::Idle;
+            p.tethered = false;
+        }
+    }
+    pub(crate) fn milestone(&mut self) {
+        let r = &mut self.route;
+        let p = &self.player;
+        let x = p.body.mid();
+        let floor = p.grounded && p.body.bottom() == self.line.map.start.y;
+        let next = match (r.room, r.chapter) {
+            (Room::City, Search) if floor && (x - GLOVE).abs() < 32. => Carry,
+            (Room::City, Carry) if floor && (x - TO_HALL).abs() < 45. => Filed,
+            (Room::B, Filed) if x >= 130. => Dodge,
+            (Room::C, Dodge) if r.ability => Echo,
+            (Room::D, Echo) if r.boss => Hook,
+            _ => return,
+        };
+        r.chapter = next;
+        r.news = match next {
+            Filed => FILED,
+            // 증기를 지난 뒤에야 배웠다고 알린다.
+            Dodge => 0,
+            _ => 180,
+        };
+        if next == Carry {
+            self.station();
+        }
+        if next == Filed {
+            self.player.look_ticks = 0;
+        }
+        if !matches!(next, Echo | Dodge) {
+            self.events.push(Event::Unlock);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        guide::{Guide, Step},
+        route::Room::*,
+        tuning::Tuning,
+    };
+
+    #[test]
+    fn descent_and_skipping_do_not_bypass_the_station() {
+        let mut w = World::story();
+        let mut g = Guide::default();
+        g.learned = u8::MAX;
+        let floor = w.line.map.start.y;
+        let mut contacts = 0;
+        for tick in 0..150 {
+            let before = w.player.body.bottom();
+            let a = Actions {
+                vertical: -1,
+                aim: -1,
+                dodge: true,
+                hook: true,
+                hook_held: true,
+                echo: true,
+                attack: tick > 40,
+                ..Default::default()
+            };
+            assert_eq!(w.heed(&a, 1. / 60., false), 1. / 60.);
+            w.step(a, Tuning::default());
+            let p = &w.player;
+            assert!(p.body.bottom() >= before && p.body.bottom() <= floor);
+            if p.grounded && before < floor {
+                contacts += 1;
+            }
+            assert_eq!((p.dash, p.aim, w.echo.uses), (0, 0, 0));
+            assert!(p.chain <= 1 && !w.line.hanging() && !w.echo.ready());
+            assert_eq!(g.step(&w), Step::Route);
+        }
+        assert_eq!(contacts, 1);
+        assert_eq!((w.route.room, w.route.chapter), (City, Search));
+        assert!(!w.route.at_gate(&w.player.body, &w.line));
+    }
+    #[test]
+    fn street_to_gatekeeper_in_order() {
+        let mut w = World::story();
+        let mut back = false;
+        for _ in 0..500 {
+            let x = w.player.body.x;
+            let jump = if back {
+                (540. ..586.).contains(&x)
+            } else {
+                (360. ..395.).contains(&x)
+            };
+            let a = Actions {
+                axis: if back { -1. } else { 1. },
+                jump: jump && w.player.grounded,
+                jump_held: true,
+                attack: !back && x > 580.,
+                ..Default::default()
+            };
+            w.step(a, Tuning::default());
+            if !back && w.route.chapter == Carry {
+                w.wake();
+                assert_eq!(w.player.body.mid(), GLOVE);
+                back = true;
+            }
+            if w.route.chapter == Filed {
+                break;
+            }
+        }
+        assert_eq!(w.route.chapter, Filed);
+        w.wake();
+        for tick in 0..100 {
+            w.step(
+                Actions {
+                    vertical: if tick > 2 { -1 } else { 0 },
+                    ..Default::default()
+                },
+                Tuning::default(),
+            );
+            if w.route.room == A {
+                break;
+            }
+        }
+        assert_eq!(w.route.room, A);
+        for i in 0..620 {
+            w.step(
+                Actions {
+                    axis: 1.,
+                    // 증기 앞에 잠깐 막혔다가 한 번 회피한다.
+                    dodge: w.steamed() && w.route.chapter == Dodge && i % 60 == 59,
+                    ..Default::default()
+                },
+                Tuning::default(),
+            );
+            let r = &w.route;
+            assert!(!r.chapter.permits(4));
+            if r.room == B && w.player.body.mid() >= 130. {
+                assert_eq!(r.chapter, Dodge);
+            }
+            if r.room == F {
+                break;
+            }
+        }
+        assert_eq!((w.route.room, w.route.chapter), (F, Echo));
+        crate::route::cross(&mut w, |_| {});
+        assert_eq!(w.route.room, D);
+        assert!(!w.route.chapter.permits(4));
+        for foe in &mut w.enemies {
+            foe.hp = 0;
+        }
+        w.step(Actions::default(), Tuning::default());
+        assert!(w.route.boss && w.route.chapter.permits(4));
+        w.respawn();
+        assert!(w.route.chapter.permits(4));
+        w.enter(City, 0.);
+        assert_eq!(w.line.map.get(Cell(23, 50)), Tile::Air);
+        assert!(!w.enemies.is_empty());
+    }
+    /// 시장의 증기는 회피로만 지난다. 걷기, 점프, 베기로는 못 지나고, 다치지도 않고, 그동안 적도 오지 않는다.
+    #[test]
+    fn only_an_evade_passes_the_steam() {
+        let set = || {
+            let mut w = World::story();
+            w.route.chapter = Filed;
+            w.route.checkpoint = B;
+            w.wake();
+            assert!(w.steamed());
+            w
+        };
+        for how in 0..4 {
+            let mut w = set();
+            let foes: Vec<_> = w.enemies.iter().map(|e| e.body.x).collect();
+            for i in 0..60 * 8 {
+                let a = Actions {
+                    axis: 1.,
+                    jump: how != 0 && i % 40 == 0,
+                    jump_held: true,
+                    attack: how == 2 && i % 25 == 0,
+                    // 물러나는 회피와 이어 파고드는 베기로도 지나지 못한다.
+                    ..Default::default()
+                };
+                let back = Actions {
+                    dodge: i % 60 == 0,
+                    attack: i % 60 == 20,
+                    ..Default::default()
+                };
+                w.step(if how == 3 && i > 90 { back } else { a }, Tuning::default());
+                assert!(w.player.body.right() <= STEAM.x, "{how} {i}");
+            }
+            assert_eq!((w.player.hp, w.route.chapter), (6, Dodge));
+            assert!(w.enemies.iter().map(|e| e.body.x).eq(foes.iter().copied()));
+        }
+        // 어디에 서서 눌러도 그 회피 한 번으로 지난다.
+        for x in [200., 230., 250., 271.] {
+            let mut w = set();
+            w.step(Actions::default(), Tuning::default());
+            w.player.body.x = x;
+            for i in 0..40 {
+                let a = Actions {
+                    axis: if i < 12 { 1. } else { 0. },
+                    dodge: i == 0,
+                    ..Default::default()
+                };
+                w.step(a, Tuning::default());
+            }
+            assert!(w.route.slipped && w.player.body.x > STEAM.right(), "{x}");
+            // 막 지난 자리는 적과 떨어져 있다. 돌아올 때는 막지 않는다.
+            let gap = w.enemies[0].body.x - w.player.body.right();
+            assert!(gap > 120., "{x} {gap}");
+            for _ in 0..60 * 3 {
+                let a = Actions {
+                    axis: -1.,
+                    ..Default::default()
+                };
+                w.step(a, Tuning::default());
+                if w.route.room == A {
+                    break;
+                }
+            }
+            assert_eq!(w.route.room, A);
+            w.enter(B, 80.);
+            assert!(!w.steamed());
+        }
+    }
+    /// 문을 지난 뒤 위를 놓은 프레임에 틱이 없었어도, 다시 올리면 되돌아 나간다.
+    #[test]
+    fn letting_go_between_ticks_still_opens_the_door() {
+        let up = Actions {
+            axis: 0.2,
+            vertical: -1,
+            ..Default::default()
+        };
+        for let_go in [false, true] {
+            let mut w = World::story();
+            w.route.chapter = Filed;
+            w.enter(A, crate::route::TO_CITY - 14.);
+            let straight = Actions { axis: 0., ..up };
+            for _ in 0..60 {
+                w.heed(&straight, 1. / 60., false);
+                w.step(straight, Tuning::default());
+            }
+            assert_eq!(w.route.room, A);
+            if let_go {
+                w.heed(&Actions::default(), 0.001, false);
+            }
+            for _ in 0..60 {
+                w.heed(&up, 1. / 60., false);
+                w.step(up, Tuning::default());
+            }
+            assert_eq!(w.route.room == City, let_go);
+        }
+    }
+}

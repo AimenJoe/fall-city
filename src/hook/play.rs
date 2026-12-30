@@ -1,23 +1,20 @@
 use super::{
-    draw::Show,
-    foe::{Mood, Way, AGAIN, DROPS},
+    draw::{Imprint, Show},
+    foe::{Foe, Way, AGAIN, DROPS},
     sound::Sounds,
     Event, Stage,
 };
 use crate::{
-    combat::{Motion, Move},
+    combat::Move,
     cue,
-    enemy::{Enemy, Kind, Pattern, Phase},
+    enemy::{Enemy, Kind, Phase},
     world::World,
 };
 use macroquad::math::{vec2, Vec2};
 use std::f32::consts::{PI, TAU};
-/// 방의 적에게서 앞 틱에 본 것. 맞고 쓰러지는 그림은 규칙이 지운 뒤에도 이어진다.
+/// 앞 틱에 적에게서 본 것. 소리와 불꽃을 한 번만 낸다.
 #[derive(Clone, Copy, Debug, Default)]
 struct Seen {
-    hp: u8,
-    flash: u8,
-    fallen: u16,
     flung: bool,
     /// 이번 공격의 별을 이미 알렸다.
     glinted: bool,
@@ -27,64 +24,30 @@ pub struct Play {
     sounds: Sounds,
     seen: Vec<Seen>,
 }
-/// 규칙의 적을 그림의 적에 옮긴다. 규칙은 읽기만 하고, 그림에 알릴 일을 돌려준다.
-fn cast(seen: &mut Vec<Seen>, enemies: &[Enemy], s: &mut Stage) -> Vec<Event> {
+/// 적이 맞고 부서지고 내리친 것을 그림에 알릴 일로 바꾼다.
+fn cast(seen: &mut Vec<Seen>, enemies: &[Enemy], foes: &[Foe]) -> Vec<Event> {
     let mut events = vec![];
     if seen.len() != enemies.len() {
-        *seen = enemies
-            .iter()
-            .map(|e| Seen {
-                hp: e.hp,
-                fallen: if e.hp == 0 { u16::MAX } else { 0 },
-                ..Seen::default()
-            })
-            .collect();
+        *seen = vec![Seen::default(); enemies.len()];
     }
-    for ((e, f), old) in enemies.iter().zip(&mut s.foes).zip(seen) {
-        f.notice = e.tell_ticks().into();
-        f.springs = e.kind == Kind::Leaper;
-        f.way = match e.pattern {
-            Pattern::Rush => Way::Rush,
-            Pattern::Slam => Way::Drop,
-            Pattern::Double => Way::Twice,
-            Pattern::Leap => Way::Leap,
-            Pattern::Swipe | Pattern::Shot => Way::Bite,
-        };
-        let struck = e.hp < old.hp;
-        old.flash = if struck {
-            7
-        } else {
-            old.flash.saturating_sub(1)
-        };
-        f.flash = old.flash;
-        let drawn = matches!(e.kind, Kind::Patrol | Kind::Leaper | Kind::Boss);
-        if !drawn {
-            // 허수아비와 나는 적은 제 그림이 따로 있다.
-            f.age = u16::MAX;
-        } else if e.hp == 0 {
-            if struck {
+    for ((e, f), old) in enemies.iter().zip(foes).zip(seen) {
+        if e.crawls() && f.struck() {
+            if e.hp == 0 {
                 events.push(Event::Burst(f.mid(), e.kind == Kind::Boss));
-            } else {
-                old.fallen = old.fallen.saturating_add(1);
+            } else if old.flung && !e.flung() {
+                events.push(Event::Smash(f.mid()));
             }
-            (f.mood, f.age) = (Mood::Dead, old.fallen);
-        } else if struck && old.flung && !e.flung() {
-            events.push(Event::Smash(f.mid()));
-        }
-        if f.mood == Mood::Stunned && e.motion == Motion::Free && e.light() {
-            // 한 대 맞고 움찔한 것이다. 뒤집히는 것은 떠오른 몸뿐이다.
-            f.mood = Mood::Rest;
         }
         // 추가 바닥에 닿는 틱. 규칙이 아프게 하는 틱과 같다.
         let blow = match f.way {
             Way::Twice => e.age == 0 || u16::from(e.age) == AGAIN,
             Way::Drop => u16::from(e.age) == DROPS,
-            _ => false,
+            Way::Smash | Way::Bite | Way::Leap | Way::Rush => false,
         };
         if blow && e.hp > 0 && e.phase == Phase::Attack {
             events.push(Event::Slam(f.at + f.size() * vec2(0.5 + 0.9 * f.face, 1.)));
         }
-        (old.hp, old.flung) = (e.hp, e.flung());
+        old.flung = e.flung();
     }
     events
 }
@@ -101,7 +64,9 @@ impl Play {
             seen: vec![],
         }
     }
-    pub fn tick(&mut self, w: &mut World, quiet: bool) {
+    /// 한 틱을 보고 듣는다. 이 틱에 그린 모습을 돌려주면 앱이 자취에 끼워 둔다.
+    #[must_use]
+    pub fn tick(&mut self, w: &World, quiet: bool) -> Imprint {
         // 거점에서 다시 서면 멀리서 가리키던 종은 잊는다.
         if w.line.ticks == 0 {
             self.show.goal = None;
@@ -118,8 +83,9 @@ impl Play {
             let gap = (bearing(w, g.turn) - self.show.point + PI).rem_euclid(TAU) - PI;
             self.show.point += gap * 0.12;
         }
-        let s = &mut w.line;
-        s.freeze = w.freeze;
+        let s = &w.line;
+        // 규칙이 낸 일 뒤에, 여기서 알아본 일을 잇는다.
+        let mut events = s.events.clone();
         if s.ticks == 0 {
             self.show.reset(s);
             self.seen.clear();
@@ -127,18 +93,18 @@ impl Play {
         for (e, old) in w.enemies.iter().zip(&mut self.seen) {
             let at = vec2(e.body.mid(), e.body.y);
             if e.hp > 0 && cue::dread(e).is_some_and(cue::thumps) {
-                s.events.push(Event::Dread(at));
+                events.push(Event::Dread(at));
             }
             if !e.parries() {
                 old.glinted = false;
             } else if !old.glinted && cue::glint(e, w.player.body, w.route.ground(&s.map)).is_some()
             {
                 old.glinted = true;
-                s.events.push(Event::Glint(at));
+                events.push(Event::Glint(at));
             }
         }
         // 소리는 규칙이 내던 것만 낸다.
-        for e in cast(&mut self.seen, &w.enemies, s) {
+        for e in cast(&mut self.seen, &w.enemies, &s.foes) {
             self.show.feel(e);
         }
         self.show.follow(s);
@@ -150,18 +116,18 @@ impl Play {
         // 되짚어 가는 것은 뛰거나 내려앉는 것이 아니다.
         let rewinding = w.echo.rewind().is_some();
         if !rewinding && h.ground && h.was.y < h.at.y {
-            s.events.push(Event::Land(feet, w.player.impact));
+            events.push(Event::Land(feet, w.player.impact));
         }
         if !rewinding && !h.ground && h.was.y > h.at.y && stood {
-            s.events.push(Event::Jump(feet));
+            events.push(Event::Jump(feet));
         }
         if w.player.attack_age == Some(0) {
-            s.events.push(Event::Slash);
+            events.push(Event::Slash);
         }
         if h.hurt == 45 {
-            s.events.push(Event::Hurt(h.chest()));
+            events.push(Event::Hurt(h.chest()));
         }
-        for e in s.events.drain(..) {
+        for e in events {
             self.show.feel(e);
             if !quiet {
                 self.sounds.play(e);
@@ -187,21 +153,16 @@ impl Play {
         self.show.tick(s);
         self.show.crumbs(s);
         self.show.watch(&w.enemies);
-        w.echo.paint(self.show.imprint(s));
+        self.show.imprint(s)
     }
     /// 맞고 때린 멈춤 동안. 몸은 서 있고 불꽃과 흔들림만 흐른다.
-    pub fn still(&mut self, w: &mut World) {
-        let s = &mut w.line;
+    pub fn still(&mut self, w: &World) {
+        let s = &w.line;
         if s.ticks == 0 {
             // 쓰러져 거점으로 돌아왔다. 흩어졌던 실이 모여 몸이 된다.
             self.show.reset(s);
             self.seen.clear();
             self.show.feel(Event::Wake(s.hero.chest()));
-        }
-        s.freeze = w.freeze.max(1);
-        s.hero.was = s.hero.at;
-        for f in &mut s.foes {
-            f.was = f.at;
         }
         self.show.tick(s);
     }
@@ -257,7 +218,7 @@ impl Play {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{input::Actions, scene::Scene, tuning::Tuning};
+    use crate::{enemy::Pattern, hook::foe::Mood, input::Actions, scene::Scene, tuning::Tuning};
     /// 규칙이 아프게 하기 시작하는 틱에 추도 바닥에 닿는다.
     #[test]
     fn the_weight_lands_on_the_tick_that_hurts() {
@@ -267,7 +228,7 @@ mod tests {
         for _ in 0..600 {
             w.player.hurt = 250;
             w.step(Actions::default(), Tuning::default());
-            let lands = cast(&mut seen, &w.enemies, &mut w.line)
+            let lands = cast(&mut seen, &w.enemies, &w.line.foes)
                 .iter()
                 .any(|e| matches!(e, Event::Slam(_)));
             let e = &w.enemies[0];
@@ -284,19 +245,48 @@ mod tests {
         let mut w = World::new(Scene::Boss);
         let t = Tuning::default();
         let mut seen = vec![];
+        let mut look = |w: &mut World| {
+            w.line.dress(&w.enemies, 0);
+            cast(&mut seen, &w.enemies, &w.line.foes)
+        };
         w.step(Actions::default(), t);
-        cast(&mut seen, &w.enemies, &mut w.line);
         w.enemies[0].hp -= 1;
-        assert!(cast(&mut seen, &w.enemies, &mut w.line).is_empty());
+        assert!(look(&mut w).is_empty());
         assert_eq!(w.line.foes[0].flash, 7);
         w.enemies[0].hp = 0;
-        let events = cast(&mut seen, &w.enemies, &mut w.line);
+        let events = look(&mut w);
         assert!(matches!(events[..], [Event::Burst(_, true)]));
         for age in 1..200 {
+            // 판이 끝나면 틱도 멎는다. 여기서는 마저 쓰러지는 것을 본다.
+            w.cleared = false;
             w.step(Actions::default(), t);
-            assert!(cast(&mut seen, &w.enemies, &mut w.line).is_empty());
+            assert!(cast(&mut vec![], &w.enemies, &w.line.foes).is_empty());
             let f = &w.line.foes[0];
             assert_eq!((f.mood, f.age), (Mood::Dead, age));
         }
+    }
+    /// 틱을 마친 월드에는 그림이 읽을 멈춤이 이미 적혀 있다. 게임만 아는 상태는 없다.
+    #[test]
+    fn the_rules_leave_nothing_for_the_screen_to_write() {
+        let mut w = World::new(Scene::Dummy);
+        w.player.body.x = 275.;
+        let (mut stopped, mut ran) = (0, 0);
+        for n in 0..90 {
+            let before = w.ticks;
+            let a = Actions {
+                attack: n % 30 == 0,
+                ..Default::default()
+            };
+            w.step(a, Tuning::default());
+            if w.ticks == before {
+                assert_eq!(w.line.freeze, w.freeze.max(1));
+                assert_eq!(w.line.hero.was, w.line.hero.at);
+                stopped += 1;
+            } else {
+                assert_eq!(w.line.freeze, w.freeze);
+                ran += 1;
+            }
+        }
+        assert!(stopped > 5 && ran > 50, "{stopped} {ran}");
     }
 }

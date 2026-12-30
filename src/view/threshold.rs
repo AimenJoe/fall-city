@@ -40,6 +40,13 @@ enum Lesson {
 fn next(f: &Frame) -> Option<Lesson> {
     let (w, g) = (f.world, &f.panel.guide);
     let b = w.player.body;
+    if !w.route.chapter.permits(4)
+        && (w.route.chapter != crate::station::Chapter::Search
+            || !w.player.grounded
+            || !g.teaching(w))
+    {
+        return None;
+    }
     let step = g.step(w);
     let on = f.panel.page == Page::Play
         && !f.panel.hide_tips
@@ -57,7 +64,9 @@ fn next(f: &Frame) -> Option<Lesson> {
         _ if !on || !(3. ..28.).contains(&x) => None,
         ..12. => Some(Lesson::Over),
         ..16.5 if brick => Some(Lesson::Cut),
-        _ if step == Step::Hook || !g.knows(skill::HOOK) => Some(Lesson::Post),
+        _ if w.route.chapter.permits(4) && (step == Step::Hook || !g.knows(skill::HOOK)) => {
+            Some(Lesson::Post)
+        }
         _ => None,
     }
 }
@@ -115,7 +124,7 @@ pub(super) fn lesson(f: &Frame) {
             tag(p + vec2(0., -45. + 5. * z));
         }
         Lesson::Post => {
-            let foot = vec2(POST, 54.) * TILE;
+            let foot = vec2(POST, 52.) * TILE;
             let top = foot - vec2(0., 78.);
             for (wide, c) in [(9., EDGE), (5., WOOD)] {
                 draw_line(foot.x, foot.y, top.x, top.y, wide, c);
@@ -164,4 +173,99 @@ pub(super) fn walk(f: &Frame, view: (Vec2, Vec2), depth: f32) {
         ..EDGE
     };
     draw_rectangle(gate - 26., to.y - 88., 52., 92., shade);
+}
+
+// 꽃의 색과 모양은 짝이 같고 겉감만 다르다.
+fn mitten(p: Vec2, side: f32, cloth: Color) {
+    for (extra, c) in [(2., EDGE), (0., cloth)] {
+        draw_circle(p.x, p.y - 5., 10. + extra, c);
+        draw_circle(p.x + side * 9., p.y, 5. + extra, c);
+        draw_rectangle(p.x - 9. - extra, p.y - 5., 18. + 2. * extra, 17. + extra, c);
+    }
+    draw_rectangle(p.x - 10., p.y + 7., 20., 5., LIGHT);
+    for i in 0..5 {
+        let petal =
+            p + vec2(0., -3.) + Vec2::from_angle(i as f32 * std::f32::consts::TAU / 5.) * 4.;
+        draw_circle(petal.x, petal.y, 2.5, WHITE);
+    }
+    draw_circle(p.x, p.y - 3., 2.5, LIGHT);
+}
+/// 발이 `foot`에 놓인 나루. 길잡이가 오는 왼쪽을 본다.
+fn courier(f: &Frame, foot: Vec2) {
+    draw_texture_ex(
+        &f.panel.courier,
+        foot.x - 48.,
+        foot.y - 82.,
+        WHITE,
+        DrawTextureParams {
+            dest_size: Some(vec2(96., 96.)),
+            flip_x: true,
+            ..Default::default()
+        },
+    );
+}
+/// 시장 입구. 나루가 새는 증기 앞에서 회피를 일러 준다.
+pub(super) fn market(f: &Frame) {
+    use crate::station::{Chapter, NARU, STEAM};
+    let w = f.world;
+    if w.route.room != Room::B || w.route.chapter > Chapter::Dodge {
+        return;
+    }
+    courier(f, vec2(NARU, STEAM.bottom()));
+    let (x, floor) = (STEAM.mid(), STEAM.bottom());
+    // 바닥의 창살. 증기가 멎은 뒤에도 남는다.
+    draw_rectangle(x - 24., floor - 4., 48., 8., EDGE);
+    for i in 0..5 {
+        draw_rectangle(x - 20. + 9. * i as f32, floor - 3., 4., 6., WOOD);
+    }
+    // 지나고 나면 위로 걷히며 옅어진다.
+    let left = if w.steamed() {
+        1.
+    } else {
+        (f32::from(w.route.news.saturating_sub(110)) - f.alpha).max(0.) / 40.
+    };
+    if left <= 0. {
+        return;
+    }
+    let time = w.ticks as f32 + f.alpha;
+    // 비치는 기둥 하나가 천장까지 닿고, 그 안에서 김이 뭉게뭉게 오른다.
+    let mist = |a: f32| Color::new(0.86, 0.93, 0.97, a * left);
+    draw_rectangle(x - 17., 0., 34., floor, mist(0.34));
+    draw_rectangle(x - 8., 0., 16., floor, mist(0.3));
+    for i in 0..26 {
+        let k = (i as f32 / 26. + time * 0.012).fract();
+        let sway = (i as f32 * 2.4 + time * 0.05).sin();
+        let p = vec2(x + sway * (5. + 11. * k), floor - 6. - k * floor);
+        draw_circle(p.x, p.y, 9. + 13. * k, mist(0.3 * (1. - 0.4 * k)));
+    }
+}
+pub(super) fn counter(f: &Frame, home: Vec2) {
+    use crate::station::{Chapter::*, GLOVE};
+    let w = f.world;
+    let r = &w.route;
+    if r.chapter == Hook {
+        return;
+    }
+    let x = home.x - 83.;
+    let y = home.y;
+    if r.chapter >= Filed {
+        let offset = 34. * (r.news.saturating_sub(120) as f32 / 70.).powi(2);
+        courier(f, vec2(home.x + 70. + offset, y));
+    }
+    draw_rectangle(x - 39., y - 41., 78., 41., EDGE);
+    draw_rectangle(x - 36., y - 35., 72., 32., WOOD);
+    draw_rectangle(x - 42., y - 41., 84., 4., LIGHT);
+    tag(vec2(x, y - 20.));
+    mitten(vec2(x - 15., y - 55.), 1., RED);
+    if r.chapter == Search {
+        let bob = (w.ticks as f32 * 0.07).sin() * 3.;
+        let p = vec2(GLOVE, y - 22. + bob);
+        draw_circle(p.x, p.y, 24., Color { a: 0.22, ..LIGHT });
+        mitten(p, -1., BLUE);
+        dart(p - vec2(0., 44.), Vec2::Y, 1.);
+    } else if r.chapter == Carry {
+        dart(vec2(x, y - 101.), Vec2::Y, 1.);
+    } else {
+        mitten(vec2(x + 15., y - 55.), -1., BLUE);
+    }
 }

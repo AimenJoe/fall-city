@@ -49,6 +49,7 @@ pub struct Echo {
     was: [Option<Aabb>; 2],
 }
 impl Echo {
+    /// 앱이 틱마다 그린 모습을 맡긴다. 규칙은 자취와 함께 나르기만 하고 읽지 않는다.
     pub fn paint(&mut self, frame: crate::hook::Imprint) {
         if let Some(p) = self.history.back_mut() {
             p.frame = Some(frame);

@@ -144,7 +144,7 @@ impl Scene {
         a.jump = fall.is_some() && w.line.hanging();
         w.step(a, Tuning::default());
         // 늘 도시 쪽을 바라본다. 흔들릴 때마다 돌아서면 부산하다.
-        w.player.face = -1.;
+        w.player.face = if fall.is_some() { 1. } else { -1. };
         if fall.is_some() {
             // 방의 바닥은 여기서는 없다. 화면이 따라 내려가므로 몸은 그 자리에서 계속 떨어진다.
             w.player.body.y = w.player.body.y.min(300.);
@@ -153,7 +153,8 @@ impl Scene {
             self.hold = at;
         }
         w.events.clear();
-        play.tick(w, true);
+        let seen = play.tick(w, true);
+        w.echo.paint(seen);
     }
     /// 제목과 단추 뒤의 모든 것. `fall`은 0에서 1.
     pub fn draw(&self, panel: &Panel, show: &Show, fall: f32) {
@@ -314,13 +315,17 @@ impl Scene {
         let tall = tall(panel.width);
         let size = vec2(panel.width, tall);
         let edge = vec2(0., (540. - tall) * 0.5);
-        // 놓은 뒤에는 화면이 몸을 따라 내려가며 가운데로 데려온다.
+        // 놓은 뒤에는 역의 카메라로 멀어진다. 터치 화면의 엄지 여백까지 맞춘다.
         let k = (fall * 1.25).min(1.);
         let k = k * k * (3. - 2. * k);
         let body = vec2(self.stage.player.body.mid(), self.stage.player.body.y + 20.);
-        let scale = scale(panel.width);
+        let scale = 1. + (scale(panel.width) - 1.) * (1. - k);
         let hung = peg - self.hold * scale;
-        let goal = vec2(panel.width * 0.62, 300. - 90. * fall) - body * scale;
+        let mut x = crate::route::TO_HALL;
+        if panel.touch {
+            x -= super::hook_shift(x, panel.width);
+        }
+        let goal = vec2(x, 148. + 116. * fall * fall) - body * scale;
         let shift = if fall > 0. { hung.lerp(goal, k) } else { hung };
         let from = (edge - shift) / scale;
         let view = Rect::new(from.x, from.y, size.x / scale, size.y / scale);
