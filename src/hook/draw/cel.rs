@@ -495,7 +495,7 @@ impl Footing {
             Rope::Fly { .. } | Rope::Stuck { .. } => !hung,
             Rope::Yank { .. } => false,
         };
-        let plain = h.flurry == 0 && h.hurt <= 40;
+        let plain = h.flurry == 0 && h.hurt <= 40 && h.feat.is_none();
         self.off > 1 && !busy && rope && plain
     }
     /// 피하는 몸은 돌던 것을 곧바로 그만둔다.
@@ -791,22 +791,41 @@ impl Fall {
     }
 }
 
-/// 맞고 뒤로 떠 가는 몸. 허리가 꺾이고 고개와 팔이 늦게 따라온다. 쓰러질 때 날아가는
-/// 앞의 세 장을 쓰고, 뛰어오른 자세와 섞지 않는다.
-///
-/// 맞은 첫 틱에 허리가 꺾인 장이 나온다. 화면이 멈춘 동안 보이는 것이 그 장이다.
-pub(super) fn flung(tossed: u8, righting: u8, behind: bool, index: usize) -> Option<usize> {
-    if !matches!(index, 64..=95 | 208..=223) {
-        return None;
+/// 맞고 날아가는 몸.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Blow {
+    /// 맞는 순간 무기가 등 뒤나 아래에 있었는가. 날아가는 동안 그쪽에 그대로 든다.
+    pub behind: bool,
+    /// 등 뒤에서 맞아 보는 쪽으로 떠밀리는가.
+    pub shoved: bool,
+}
+impl Blow {
+    /// 앞에서 맞으면 허리가 꺾이고 고개와 팔이 늦게 따라온다. 쓰러질 때 날아가는 앞의 세
+    /// 장을 쓰고, 뛰어오른 자세와 섞지 않는다. 등을 맞으면 허리가 먼저 떠밀려 젖혀진다.
+    ///
+    /// 맞은 첫 틱에 허리가 꺾인 장이 나온다. 화면이 멈춘 동안 보이는 것이 그 장이다.
+    pub(super) fn cell(self, tossed: u8, righting: u8, index: usize) -> Option<usize> {
+        if !matches!(index, 64..=95 | 208..=223) {
+            return None;
+        }
+        let fold = match (tossed, righting) {
+            (0, 0) => return None,
+            _ if self.shoved => return Some(if self.behind { 284 } else { 285 }),
+            (0, ..=2) => 0,
+            (0, _) | (1..=7, _) => 1,
+            _ => 2,
+        };
+        // 뒤에 두었던 무기는 몸만 젖혀지는 짝으로 그린다. 한 장에 앞으로 튀지 않는다.
+        Some(if self.behind { 281 } else { 159 } + fold)
     }
-    let fold = match (tossed, righting) {
-        (0, 0) => return None,
-        (0, ..=2) => 0,
-        (0, _) | (1..=7, _) => 1,
-        _ => 2,
-    };
-    // 뒤에 두었던 무기는 몸만 젖혀지는 짝으로 그린다. 한 장에 앞으로 튀지 않는다.
-    Some(if behind { 281 } else { 159 } + fold)
+    /// 아직 땅에 있는 틱에 발이 바닥에 닿게 내려 그리는 만큼.
+    pub(super) fn sink(self) -> f32 {
+        if self.shoved {
+            3.5
+        } else {
+            11.
+        }
+    }
 }
 
 /// 줄을 놓은 힘으로 날아가는 몸. 빠를수록 가는 쪽으로 길게 눕고, 꼭대기 가까이에서 접는다.
@@ -1772,7 +1791,7 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 284),
+            (Sheet::Moves, 286),
             (Sheet::Arc, 102),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),
@@ -2282,25 +2301,35 @@ mod tests {
     }
     #[test]
     fn a_blow_that_lifts_the_body_never_looks_like_a_jump() {
-        let cells: Vec<_> = (1..40).map(|n| flung(n, 0, false, 70).unwrap()).collect();
+        let blow = |behind, shoved| Blow { behind, shoved };
+        let front = blow(false, false);
+        let cells: Vec<_> = (1..40).map(|n| front.cell(n, 0, 70).unwrap()).collect();
         assert!(cells.windows(2).all(|w| w[0] <= w[1]));
         assert_eq!((cells[0], cells[38]), (160, 161));
-        assert_eq!(flung(5, 0, true, 215), Some(282));
         // 떠밀리기를 마치면 허리를 세우는 장을 거꾸로 거친다.
         let back: Vec<_> = (1..=4)
             .rev()
-            .map(|n| flung(0, n, false, 70).unwrap())
+            .map(|n| front.cell(0, n, 70).unwrap())
             .collect();
         assert_eq!(back, [160, 160, 159, 159]);
         // 줄을 던지거나 베면 그 몸짓이 먼저다.
-        assert_eq!(
-            (
-                flung(0, 0, false, 70),
-                flung(9, 0, false, 100),
-                flung(9, 2, true, 140)
-            ),
-            (None, None, None)
-        );
+        let none = [
+            front.cell(0, 0, 70),
+            front.cell(9, 0, 100),
+            front.cell(9, 2, 140),
+        ];
+        assert_eq!(none, [None; 3]);
+        // 무기는 맞기 전에 있던 쪽에 남는다. 뒤는 등 뒤 아래, 앞은 앞이다.
+        for shoved in [false, true] {
+            for n in 1..12 {
+                let tip = |behind| {
+                    let [hand, _, tip, _] =
+                        cel_map::GRIP[blow(behind, shoved).cell(n, 0, 215).unwrap()];
+                    tip - hand
+                };
+                assert!(tip(true) < -40 && tip(false) > 40);
+            }
+        }
     }
     #[test]
     fn a_fast_release_stretches_out_and_folds_near_the_top() {

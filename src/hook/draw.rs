@@ -497,8 +497,8 @@ pub struct Show {
     ember: Option<(Glow, u8)>,
     /// 맞고 뒤로 뜬 뒤로 지난 틱.
     tossed: u8,
-    /// 맞는 순간 무기가 등 뒤나 아래에 있었는가. 날아가는 동안 그쪽에 그대로 든다.
-    behind: bool,
+    /// 맞고 날아가는 몸짓.
+    blow: cel::Blow,
     /// 떠밀리기를 마치고 젖힌 허리를 도로 세우는 남은 틱.
     righting: u8,
     /// 빠르게 흔들리다 줄을 놓고 길게 뻗은 몸.
@@ -726,7 +726,7 @@ impl Show {
             falls: false,
             parry: parry::Parry::default(),
             tossed: 0,
-            behind: false,
+            blow: cel::Blow::default(),
             righting: 0,
             soar: None,
             roped: false,
@@ -1185,7 +1185,7 @@ impl Show {
             .tick(if hit { 7 } else { 0 }, h.v.x.signum(), s.freeze > 0);
         self.righting = if h.ground || h.swing.is_some() {
             0
-        } else if self.tossed > 0 && !away {
+        } else if self.tossed > 0 && !away && !self.blow.shoved {
             if self.tossed < 6 {
                 2
             } else {
@@ -1194,15 +1194,23 @@ impl Show {
         } else {
             self.righting - u8::from(self.righting > 0 && s.freeze == 0)
         };
-        if away && (self.tossed > 0 || self.recoil == 11) {
-            if self.tossed == 0 {
-                self.behind = self.wield.behind();
-            }
+        let struck = hit && h.down == 0 && self.tossed == 0;
+        if struck {
+            self.blow = cel::Blow {
+                behind: self.wield.behind(),
+                shoved: h.v.x * h.face > 0.,
+            };
+        }
+        // 맞은 첫 틱에는 아직 땅에 있다. 화면이 멈춘 동안에도 날아가는 몸짓이다.
+        let flies = away || self.blow.shoved && !h.ground && self.tossed < 6 && h.down == 0;
+        if struck || self.tossed > 0 && (flies || s.freeze > 0) {
             self.tossed = self.tossed.saturating_add(u8::from(s.freeze == 0)).max(1);
         } else if self.tossed > 0 && h.ground {
             // 내려앉으며 한 번 더 휘청인다.
-            self.recoil = if h.swing.is_none() { 8 } else { 0 };
-            self.landing = 0;
+            if !self.blow.behind && !self.blow.shoved {
+                self.recoil = if h.swing.is_none() { 8 } else { 0 };
+                self.landing = 0;
+            }
             self.tossed = 0;
         } else {
             self.tossed = 0;
@@ -2915,6 +2923,9 @@ impl Show {
         } else if h.thrown > 0 {
             // The simulation owns the projectile from the first tick of release.
             200 + (14 - h.thrown as usize) * 8 / 14
+        } else if self.tossed > 0 && h.hurt > 40 && h.swing.is_none() {
+            // 맞은 손은 줄을 놓친다.
+            self.air(s)
         } else if cel::hangs(s, &self.footing)
             // 매달리지 않았으면 줄이 있어도 베는 몸짓이 먼저다.
             || !matches!(s.rope, Rope::Idle)
@@ -2924,7 +2935,7 @@ impl Show {
             96 + t * 32 / 40 % 32
         } else if let Some(age) = self.cuts(s).or(self.footing.coast()) {
             128 + age as usize * 32 / h.duration() as usize
-        } else if self.recoil > 0 {
+        } else if self.recoil > 0 && h.ground {
             208 + 11_usize.saturating_sub(self.recoil.into()) * 15 / 11
         } else if !h.ground {
             self.air(s)
@@ -3245,13 +3256,18 @@ impl Show {
             .then(|| self.aims.cell(s, self.legs.frame, stride))
             .flatten()
             .map(|c| passing.filter(|p| matches!(p, 214..=219)).unwrap_or(c));
+        let blow = self.blow.cell(self.tossed, self.righting, index);
+        let foot = match blow {
+            Some(_) if h.ground => foot + vec2(0., self.blow.sink()),
+            _ => foot,
+        };
         let own = fall
             .map(cel::Fall::cell)
+            .or(blow)
             .or(dodge)
             .or(ready)
             .or(skid)
             .or(cel::hurl(s, index))
-            .or(cel::flung(self.tossed, self.righting, self.behind, index))
             .or(soar.map(|f| self.wield.arm(f.cell(), false)))
             .or(cel::letting_go(&self.footing).filter(|_| (64..96).contains(&index)))
             // 앞에 든 검은 뛰어오르는 팔과 함께 넘기지 않고 아래로 내린다.

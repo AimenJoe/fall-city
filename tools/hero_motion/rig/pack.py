@@ -64,7 +64,7 @@ def emit(path, data):
 # Name, cells, cell size, cells to a row. Chrome on Android refuses a texture wider or
 # taller than 4096, and the body then shows as a black box. These leave room to grow.
 SHEETS = [
-    ("moves", 284, 192, 192, 20),
+    ("moves", 286, 192, 192, 20),
     ("arc", 102, 288, 224, 12),
     ("palm", 17, 288, 192, 6),
     ("followups", 41, 288, 224, 6),
