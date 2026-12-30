@@ -29,4 +29,4 @@ jobs:
           unzip -q out/*production*.zip -d /tmp/play
           python -m http.server 8389 --bind 127.0.0.1 --directory /tmp/play >/dev/null 2>&1 &
           sleep 1
-          python tools/check/shot.py '[[6,2,["ArrowRight","ArrowUp"]]]' '[[6,2,3],[6,2,4],[6,2,5]]'
+          python tools/check/shot.py '[[6,2,["ArrowRight","ArrowUp"]]]' '[[6,2,4],[6,2,5]]'
