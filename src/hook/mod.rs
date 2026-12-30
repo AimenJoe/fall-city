@@ -164,6 +164,8 @@ pub struct Hero {
     pub thrown: u8,
     /// 줄을 탄 공격의 몸짓.
     pub feat: Option<crate::tow::Feat>,
+    /// 꿰뚫으며 적의 몸을 지나는 중인가. 그림에만 쓴다.
+    pub through: bool,
     #[cfg(test)]
     coyote: u8,
     #[cfg(test)]
@@ -202,6 +204,7 @@ impl Hero {
             holding: None,
             thrown: 0,
             feat: None,
+            through: false,
             #[cfg(test)]
             coyote: 0,
             #[cfg(test)]

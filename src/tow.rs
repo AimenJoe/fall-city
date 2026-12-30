@@ -58,6 +58,12 @@ pub struct Tow {
     dash: Option<Dash>,
     pub feat: Option<Feat>,
 }
+impl Tow {
+    /// 꿰뚫으며 적의 몸을 지나는 중인가.
+    pub fn through(&self) -> bool {
+        self.dash.is_some()
+    }
+}
 fn mid(b: Aabb) -> Vec2 {
     vec2(b.mid(), b.y + b.h * 0.5)
 }
