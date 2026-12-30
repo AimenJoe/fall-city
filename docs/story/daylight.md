@@ -1,6 +1,6 @@
 # 우리가 버린 세계 · 사건의 앞뒤
 
-[전체 통독본](README.md) · [분기와 복귀](beats.md) · [연기와 미술](atelier.md) · [곁이야기](quests.md)
+[전체 통독본](scenario.md) · [분기와 복귀](beats.md) · [연기와 미술](atelier.md) · [곁이야기](quests.md)
 
 D의 결말을 기준으로 한 수정안. 연도, 인명, 피난 구획 수는 제작용 가설이다. 아래의 숫자는 플레이어에게 외울 정보로 주지 않는다. [이전 A](ending.md)와 [B](three-minutes.md)는 비교 기록이다.
 

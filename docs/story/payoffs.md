@@ -2,7 +2,7 @@
 
 > 이전 후보 보존본. 현재 줄거리는 [정본 D](daylight.md)를 따른다. 여기서 남길 장면은 [선택 퀘스트 후보](quests.md)에서 별도로 다룬다.
 
-[전반부](README.md) · [후반부와 결말](ending.md) · [인물별 진행표](beats.md)
+[전반부](scenario.md) · [후반부와 결말](ending.md) · [인물별 진행표](beats.md)
 
 ## 종막 선택에 따라 달라지는 회수
 

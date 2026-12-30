@@ -1,6 +1,6 @@
 # 추락하는 도시 · 내일은 정상 운행합니다
 
-[전체 통독본 · 우리가 버린 세계](story/README.md) · [인물과 사건 진행표](story/beats.md)
+[전체 통독본 · 우리가 버린 세계](story/scenario.md) · [인물과 사건 진행표](story/beats.md)
 
 [사건 연표와 인과](story/daylight.md) · [선택 퀘스트 6안](story/quests.md)
 

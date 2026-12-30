@@ -1,6 +1,6 @@
 # 배역과 사건 진행표
 
-[전체 통독본](README.md) · [월드맵](../world/README.md)
+[전체 통독본](scenario.md) · [월드맵](../world/README.md)
 
 ## 누구의 일이 어떻게 바뀌는가
 
