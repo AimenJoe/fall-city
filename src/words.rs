@@ -190,6 +190,7 @@ words! {
     f_latch: Say,
     f_latch_bell: Say,
     f_bell_latch: Say,
+    d_guard: Say,
     d_upper: Say,
     d_back: Say,
     d_bounce: Say,
@@ -212,6 +213,7 @@ words! {
     try_throw: Say,
     try_tow: Say,
     boss_choice: Say,
+    boss_fight: Say,
 
     // 조작의 안내
     aiming: Hands,

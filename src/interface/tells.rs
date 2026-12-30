@@ -243,7 +243,7 @@ table!(Tell(Sit) {
     /// 감시자의 탄은 선 사람의 머리 위로 지나간다. 뛰어올라 정면으로 베어야 닿는다.
     ShotJump: JUMP, Read, |_, t, _| t.shot => |s| s.shot() && s.w.player.grounded;
     ShotCut: CUT, Read, |_, t, _| t.shot => |s| s.shot();
-    BossChoice: JUMP, Calm, |_, t, _| t.boss_choice => |s| {
+    BossChoice: JUMP, Calm, |s, t, _| if guards(s.w) { t.boss_fight } else { t.boss_choice } => |s| {
         let (r, b) = (&s.w.route, &s.w.player.body);
         r.room == D && !r.boss && b.x > 510. && b.y > 300.
     };
@@ -318,6 +318,8 @@ table!(Goal(World) {
     FLatch: |_, t, _| t.f_latch => |w| w.route.room == F && w.player.body.x > 300.;
     FLatchBell: |_, t, _| t.f_latch_bell => |w| w.route.room == F && !w.echo.ready();
     FBellLatch: |_, t, _| t.f_bell_latch => |w| w.route.room == F;
+    /// 갈고리를 얻기 전에는 문지기가 살아 있는 동안 윗길이 닫혀 있다.
+    DGuard: |_, t, _| t.d_guard => |w| guards(w);
     DUpper: |_, t, _| t.d_upper => |w| w.route.room == D && w.player.body.y < 260.;
     DBack: |_, t, _| t.d_back => |w| w.route.room == D && w.player.body.x > 560.;
     DBounce: |_, t, _| t.d_bounce => |w| w.route.room == D;
@@ -326,6 +328,10 @@ table!(Goal(World) {
     LabSpring: |_, t, _| t.lab_spring => |w| w.route.room == Room::Lab;
     Drill: |_, t, _| t.drill => |w| w.route.room == Room::Drill;
 });
+/// 문지기가 아직 윗길을 막는가. 갈고리를 이미 가진 사람에게는 문지기가 선택이다.
+fn guards(w: &World) -> bool {
+    w.route.room == D && !w.route.boss && !w.route.chapter.permits(4)
+}
 fn opened(w: &World) -> bool {
     w.route.room == A && w.route.shortcut
 }
@@ -376,8 +382,8 @@ pub(super) fn station_hint(
         (Room::City, Carry) => tell(1),
         (Room::City, Filed) if r.news > 145 => tell(2),
         (Room::City, Filed) if r.news > 75 => tell(3),
-        // 문 앞에 이미 서 있다. 말을 듣는 동안 위로 미는 스틱이 먼저 빛난다.
-        (Room::City, Filed) if r.news > 0 => (lines[4], (!hide).then_some(5)),
+        // 문 앞에 이미 서 있다. 말이 끝나 문이 열리면 위로 미는 스틱이 먼저 빛난다.
+        (Room::City, Filed) if r.news > 0 => (lines[4], (!hide && !w.telling()).then_some(5)),
         (Room::City, c) if c < Hook => tip(lines[5], 5),
         (Room::A, Filed) => tell(6),
         // 길을 막은 것을 지나는 법이라, 조작 안내를 꺼도 글은 남는다.

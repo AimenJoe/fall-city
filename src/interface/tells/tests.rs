@@ -9,6 +9,7 @@ use crate::{
     open_tests::STILL,
     route::{TO_CITY, TO_HALL},
     scene::Scene,
+    station::Chapter,
     words::KO,
 };
 use macroquad::math::{vec2, Vec2};
@@ -266,6 +267,7 @@ fn place(g: Goal) -> (Case, bool) {
         FLatch => Case::room(F, 440.),
         FLatchBell => tower(),
         FBellLatch => tower(),
+        DGuard => Case::room(D, 100.).with(|w| w.route.chapter = Chapter::Echo),
         DUpper => Case::room(D, 100.).with(up),
         DBack => Case::room(D, 600.).with(|w| (w.route.boss, w.enemies) = (true, vec![])),
         DBounce => Case::room(D, 100.),
@@ -303,6 +305,44 @@ fn every_goal_has_its_moment() {
         .collect();
     assert!(lost.is_empty(), "다른 안내에 늘 가려 안 나온다: {lost:?}");
 }
+/// 장갑을 돌려준 바로 다음 틱부터 위를 계속 누르고 있어도 나루의 말이 다 나온 뒤에 들어간다.
+#[test]
+fn a_held_thumb_hears_naru_out() {
+    use crate::station::FILED;
+    let mut w = World::story();
+    w.route.chapter = Chapter::Carry;
+    w.enter(City, 0.);
+    w.stand(w.line.map.start);
+    w.step(STILL, Default::default());
+    assert_eq!(w.route.chapter, Chapter::Filed);
+    let mut g = Guide::default();
+    let mut shown = [0; 3];
+    let up = Actions {
+        vertical: -1,
+        ..STILL
+    };
+    for tick in 0..FILED + 30 {
+        w.heed(&up, 1. / 60., false);
+        w.step(up, Default::default());
+        if w.route.room == A {
+            // 말이 끝나면 다시 누르지 않아도 곧 들어간다.
+            assert!(tick + 1 < FILED + 10, "{tick}");
+            break;
+        }
+        g.observe(&w);
+        assert!(!w.telling() || g.depth(1.) == 0.);
+        // 들어가는 그림이 시작되면 글은 비킨다.
+        let line = station_hint(&w, &g, &KO, 0, false).unwrap().0;
+        for (n, say) in shown.iter_mut().zip(&KO.station[2..5]) {
+            *n += i32::from(line == *say && g.passage(&w, 0.).is_none());
+        }
+    }
+    assert_eq!(w.route.room, A);
+    assert!(
+        shown[0] >= 40 && shown[1] >= 65 && shown[2] >= 60,
+        "{shown:?}"
+    );
+}
 /// 표에 적은 안내의 글은 하나도 빠짐없이 언젠가 화면에 나온다. 부르는 곳이 없는 글이 남지 않는다.
 #[test]
 fn every_word_of_the_hints_is_said() {
@@ -322,7 +362,24 @@ fn every_word_of_the_hints_is_said() {
             Goal::pick(s.w) == Some(g)
         });
     }
+    // 문지기가 길을 막는 동안에는 닫힌 윗길로 보내지 않고, 문지기가 선택이라고도 하지 않는다.
     use crate::station::Chapter as Ch;
+    for (x, y) in [
+        (100., 432.),
+        (100., 200.),
+        (540., 432.),
+        (600., 200.),
+        (700., 432.),
+    ] {
+        let mut c = Case::room(D, x).with(|w| w.route.chapter = Ch::Echo);
+        c.w.player.body.y = y;
+        let line = told(&c.w, &c.guide, &KO, 0).0;
+        assert!(
+            [KO.d_guard, KO.boss_fight].contains(&line),
+            "{x} {y} {line}"
+        );
+        said.insert(line);
+    }
     let mut w = World::story();
     for _ in 0..40 {
         w.step(STILL, Default::default());

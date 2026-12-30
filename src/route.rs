@@ -405,7 +405,9 @@ impl World {
         self.player.hp = 6;
         self.enter(self.route.checkpoint, REST);
         self.route.notice = 90;
+        // 갈고리를 얻기 전에 닿은 먼 종에서는 돌아올 길이 없다. 창구에서 다시 선다.
         let bell = self.route.bell.map(usize::from);
+        let bell = bell.filter(|_| self.route.chapter.permits(4));
         if let Some(b) = bell.and_then(|i| self.line.bells.get_mut(i)) {
             b.rung = true;
             self.route.at_bell = true;
@@ -582,9 +584,12 @@ impl World {
         // 오래 올려다본 때에만 들어간다. 위로 겨누려고 잠깐 민 스틱은 문을 열지 않는다.
         // 문 앞을 달려 지나거나 뛰는 동안에는 세던 것을 처음으로 돌린다. 잠그지는 않는다. 조금 기운 엄지나,
         // 달려와 떼지 않고 위로 돌린 엄지도 멈춰 서면 그때부터 센다.
+        let telling = self.telling();
+        let r = &mut self.route;
         r.rest_look(a.vertical);
         let p = &mut self.player;
-        let passing = !p.grounded || steer.abs() > 0.5 || p.vx.abs() > STROLL;
+        // 나루의 말이 끝날 때까지도 세지 않는다. 계속 누르고 있던 손은 말이 끝나면 그대로 들어간다.
+        let passing = telling || !p.grounded || steer.abs() > 0.5 || p.vx.abs() > STROLL;
         if passing && r.at_gate(&p.body, &self.line) {
             p.look_ticks = 0;
         }
