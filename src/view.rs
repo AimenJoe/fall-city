@@ -209,11 +209,18 @@ fn on_panel(f: &Frame, (left, size): (Vec2, Vec2), p: Vec2) -> Vec2 {
     let k = size.x / f.panel.width;
     (p - left) / k - vec2(0., (size.y / k - 540.) * 0.5)
 }
+fn home_camera(floor: f32, height: f32, hero: f32, top: f32) -> f32 {
+    (floor - height * 0.61).min(hero - height * 0.18).min(top)
+}
 /// 이어진 도시. 카메라가 지도 안에서 주인공을 따라간다.
 /// 보이는 자리를 돌려준다.
 fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     let (world, show) = (f.world, f.show);
     let (mut left, size) = show.view(&world.line, screen, f.alpha);
+    // 첫 거리에서는 발밑 빈 공간보다 지붕과 착지할 바닥을 보인다.
+    if !world.route.chapter.permits(4) {
+        left.y = home_camera(world.line.map.start.y, size.y, world.player.body.y, left.y);
+    }
     left.y += f.look * 52.;
     look_at((Vec2::ZERO, size));
     show.far(&world.line, &f.panel.sky, (left, size));
@@ -221,7 +228,12 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     show.land(&world.line, (left, size), f.alpha);
     let home = world.line.map.start;
     // 회랑보다 낮게 걸어 들어서자마자 표지가 보이게 한다.
-    door(vec2(TO_HALL, home.y), 178., Sign::Up, SKYBLUE);
+    if world.route.chapter >= crate::station::Chapter::Filed {
+        door(vec2(TO_HALL, home.y), 178., Sign::Up, SKYBLUE);
+    } else {
+        threshold::hall(home, SKYBLUE);
+    }
+    threshold::counter(f, home);
     threshold::lesson(f);
     people(f, (left, size));
     if f.flash > 0. {
@@ -234,7 +246,9 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
 fn lead(f: &Frame, seen: (Vec2, Vec2)) -> Option<Lead> {
     let on = f.panel.page == Page::Play && !f.panel.hide_tips;
     let goal = f.show.goal.filter(|_| {
-        on && !threshold::local(f) && f.panel.guide.passage(f.world, f.alpha).is_none()
+        on && f.world.route.chapter.permits(4)
+            && !threshold::local(f)
+            && f.panel.guide.passage(f.world, f.alpha).is_none()
     })?;
     let body = f.world.seen_body(f.alpha);
     Some(Lead {

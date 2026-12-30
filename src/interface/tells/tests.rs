@@ -322,6 +322,40 @@ fn every_word_of_the_hints_is_said() {
             Goal::pick(s.w) == Some(g)
         });
     }
+    use crate::station::Chapter as Ch;
+    let mut w = World::story();
+    for _ in 0..40 {
+        w.step(STILL, Default::default());
+    }
+    assert!(w.player.grounded);
+    let mut guide = Guide::default();
+    guide.learned = skill::BASIC;
+    for (i, (room, chapter, news)) in [
+        (City, Ch::Search, 0),
+        (City, Ch::Carry, 0),
+        (City, Ch::Filed, 270),
+        (City, Ch::Filed, 180),
+        (City, Ch::Filed, 90),
+        (City, Ch::Filed, 0),
+        (A, Ch::Filed, 0),
+        (B, Ch::Dodge, 180),
+        (C, Ch::Echo, 180),
+        (D, Ch::Hook, 180),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        w.route.chapter = chapter;
+        w.route.room = room;
+        w.route.news = news;
+        let (line, key) = station_hint(&w, &guide, &KO, 0, false).unwrap();
+        assert_eq!(line, KO.station[i]);
+        assert!(key.is_none_or(|k| chapter.permits(k)));
+        said.insert(line);
+        if i < 5 {
+            assert_eq!(station_hint(&w, &guide, &KO, 0, true).unwrap().0, line);
+        }
+    }
     let all = super::super::signs::tests::hints(&KO);
     let left: Vec<_> = all.iter().filter(|s| !said.contains(*s)).collect();
     assert!(left.is_empty(), "{left:?}");

@@ -30,7 +30,7 @@ with sync_playwright() as p,picture('desktop') as watch:
     def state(): return page.evaluate("window.fallCityState")
     def press(k): page.keyboard.press(k,delay=50)
     # A new run starts in the city. The rooms are tested from a run saved in the hall.
-    hall="v=1\nat=a\n"
+    hall="v=2\nchapter=5\nat=a\n"
     wait("fallCityState.menu===1");page.evaluate("t=>localStorage.setItem('fallcity.dev.save',t)",hall)
     page.reload();wait("fallCityState.menu===1");page.locator("#glcanvas").focus()
     press("Enter");wait("fallCityState.menu===0&&fallCityState.room===2&&fallCityState.tick>2")
@@ -103,7 +103,7 @@ with sync_playwright() as p,picture('desktop') as watch:
     def reopen(text):
         page.evaluate("t=>localStorage.setItem('fallcity.dev.save',t)",text)
         page.reload();wait("fallCityState.menu===1");page.locator("#glcanvas").focus()
-    run="ability=1\nat=d\ndeaths=2\ngate=1\nseen=abcdf\nv=1\nwon=bc\n"
+    run="ability=1\nat=d\ndeaths=2\ngate=1\nseen=abcdf\nchapter=5\nv=2\nwon=bc\n"
     reopen(run)
     press("Enter");wait("fallCityState.room===5&&fallCityState.flags===17&&fallCityState.deaths===2&&fallCityState.enemy_hp>0")
     press("1");wait("fallCityState.scenario===0")
@@ -115,7 +115,7 @@ with sync_playwright() as p,picture('desktop') as watch:
     # Resuming with left already held stays in the corridor until the key is released once.
     def ticks(n):
         tick=state()["tick"];wait(f"fallCityState.tick>{tick+n}")
-    reopen("ability=1\nat=a\ngate=1\nseen=abcdef\nshortcut=1\nv=1\nwon=bcd\n")
+    reopen("ability=1\nat=a\ngate=1\nseen=abcdef\nshortcut=1\nchapter=5\nv=2\nwon=bcd\n")
     page.keyboard.down("a");press("Enter");wait("fallCityState.menu===0&&fallCityState.x===0")
     ticks(40);assert state()["room"]==2,state()
     page.keyboard.up("a");ticks(3)
@@ -124,6 +124,18 @@ with sync_playwright() as p,picture('desktop') as watch:
     # Damaged text falls back to a new run instead of stopping the game.
     reopen("\u0000=\nat=zz\nv=?")
     press("Enter");wait("fallCityState.menu===0&&fallCityState.room===9&&fallCityState.flags===0")
+    wait("fallCityState.grounded")
+    press("k");press("i");press("l");ticks(6)
+    assert state()["x"]==206 and not state()["dash"] and not state()["uses"],state()
+    page.evaluate("padAxes[1]=-1;padButtons[3]=true;padButtons[1]=true")
+    ticks(30)
+    page.evaluate("padAxes[1]=0;padButtons[3]=false;padButtons[1]=false")
+    ticks(6)
+    assert state()["room"]==9 and state()["x"]==206 and page.evaluate("fallCityHook.hooks===0")
+    page.evaluate("padAxes[0]=1;padButtons[0]=true")
+    wait("!fallCityState.grounded&&fallCityState.vx>0")
+    page.evaluate("padAxes[0]=0;padButtons[0]=false")
+    print("station locks, keyboard and synthetic gamepad OK")
     # A browser that refuses storage still lets the run go on.
     page.add_init_script("Storage.prototype.setItem=Storage.prototype.getItem=Storage.prototype.removeItem=()=>{throw new DOMException('blocked','SecurityError')}")
     page.reload();wait("fallCityState.menu===1");page.locator("#glcanvas").focus()
@@ -249,7 +261,7 @@ with sync_playwright() as p,picture('desktop') as watch:
         return c["x"]+150,c["y"]+(r["y"]+r["h"]/2)*c["height"]
     # Touch-only settings come and go with the hand in use. The press that brings them
     # was aimed at the old rows, so it picks nothing. Hidden values are kept.
-    page.mouse.click(150,374);wait("fallCityState.menu===4")
+    page.mouse.click(*spot("설정"));wait("fallCityState.menu===4")
     tap(150,269);assert state()["menu"]==4 and state()["touch"]==1 and state()["swap"]==0,state()
     tap(150,269);wait("fallCityState.swap===1")
     # Confirming from the keyboard drops the touch-only row. It must not turn the sound off instead.

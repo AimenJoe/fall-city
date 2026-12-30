@@ -64,6 +64,8 @@ impl Trail {
 }
 #[derive(Default, Clone, Debug)]
 pub struct Route {
+    pub chapter: crate::station::Chapter,
+    pub news: u16,
     pub room: Room,
     pub ability: bool,
     pub shortcut: bool,
@@ -260,7 +262,9 @@ impl Route {
         // 도시에서는 문 위아래로도 다른 땅이 있다.
         let level = !self.room.open() || (b.bottom() - line.map.start.y).abs() < 60.;
         let near = |e: &Exit| matches!(e.side, Side::Gate(g) if (b.mid() - g).abs() < STEP);
-        level && self.room.spec().exits.iter().any(near)
+        self.chapter >= crate::station::Chapter::Filed
+            && level
+            && self.room.spec().exits.iter().any(near)
     }
     /// 문으로 들어온 뒤에는 위를 한 번 놓아야 되돌아간다.
     pub fn gate_armed(&self) -> bool {
@@ -314,6 +318,7 @@ impl World {
         self.visited |= 1 << room as u16;
         let r = &mut self.route;
         r.room = room;
+        r.news = 0;
         r.notice = 0;
         r.spent = false;
         r.held = 0.;
@@ -346,7 +351,14 @@ impl World {
         }
         if room.open() {
             self.player.face = 1.;
-            self.stand(self.line.map.start);
+            let mut start = self.line.map.start;
+            if self.route.chapter == crate::station::Chapter::Carry {
+                start.x = crate::station::GLOVE;
+            }
+            self.stand(start);
+            if self.route.chapter != crate::station::Chapter::Hook || self.route.boss {
+                self.station();
+            }
             for (i, b) in self.line.bells.iter_mut().enumerate() {
                 b.rung = self.route.rang & (1 << i) != 0;
             }
@@ -550,6 +562,9 @@ impl World {
             self.player.hp = 6;
             self.events.push(Event::Unlock);
         }
+        self.route.news = self.route.news.saturating_sub(1);
+        self.milestone();
+        let r = &mut self.route;
         let upper =
             self.player.grounded && self.player.body.bottom() == 290. && x < 290. && a.axis < 0.;
         if steer * r.held <= 0. {
@@ -586,7 +601,7 @@ impl World {
             let at = match e.side {
                 Side::Left => left,
                 Side::Right => right,
-                Side::Upper => upper,
+                Side::Upper => upper && (from != D || r.chapter == crate::station::Chapter::Hook),
                 Side::Gate(_) => up && gate,
             };
             at && r.meets(e.need)

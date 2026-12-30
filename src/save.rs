@@ -22,7 +22,7 @@ const ROOMS: [(char, Room); 7] = [
     ('g', City),
 ];
 /// 지금 형식. 뒤에 키를 더하는 것으로는 올리지 않고, 있던 키의 뜻이 바뀔 때만 올린다.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 
 /// 지도에서 한 화면만큼의 네모.
 const PAGE: u32 = 16;
@@ -93,6 +93,7 @@ impl Record {
 /// 탐험을 다시 세우는 데 필요한 것만. 체력·위치·적은 되살아날 때와 같은 규칙으로 다시 정해진다.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Progress {
+    chapter: crate::station::Chapter,
     pub checkpoint: Room,
     bell: Option<u8>,
     rang: u32,
@@ -110,6 +111,7 @@ impl Progress {
     fn of(w: &World) -> Self {
         let r = &w.route;
         Self {
+            chapter: r.chapter,
             checkpoint: r.checkpoint,
             bell: r.bell,
             rang: r.rang,
@@ -133,16 +135,14 @@ impl Progress {
             .iter()
             .find(|(c, _)| r.get("at") == c.to_string())
             .map(|(_, r)| *r);
-        match r.get("v").parse::<u32>() {
-            Ok(FORMAT) => {}
-            // 형식 번호 줄만 깨졌으면 나머지를 살린다. 더 새로운 형식은 뜻을 모르니 읽지 않는다.
-            Err(_) if at.is_some() => {}
-            _ => return None,
+        if r.get("v").parse::<u32>().ok() != Some(FORMAT) {
+            return None;
         }
         // 없어진 방이면 처음 방에서 다시 선다. 얻은 것은 그대로다.
         let checkpoint = at.unwrap_or(A);
         let bell: Option<u8> = r.get("bell").parse().ok();
         Some(Self {
+            chapter: crate::station::Chapter::read(r.get("chapter"))?,
             checkpoint,
             bell,
             // 이 키가 없던 저장에서는 마지막 종 하나만 안다.
@@ -163,6 +163,7 @@ impl Progress {
     fn write(&self, r: &mut Record) {
         let at = ROOMS.iter().find(|(_, room)| *room == self.checkpoint);
         r.set("v", FORMAT);
+        r.set("chapter", self.chapter as u8);
         r.set("at", at.map_or('a', |(c, _)| *c));
         r.set("ability", self.ability as u8);
         r.set("shortcut", self.shortcut as u8);
@@ -187,6 +188,7 @@ impl Progress {
         w.visited = self.visited;
         w.fight.seen = self.moves;
         let r = &mut w.route;
+        r.chapter = self.chapter;
         r.ability = self.ability;
         r.shortcut = self.shortcut;
         r.reward = self.reward;
@@ -303,6 +305,9 @@ impl<T: Disk> Saves<T> {
     }
     /// 달라진 것이 있을 때만 쓴다. 저장에 실패하기 시작한 순간에만 거짓을 돌려준다.
     pub fn keep(&mut self, w: &World) -> bool {
+        if w.route.chapter == crate::station::Chapter::Search {
+            return true;
+        }
         let mut now = Progress::of(w);
         // 날아다니는 동안 지도만 넓어진 것은 한 화면만큼 모였을 때 쓴다. 다른 것이 달라지면 함께 쓴다.
         if let Some(old) = self
@@ -332,7 +337,7 @@ impl<T: Disk> Saves<T> {
             return true;
         }
         s.write(&self.chosen, &mut self.settings);
-        self.settings.set("v", FORMAT);
+        self.settings.set("v", 1);
         self.chosen = s;
         self.dirty[1] = true;
         self.flush()
@@ -575,9 +580,9 @@ mod tests {
     #[test]
     fn a_save_from_before_the_belfry_finds_the_gate_open() {
         for (text, axis) in [
-            ("v=1\nat=d\nability=1\nseen=abcd\nwon=bcd\n", -1.),
+            ("v=2\nchapter=5\nat=d\nability=1\nseen=abcd\nwon=bcd\n", -1.),
             (
-                "v=1\nat=a\nability=1\nshortcut=1\nseen=abcde\nwon=bcd\n",
+                "v=2\nchapter=5\nat=a\nability=1\nshortcut=1\nseen=abcde\nwon=bcd\n",
                 -1.,
             ),
         ] {
@@ -590,7 +595,7 @@ mod tests {
             walk(&mut w, &mut s, axis, |w| w.route.room == C);
             assert!(w.route.gate);
         }
-        let mut w = Shared::with("v=1\nat=c\nability=1\nseen=abc\n")
+        let mut w = Shared::with("v=2\nchapter=5\nat=c\nability=1\nseen=abc\n")
             .open()
             .resume()
             .unwrap();
@@ -602,6 +607,7 @@ mod tests {
     fn every_field_round_trips() {
         for (_, checkpoint) in ROOMS {
             let p = Progress {
+                chapter: Default::default(),
                 checkpoint,
                 bell: Some(3),
                 rang: 0b1000_0000_0000_1011,
@@ -658,10 +664,10 @@ mod tests {
     #[test]
     fn old_runs_open_where_they_were_and_lessons_are_kept_apart() {
         for (text, room) in [("a", A), ("b", B), ("d", D), ("g", City)] {
-            let text = format!("v=1\nat={text}\n");
+            let text = format!("v=2\nchapter=5\nat={text}\n");
             assert_eq!(Shared::with(&text).open().resume_room(), Some(room));
         }
-        let disk = Shared::with("v=1\nat=b\n");
+        let disk = Shared::with("v=2\nchapter=5\nat=b\n");
         let mut s = disk.open();
         let mut chosen = s.settings();
         assert_eq!(chosen.learned, 0);
@@ -672,7 +678,10 @@ mod tests {
     /// 울린 종을 적지 않던 저장도 마지막 종은 안다.
     #[test]
     fn an_old_save_remembers_its_last_bell() {
-        let w = Shared::with("v=1\nat=g\nbell=5\n").open().resume().unwrap();
+        let w = Shared::with("v=2\nchapter=5\nat=g\nbell=5\n")
+            .open()
+            .resume()
+            .unwrap();
         assert_eq!((w.route.bell, w.route.rang), (Some(5), 1 << 5));
         assert!(w.line.bells[5].rung);
     }
@@ -683,17 +692,17 @@ mod tests {
             let w = Shared::with(text).open().resume().unwrap();
             (w.route.room, w.route.rang, w.route.trail)
         };
-        let old = trail("v=1\nat=g\nbell=5\nbells=33\n");
+        let old = trail("v=2\nchapter=5\nat=g\nbell=5\nbells=33\n");
         assert_eq!(old, (City, 33, Trail::default()));
         let mut torn = Trail::default();
         (torn.0[0], torn.0[2]) = (0xf0, Trail::ALL);
-        let text = "v=1\nat=g\nbell=5\nbells=33\nbeen=f0,??,ffffffffffffffff\n";
+        let text = "v=2\nchapter=5\nat=g\nbell=5\nbells=33\nbeen=f0,??,ffffffffffffffff\n";
         assert_eq!(trail(text), (City, 33, torn));
     }
     /// 날아다니며 지도만 넓어지는 동안에는 드문드문 쓰고, 종이 울리면 그때까지의 지도를 함께 쓴다.
     #[test]
     fn the_map_is_written_a_screen_at_a_time() {
-        let disk = Shared::with("v=1\nat=g\nbell=5\nbells=32\n");
+        let disk = Shared::with("v=2\nchapter=5\nat=g\nbell=5\nbells=32\n");
         let mut s = disk.open();
         let mut w = s.resume().unwrap();
         let mut left = 0;
@@ -715,7 +724,7 @@ mod tests {
     }
     #[test]
     fn restart_forgets_the_old_run_at_once() {
-        let disk = Shared::with("v=1\nat=d\nability=1\nseen=abcd\nfuture=1\n");
+        let disk = Shared::with("v=2\nchapter=5\nat=d\nability=1\nseen=abcd\nfuture=1\n");
         let mut s = disk.open();
         assert_eq!(s.resume_room(), Some(D));
         assert!(s.restart());
@@ -729,7 +738,8 @@ mod tests {
     }
     #[test]
     fn finishing_keeps_the_run_open() {
-        let disk = Shared::with("v=1\nat=e\nability=1\nshortcut=1\nseen=abcde\nwon=bcd\n");
+        let disk =
+            Shared::with("v=2\nchapter=5\nat=e\nability=1\nshortcut=1\nseen=abcde\nwon=bcd\n");
         let mut s = disk.open();
         let mut w = s.resume().unwrap();
         walk(&mut w, &mut s, 1., |w| w.cleared);
@@ -743,16 +753,18 @@ mod tests {
             "",
             "\0\u{fffd}",
             "====\n=1\n",
-            "v=1",
+            "v=1\nat=d\nability=1\nwon=bc",
+            "v=2\nat=g\nchapter=99",
             "v=9\nat=d\nability=1",
             "v=\nseen=abc",
             "at",
             "at=dd\n",
         ] {
             let s = Shared::with(text).open();
-            assert_eq!(s.resume().is_some(), text == "v=1", "{text:?}");
+            assert!(s.resume().is_none(), "{text:?}");
         }
-        let s = Shared::with("v=\u{fffd}\nat=c\nability=yes\ndeaths=-3\nwon=zz\nseen=\n").open();
+        let s =
+            Shared::with("v=2\nchapter=5\nat=c\nability=yes\ndeaths=-3\nwon=zz\nseen=\n").open();
         let w = s.resume().unwrap();
         assert_eq!((w.route.room, w.route.deaths, w.route.wins), (C, 0, 0));
         assert!(!w.route.ability);
@@ -761,7 +773,7 @@ mod tests {
     }
     #[test]
     fn a_newer_save_keeps_what_this_build_does_not_know() {
-        let disk = Shared::with("v=1\nat=q\nability=1\nseen=abcq\nwon=bq\nrelic=moon\n");
+        let disk = Shared::with("v=2\nchapter=5\nat=q\nability=1\nseen=abcq\nwon=bq\nrelic=moon\n");
         let mut s = disk.open();
         let mut w = s.resume().unwrap();
         assert_eq!(w.route.room, A);
@@ -820,8 +832,8 @@ mod tests {
         assert_eq!(native::read(&p), "");
         native::write(&p, "").unwrap();
         native::write(&p, "v=1\n").unwrap();
-        native::write(&p, "v=1\nat=b\n").unwrap();
-        assert_eq!(native::read(&p), "v=1\nat=b\n");
+        native::write(&p, "v=2\nchapter=5\nat=b\n").unwrap();
+        assert_eq!(native::read(&p), "v=2\nchapter=5\nat=b\n");
         assert!(!p.with_extension("part").exists());
         std::fs::write(&p, b"at=c\n\xff\xfe\n").unwrap();
         assert!(native::read(&p).starts_with("at=c\n"));

@@ -221,6 +221,7 @@ words! {
     shade: Hands,
     high: Hands,
     echo_now: Hands,
+    station: [Say; 10],
     learn_move: Hands,
     learn_jump: Hands,
     learn_brick: Hands,
