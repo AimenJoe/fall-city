@@ -690,50 +690,6 @@ impl Panel {
         }
     }
     /// 월드가 움직인 뒤 한 번 읽어 둔다. 메뉴와 안내의 글은 이때의 모습을 말한다.
-    fn station_hint(&self, w: &World) -> Option<(Say, Option<usize>)> {
-        use crate::{guide::Step, station::Chapter::*};
-        let (t, h, r) = (self.words(), self.hand(), &w.route);
-        let lines = t.station;
-        let tell = |i| (lines[i], None);
-        let quiet = ("", None);
-        let tip = |s, key| {
-            if self.hide_tips {
-                quiet
-            } else {
-                (s, Some(key))
-            }
-        };
-        Some(match (r.room, r.chapter) {
-            (Room::City, Search) => match self.guide.step(w) {
-                Step::Move if self.hide_tips => tell(0),
-                Step::Move => tip(t.learn_move[h], 5),
-                Step::Jump => tip(t.learn_jump[h], 1),
-                Step::Attack => tip(t.learn_brick[h], 0),
-                _ if w.player.grounded => tell(0),
-                _ => quiet,
-            },
-            (Room::City, Carry) => tell(1),
-            (Room::City, Filed) if r.news > 198 => tell(2),
-            (Room::City, Filed) if r.news > 105 => tell(3),
-            (Room::City, Filed) if r.news > 0 => tell(4),
-            (Room::City, c) if c < Hook => tip(lines[5], 5),
-            (Room::A, Filed) => tell(6),
-            (Room::B, Dodge) if r.news > 125 => tell(7),
-            (Room::B, Dodge) if r.news > 0 => tip(t.learn_dodge[h], 2),
-            (Room::C, Echo) if r.news > 125 => tell(8),
-            (Room::C, Echo) if r.news > 0 => tip(t.learn_echo[h], 3),
-            (Room::D, Hook) if r.news > 125 => tell(9),
-            (Room::D, Hook) if r.news > 0 => tip(t.learn_aim[h], 4),
-            (_, c) if c < Echo => {
-                if self.hide_tips {
-                    quiet
-                } else {
-                    (tells::goal(w, t), None)
-                }
-            }
-            _ => return None,
-        })
-    }
     pub fn heed(&mut self, w: &World, dt: f32) {
         self.clock += dt;
         if self.page == Map && w.route.room.open() {
@@ -747,7 +703,9 @@ impl Panel {
             self.reader.clear();
             return;
         }
-        if let Some(hint) = self.station_hint(w) {
+        if let Some(hint) =
+            tells::station_hint(w, &self.guide, self.words(), self.hand(), self.hide_tips)
+        {
             if self.reader.hint != hint {
                 self.reader.clear();
                 self.reader.hint = hint;

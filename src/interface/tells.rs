@@ -343,3 +343,55 @@ pub(super) fn goal(w: &World, t: &Words) -> Say {
         _ => Goal::pick(w).map_or("", |g| g.say(w, t, 0)),
     }
 }
+
+/// 첫 접수와 습득 장소에서만 쓰는 안내. 조작을 가려도 의뢰는 남는다.
+pub(super) fn station_hint(
+    w: &World,
+    guide: &Guide,
+    t: &Words,
+    h: usize,
+    hide: bool,
+) -> Option<(Say, Option<usize>)> {
+    use crate::station::Chapter::*;
+    let r = &w.route;
+    let lines = t.station;
+    let tell = |i| (lines[i], None);
+    let quiet = ("", None);
+    let tip = |s, key| {
+        if hide {
+            quiet
+        } else {
+            (s, Some(key))
+        }
+    };
+    Some(match (r.room, r.chapter) {
+        (Room::City, Search) => match guide.step(w) {
+            Step::Move if hide => tell(0),
+            Step::Move => tip(t.learn_move[h], 5),
+            Step::Jump => tip(t.learn_jump[h], 1),
+            Step::Attack => tip(t.learn_brick[h], 0),
+            _ if w.player.grounded => tell(0),
+            _ => quiet,
+        },
+        (Room::City, Carry) => tell(1),
+        (Room::City, Filed) if r.news > 198 => tell(2),
+        (Room::City, Filed) if r.news > 105 => tell(3),
+        (Room::City, Filed) if r.news > 0 => tell(4),
+        (Room::City, c) if c < Hook => tip(lines[5], 5),
+        (Room::A, Filed) => tell(6),
+        (Room::B, Dodge) if r.news > 125 => tell(7),
+        (Room::B, Dodge) if r.news > 0 => tip(t.learn_dodge[h], 2),
+        (Room::C, Echo) if r.news > 125 => tell(8),
+        (Room::C, Echo) if r.news > 0 => tip(t.learn_echo[h], 3),
+        (Room::D, Hook) if r.news > 125 => tell(9),
+        (Room::D, Hook) if r.news > 0 => tip(t.learn_aim[h], 4),
+        (_, c) if c < Echo => {
+            if hide {
+                quiet
+            } else {
+                (goal(w, t), None)
+            }
+        }
+        _ => return None,
+    })
+}
