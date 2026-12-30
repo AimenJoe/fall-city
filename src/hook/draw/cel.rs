@@ -1024,11 +1024,16 @@ pub(super) fn trick_cell(s: &Stage) -> Option<usize> {
 fn strikes(s: &Stage) -> bool {
     s.hero.feat.is_some() && !spent(s)
 }
-/// 꿰뚫고 나왔는가. 규칙은 이때 적을 돌아보게 한다. 땅에서는 앞서 가던 쪽으로 미끄러지며
-/// 일어서고, 공중에서는 도는 두 칸을 지난다.
+/// 줄을 탄 공격이 끝나 몸이 풀렸는가. 규칙은 몸짓이 다 보이기 전에 다시 움직이게 하므로, 풀린
+/// 몸은 후려친 자세 그대로 달리거나 피하지 않고 곧바로 제 몸짓으로 돌아간다. 꿰뚫은 몸은
+/// 나오는 틱부터 적을 돌아본다. 땅에서는 앞서 가던 쪽으로 미끄러지며 일어서고, 공중에서는
+/// 도는 두 칸을 지난다.
 pub(super) fn spent(s: &Stage) -> bool {
     let h = &s.hero;
-    h.feat.is_some_and(|f| f.trick == Trick::Pierce) && !h.through
+    h.feat.is_some_and(|f| match f.trick {
+        Trick::Pierce => !h.through,
+        Trick::Swat | Trick::Bounce => h.swing.is_none(),
+    })
 }
 /// 꿰뚫는 몸은 가는 쪽으로 눕는다. 나머지는 바로 선다.
 pub(super) fn trick_turn(s: &Stage) -> f32 {
@@ -1575,7 +1580,7 @@ pub(super) fn wielded(s: &Stage, pose: &Pose) -> (f32, Option<usize>) {
 fn front(cell: usize) -> bool {
     matches!(
         cell,
-        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191 | 218 | 220 | 226 | 229 | 232 | 240..=246 | 248..=254 | 257 | 258 | 288
+        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191 | 218 | 220 | 226 | 229 | 232 | 240..=246 | 248..=254 | 257 | 258 | 288 | 290
     )
 }
 
@@ -1596,16 +1601,17 @@ pub(super) const TAKES: [usize; 7] = [261, 262, 263, 264, 265, 266, 267];
 /// 줄을 쥐고 달리다 선 몸이 검을 앞으로 가져오며 딛는 두 걸음. 앞에 디딘 발에 따라 갈린다.
 pub(super) const HALTS: [&[usize]; 2] = [&[104, 105, 106, 107], &[113, 112, 111]];
 /// 머리 위의 검이 뒤로 넘어가기 전에 지나는 칸. 웅크려 앞에 든다.
-pub(super) const LOWERS: &[usize] = &[239, 31];
+pub(super) const LOWERS: &[usize] = &[239, 290, 31];
 /// 뒤에 있던 검이 앞으로 올 때, 웅크린 몸이 지나는 칸.
 pub(super) const STOOPS: &[usize] = &[174, 172, 173, 185];
 /// 어깨 너머의 검이 등 뒤로 내려올 때 공중에서 지나는 칸.
 pub(super) const SLINGS: &[usize] = &[217, 216, 234, 24, 25];
-/// 머리 위의 검을 든 채 내려앉는 두 틱. 뒤로 넘어가 있던 검은 한 틱 먼저 머리 위를 지난다.
+/// 머리 위의 검을 든 채 내려앉는 두세 틱. 뒤로 넘어가 있던 검은 한 틱 먼저 머리 위를 지난다.
 pub(super) fn topples(landing: u8, was: Option<usize>, turn: f32) -> Option<usize> {
     match (landing, was) {
         (8, _) if turn < -1.4 => Some(286),
         (8, _) | (7, Some(286)) => Some(239),
+        (6 | 7, Some(239)) => Some(290),
         _ => None,
     }
 }
@@ -1634,7 +1640,7 @@ fn kind(cell: usize) -> u8 {
         0..=7 | 117..=140 | 229..=231 => 0,
         8..=23 => 1,
         24..=29 | 187..=191 | 197..=198 | 218..=219 | 232..=233 | 238 => 2,
-        30 | 31 | 239 | 286 => 3,
+        30 | 31 | 239 | 286 | 290 => 3,
         32..=37 | 214..=217 => 4,
         38..=53 => 5,
         54..=61 => 6,
@@ -1655,7 +1661,7 @@ fn kind(cell: usize) -> u8 {
         240..=243 => 25,
         244..=246 => 26,
         247 => 1,
-        248..=255 | 260 => 8,
+        248..=255 | 260 | 291 => 8,
         256..=259 => 7,
         _ => 17,
     }
@@ -1837,7 +1843,7 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 290),
+            (Sheet::Moves, 292),
             (Sheet::Arc, 102),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),
