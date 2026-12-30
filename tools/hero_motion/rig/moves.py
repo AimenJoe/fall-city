@@ -114,7 +114,9 @@ SHOVED = [(150, 0.6, 142), (24, 0.58, 14)]
 TOPPLE = [(31, (0.2, -0.2, 0.34), -74)]
 # The same bare stance with the hook out, the sword left behind by a run that has just stopped.
 TRAILED = [(100, (-0.2, -0.2, -0.34), 138)]
-COUNT = STAND + 1 + CUTS + len(STRUCK) + len(SHOVED) + len(TOPPLE) + len(TRAILED)
+# A dash through the air that started with the sword in front: it swings down past the belly.
+SWOOPS = [(201, (0.24, -0.22, -0.3), 46), (202, (0.02, -0.22, -0.36), 98)]
+COUNT = STAND + 1 + CUTS + len(STRUCK) + len(SHOVED) + len(TOPPLE) + len(TRAILED) + len(SWOOPS)
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16
 
@@ -172,7 +174,7 @@ def move(i):
         if i < len(STRUCK):
             return carried(*STRUCK[i])
         i -= len(STRUCK)
-        return shoved(i) if i < len(SHOVED) else carried(*(TOPPLE + TRAILED)[i - len(SHOVED)])
+        return shoved(i) if i < len(SHOVED) else carried(*(TOPPLE + TRAILED + SWOOPS)[i - len(SHOVED)])
     if i > STAND:
         return planted(i - STAND - 1)
     if CATCH + len(KNOCK) <= i < STAND:

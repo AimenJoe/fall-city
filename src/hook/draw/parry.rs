@@ -82,7 +82,8 @@ impl Parry {
             (None, 1) if self.air => Some(MIDAIR),
             (None, 1) => Some(CATCH),
             (None, 2..=3) if self.air => Some(MIDAIR + 1),
-            (None, 4..=5) if self.air && !h.ground => Some(MIDAIR + 2),
+            (None, 4) if self.air && !h.ground => Some(MIDAIR),
+            (None, 5) if self.air && !h.ground => Some(MIDAIR + 2),
             _ if self.air || !h.ground => None,
             (None, 2) => Some(CATCH + 1),
             (None, 3) => Some(CATCH + 2),
@@ -90,7 +91,8 @@ impl Parry {
             _ if runs => None,
             (None, 4..=6) => Some(CATCH + 2),
             (None, 7) => Some(CATCH + 1),
-            (None, 8..=9) => Some(CATCH + 3),
+            (None, 8) => Some(CATCH),
+            (None, 9) => Some(CATCH + 3),
             _ => None,
         };
         if self.cell.is_none() {
