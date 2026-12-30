@@ -5,7 +5,7 @@ use crate::hook::{
     cel_map,
     map::{Cell, Map, Tile, TILE},
 };
-use crate::tow::Trick;
+use crate::tow::{Feat, Trick};
 use macroquad::prelude::*;
 use std::f32::consts::TAU;
 
@@ -498,7 +498,7 @@ impl Footing {
             Rope::Fly { .. } | Rope::Stuck { .. } => !hung,
             Rope::Yank { .. } => false,
         };
-        let plain = h.flurry == 0 && h.hurt <= 40 && h.feat.is_none();
+        let plain = h.flurry == 0 && h.hurt <= 40 && feat(s).is_none();
         self.off > 1 && !busy && rope && plain
     }
     /// 피하는 몸은 돌던 것을 곧바로 그만둔다.
@@ -881,6 +881,17 @@ impl Soar {
     }
 }
 
+/// 내려앉지 않고 달리다가 앞의 검을 든 채 멈추는 첫 틱.
+pub(super) const GENTLE: u8 = 30;
+/// 앞의 검을 든 채 웅크리는 틱으로 옮겨 가는가. 내려앉은 몸이 아니면 깊이 웅크리는 세 틱은
+/// 지나가고, 쳐내는 동안 앞으로 온(`levels`) 검은 뒤에 끄는 칸으로 돌아가지 않는다.
+pub(super) fn halts_ahead(age: u8, levels: bool) -> Option<u8> {
+    match age {
+        GENTLE => Some(34),
+        1..=11 if levels => Some(34),
+        _ => None,
+    }
+}
 /// 달리다 멈추는 네 장. 앞의 둘은 미끄러지는 동안, 뒤의 둘은 일어서는 동안이다.
 pub(super) fn halt(age: u8) -> Option<usize> {
     match age {
@@ -894,6 +905,8 @@ pub(super) fn halt(age: u8) -> Option<usize> {
         21..=22 => Some(64),
         23..=25 => Some(68),
         26..=28 => Some(69),
+        // 달리다 앞의 검을 든 채 멈추거나 돌아서면 선 키에서 조금만 숙인다.
+        GENTLE => Some(186),
         // 검을 앞에 둔 채 내려앉아 멈출 때는 그대로 웅크렸다 일어선다.
         31..=33 => Some(30),
         34..=37 => Some(31),
@@ -1016,7 +1029,7 @@ pub(super) fn trick_cell(s: &Stage) -> Option<usize> {
     if spent(s) {
         return None;
     }
-    let Some(f) = s.hero.feat else {
+    let Some(f) = feat(s) else {
         return match s.rope {
             Rope::Yank { age, .. } if s.meet => Some(usize::from(age > 3)),
             _ => None,
@@ -1031,7 +1044,12 @@ pub(super) fn trick_cell(s: &Stage) -> Option<usize> {
 }
 /// 후려치거나 튕겨 나는 몸짓이 남아 있는가. 두 손이 바쁜 동안 새로 던진 줄은 허리에 걸린다.
 fn strikes(s: &Stage) -> bool {
-    s.hero.feat.is_some() && !spent(s)
+    feat(s).is_some() && !spent(s)
+}
+/// 지금 그릴 줄을 탄 공격. 새로 베기 시작한 틱에는 앞 공격의 기록이 한 틱 더 남아 있는데, 그
+/// 기록은 새 베기의 것이 아니다.
+pub(super) fn feat(s: &Stage) -> Option<Feat> {
+    s.hero.feat.filter(|_| s.hero.swing != Some(0))
 }
 /// 줄을 탄 공격이 끝나 몸이 풀렸는가. 규칙은 몸짓이 다 보이기 전에 다시 움직이게 하므로, 풀린
 /// 몸은 후려친 자세 그대로 달리거나 피하지 않고 곧바로 제 몸짓으로 돌아간다. 꿰뚫은 몸은
@@ -1039,14 +1057,14 @@ fn strikes(s: &Stage) -> bool {
 /// 도는 두 칸을 지난다.
 pub(super) fn spent(s: &Stage) -> bool {
     let h = &s.hero;
-    h.feat.is_some_and(|f| match f.trick {
+    feat(s).is_some_and(|f| match f.trick {
         Trick::Pierce => !h.through,
         Trick::Swat | Trick::Bounce => h.swing.is_none(),
     })
 }
 /// 꿰뚫는 몸은 가는 쪽으로 눕는다. 나머지는 바로 선다.
 pub(super) fn trick_turn(s: &Stage) -> f32 {
-    match s.hero.feat {
+    match feat(s) {
         Some(f) if f.trick == Trick::Pierce && f.age < 9 => {
             let up = f.dir.y.atan2(f.dir.x.abs()).clamp(-1.2, 1.2);
             let up = if s.hero.ground { up.min(0.) } else { up };
@@ -1342,7 +1360,8 @@ impl Imprint {
     /// 망치의 뒤끝과 머리의 가운데. 머리가 바닥에 닿으면 자루가 손을 지나 뒤로 미끄러진다.
     fn hammer(self, hand: Vec2, tip: Vec2) -> [Vec2; 2] {
         let d = (tip - hand).normalize_or_zero();
-        let (back, end) = (hand, tip - (tip - hand) * 0.14);
+        // 검보다 짧게 쥐어, 머리가 맞는 거리의 끝에 온다.
+        let (back, end) = (hand, tip - (tip - hand) * 0.26);
         let low = end.y + HEAD.x * d.x.abs() + HEAD.y * d.y.abs();
         let deep = self.floor.map_or(0., |floor| (low - floor).max(0.));
         // 거의 누운 자루는 미끄러져도 올라오지 않으니 통째로 바닥 위에 얹는다.
@@ -1399,10 +1418,15 @@ impl Imprint {
         };
         let start = hand + axis * 0.15 + raised;
         // 머리가 자루를 타고 밀려 올라간 만큼 자루 끝이 머리 앞으로 나와, 그림 속 칼끝을 덮는다.
-        let past = if spear || raised != Vec2::ZERO || self.cropped().is_some() {
-            end
-        } else {
-            point
+        // 바닥에서 잘린 그림이면 바닥까지만 나온다.
+        let past = match self.cropped() {
+            _ if spear || raised.length() > 1. => end,
+            Some(line) if d.y > 0.1 => {
+                let reach = ((line - 5. - hand.y) / d.y).min(axis.length());
+                hand + d * reach.max((end - hand).dot(d))
+            }
+            Some(_) => end,
+            None => point,
         };
         line(start, past, 8., ink);
         line(start, past, 4., if spear { steel } else { gold });
@@ -1488,7 +1512,11 @@ impl Frame {
             _ if !roped => pass.or(pose.own).unwrap_or_else(|| painted_cell(index, 0)),
             _ if pose.held.is_some() && now.is_none() => pose.held.unwrap_or_default(),
             // 줄을 쥔 손이 같은 자리에 있는 칸만 지난다.
-            Hold::Tow if pass.is_some_and(|c| matches!(c, 101..=116) || TAKES.contains(&c)) => {
+            Hold::Tow
+                if pass.is_some_and(|c| {
+                    matches!(c, 101..=116) || TAKES.contains(&c) || LETS_DOWN.contains(&c)
+                }) =>
+            {
                 pass.unwrap_or_default()
             }
             Hold::Tow if pose.own == Some(TRAILED) => TRAILED,
@@ -1607,6 +1635,8 @@ pub(super) fn between(cell: usize) -> &'static [usize] {
 pub(super) const PULLS: &[usize] = &[103, 104, 105, 106, 112, 113, 114, 115];
 /// 달리다 고리를 드는 몸. 다리는 줄을 쥐고 달리는 106~112칸이고, 등 뒤의 검은 허리를 지난다.
 pub(super) const TAKES: [usize; 7] = [261, 262, 263, 264, 265, 266, 267];
+/// 위로 벤 채 고리를 던진 몸이 무기를 내리는 칸. 줄은 그동안 허리에서 나간다.
+pub(super) const LETS_DOWN: &[usize] = &[242, 241, 240, 243];
 /// 줄을 쥐고 달리다 선 몸이 검을 앞으로 가져오며 딛는 두 걸음. 앞에 디딘 발에 따라 갈린다.
 pub(super) const HALTS: [&[usize]; 2] = [&[104, 105, 106, 107], &[113, 112, 111]];
 /// 머리 위의 검이 뒤로 넘어가기 전에 지나는 칸. 웅크려 앞에 든다.
@@ -2129,6 +2159,10 @@ mod tests {
         let mut feet = Footing::default();
         (0..4).for_each(|_| feet.step(&s));
         assert_eq!(hand(&s, &feet, 0.), CORE * vec2(-1., 1.));
+        // 새로 베기 시작한 틱에는 앞 공격의 자세가 남지 않는다.
+        s.hero.swing = Some(0);
+        assert!(trick_cell(&s).is_none() && !strikes(&s));
+        s.hero.swing = Some(9);
         // 다시 움직일 수 있는 몸은 후려친 자세로 미끄러지지 않는다.
         assert!(trick_cell(&s).is_some());
         s.hero.swing = None;
@@ -2853,6 +2887,14 @@ mod tests {
         let cells: Vec<_> = (31..=40).map(|n| halt(n).unwrap()).collect();
         assert!(cells.iter().all(|c| front(*c)));
         assert_eq!((cells[0], cells[9], halt(41)), (30, 186, None));
+        // 내려앉지 않은 몸은 한 틱만 푹 숙였다 일어나지 않는다.
+        assert!(halt(GENTLE).is_some_and(|c| c == 186 && front(c)));
+        assert_eq!(halts_ahead(GENTLE, false), Some(34));
+        // 막는 동안 검이 앞으로 왔으면, 뒤에서 흐르던 멈춤이 검을 등 뒤로 되돌리지 않는다.
+        assert_eq!(
+            (halts_ahead(4, true), halts_ahead(4, false)),
+            (Some(34), None)
+        );
     }
     #[test]
     fn a_body_close_to_the_floor_does_not_lie_down() {
