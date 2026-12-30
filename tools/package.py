@@ -35,7 +35,7 @@ with ZipFile(out/(prefix+'.zip'),'w',ZIP_DEFLATED,strict_timestamps=False) as z:
  z.writestr(play+'manifest.webmanifest',manifest)
  z.writestr('_headers',headers)
  if flavor=='production':
-  for f in ['index.html','en/index.html','style.css','crossing.png']:
+  for f in ['index.html','en/index.html','style.css','crossing.webp']:
    z.write(Path('site')/f,f)
   z.write('assets/descent.png','descent.png')
   z.write('assets/type/serif.ttf','serif.ttf')
