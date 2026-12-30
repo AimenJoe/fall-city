@@ -333,9 +333,9 @@ fn every_word_of_the_hints_is_said() {
     for (i, (room, chapter, news)) in [
         (City, Ch::Search, 0),
         (City, Ch::Carry, 0),
-        (City, Ch::Filed, 270),
-        (City, Ch::Filed, 180),
-        (City, Ch::Filed, 90),
+        (City, Ch::Filed, crate::station::FILED),
+        (City, Ch::Filed, 140),
+        (City, Ch::Filed, 70),
         (City, Ch::Filed, 0),
         (A, Ch::Filed, 0),
         (B, Ch::Dodge, 180),
@@ -348,12 +348,24 @@ fn every_word_of_the_hints_is_said() {
         w.route.chapter = chapter;
         w.route.room = room;
         w.route.news = news;
+        w.route.slipped = true;
         let (line, key) = station_hint(&w, &guide, &KO, 0, false).unwrap();
         assert_eq!(line, KO.station[i]);
         assert!(key.is_none_or(|k| chapter.permits(k)));
         said.insert(line);
         if i < 5 {
             assert_eq!(station_hint(&w, &guide, &KO, 0, true).unwrap().0, line);
+        }
+    }
+    // 시장의 증기 앞. 조작 안내를 꺼도 지나는 법은 남는다.
+    w.route.chapter = Ch::Dodge;
+    w.route.room = B;
+    w.route.slipped = false;
+    for (h, say) in KO.learn_slip.into_iter().enumerate() {
+        for (hide, key) in [(false, Some(2)), (true, None)] {
+            let now = station_hint(&w, &guide, &KO, h, hide).unwrap();
+            assert_eq!(now, (say, key));
+            said.insert(now.0);
         }
     }
     let all = super::super::signs::tests::hints(&KO);

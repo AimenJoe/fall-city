@@ -266,6 +266,7 @@ impl World {
         if stood {
             self.player.stay_on(was);
         }
+        self.steam(was);
         // Enemy state and motion are updated before hit resolution so telegraphs and danger share the same phase.
         self.enemies_step();
         if self.route.chapter.permits(3) {
@@ -280,6 +281,7 @@ impl World {
         self.line
             .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
         self.line.rest(stood);
+        self.touch_down();
         self.crumble(t);
         self.spare();
         if self.route.active() {

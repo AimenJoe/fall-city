@@ -227,6 +227,8 @@ words! {
     learn_brick: Hands,
     learn_cut: Hands,
     learn_dodge: Hands,
+    /// 시장의 증기 앞에서 나루가 하는 말.
+    learn_slip: Hands,
     learn_echo: Hands,
     learn_hook: Hands,
     learn_aim: Hands,

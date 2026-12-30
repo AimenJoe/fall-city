@@ -66,6 +66,8 @@ impl Trail {
 pub struct Route {
     pub chapter: crate::station::Chapter,
     pub news: u16,
+    /// 시장의 증기를 회피로 지났다. 그 뒤로는 새지 않는다.
+    pub slipped: bool,
     pub room: Room,
     pub ability: bool,
     pub shortcut: bool,
@@ -347,6 +349,9 @@ impl World {
             self.enemies = Enemy::squad(room.spec().foes);
             if room.open() {
                 self.enemies = self.line.dwellers();
+            }
+            if self.steamed() {
+                self.hold_back();
             }
         }
         if room.open() {

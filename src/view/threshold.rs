@@ -124,7 +124,7 @@ pub(super) fn lesson(f: &Frame) {
             tag(p + vec2(0., -45. + 5. * z));
         }
         Lesson::Post => {
-            let foot = vec2(POST, 54.) * TILE;
+            let foot = vec2(POST, 52.) * TILE;
             let top = foot - vec2(0., 78.);
             for (wide, c) in [(9., EDGE), (5., WOOD)] {
                 draw_line(foot.x, foot.y, top.x, top.y, wide, c);
@@ -190,6 +190,55 @@ fn mitten(p: Vec2, side: f32, cloth: Color) {
     }
     draw_circle(p.x, p.y - 3., 2.5, LIGHT);
 }
+/// 발이 `foot`에 놓인 나루. 길잡이가 오는 왼쪽을 본다.
+fn courier(f: &Frame, foot: Vec2) {
+    draw_texture_ex(
+        &f.panel.courier,
+        foot.x - 48.,
+        foot.y - 82.,
+        WHITE,
+        DrawTextureParams {
+            dest_size: Some(vec2(96., 96.)),
+            flip_x: true,
+            ..Default::default()
+        },
+    );
+}
+/// 시장 입구. 나루가 새는 증기 앞에서 회피를 일러 준다.
+pub(super) fn market(f: &Frame) {
+    use crate::station::{Chapter, NARU, STEAM};
+    let w = f.world;
+    if w.route.room != Room::B || w.route.chapter > Chapter::Dodge {
+        return;
+    }
+    courier(f, vec2(NARU, STEAM.bottom()));
+    let (x, floor) = (STEAM.mid(), STEAM.bottom());
+    // 바닥의 창살. 증기가 멎은 뒤에도 남는다.
+    draw_rectangle(x - 24., floor - 4., 48., 8., EDGE);
+    for i in 0..5 {
+        draw_rectangle(x - 20. + 9. * i as f32, floor - 3., 4., 6., WOOD);
+    }
+    // 지나고 나면 위로 걷히며 옅어진다.
+    let left = if w.steamed() {
+        1.
+    } else {
+        (f32::from(w.route.news.saturating_sub(110)) - f.alpha).max(0.) / 40.
+    };
+    if left <= 0. {
+        return;
+    }
+    let time = w.ticks as f32 + f.alpha;
+    // 비치는 기둥 하나가 천장까지 닿고, 그 안에서 김이 뭉게뭉게 오른다.
+    let mist = |a: f32| Color::new(0.86, 0.93, 0.97, a * left);
+    draw_rectangle(x - 17., 0., 34., floor, mist(0.34));
+    draw_rectangle(x - 8., 0., 16., floor, mist(0.3));
+    for i in 0..26 {
+        let k = (i as f32 / 26. + time * 0.012).fract();
+        let sway = (i as f32 * 2.4 + time * 0.05).sin();
+        let p = vec2(x + sway * (5. + 11. * k), floor - 6. - k * floor);
+        draw_circle(p.x, p.y, 9. + 13. * k, mist(0.3 * (1. - 0.4 * k)));
+    }
+}
 pub(super) fn counter(f: &Frame, home: Vec2) {
     use crate::station::{Chapter::*, GLOVE};
     let w = f.world;
@@ -200,18 +249,8 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
     let x = home.x - 83.;
     let y = home.y;
     if r.chapter >= Filed {
-        let offset = 34. * (r.news.saturating_sub(193) as f32 / 77.).powi(2);
-        draw_texture_ex(
-            &f.panel.courier,
-            home.x + 22. + offset,
-            y - 82.,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(vec2(96., 96.)),
-                flip_x: true,
-                ..Default::default()
-            },
-        );
+        let offset = 34. * (r.news.saturating_sub(120) as f32 / 70.).powi(2);
+        courier(f, vec2(home.x + 70. + offset, y));
     }
     draw_rectangle(x - 39., y - 41., 78., 41., EDGE);
     draw_rectangle(x - 36., y - 35., 72., 32., WOOD);

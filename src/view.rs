@@ -74,6 +74,7 @@ pub fn frame(f: Frame) {
         show.street(&world.line, alpha);
         if world.route.active() {
             place(world, t, alpha);
+            threshold::market(&f);
         }
         show.cable(&world.line, alpha);
         let size = vec2(width, vh);

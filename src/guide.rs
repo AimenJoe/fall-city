@@ -33,8 +33,8 @@ const SPOTS: [(u8, Step, f32, f32); 5] = [
     (HOOK, Step::Hook, 16.5, 34.),
     (AIM, Step::Aim, 45., 55.),
 ];
-/// 첫 갈고리를 던지라고 기둥을 세운 칸. 여기부터는 가만히 톡 쏴도 35칸째 맞은편 벽에 걸린다.
-pub const POST: f32 = 24.5;
+/// 첫 갈고리를 던지라고 기둥을 세운 칸. 여기부터는 가만히 톡 쏴도 틈 위의 매달린 돌(35칸)에 걸려 건너간다.
+pub const POST: f32 = 26.;
 /// 위를 이만큼 누르고 있어야 문으로 걷기 시작한다. 위로 겨누려고 잠깐 민 손에는 보이지 않는다.
 const ENTER: i8 = 8;
 /// 문에서 멀어질 때 한 틱에 돌아오는 깊이. 조작은 곧바로 듣고 그림만 몇 틱에 걸쳐 제 크기가 된다.
@@ -64,6 +64,8 @@ pub struct Guide {
     gleam: u16,
     /// 점프로 줄을 놓은 수와, 지난 틱에 줄이 센 수.
     drops: (u8, u32),
+    /// 지금 줄을 위로 겨눠 쏘았는가. 앞으로 쏜 줄 밑으로 몸이 처진 것과 가른다.
+    lofted: bool,
     /// 지난 틱에 줄에 걸려 있던 적에게 쓸 공격.
     tow: Option<Move>,
     /// 공격하지 않고 지나간 줄타기. 다음에는 해 보라고 권할 남은 틱.
@@ -190,13 +192,17 @@ impl Guide {
         self.depth = [now, goal.max(now - BACK)];
         // 도시에서는 앞으로 톡 친 갈고리도 조금 위에 걸린다. 머리 두 칸 위부터 겨눈 것으로 본다.
         let far = if w.route.room.open() { 80. } else { 10. };
-        let up = w.line.anchor().is_some_and(|at| at.y < p.body.y - far);
+        if let Rope::Fly { aim, .. } = &w.line.rope {
+            let v = aim.shot.v;
+            self.lofted = v.y < -0.3 * v.length();
+        }
+        let up = self.lofted && w.line.anchor().is_some_and(|at| at.y < p.body.y - far);
         let old = self.learned;
         for (bit, done) in [
             (MOVE, p.vx.abs() > 0.1 && p.hurt == 0 && p.dash == 0),
             (JUMP, p.jumping),
             (CUT, p.attack_age.is_some()),
-            (HOOK, w.line.hooks > 0),
+            (HOOK, w.line.hooks > 0 && !self.short(w)),
             (AIM, up),
             (EVADE, self.evaded(w)),
         ] {
@@ -283,6 +289,17 @@ impl Guide {
         self.gleams() && (!w.route.room.open() || self.knows(EVADE))
     }
 
+    /// 첫 틈에 닿기 전의 돌에 걸었는가. 건너 보기 전에는 갈고리를 배운 것으로 치지 않는다.
+    fn short(&self, w: &World) -> bool {
+        let line = &w.line;
+        let near = |at: Vec2| line.map.nursery(at) && at.x < POST * TILE;
+        let body = &w.player.body;
+        w.route.room.open()
+            && !self.knows(HOOK)
+            && !matches!(line.rope, Rope::Yank { .. })
+            && near(line.anchor().unwrap_or(vec2(body.mid(), body.y)))
+    }
+
     /// 위로 걸어 보기 전까지 높은 곳으로 가는 법을 보인다. 첫 방에서는 다른 안내와 번갈아,
     /// 어디서나 헛쏜 바로 뒤에. 첫 거리의 안내가 떠 있으면 그것이 먼저다.
     pub fn high(&self, w: &World) -> bool {
@@ -324,6 +341,10 @@ impl Guide {
         if self.learned & ALL != ALL && w.route.rang == 0 && pit {
             return Step::Jump;
         }
+        // 갈고리를 던지는 디딤돌에는 먼저 뛰어오른다.
+        if !self.knows(HOOK) && (52.5..55.).contains(&y) && (17. ..POST).contains(&x) {
+            return Step::Jump;
+        }
         let level = (44. ..=61.).contains(&y);
         let here = |s: &(u8, Step, f32, f32)| level && (s.2..s.3).contains(&x);
         // 미리 눌러 본 조작이라도, 그것을 묻는 자리에서 한참 맴돌면 다시 알려 준다.
@@ -357,7 +378,7 @@ impl Guide {
                 };
             }
             (Room::City, ch) if ch < Ch::Hook => return Route,
-            (Room::B, Ch::Dodge) if !self.knows(EVADE) && r.news > 0 => return Dodge,
+            (Room::B, Ch::Dodge) if w.steamed() => return Dodge,
             (Room::C, Ch::Echo) if r.news > 0 && !self.echoed => return Echo,
             (Room::D, Ch::Hook) if r.news > 0 => return Hook,
             (_, ch) if ch < Ch::Echo => return Route,

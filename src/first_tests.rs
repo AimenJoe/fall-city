@@ -412,7 +412,7 @@ fn what_is_learned_is_never_taught_again() {
     let mut w = World::fresh();
     assert_eq!(g.step(&w), Step::Route);
     assert!(g.teaching(&w));
-    // 땅이 묻는 차례대로 하나씩만 나온다. 회피는 적이 다가올 때 따로 나온다.
+    // 땅이 묻는 차례대로 하나씩만 나온다. 디딤돌 밑에서는 먼저 뛰라고 한다. 회피는 적이 다가올 때 따로 나온다.
     w.enemies.clear();
     let mut told = vec![];
     for x in 1..56 {
@@ -422,7 +422,7 @@ fn what_is_learned_is_never_taught_again() {
             told.push(step);
         }
     }
-    assert_eq!(told, [Step::Attack, Step::Hook, Step::Aim]);
+    assert_eq!(told, [Step::Attack, Step::Jump, Step::Hook, Step::Aim]);
 }
 /// 화살표 쪽으로만 가는 손. 화살표 둘레 60도 안에서 걸리는 곳 하나를 눈으로 골라 걸고, 매달리면 뛰어 놓는다.
 /// `from`번 종 곁을 떠나 새 종에 닿는 때(초).
@@ -570,17 +570,24 @@ fn the_first_hook_prompt_comes_early_and_its_post_is_in_reach() {
         let mut g = Guide::default();
         g.learned = skill::MOVE | skill::JUMP | skill::CUT;
         w.player.body.x = x * TILE - 14.;
+        // 틈 앞의 디딤돌은 거리보다 두 칸 높다.
+        w.player.body.y = if x > 18. { 52. } else { 54. } * TILE - 48.;
         g.observe(&w);
-        assert_eq!(g.step(&w), Step::Hook, "{x}");
+        let ask = if x > 18. { Step::Hook } else { Step::Jump };
+        assert_eq!(g.step(&w), ask, "{x}");
         for i in 0..90 {
             w.step(if i == 0 { tap } else { STILL }, Tuning::default());
             g.observe(&w);
-            assert!(w.line.hooks > 0 || g.step(&w) == Step::Hook && !g.high(&w));
+            assert!(g.knows(skill::HOOK) || g.step(&w) == ask && !g.high(&w));
         }
-        w.line.hooks > 0
+        // 걸기만 하면 저절로 틈을 건너 맞은편 거리에 선다.
+        let b = w.player.body;
+        let over = b.mid() > 34. * TILE && b.bottom() == 54. * TILE && w.player.grounded;
+        (g.knows(skill::HOOK), over && !w.line.hanging())
     };
-    for x in [POST - 0.5, POST, POST + 1., POST + 2.] {
-        assert!(shoot(x), "{x}");
+    for x in [POST - 0.5, POST, POST + 0.5, POST + 1.] {
+        assert_eq!(shoot(x), (true, true), "{x}");
     }
-    assert!(!shoot(17.));
+    // 디딤돌 옆면에 건 것으로는 배웠다고 치지 않는다.
+    assert_eq!(shoot(17.), (false, false));
 }
