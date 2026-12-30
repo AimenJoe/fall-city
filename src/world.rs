@@ -146,7 +146,17 @@ impl World {
         self.crumble(t);
         true
     }
+    /// 고정 틱 하나. 그림이 읽을 모습까지 여기서 끝낸다. 앱은 읽기만 한다.
     pub fn step(&mut self, a: Actions, t: Tuning) {
+        let before = self.ticks;
+        self.advance(a, t);
+        if self.ticks == before {
+            self.line.hold(self.freeze);
+        } else {
+            self.line.dress(&self.enemies, self.freeze);
+        }
+    }
+    fn advance(&mut self, a: Actions, t: Tuning) {
         if a.hook || !self.pending.hook {
             self.pending.lean = a.lean;
         }

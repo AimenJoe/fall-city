@@ -197,9 +197,10 @@ async fn main() {
             let tick = world.ticks;
             world.step(latch.take(), t);
             if tick != world.ticks {
-                hook.tick(&mut world, panel.quiet);
+                let seen = hook.tick(&world, panel.quiet);
+                world.echo.paint(seen);
             } else {
-                hook.still(&mut world);
+                hook.still(&world);
             }
             panel.guide.observe(&world);
             acc -= 1. / 60.;

@@ -130,6 +130,21 @@ impl Stage {
             };
         }
     }
+    /// 한 틱을 마친 모습. 규칙이 스스로 적으므로 시험도 게임과 같은 상태를 본다.
+    pub(crate) fn dress(&mut self, enemies: &[Enemy], freeze: u8) {
+        self.freeze = freeze;
+        for (f, e) in self.foes.iter_mut().zip(enemies) {
+            f.dress(e);
+        }
+    }
+    /// 맞고 때린 멈춤 동안. 아무것도 움직이지 않는다.
+    pub(crate) fn hold(&mut self, freeze: u8) {
+        self.freeze = freeze.max(1);
+        self.hero.was = self.hero.at;
+        for f in &mut self.foes {
+            f.was = f.at;
+        }
+    }
     pub fn sync(
         &mut self,
         p: &Player,
@@ -283,7 +298,7 @@ impl World {
     pub fn tether(&mut self, a: &mut Actions) {
         let s = &mut self.line;
         s.events.clear();
-        // Play copied the previous hit stop for display. Only new rope impacts can stop time.
+        // The last tick left its hit stop here for display. Only new rope impacts can stop time.
         s.freeze = 0;
         let p = &mut self.player;
         s.project(p, &self.enemies, &self.route);
@@ -579,7 +594,6 @@ mod tests {
         let mut w = World::new(Scene::Dummy);
         w.player.body.x = 275.;
         let advance = |w: &mut World, attack| {
-            let before = w.ticks;
             tick(
                 w,
                 Actions {
@@ -587,10 +601,6 @@ mod tests {
                     ..Default::default()
                 },
             );
-            // main calls Play::tick on live steps only.
-            if w.ticks != before {
-                w.line.freeze = w.freeze;
-            }
         };
         for n in 0..15 {
             advance(&mut w, n == 0);

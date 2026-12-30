@@ -153,7 +153,8 @@ impl Scene {
             self.hold = at;
         }
         w.events.clear();
-        play.tick(w, true);
+        let seen = play.tick(w, true);
+        w.echo.paint(seen);
     }
     /// 제목과 단추 뒤의 모든 것. `fall`은 0에서 1.
     pub fn draw(&self, panel: &Panel, show: &Show, fall: f32) {

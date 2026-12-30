@@ -163,6 +163,13 @@ pub struct Enemy {
     pub motion: crate::combat::Motion,
 }
 impl Enemy {
+    /// 땅을 기며 싸우는 적인가. 허수아비와 나는 적은 그림도 쓰러지는 모습도 따로다.
+    pub fn crawls(&self) -> bool {
+        match self.kind {
+            Kind::Patrol | Kind::Leaper | Kind::Boss => true,
+            Kind::Dummy | Kind::Flyer => false,
+        }
+    }
     pub fn new(kind: Kind, x: f32) -> Self {
         let spec = kind.spec();
         let (w, h) = spec.size;
