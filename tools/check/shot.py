@@ -26,7 +26,7 @@ with sync_playwright() as pw:
   p.wait_for_function('()=>document.querySelector("#cover.done")&&fallCityState.menu===1',timeout=60000)
   r=p.evaluate('fallCityRows')['이어하기'];p.mouse.click((r['x']+r['w']/2)*844,(r['y']+r['h']/2)*390)
   p.wait_for_function('()=>fallCityState.menu===0',timeout=20000)
-  p.mouse.move(420,389);p.evaluate('hold()');p.evaluate('step(60)')
+  p.mouse.move(420,389);p.evaluate('hold()');p.evaluate('step(100)')
   for k in keys:p.keyboard.down(k)
   p.evaluate(f'step({run})');p.keyboard.down('i');p.evaluate('step(4)');p.keyboard.up('i')
   kept=[]
