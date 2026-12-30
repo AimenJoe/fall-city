@@ -168,6 +168,10 @@ impl Wield {
     pub(super) fn behind(&self) -> bool {
         gap(self.turn(), 2.4) < gap(self.turn(), 0.)
     }
+    /// 돌아서지 않은 몸이 무기를 앞에 들고 있는가.
+    pub(super) fn leads(&self, face: f32) -> bool {
+        self.last.is_some_and(|l| l.face == face) && !self.behind()
+    }
     /// 달리는 몸처럼 등 뒤에 끌고 있는가.
     pub(super) fn trails(&self) -> bool {
         gap(self.turn(), 2.4) < 0.9

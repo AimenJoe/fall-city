@@ -3266,6 +3266,8 @@ impl Show {
         };
         let fall = self.fall.as_ref();
         let skid = match index {
+            // 검이 앞에 있으면 뒤로 보냈다 되가져오지 않고, 웅크린 채 밀린다.
+            32..=63 if cel::skid(s).is_some() && self.wield.leads(h.face) => Some(31),
             32..=63 if cel::skid(s).is_some() => cel::skid(s),
             // 멈춰 서는 한두 틱에 벌떡 섰다가 다시 달리지 않는다.
             0..=31 if self.skid > 0 => Some(174),
