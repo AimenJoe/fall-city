@@ -26,13 +26,14 @@ with sync_playwright() as pw:
   p.wait_for_function('()=>document.querySelector("#cover.done")&&fallCityState.menu===1',timeout=60000)
   r=p.evaluate('fallCityRows')['이어하기'];p.mouse.click((r['x']+r['w']/2)*844,(r['y']+r['h']/2)*390)
   p.wait_for_function('()=>fallCityState.menu===0',timeout=20000)
-  p.mouse.move(420,389);p.evaluate('hold()');p.evaluate('step(100)')
+  p.mouse.move(420,389);p.evaluate('hold()');p.wait_for_timeout(300);p.evaluate('step(70)')
   for k in keys:p.keyboard.down(k)
   p.evaluate(f'step({run})');p.keyboard.down('i');p.evaluate('step(4)');p.keyboard.up('i')
   kept=[]
   for k in range(20):
    s=p.evaluate('step(3)');raw=p.screenshot();kept.append((Image.open(io.BytesIO(raw)).convert('RGB'),s))
-   if [bell,run,k] in full:send(f'full-{bell}-{run}-{k}.png',raw)
+   if [bell,run,k] in full:
+    for _ in range(3):send(f'full-{bell}-{run}-{k}.png',raw)
   print('AT',bell,run,[(k,round(s['x']),round(s['y']),round(s['vx'],1),s['hanging']) for k,(_,s) in enumerate(kept)],flush=True)
   W,H=422,195;sheet=Image.new('RGB',(W*4,H*5))
   for i,(im,_) in enumerate(kept):sheet.paste(im.resize((W,H),Image.LANCZOS),(i%4*W,i//4*H))
