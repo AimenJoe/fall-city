@@ -6,7 +6,7 @@
 
 [월드맵 · 21곳의 경로와 재방문 설계](world/README.md)
 
-[성장 설계 원칙](decisions/0021-return-paths.md) · [개발 계획](plan.md) · [도시 생활상](design/district/README.md)
+[성장 설계 원칙](decisions/0025-return-paths.md) · [개발 계획](plan.md) · [도시 생활상](design/district/README.md)
 
 **전반부의 분위기는 철도국 풍자와 거대한 달, 이야기의 결말은 D다.** 무너지는 도시에서 정시 운행을 고집하는 철도와, 달까지 이어지는 거대한 시설의 흔적. 아래는 이야기와 지형을 함께 검토하는 초안이다. 현재 플레이 빌드는 그대로다.
 

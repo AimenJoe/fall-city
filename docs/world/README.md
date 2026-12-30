@@ -1,6 +1,6 @@
 # 중앙역에서 월면까지 · 월드맵 1안
 
-[후반부 정본 D](../story/daylight.md) · [선택 퀘스트](../story/quests.md) · [도입 시나리오](../opening.md) · [성장 원칙](../decisions/0021-return-paths.md) · [지도 파일](index.html)
+[후반부 정본 D](../story/daylight.md) · [선택 퀘스트](../story/quests.md) · [도입 시나리오](../opening.md) · [성장 원칙](../decisions/0025-return-paths.md) · [지도 파일](index.html)
 
 ![환승 노선도](network.png)
 
