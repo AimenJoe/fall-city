@@ -258,6 +258,7 @@ impl World {
         self.resolve_combat(t);
         self.line.ticks = self.ticks;
         self.line.hero.feat = self.tow.feat;
+        self.line.hero.through = self.tow.through();
         self.line
             .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
         self.line.rest(stood);

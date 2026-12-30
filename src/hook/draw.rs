@@ -2909,7 +2909,7 @@ impl Show {
     }
     /// 베는 그림을 그릴 틱. 다 휘두르고 딴 몸짓으로 넘어간 뒤에는 없다.
     fn cuts(&self, s: &Stage) -> Option<u8> {
-        s.hero.swing.filter(|_| !self.settled)
+        s.hero.swing.filter(|_| !self.settled && !cel::spent(s))
     }
     /// 첫 타를 다 휘두른 뒤 계속 달린다. 검이 이미 뒤에 있으니 멈춘 채 미끄러지지 않고
     /// 거두는 동안 다리가 먼저 달려 나간다.
@@ -3293,7 +3293,8 @@ impl Show {
             .map(cel::Fall::cell)
             .or(blow)
             .or(dodge)
-            .or(ready)
+            // 꿰뚫고 돌아서는 몸은 미끄러지며 선 뒤에 고리를 든다.
+            .or(ready.filter(|_| !cel::spent(s) || skid.is_none()))
             .or(skid)
             .or(cel::hurl(s, index))
             .or(soar.map(|f| self.wield.arm(f.cell(), false)))
@@ -3335,7 +3336,7 @@ impl Show {
                 .or(cel::on_toes(&self.footing)),
             stride,
             face: match h.feat {
-                Some(f) if f.dir.x.abs() > 0.2 => f.dir.x.signum(),
+                Some(f) if f.dir.x.abs() > 0.2 && !cel::spent(s) => f.dir.x.signum(),
                 _ => fall.map_or(h.face, |f| f.face),
             },
             own: own.or(waits.then_some(cel::TRAILED)),

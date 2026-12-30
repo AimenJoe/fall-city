@@ -903,7 +903,8 @@ pub(super) fn halt(age: u8) -> Option<usize> {
 pub(super) fn skid(s: &Stage) -> Option<usize> {
     let h = &s.hero;
     let back = -h.v.x * h.face;
-    let free = h.swing.is_none() && h.holding.is_none() && matches!(s.rope, Rope::Idle);
+    let idle = h.swing.is_none() || spent(s);
+    let free = idle && h.holding.is_none() && matches!(s.rope, Rope::Idle);
     (h.ground && free && back > 0.8).then_some(match back {
         b if b > 3.6 => 172,
         b if b > 1.9 => 173,
@@ -1000,6 +1001,9 @@ fn cut_cell(h: &crate::hook::Hero, age: u8) -> usize {
 }
 /// 줄을 탄 공격의 칸. 땅의 둘째와 셋째 타에서 빌려 쓴다. 끌려오는 적을 기다리는 동안은 검을 뒤로 뺀 칸이다.
 pub(super) fn trick_cell(s: &Stage) -> Option<usize> {
+    if spent(s) {
+        return None;
+    }
     let Some(f) = s.hero.feat else {
         return match s.rope {
             Rope::Yank { age, .. } if s.meet => Some(usize::from(age > 3)),
@@ -1012,6 +1016,12 @@ pub(super) fn trick_cell(s: &Stage) -> Option<usize> {
         Trick::Bounce => &[4, 5, 6, 6, 7, 7, 8, 8, 9, 10, 11],
     };
     Some(cells[usize::from(f.age).min(cells.len() - 1)])
+}
+/// 꿰뚫고 나왔는가. 규칙은 이때 적을 돌아보게 한다. 땅에서는 앞서 가던 쪽으로 미끄러지며
+/// 일어서고, 공중에서는 도는 두 칸을 지난다.
+pub(super) fn spent(s: &Stage) -> bool {
+    let h = &s.hero;
+    h.feat.is_some_and(|f| f.trick == Trick::Pierce) && !h.through
 }
 /// 꿰뚫는 몸은 가는 쪽으로 눕는다. 나머지는 바로 선다.
 pub(super) fn trick_turn(s: &Stage) -> f32 {
@@ -1419,7 +1429,7 @@ impl Frame {
         let index = pose.index;
         // 무기가 지나는 칸은 베기 첫 틱에도 먼저 보인다.
         let pass = pose.pass.filter(|_| pose.turn.is_none());
-        let now = h.swing.or(pose.coast);
+        let now = h.swing.filter(|_| !spent(s)).or(pose.coast);
         let cut = now.filter(|_| (128..160).contains(&index) && pass.is_none());
         let level = cut.filter(|_| !h.aloft() && h.swing_dir.y == 0.);
         let roped = (96..128).contains(&index);
