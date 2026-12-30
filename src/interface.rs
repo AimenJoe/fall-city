@@ -125,14 +125,14 @@ extern "C" {
     fn pointer_sample(k: u32) -> f32;
     fn has_touch() -> u32;
 }
-fn axis(dx: f32) -> f32 {
+pub(crate) fn axis(dx: f32) -> f32 {
     dx.signum() * ((dx.abs() - 8.) / 26.).clamp(0., 1.)
 }
 /// 패드 스틱의 방향은 그대로 두고, 가운데의 헐거운 자리와 끝까지 안 밀리는 자리만 걷어 낸다.
 fn lean(v: Vec2) -> Vec2 {
     v.normalize_or_zero() * ((v.length() - 0.15) / 0.7).clamp(0., 1.)
 }
-fn gaze(dy: f32) -> f32 {
+pub(crate) fn gaze(dy: f32) -> f32 {
     if dy.abs() >= 26. {
         dy.signum()
     } else {

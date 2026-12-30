@@ -278,8 +278,8 @@ fn people(f: &Frame, view: (Vec2, Vec2)) {
         // 흔들리는 화면의 가장자리까지 덮는다.
         draw_rectangle(at.x, at.y - 60., size.x, size.y + 120., shade);
         show.rewind(&world.line, back);
-    } else if let Some((out, progress)) = f.panel.guide.passage(world, alpha) {
-        threshold::walk(world, out, progress);
+    } else if f.panel.guide.depth(alpha) > 0. {
+        threshold::walk(f, view, f.panel.guide.depth(alpha));
     } else {
         show.actor(&world.line, alpha, view);
     }

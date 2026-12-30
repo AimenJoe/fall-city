@@ -3,7 +3,7 @@ use crate::{
     combat::Move,
     enemy::{Enemy, Phase},
     hook::{Rope, TILE},
-    route::Room,
+    route::{Room, STROLL},
     world::World,
 };
 use macroquad::math::{vec2, Vec2};
@@ -28,10 +28,16 @@ const SPOTS: [(u8, Step, f32, f32); 5] = [
     (MOVE, Step::Move, 0., 10.),
     (JUMP, Step::Jump, 7., 13.),
     (CUT, Step::Attack, 12., 17.),
-    // 35칸째 맞은편 벽이 사거리(470)에 들어온 다음에만 던지라고 한다.
-    (HOOK, Step::Hook, 24., 34.),
+    // 벽돌을 지나자마자 알려야 달리는 손도 읽는다. 던질 자리는 기둥(`POST`)이 짚는다.
+    (HOOK, Step::Hook, 16.5, 34.),
     (AIM, Step::Aim, 45., 55.),
 ];
+/// 첫 갈고리를 던지라고 기둥을 세운 칸. 여기부터는 가만히 톡 쏴도 35칸째 맞은편 벽에 걸린다.
+pub const POST: f32 = 24.5;
+/// 위를 이만큼 누르고 있어야 문으로 걷기 시작한다. 위로 겨누려고 잠깐 민 손에는 보이지 않는다.
+const ENTER: i8 = 8;
+/// 문에서 멀어질 때 한 틱에 돌아오는 깊이. 조작은 곧바로 듣고 그림만 몇 틱에 걸쳐 제 크기가 된다.
+const BACK: f32 = 0.2;
 /// 첫 회피에 성공한 뒤, 같은 버튼을 쓰는 쳐내기 안내가 나오기까지 쉬는 틱.
 const BREATH: u16 = 60;
 
@@ -66,6 +72,8 @@ pub struct Guide {
     returning: bool,
     elapsed: u32,
     emerging: bool,
+    /// 문 안으로 얼마나 들어가 보이는가. 지난 틱과 이번 틱.
+    depth: [f32; 2],
     /// 도시에서 맴돌기 시작한 자리와, 그 둘레에 머문 틱.
     spot: Vec2,
     stay: u32,
@@ -120,7 +128,7 @@ impl Guide {
     pub fn teaching(&self, w: &World) -> bool {
         w.route.room.open() && w.route.rang == 0 && self.learned & ALL != ALL
     }
-    /// 문 안쪽으로 걷는 뒷모습, 바깥으로 걷는 앞모습. 틱 사이만 보간한다.
+    /// 문 안쪽으로 걷는가(거짓), 바깥으로 나오는가(참), 그리고 얼마나 했는가. 틱 사이만 보간한다.
     pub fn passage(&self, w: &World, alpha: f32) -> Option<(bool, f32)> {
         let p = &w.player;
         if !p.grounded
@@ -136,8 +144,13 @@ impl Guide {
             return Some((true, (self.elapsed as f32 - 1. + alpha) / span));
         }
         let held = -p.look_ticks;
-        (w.route.gate_armed() && held >= 4 && p.vx.abs() < 0.1)
-            .then_some((false, (held as f32 - 4. + alpha) / (span - 4.)))
+        let start = f32::from(ENTER);
+        (w.route.gate_armed() && held >= ENTER && p.vx.abs() < STROLL)
+            .then_some((false, (f32::from(held) - start + alpha) / (span - start)))
+    }
+    /// 문 안으로 들어가 보이는 깊이. 0이면 평소 자리, 1이면 문 너머다.
+    pub fn depth(&self, alpha: f32) -> f32 {
+        self.depth[0] + (self.depth[1] - self.depth[0]) * alpha
     }
     pub fn observe(&mut self, w: &World) {
         if self.room != Some(w.route.room) || self.deaths != w.route.deaths {
@@ -156,12 +169,19 @@ impl Guide {
         let p = &w.player;
         // 문에서 나오다가 움직인 순간부터 평소 동작. 이후 서도 나오기를 되풀이하지 않는다.
         self.emerging &= self.elapsed < crate::tuning::LOOK_HOLD as u32
-            && p.vx.abs() < 0.1
+            && p.vx.abs() < STROLL
             && p.grounded
             && p.attack_age.is_none()
             && p.hurt == 0
             && p.dash == 0
             && !w.line.sighted();
+        let now = self.depth[1];
+        let goal = match self.passage(w, 1.) {
+            Some((out, t)) if out => 1. - t.min(1.),
+            Some((_, t)) => t.min(1.),
+            None => 0.,
+        };
+        self.depth = [now, goal.max(now - BACK)];
         // 도시에서는 앞으로 톡 친 갈고리도 조금 위에 걸린다. 머리 두 칸 위부터 겨눈 것으로 본다.
         let far = if w.route.room.open() { 80. } else { 10. };
         let up = w.line.anchor().is_some_and(|at| at.y < p.body.y - far);
@@ -264,7 +284,9 @@ impl Guide {
         let first = turn || w.ticks >= 100 && self.step(w) == Step::Route;
         let new = w.route.room == Room::A && first;
         let busy = w.route.room.open() && self.step(w) != Step::Route;
-        !self.knows(AIM) && !self.returning && !busy && (self.missed > 0 || new)
+        // 앞으로 거는 법도 모르는 손에게 위로 겨누라고 하지 않는다.
+        let missed = self.missed > 0 && self.knows(HOOK);
+        !self.knows(AIM) && !self.returning && !busy && (missed || new)
     }
     /// 회피를 해 봤는가. 도시에서는 적이 칠 때 피해 맞지 않아야 배운 것이다. 아무 때나 누른 것은 치지 않는다.
     fn evaded(&mut self, w: &World) -> bool {

@@ -520,3 +520,96 @@ fn depth_walk_follows_the_real_gate_and_never_owns_input() {
         }
     }
 }
+/// 터치 원의 가운데에서 위로 `up`만큼, 오른쪽으로 `side`만큼 민 엄지.
+fn thumb(side: f32, up: f32) -> Actions {
+    use crate::interface::{axis, gaze};
+    Actions {
+        axis: axis(side),
+        vertical: gaze(-up) as i8,
+        ..STILL
+    }
+}
+/// 문은 똑바로 위로 민 엄지에만 열리지 않는다. 조금 기울거나, 달려와 떼지 않고 위로 돌려도 열린다.
+#[test]
+fn a_leaning_or_turning_thumb_opens_the_gate() {
+    let opens = |mut w: World, hand: &dyn Fn(i32) -> Actions| {
+        let from = w.route.room;
+        let at = (0..60).find(|&i| {
+            w.step(hand(i), Tuning::default());
+            w.route.room != from
+        });
+        // 계속 누르고 있어도 되돌아가지 않는다.
+        for i in 60..180 {
+            w.step(hand(i), Tuning::default());
+            assert!(at.is_none() || w.route.room != from);
+        }
+        at
+    };
+    let hall = |x: f32| {
+        let mut w = World::new(Scene::Explore);
+        run(&mut w, STILL, 5);
+        w.player.body.x = x - 14.;
+        w
+    };
+    for degrees in [0., 8., 12., 15.] {
+        let (side, up) = f32::to_radians(degrees).sin_cos();
+        let lean = |_| thumb(side * 60., up * 60.);
+        let mut city = World::fresh();
+        run(&mut city, STILL, 5);
+        for w in [city, hall(TO_CITY)] {
+            assert!(opens(w, &lean).is_some_and(|t| t < 30), "{degrees}");
+        }
+    }
+    // 오른쪽으로 달려와 엄지를 떼지 않고 몇 틱에 걸쳐 위로 돌린다. 문 앞에 멈춰 서기만 하면 열린다.
+    for turn in [0, 3, 6] {
+        let hand = |i: i32| {
+            let t = ((i - 24) as f32 / turn.max(1) as f32).clamp(0., 1.);
+            let (up, side) = (t * std::f32::consts::FRAC_PI_2).sin_cos();
+            thumb(side * 60., up * 60.)
+        };
+        // 문에서 먼 곳에서 얼마나 가서 멈추는지 재어, 문 앞에 멈추도록 출발한다.
+        let from = TO_CITY - 300.;
+        let mut w = hall(from);
+        for i in 0..60 {
+            w.step(hand(i), Tuning::default());
+        }
+        let runs = w.player.body.mid() - from;
+        assert!(runs > 100. && w.route.room == Room::A, "{turn} {runs}");
+        for off in [-25., 0., 25.] {
+            let at = opens(hall(TO_CITY + off - runs), &hand);
+            assert!(at.is_some(), "{turn} {off}");
+        }
+    }
+}
+/// 문턱을 지나는 그림은 곧게 물러났다가, 손을 떼면 몇 틱에 제자리로 돌아온다. 잠깐 위로 겨눈 손에는 보이지 않는다.
+#[test]
+fn the_depth_of_the_gate_never_jumps() {
+    use crate::guide::Guide;
+    let mut w = World::fresh();
+    let mut g = Guide::default();
+    let mut last = 0.;
+    let mut most = 0f32;
+    let mut go = |n: i32, a: Actions| {
+        let mut deep = 0f32;
+        for _ in 0..n {
+            w.step(a, Tuning::default());
+            g.observe(&w);
+            assert!((g.depth(1.) - last).abs() < 0.21, "{last} {}", g.depth(1.));
+            last = g.depth(1.);
+            deep = deep.max(last);
+        }
+        most = most.max(deep);
+        (deep, last)
+    };
+    go(10, STILL);
+    assert_eq!(go(7, UP).0, 0.);
+    go(3, STILL);
+    // 반쯤 들어가다 놓는다.
+    assert!(go(14, UP).0 > 0.4);
+    assert_eq!(go(6, STILL).1, 0.);
+    // 끝까지 들어가 회랑으로 나온다. 나오다 달려도 튀지 않는다.
+    assert!(go(20, UP).0 > 0.9);
+    let right = Actions { axis: 1., ..STILL };
+    assert_eq!(go(12, right).1, 0.);
+    assert_eq!(w.route.room, Room::A);
+}

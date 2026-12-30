@@ -1,12 +1,13 @@
 //! 화면 안으로 난 길과, 첫 거리에서 앞으로 난 길. 모두 월드 좌표로 그린다.
 use super::*;
 use crate::{
-    guide::Step,
+    guide::{skill, Step, POST},
     hook::{Cell, Tile, TILE},
 };
 
 const EDGE: Color = color_u8!(9, 18, 33, 255);
 const LIGHT: Color = color_u8!(255, 214, 128, 255);
+const WOOD: Color = color_u8!(150, 98, 58, 255);
 const RED: Color = color_u8!(217, 54, 36, 255);
 
 pub(super) fn hall(p: Vec2, light: Color) {
@@ -25,72 +26,121 @@ pub(super) fn hall(p: Vec2, light: Color) {
     }
 }
 
-pub(super) fn local(f: &Frame) -> bool {
-    let w = f.world;
+/// 첫 거리에서 다음에 할 곳.
+#[derive(Clone, Copy, PartialEq)]
+enum Lesson {
+    /// 돌계단을 뛰어넘는다.
+    Over,
+    /// 벽돌을 벤다.
+    Cut,
+    /// 기둥까지 가서 갈고리를 던진다.
+    Post,
+}
+/// 지금 짚어 줄 곳. 짚을 것이 없으면 종을 가리키는 화살표가 나온다.
+fn next(f: &Frame) -> Option<Lesson> {
+    let (w, g) = (f.world, &f.panel.guide);
     let b = w.player.body;
-    f.panel.page == Page::Play
+    let step = g.step(w);
+    let on = f.panel.page == Page::Play
         && !f.panel.hide_tips
         && !f.panel.practice
-        && f.panel.guide.between(w)
-        && f.panel.guide.passage(w, f.alpha).is_none()
+        && (g.between(w) || step == Step::Hook)
+        && g.passage(w, f.alpha).is_none()
         && !w.line.sighted()
         && w.echo.rewind().is_none()
-        && (3.0..26.).contains(&(b.mid() / TILE))
         && (48.0..55.).contains(&(b.bottom() / TILE))
-        && !matches!(f.panel.guide.step(w), Step::Dodge | Step::Return)
-}
-
-/// 끊긴 신호줄을 따라가는 표 한 장. 미리 베어도 벽돌이 남아 있으면 위치를 보여 준다.
-pub(super) fn lesson(f: &Frame) {
-    if !local(f) {
-        return;
+        && !matches!(step, Step::Dodge | Step::Return);
+    let x = b.mid() / TILE;
+    // 미리 베어 봤어도 벽돌이 남아 있으면 자리를 보여 준다.
+    let brick = (52..54).any(|y| w.line.map.get(Cell(16, y)) == Tile::Brick);
+    match x {
+        _ if !on || !(3. ..28.).contains(&x) => None,
+        ..12. => Some(Lesson::Over),
+        ..16.5 if brick => Some(Lesson::Cut),
+        _ if step == Step::Hook || !g.knows(skill::HOOK) => Some(Lesson::Post),
+        _ => None,
     }
-    let w = f.world;
-    let x = w.player.body.mid() / TILE;
-    let t = ((w.ticks % 108) as f32 + f.alpha) / 108.;
-    let z = (t * std::f32::consts::TAU).sin();
-    let p = if x < 12. {
-        let at = |u: f32| {
-            vec2(
-                8.3 + 4.3 * u,
-                53.45 - 1.9 * u - 1.55 * (u * std::f32::consts::PI).sin(),
-            ) * TILE
-        };
-        for i in 0..10 {
-            let q = at(i as f32 / 10.);
-            draw_circle(q.x, q.y, 3.6, EDGE);
-            draw_circle(q.x, q.y, 2.1, LIGHT);
+}
+pub(super) fn local(f: &Frame) -> bool {
+    next(f).is_some()
+}
+/// 가는 쪽을 가리키는 화살촉. 줍는 동전으로 보이지 않게 둥근 점을 찍지 않는다.
+fn dart(p: Vec2, dir: Vec2, k: f32) {
+    for (r, c) in [(1.25, EDGE), (0.75, LIGHT)] {
+        let at = |x: f32, y: f32| p + (dir * x + dir.perp() * y) * r;
+        let c = Color { a: k, ..c };
+        let tip = at(13., 0.);
+        let notch = at(-5., 0.);
+        for side in [-1., 1.] {
+            draw_triangle(tip, notch, at(-13., 11. * side), c);
         }
-        at((t * 1.35).min(1.))
-    } else if x < 16.5 && (52..54).any(|y| w.line.map.get(Cell(16, y)) == Tile::Brick) {
-        let p = vec2(16.5, 53.) * TILE;
-        for (width, c) in [(6., EDGE), (3., LIGHT)] {
-            draw_line(p.x - 15., p.y + 14., p.x + 15., p.y - 14., width, c);
-        }
-        p + vec2(0., -45. + 5. * z)
-    } else if x < 26. && !f.panel.guide.knows(crate::guide::skill::HOOK) && x >= 16.5 {
-        vec2((x + 4.).min(27.) * TILE, 53. * TILE + 5. * z)
-    } else {
-        return;
-    };
+    }
+}
+/// 구멍 뚫린 유실물 표. 끈에 매달려 있다.
+fn tag(p: Vec2) {
     draw_rectangle(p.x - 14., p.y - 9., 28., 18., EDGE);
     draw_rectangle(p.x - 12., p.y - 7., 24., 14., LIGHT);
     draw_rectangle(p.x - 6., p.y - 7., 3., 14., RED);
     draw_circle(p.x + 6., p.y, 3., EDGE);
 }
-
-/// 한 걸음마다 지지하는 다리를 바꾸고 반대 어깨를 내민다. 문턱에서만 보이는 앞·뒷모습.
-pub(super) fn walk(w: &World, out: bool, t: f32) {
-    let b = w.player.body;
-    let gate = if w.route.room.open() {
-        TO_HALL
-    } else {
-        TO_CITY
+/// 다음에 할 곳을 땅에 그려 둔 표시.
+pub(super) fn lesson(f: &Frame) {
+    let Some(lesson) = next(f) else {
+        return;
     };
-    let depth = if out { 1. - t } else { t };
-    let k = 1. - 0.36 * depth;
+    let w = f.world;
+    let t = ((w.ticks % 108) as f32 + f.alpha) / 108.;
+    let z = (t * std::f32::consts::TAU).sin();
+    match lesson {
+        Lesson::Over => {
+            let at = |u: f32| {
+                vec2(
+                    8.3 + 4.3 * u,
+                    53.45 - 1.9 * u - 1.55 * (u * std::f32::consts::PI).sin(),
+                ) * TILE
+            };
+            let head = (t * 1.35).min(1.);
+            for i in 0..5 {
+                let u = (i as f32 + 0.5) / 5.;
+                let dir = (at(u + 0.02) - at(u - 0.02)).normalize();
+                dart(at(u), dir, if u < head { 1. } else { 0.5 });
+            }
+            tag(at(head));
+        }
+        Lesson::Cut => {
+            let p = vec2(16.5, 53.) * TILE;
+            for (width, c) in [(6., EDGE), (3., LIGHT)] {
+                draw_line(p.x - 15., p.y + 14., p.x + 15., p.y - 14., width, c);
+            }
+            tag(p + vec2(0., -45. + 5. * z));
+        }
+        Lesson::Post => {
+            let foot = vec2(POST, 54.) * TILE;
+            let top = foot - vec2(0., 78.);
+            for (wide, c) in [(9., EDGE), (5., WOOD)] {
+                draw_line(foot.x, foot.y, top.x, top.y, wide, c);
+                draw_line(top.x - 4., top.y + 4., top.x + 26., top.y + 4., wide, c);
+            }
+            let hung = top + vec2(20. + 1.5 * z, 22.);
+            draw_line(top.x + 20., top.y + 6., hung.x, hung.y - 8., 2., RED);
+            tag(hung);
+            // 발치의 화살촉이 앞의 틈을 가리킨다.
+            for i in 0..3 {
+                let k = ((t * 2. - i as f32 * 0.16).fract() * std::f32::consts::PI).sin();
+                let p = foot + vec2(34. + 26. * i as f32, -16.);
+                dart(p, Vec2::X, 0.5 + 0.5 * k);
+            }
+        }
+    }
+}
+/// 문턱을 지나는 길잡이. 여느 때의 그림 그대로 문 쪽으로 물러나며 작아지고 어두워진다.
+pub(super) fn walk(f: &Frame, view: (Vec2, Vec2), depth: f32) {
+    let w = f.world;
+    let b = w.seen_body(f.alpha);
+    let open = w.route.room.open();
+    let gate = if open { TO_HALL } else { TO_CITY };
     // 이미 지나온 아치의 황동 못을 순서대로 밝힌다.
-    if !out {
+    if let Some((false, t)) = f.panel.guide.passage(w, f.alpha) {
         for i in 0..=8 {
             let angle = std::f32::consts::PI * i as f32 / 8.;
             let pin = vec2(gate, b.bottom() - 98.) - Vec2::from_angle(angle) * 35.;
@@ -99,102 +149,19 @@ pub(super) fn walk(w: &World, out: bool, t: f32) {
             }
         }
     }
-    let stride = t * std::f32::consts::TAU;
-    let sway = stride.sin();
-    let foot = vec2(b.mid() + (gate - b.mid()) * depth, b.bottom() - 32. * depth);
-    let ink = EDGE;
-    let blue = color_u8!(42, 65, 83, 255);
-    let sky = color_u8!(102, 147, 160, 255);
-    let brass = color_u8!(179, 116, 57, 255);
-    let shade = color_u8!(115, 33, 34, 255);
-    let point = |x: f32, y: f32| foot + vec2(x, -y) * k;
-    let line = |a: Vec2, b: Vec2, r: f32, c: Color| {
-        draw_line(a.x, a.y, b.x, b.y, r * k, c);
-        for p in [a, b] {
-            draw_circle(p.x, p.y, r * k * 0.5, c);
-        }
-    };
-    draw_ellipse(
-        foot.x,
-        foot.y,
-        22. * k,
-        4. * k,
-        0.,
-        Color { a: 0.65, ..ink },
-    );
-    let hip = point(2. * sway, 26. + 2. * sway.abs());
-    let neck = hip + vec2(-sway, 23.) * vec2(k, -k);
-    let scarf = || {
-        for i in 0..2 {
-            let bend = neck + vec2(-15. + 4. * (stride - 0.6).sin(), 10. + 5. * i as f32) * k;
-            let tail = bend + vec2(-10. + 8. * sway, 12. + 9. * i as f32) * k;
-            line(neck, bend, 8., shade);
-            line(bend, tail, 6., RED);
-            line(bend, tail, 2., color_u8!(255, 119, 49, 255));
-        }
-    };
-    if out {
-        scarf();
-    }
-    for side in [-1., 1.] {
-        let step = side * sway;
-        let boot = point(side * 8., 4. + step.max(0.) * 9.);
-        let knee = point(side * (7. + step * 2.), 16. + step.max(0.) * 7.);
-        let toe = boot + vec2(side * 3., 1.) * k;
-        let elbow = hip + vec2(side * 14., -14. + step * 4.) * k;
-        let glove = hip + vec2(side * 16., 1. + step * 5.) * k;
-        for (r, c) in [(13., ink), (9., blue)] {
-            line(hip, knee, r, c);
-            line(knee, boot, r - 1., c);
-            line(neck, elbow, r, c);
-            line(elbow, glove, r - 2., c);
-        }
-        line(boot, toe, 9., ink);
-        line(boot, toe, 4., brass);
-        line(glove, glove - vec2(0., 4. * k), 7., brass);
-        line(knee, knee + vec2(2., 0.) * k, 3., sky);
-    }
-    line(hip, neck, 25., ink);
-    line(hip, neck, 20., blue);
-    line(hip - vec2(7., 2.) * k, neck + vec2(7., 4.) * k, 4., brass);
-    line(hip - vec2(9., 0.) * k, hip + vec2(9., 0.) * k, 4., brass);
-    if !out {
-        scarf();
-    }
-    let head = neck - vec2(0., 12.) * k;
-    for (r, c) in [(15., ink), (13., blue), (10., sky)] {
-        draw_circle(head.x, head.y, r * k, c);
-    }
-    let bar = |y: f32, width: f32, height: f32, c: Color| {
-        line(
-            head + vec2(-width, y) * k,
-            head + vec2(width, y) * k,
-            height,
-            c,
-        )
-    };
-    bar(-3., 10., 4., brass);
-    bar(-5., 9., 2., LIGHT);
-    if out {
-        bar(4., 8., 10., ink);
-        for x in [-4., 4.] {
-            draw_circle(head.x + x * k, head.y + 3. * k, 2. * k, LIGHT);
-        }
-    } else {
-        bar(4., 8., 7., blue);
-        bar(3., 3., 3., brass);
-    }
-    bar(12., 11., 8., shade);
-    bar(11., 10., 5., RED);
+    let foot = vec2(b.mid(), b.bottom());
+    let step = (depth * std::f32::consts::TAU).sin().abs() * 2.5;
+    let to = foot + vec2((gate - foot.x) * depth, -32. * depth - step);
+    let k = 1. - 0.36 * depth;
+    // 발이 `to`에 오고 몸이 `k`배로 보이게 보는 자리를 옮겨 그린다.
+    let far = (foot - (to - view.0) / k, view.1 / k);
+    look_at(far);
+    f.show.actor(&w.line, f.alpha, far);
+    look_at(view);
     // 안으로 갈수록 아치 그늘이 짙어진다.
-    draw_rectangle(
-        gate - 26.,
-        foot.y - 88.,
-        52.,
-        92.,
-        Color {
-            a: 0.68 * depth * depth,
-            ..EDGE
-        },
-    );
+    let shade = Color {
+        a: 0.68 * depth * depth,
+        ..EDGE
+    };
+    draw_rectangle(gate - 26., to.y - 88., 52., 92., shade);
 }
