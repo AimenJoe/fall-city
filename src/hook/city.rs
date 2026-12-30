@@ -342,6 +342,7 @@ impl World {
             // 날아가는 동안이나 걸리는 틱에 누른 점프가 새 줄을 놓게 하지 않는다.
             if hung && s.hanging() && a.jump {
                 s.release(true);
+                s.drops += 1;
                 p.cancel();
                 a.jump = false;
                 p.grounded = false;
@@ -378,6 +379,7 @@ impl World {
                 } else {
                     // 다 끌려온 나는 적은 살짝 떠올라 검을 기다린다. 도중에 놓친 적은 그대로 떨어진다.
                     e.send(Motion::Air, f.v.x, f.v.y);
+                    e.reeled = f.v.y < 0.;
                     if f.v.y < 0. && !p.grounded {
                         p.jumping = false;
                         p.rising = true;

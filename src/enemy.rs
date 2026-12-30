@@ -139,6 +139,10 @@ pub struct Enemy {
     pub juggled: u8,
     /// 떠 있는 동안 체력이 다했다. 부딪히거나 떨어지면 쓰러진다.
     pub doomed: bool,
+    /// 떠 있는 동안 한 번 꿰뚫렸다.
+    pub pierced: bool,
+    /// 딱 맞춰 되날린 몸. 부딪히면 이 몸도 부딪힌 적도 한 대 더 맞는다.
+    pub bowl: bool,
     pub contacted: bool,
     /// 비틀거리는 틱.
     pub daze: u8,
@@ -154,6 +158,8 @@ pub struct Enemy {
     pub roost: f32,
     /// 제 몸을 못 가누는 중인가. 나는 적은 갈고리에 끌린 뒤 제 높이로 돌아올 때까지만 작은 적처럼 가볍다.
     pub loose: bool,
+    /// 갈고리에 다 끌려와 검 앞에 떠 있는가. 위 베기로 띄운 몸과 안내가 다르다.
+    pub reeled: bool,
     pub motion: crate::combat::Motion,
 }
 impl Enemy {
@@ -174,6 +180,8 @@ impl Enemy {
             last_echo: 0,
             juggled: 0,
             doomed: false,
+            pierced: false,
+            bowl: false,
             contacted: false,
             daze: FLINCH,
             slipped: false,
@@ -184,6 +192,7 @@ impl Enemy {
             cycle: 0,
             roost: y,
             loose: false,
+            reeled: false,
             motion: Default::default(),
         }
     }

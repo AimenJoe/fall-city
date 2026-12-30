@@ -1,11 +1,12 @@
 //! 월드를 읽어 한 프레임을 그린다. 여기서는 규칙의 값을 바꾸지 않는다.
+mod threshold;
 use crate::{
     art,
     collision::Aabb,
     combat, cue,
     enemy::{Enemy, Kind},
     hook::Show,
-    interface::{Page, Panel},
+    interface::{Lead, Page, Panel},
     painted,
     route::{Room, PAD, TO_CITY, TO_HALL},
     tuning::Tuning,
@@ -38,11 +39,12 @@ pub fn frame(f: Frame) {
     let mut screen = Camera2D::from_display_rect(view);
     screen.zoom.y *= -1.;
     set_camera(&screen);
-    let mut mark = None;
+    let (mut mark, mut way) = (None, None);
     let town = !panel.at_title() && world.route.room.open();
     if town {
         let seen = city(&f, vec2(width, vh));
         mark = under_thumb(&f, seen).then_some(seen);
+        way = lead(&f, seen);
     } else {
         panel.background(world, show, alpha, vh);
     }
@@ -76,7 +78,7 @@ pub fn frame(f: Frame) {
         show.cable(&world.line, alpha);
         let size = vec2(width, vh);
         let seen = (camera.target - size * 0.5, size);
-        people(world, show, alpha, seen);
+        people(&f, seen);
         mark = under_thumb(&f, seen).then_some(seen);
         camera.target.y += offset;
         set_camera(&camera);
@@ -89,12 +91,17 @@ pub fn frame(f: Frame) {
         }
     }
     set_camera(&screen);
-    panel.draw(world);
+    let aimed = mark.map(|seen| on_panel(&f, seen, world.line.aim().at));
+    let sheet = panel.sheet(world, aimed, way);
+    panel.draw(world, &sheet);
     if let Some(seen) = mark {
         look_at(seen);
         show.sight(&world.line, alpha, seen);
         warnings(world, show, alpha);
+        set_camera(&screen);
     }
+    // 글이 맨 나중이다. 이 뒤에는 아무것도 그리지 않는다.
+    panel.tell(&sheet);
 }
 const INK: Color = Color::new(0.03, 0.04, 0.09, 0.85);
 const LIT: Color = Color::new(1., 0.93, 0.72, 1.);
@@ -134,20 +141,33 @@ fn aim_line(r: Aabb, near: f32) {
     draw_rectangle(r.x, y - 1.5, r.w, 3., LIT);
 }
 /// 곧 맞을 자리. 바닥에 밝은 받침을 깔고 그 위를 옅게 채운다. 색을 빼고 봐도 갈리게 어두운 테를 두른다.
-/// 뛰어넘을 높이가 읽히게 위의 두 모서리만 꺾쇠로 짚는다. 위를 다 이으면 디딜 바닥처럼 보인다.
+/// 뛰어넘을 높이가 읽히게 네 모서리를 깎아 두른다. 위를 다 이으면 디딜 바닥처럼 보이고,
+/// 꺾쇠로 짚으면 겨눈 자리와 섞인다.
 fn omen(r: Aabb, near: f32) {
     let c = Color::new(1., 0.8, 0.4, 0.1 + 0.16 * near);
     draw_rectangle(r.x, r.y, r.w, r.h, c);
     let (tick, foot) = (r.h.min(12.), r.y + r.h);
+    // 납작한 자리는 받침만으로 높이가 다 보인다.
+    let cut = if r.h > 40. { 10. } else { 0. };
     for (out, c) in [(2., INK), (0., LIT)] {
         let wide = 3. + out * 2.;
-        draw_rectangle(r.x - out, foot - 3. - out, r.w + out * 2., wide, c);
-        for (x, side) in [(r.x, 0.), (r.right() - 3., -9.)] {
-            draw_rectangle(x - out, foot - tick - out, wide, tick + out * 2., c);
-            // 납작한 자리는 받침만으로 높이가 다 보인다.
-            if r.h > 40. {
-                draw_rectangle(x - out, r.y - out, wide, 12. + out * 2., c);
-                draw_rectangle(x + side - out, r.y - out, 12. + out * 2., wide, c);
+        let base = r.w + (out - cut) * 2.;
+        draw_rectangle(r.x + cut - out, foot - 3. - out, base, wide, c);
+        for (x, side) in [(r.x + 1.5, 1.), (r.right() - 1.5, -1.)] {
+            if cut == 0. {
+                draw_rectangle(x - wide * 0.5, foot - tick - out, wide, tick + out * 2., c);
+                continue;
+            }
+            for (y, down) in [(r.y + 1.5, 1.), (foot - 1.5, -1.)] {
+                let bend = [(0., 24. + out), (0., cut), (cut, 0.), (24. + out, 0.)];
+                let bend = bend.map(|(a, b)| vec2(x + a * side, y + b * down));
+                for (i, a) in bend.into_iter().enumerate().take(3) {
+                    let b = bend[i + 1];
+                    draw_line(a.x, a.y, b.x, b.y, wide, c);
+                    if i > 0 {
+                        draw_circle(a.x, a.y, wide * 0.5, c);
+                    }
+                }
             }
         }
     }
@@ -168,7 +188,9 @@ fn look_at((at, size): (Vec2, Vec2)) {
 }
 /// 겨눈 자리가 터치 버튼 밑에 드는가. 그러면 버튼을 그린 뒤 그 위에 다시 그린다.
 fn under_thumb(f: &Frame, seen: (Vec2, Vec2)) -> bool {
-    f.world.echo.rewind().is_none() && f.panel.covers(on_panel(f, seen, f.world.line.aim().at))
+    let s = &f.world.line;
+    let shown = f.world.echo.rewind().is_none() && s.sighted();
+    shown && f.panel.covers(on_panel(f, seen, s.aim().at))
 }
 /// 세계의 `p`가 메뉴와 버튼을 그리는 화면(너비 `width`, 높이 540)의 어디인가. 태블릿은 위아래가 더 보인다.
 fn on_panel(f: &Frame, (left, size): (Vec2, Vec2), p: Vec2) -> Vec2 {
@@ -188,108 +210,30 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     let home = world.line.map.start;
     // 회랑보다 낮게 걸어 들어서자마자 표지가 보이게 한다.
     door(vec2(TO_HALL, home.y), 178., Sign::Up, SKYBLUE);
-    people(world, show, f.alpha, (left, size));
-    if f.panel.page == Page::Play && !f.panel.hide_tips {
-        pointer(f, (left, size));
-    }
+    threshold::lesson(f);
+    people(f, (left, size));
     if f.flash > 0. {
         let shade = Color::new(1., 1., 1., f.flash * 0.8);
         draw_rectangle(left.x, left.y, size.x, size.y, shade);
     }
     (left, size)
 }
-/// 화면 밖의 가장 가까운 새 종을 가장자리에서 가리킨다. 종이 보이면 사라진다.
-fn pointer(f: &Frame, seen: (Vec2, Vec2)) {
-    let Some(bell) = f.show.goal else {
-        return;
-    };
-    let screen = vec2(f.panel.width, 540.);
+/// 다음 새 종이 있는 쪽을 화면의 자리로 옮긴다. 화살표를 어디에 둘지는 자리표가 정한다.
+fn lead(f: &Frame, seen: (Vec2, Vec2)) -> Option<Lead> {
+    let on = f.panel.page == Page::Play && !f.panel.hide_tips;
+    let goal = f.show.goal.filter(|_| {
+        on && !threshold::local(f) && f.panel.guide.passage(f.world, f.alpha).is_none()
+    })?;
     let body = f.world.seen_body(f.alpha);
-    let me = on_panel(f, seen, vec2(body.mid(), body.y));
-    let to = on_panel(f, seen, bell);
-    // 화면 한 점의 크기와, 화면의 왼쪽 위가 놓인 세계의 자리.
-    let k = seen.1.x / screen.x;
-    let left = bell - to * k;
-    // 화살표는 터치 버튼이 시작하는 곳 앞에 선다.
-    let wall = if f.panel.touch {
-        f.panel.wall()
-    } else {
-        screen.x
-    };
-    let half = screen * 0.5;
-    let shown = (to - half).abs().cmplt(half - vec2(24., 30.)).all();
-    // 위의 안내 글 바로 밑. 거점 알림이 뜬 동안에는 그 밑으로 내린다.
-    let top = if f.world.route.notice > 0 { 140. } else { 112. };
-    let p = edge(me, to, screen, wall, top);
-    // 버튼에 가린 종은 안 보이는 것으로 치되, 화살표 바로 곁이면 겹치므로 거둔다.
-    if shown && (!f.panel.covers(to) || (to - p).length() < 190.) {
-        return;
-    }
-    let d = (to - me).normalize_or_zero();
-    let side = d.perp();
-    let at = |q: Vec2| left + q * k;
-    let beat = (f.world.ticks as f32 * 0.09).sin() * 3.;
-    let tip = p + d * (34. + beat);
-    for (grow, c) in [(5., NIGHT), (0., GOLD)] {
-        let (a, b, c0) = (
-            tip + d * grow,
-            p + d * (17. + beat - grow * 0.4) + side * (13. + grow),
-            p + d * (17. + beat - grow * 0.4) - side * (13. + grow),
-        );
-        draw_triangle(at(a), at(b), at(c0), c);
-    }
-    let c = at(p);
-    draw_circle(c.x, c.y, 21. * k, NIGHT);
-    draw_circle_lines(c.x, c.y, 19. * k, 2.2 * k, GOLD);
-    // 속이 빈 종. 어깨가 둥글고 입이 벌어졌다.
-    let bell = [
-        (-10., 6.),
-        (-7., 1.),
-        (-6., -5.),
-        (0., -10.),
-        (6., -5.),
-        (7., 1.),
-        (10., 6.),
-        (-10., 6.),
-    ];
-    for l in bell.windows(2) {
-        let [a, b] = [l[0], l[1]].map(|q| at(p + vec2(q.0, q.1)));
-        draw_line(a.x, a.y, b.x, b.y, 2.4 * k, GOLD);
-    }
-    let tongue = at(p + vec2(0., 9.));
-    draw_circle(tongue.x, tongue.y, 2.8 * k, GOLD);
-}
-/// `me`에서 `to`로 그은 선이 화면 안쪽 테두리와 만나는 곳. 위의 글과 터치 버튼은 비켜 간다.
-fn edge(me: Vec2, to: Vec2, screen: Vec2, wall: f32, top: f32) -> Vec2 {
-    let (low, high) = (
-        vec2(48., top),
-        vec2(wall.min(screen.x) - 48., screen.y - 48.),
-    );
-    let me = me.clamp(low, high);
-    let d = to - me;
-    let span = |a: f32, d: f32, lo: f32, hi: f32| {
-        if d > 0. {
-            (hi - a) / d
-        } else if d < 0. {
-            (lo - a) / d
-        } else {
-            f32::INFINITY
-        }
-    };
-    let t = span(me.x, d.x, low.x, high.x).min(span(me.y, d.y, low.y, high.y));
-    let mut p = me + d * t.min(1.);
-    // 왼쪽 아래의 조이스틱도 비킨다.
-    if wall < screen.x && p.x < 250. && p.y > 310. {
-        if d.y.abs() > d.x.abs() {
-            p.x = 250.;
-        } else {
-            p.y = 310.;
-        }
-    }
-    p
+    Some(Lead {
+        me: on_panel(f, seen, vec2(body.mid(), body.y)),
+        bell: on_panel(f, seen, goal.bell),
+        way: f.show.point,
+    })
 }
 /// 적과 탄, 그림자, 그리고 주인공. `view`는 보이는 자리의 왼쪽 위와 크기.
-fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
+fn people(f: &Frame, view: (Vec2, Vec2)) {
+    let (world, show, alpha) = (f.world, f.show, f.alpha);
     let body = world.seen_body(alpha);
     foes(world, show, alpha);
     for p in &world.projectiles {
@@ -309,7 +253,9 @@ fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
     if let Some(ghost) = world.echo.seen_ghost(alpha) {
         show.ghost(ghost, true);
     }
-    if world.fight.timer > 30 {
+    // 줄을 탄 공격은 제 빛이 있다.
+    let own = matches!(world.fight.last, combat::Move::Swat | combat::Move::Pierce);
+    if world.fight.timer > 30 && !own {
         let fight = &world.fight;
         let col = if matches!(fight.last, combat::Move::Parry | combat::Move::Reflect) {
             SKYBLUE
@@ -332,6 +278,8 @@ fn people(world: &World, show: &Show, alpha: f32, view: (Vec2, Vec2)) {
         // 흔들리는 화면의 가장자리까지 덮는다.
         draw_rectangle(at.x, at.y - 60., size.x, size.y + 120., shade);
         show.rewind(&world.line, back);
+    } else if let Some((out, progress)) = f.panel.guide.passage(world, alpha) {
+        threshold::walk(world, out, progress);
     } else {
         show.actor(&world.line, alpha, view);
     }
@@ -499,6 +447,8 @@ fn rect(r: Aabb, c: Color) {
 fn border(r: Aabb, c: Color) {
     draw_rectangle_lines(r.x, r.y, r.w, r.h, 2., c);
 }
+/// 연습 장면의 표지와 개발용 숫자판의 영어. 옮기지 않는 글이라 배치를 거치지 않는다.
+#[allow(clippy::disallowed_methods)]
 fn text(s: &str, x: f32, y: f32, size: f32, c: Color) {
     draw_text_ex(
         s,
@@ -514,7 +464,6 @@ fn text(s: &str, x: f32, y: f32, size: f32, c: Color) {
 }
 /// 회랑의 문 위에 표지를 거는 높이. 터치 버튼이 커도 그 위로 보인다.
 const SIGN: f32 = 285.;
-const NIGHT: Color = color_u8!(8, 15, 24, 255);
 /// 문 위의 표지.
 #[derive(Clone, Copy, PartialEq)]
 enum Sign {
@@ -530,6 +479,9 @@ fn door(foot: Vec2, high: f32, sign: Sign, color: Color) {
     let (cx, floor) = (foot.x, foot.y);
     let (x, top) = (cx - 32.5, floor - 98.);
     art::portal(foot, color);
+    if sign == Sign::Up {
+        threshold::hall(foot, color);
+    }
     // Keep wayfinding above the mobile controls, even with large buttons.
     let y = floor - high;
     let hung = floor - 130.;

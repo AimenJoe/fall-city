@@ -57,7 +57,9 @@ impl Ease {
             if kind != body.kind {
                 let gap = neck - body.neck;
                 let mut bend = lean - body.lean;
-                self.spins = FLIP.contains(&kind) && bend.abs() >= 1.2;
+                // 넘다 만 몸이 줄을 던지며 몸짓을 또 바꿔도 마저 돈다.
+                let on = self.spins && self.turn.abs() > 0.3;
+                self.spins = on || FLIP.contains(&kind) && bend.abs() >= 1.2;
                 // 재주를 넘는 중에는 이을 기울기가 없다.
                 let near = bend.abs() < 1.2;
                 self.off = gap.clamp_length_max(14.) * 0.7;
@@ -258,6 +260,28 @@ mod tests {
             assert!(turns[2] > -0.5 && turns[4] > -0.12);
         }
     }
+    /// 재주를 넘다 줄을 던진 몸은 팔을 올리느라 몸짓이 또 바뀌어도 한 장에 바로 서지 않는다.
+    #[test]
+    fn a_flip_goes_on_through_the_throw() {
+        let body = |kind, lean| cel::Body {
+            kind,
+            face: 1.,
+            neck: vec2(0., -50.),
+            lean,
+            ahead: false,
+        };
+        let mut e = Ease::default();
+        e.step(&body(22, 2.71), true, false);
+        let mut last = 2.71 - TAU;
+        for (kind, lean) in [(13, 0.02), (12, 0.3), (12, 0.3), (12, 0.3), (12, 0.3)] {
+            let new = body(kind, lean);
+            e.step(&new, true, false);
+            let now = lean + e.turn;
+            assert!(now > last - 0.01 && now - last < 1.35, "{last} {now}");
+            last = now;
+        }
+        assert!((last - 0.3).abs() < 0.3, "{last}");
+    }
     #[test]
     fn a_hanging_body_turns_with_its_arm_up() {
         let body = |kind, face| cel::Body {
@@ -289,6 +313,7 @@ mod tests {
                 foot: Vec2::ZERO,
                 pivot: Vec2::ZERO,
                 size: Vec2::ONE,
+                coast: None,
                 rewind: None,
                 lift: 0,
                 clasp: Vec2::ZERO,

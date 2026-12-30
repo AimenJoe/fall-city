@@ -13,6 +13,8 @@ const CLOSE: f32 = 18.;
 const SLIM: f32 = 12.;
 /// 조준점과 내려앉을 바닥이 화면 끝에서 떨어져 있을 만큼.
 const RIM: f32 = 44.;
+/// 누르는 동안에는 조준점이 위쪽 안내 글 밑으로 내려오게 글에서 이만큼 떼어 둔다.
+const BROW: f32 = 15.;
 /// 걸 곳을 올려다볼 때에도 발밑으로 남겨 두는 만큼. 빠르게 떨어질수록 더 남기고,
 /// 걸릴 데가 없는 조준점은 덜 올려다본다.
 const FEET: f32 = 110.;
@@ -37,6 +39,10 @@ pub(super) struct Subject {
     pub below: Option<(f32, f32)>,
     /// 조준점의 높이와, 거기에 걸리는가.
     pub mark: (f32, bool),
+    /// 갈고리를 누르고 있어 조준점이 보이는가.
+    pub aiming: bool,
+    /// 위쪽 안내 글이 끝나는 높이.
+    pub brow: f32,
 }
 #[derive(Clone, Copy, Default)]
 pub(super) struct Lens {
@@ -47,6 +53,8 @@ pub(super) struct Lens {
     pub zoom: f32,
     /// 뛰어오른 바닥의 높이.
     floor: Option<f32>,
+    /// 줄이나 바람을 탄 뒤로 아직 땅에 내려서지 않았다.
+    aloft: bool,
     kick: Vec2,
     kicked: Vec2,
     kick_v: Vec2,
@@ -87,6 +95,9 @@ impl Lens {
             Some(y) if !s.loose && s.at.y < y + 8. && speed < rush + 4. => Some(y),
             _ => None,
         };
+        self.aloft = !s.ground && (self.aloft || s.loose);
+        // 걸 곳은 겨눌 때와, 줄을 타고 날며 곧 다시 걸 때에만 올려다본다. 그냥 뛴 화면은 따로 움직이지 않는다.
+        let mark = (s.aiming || self.aloft).then_some(s.mark);
         let mid = s.at + BODY * 0.5;
         let rise = self.floor.map_or(0., |y| (y - s.at.y).max(0.));
         // 보통 점프에서는 뛰어오른 바닥을 보여 준다.
@@ -96,23 +107,23 @@ impl Lens {
         self.lead += (ahead - self.lead) * 0.35;
         // 끝에서 뚝 멈추지 않도록, 갈 곳을 미리 끝 안에 둔다.
         let mut goal = mid + vec2(0., held) + self.lead;
-        if !s.ground {
+        if let Some((mark, bites)) = mark {
             // 걸 곳이 화면 위로 나가지 않게 올려다본다. 몸이 먼저다.
-            let (mark, bites) = s.mark;
             let room = if bites {
                 FEET + HASTE * s.v.y.max(0.)
             } else {
                 EMPTY
             };
             let feet = s.at.y + BODY.y + room - tall * 0.5;
-            goal.y = goal.y.min((mark + tall * 0.5 - RIM).max(feet));
+            let rim = if s.aiming { s.brow + BROW } else { RIM };
+            goal.y = goal.y.min((mark + tall * 0.5 - rim).max(feet));
         }
         // 곧 내려앉을 바닥은 서둘러 비춘다. 아직 멀면 조준점을 밀어내지 않는 데까지만 내려다본다.
         let mut pull = CHASE;
         if let Some((y, t)) = s.below.filter(|b| s.v.y > 0. && b.1 < NEAR) {
             let mut low = y + RIM - tall * 0.5;
-            if t > CLOSE {
-                low = low.min(s.mark.0 + tall * 0.5 - SLIM);
+            if let Some((mark, _)) = mark.filter(|_| t > CLOSE) {
+                low = low.min(mark + tall * 0.5 - SLIM);
             }
             if low > self.at.y {
                 pull = HURRY;
@@ -149,6 +160,8 @@ mod tests {
             loose: false,
             below: None,
             mark: (0., false),
+            aiming: false,
+            brow: 73.,
         };
         let mut l = Lens::new(Vec2::ZERO);
         let mut seen = vec![];
@@ -162,6 +175,37 @@ mod tests {
         assert!(seen[..4].iter().any(|p| p.x > 3.));
         assert!(seen.iter().all(|p| p.length() <= FAR + 0.01));
         assert!(seen[84].length() < 0.3, "{:?}", seen[84]);
+    }
+    /// 보이지 않는 조준점은 화면을 끌지 않는다. 누르거나 줄을 타고 난 뒤에만 올려다본다.
+    #[test]
+    fn the_view_looks_up_only_to_aim_or_after_a_ride() {
+        let ends = (Vec2::splat(-9e3), Vec2::splat(9e3));
+        let rest = |ground, rode, aiming, high: f32| {
+            let mut l = Lens::new(Vec2::ZERO);
+            for t in 0..90 {
+                let s = Subject {
+                    at: Vec2::ZERO,
+                    v: Vec2::ZERO,
+                    ground: ground || t == 0,
+                    loose: rode && t < 5,
+                    below: None,
+                    mark: (-high, true),
+                    aiming,
+                    brow: 73.,
+                };
+                l.tick(&s, ends, 540., 9.);
+            }
+            l.at.y
+        };
+        for ground in [false, true] {
+            assert!(rest(ground, false, true, 330.) < rest(ground, false, true, 100.) - 40.);
+            assert_eq!(
+                rest(ground, false, false, 330.),
+                rest(ground, false, false, 100.)
+            );
+        }
+        assert!(rest(false, true, false, 330.) < rest(false, true, false, 100.) - 40.);
+        assert_eq!(rest(true, true, false, 330.), rest(true, true, false, 100.));
     }
     #[test]
     fn a_falling_view_keeps_the_mark_and_then_shows_the_floor() {
@@ -179,6 +223,8 @@ mod tests {
                 loose: false,
                 below: (left < 60.).then_some((floor, left)),
                 mark: (y - 200., true),
+                aiming: true,
+                brow: 73.,
             };
             l.tick(&s, ends, 540., 9.);
             if left > NEAR {

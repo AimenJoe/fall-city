@@ -33,6 +33,8 @@ const HUSH: f32 = 0.3;
 const ROUND: f32 = 1.3;
 /// 목에서 뒤로 뻗은 천의 길이.
 const REACH: f32 = 50.;
+/// 물러나는 동안 천이 뻗는 쪽. 몸 뒤를 돌아 가슴 앞으로 나온다.
+const AHEAD: f32 = 0.4;
 /// 그림 한 장의 한 변. 가장 긴 자락이 어느 쪽으로 뻗어도 들어온다.
 const PAGE: usize = 136;
 const INK: Vec3 = vec3(10., 18., 36.);
@@ -57,6 +59,8 @@ pub(super) struct Pull<'a> {
     pub lean: f32,
     pub map: &'a Map,
     pub still: bool,
+    /// 보는 쪽을 둔 채 뒤로 빠르게 물러나는가. 천은 떠나온 앞쪽에 남는다.
+    pub back: bool,
 }
 
 /// 보는 쪽을 오른쪽으로 놓고 잰 천. x는 앞, y는 화면 안쪽, z는 위다.
@@ -215,8 +219,16 @@ impl Tails {
         let goal = 13. + 14. * calm - 20. * run - 4.4 * self.wind.y;
         let (yaw, pitch) = self.trail[0];
         self.swing = (self.swing + (goal.clamp(-46., 36.).to_radians() - pitch) * 0.075) * 0.7;
-        let turn = (PI - yaw) * 0.42;
-        let next = (yaw + turn.clamp(-0.85, 0.85), pitch + self.swing);
+        let rear = if p.back { AHEAD } else { PI };
+        let turn = (rear - yaw) * 0.42;
+        let mut next = (yaw + turn.clamp(-0.85, 0.85), pitch + self.swing);
+        if p.back {
+            // 몸 뒤를 도는 동안 처진 채면 통째로 가린다. 목 높이로 들려 빨리 나온다.
+            next = (
+                yaw + (turn * 1.5).clamp(-1.3, 0.85),
+                pitch + (-0.12 - pitch) * 0.35,
+            );
+        }
         self.trail.rotate_right(1);
         self.trail[0] = next;
         self.clear(p.lean);
@@ -579,6 +591,7 @@ mod tests {
             lean: 0.,
             map: &s.map,
             still: s.freeze > 0,
+            back: false,
         }
     }
     fn knots(t: &Tails) -> impl Iterator<Item = Vec2> + '_ {

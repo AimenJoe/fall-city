@@ -37,6 +37,10 @@ pub trait Ground {
     fn brink(&self, _: &Aabb, _dir: f32) -> bool {
         false
     }
+    /// 두 자리 사이를 돌이 가리지 않는가. 한 화면 방에는 가릴 벽이 없다.
+    fn sees(&self, _a: Vec2, _b: Vec2) -> bool {
+        true
+    }
     /// 적이 사람을 알아보는가. 한 화면 방에서는 늘 서로 보인다.
     fn notices(&self, _foe: &Aabb, _hero: &Aabb) -> bool {
         true
@@ -74,6 +78,8 @@ const NUDGE: [f32; 4] = [6., 12., 18., 24.];
 const LEAN: [f32; 6] = [6., -6., 12., -12., 18., -18.];
 /// 적이 사람을 알아보는 거리.
 const SIGHT: Vec2 = vec2(430., 110.);
+/// 처음 배우는 거리(칸). 돌이 무너지지 않고, 땅이 울리지 않고, 마지막 체력을 잃지 않는다.
+const NURSERY: (Vec2, Vec2) = (vec2(0., 42.), vec2(66., 62.));
 /// 종과 첫 문에서 이만큼은 쉼터다. 적이 걸어 들어오지 않고, 밖에서는 안의 사람을 알아보지 못한다.
 const HAVEN: Vec2 = vec2(240., 160.);
 fn mid(b: &Aabb) -> Vec2 {
@@ -85,6 +91,13 @@ fn haven(m: &Map, p: Vec2) -> Option<Vec2> {
     m.bells.iter().copied().chain([m.start]).find(near)
 }
 
+impl Map {
+    /// 처음 배우는 거리인가.
+    pub fn nursery(&self, p: Vec2) -> bool {
+        let p = p / TILE;
+        p.cmpge(NURSERY.0).all() && p.cmplt(NURSERY.1).all()
+    }
+}
 /// 이어진 도시.
 impl Ground for Map {
     fn carry(&self, b: &mut Aabb, v: Vec2) -> Hit {
@@ -161,6 +174,9 @@ impl Ground for Map {
     }
     fn span(&self) -> (f32, f32) {
         (0., self.size().x)
+    }
+    fn sees(&self, a: Vec2, b: Vec2) -> bool {
+        Map::sees(self, a, b)
     }
     fn brink(&self, b: &Aabb, dir: f32) -> bool {
         let toe = vec2(b.mid() + dir * (b.w * 0.5 + 6.), b.bottom() + 1.);
