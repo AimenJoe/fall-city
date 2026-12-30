@@ -135,14 +135,21 @@ impl Progress {
             .iter()
             .find(|(c, _)| r.get("at") == c.to_string())
             .map(|(_, r)| *r);
-        if r.get("v").parse::<u32>().ok() != Some(FORMAT) {
-            return None;
-        }
+        let chapter = match r.get("v").parse::<u32>() {
+            Ok(FORMAT) => crate::station::Chapter::read(r.get("chapter"))?,
+            // 접수가 없던 때의 탐험은 기술을 모두 가졌다. 하던 사람에게서 빼앗지 않는다.
+            Ok(1) => Default::default(),
+            // 형식 번호 줄만 깨졌으면 나머지를 살린다. 더 새로운 형식은 뜻을 모르니 읽지 않는다.
+            Err(_) if at.is_some() => {
+                crate::station::Chapter::read(r.get("chapter")).unwrap_or_default()
+            }
+            _ => return None,
+        };
         // 없어진 방이면 처음 방에서 다시 선다. 얻은 것은 그대로다.
         let checkpoint = at.unwrap_or(A);
         let bell: Option<u8> = r.get("bell").parse().ok();
         Some(Self {
-            chapter: crate::station::Chapter::read(r.get("chapter"))?,
+            chapter,
             checkpoint,
             bell,
             // 이 키가 없던 저장에서는 마지막 종 하나만 안다.
@@ -753,7 +760,6 @@ mod tests {
             "",
             "\0\u{fffd}",
             "====\n=1\n",
-            "v=1\nat=d\nability=1\nwon=bc",
             "v=2\nat=g\nchapter=99",
             "v=9\nat=d\nability=1",
             "v=\nseen=abc",
@@ -761,7 +767,7 @@ mod tests {
             "at=dd\n",
         ] {
             let s = Shared::with(text).open();
-            assert!(s.resume().is_none(), "{text:?}");
+            assert_eq!(s.resume().is_some(), text == "v=1", "{text:?}");
         }
         let s =
             Shared::with("v=2\nchapter=5\nat=c\nability=yes\ndeaths=-3\nwon=zz\nseen=\n").open();
