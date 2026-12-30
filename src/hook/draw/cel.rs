@@ -1281,13 +1281,23 @@ impl Imprint {
         }
     }
 
+    /// 땅을 찌르는 그림 속 검이 바닥 아래로 들어가면, 다른 무기를 들었을 때는 그 아래를 그리지
+    /// 않는다. 검은 박히지만 망치 머리와 창끝은 바닥에 얹히므로, 그 밑으로 칼끝이 나온다.
+    /// 크게 기운 몸은 다리까지 잘리니 그대로 둔다.
+    fn cropped(self) -> Option<f32> {
+        let (_, tip) = self.anchors();
+        let floor = self.floor.filter(|_| self.weapon != Weapon::Sword)?;
+        let line = floor.max(self.foot.y.min(floor + 12.)) + 1.;
+        (tip.y > floor && self.frame.swing.abs() < 0.2).then_some(line)
+    }
     /// 창자루의 뒤끝과 창날의 밑과 끝. 칼보다 길게 뻗되, 땅을 딛고 있으면 끝이 바닥에서 멎는다.
     /// 모자라는 만큼은 손을 지나 뒤로 미끄러져, 창의 길이는 늘 같다.
     fn spear(self, hand: Vec2, tip: Vec2) -> [Vec2; 3] {
         let axis = tip - hand;
         let mut long = 1.04;
         if let Some(floor) = self.floor.filter(|_| axis.y > 0.) {
-            long = ((floor - tip.y) / axis.y).clamp(0.12, long);
+            let least = if self.cropped().is_some() { -0.8 } else { 0.12 };
+            long = ((floor - tip.y) / axis.y).clamp(least, long);
         }
         let slid = 1.04 - long;
         [
@@ -1356,7 +1366,7 @@ impl Imprint {
         };
         let start = hand + axis * 0.15 + raised;
         // 머리가 자루를 타고 밀려 올라간 만큼 자루 끝이 머리 앞으로 나와, 그림 속 칼끝을 덮는다.
-        let past = if spear || raised != Vec2::ZERO {
+        let past = if spear || raised != Vec2::ZERO || self.cropped().is_some() {
             end
         } else {
             point
@@ -1691,19 +1701,23 @@ impl Cel {
         if weapon != Weapon::Sword {
             imprint.butt(tint);
         }
+        let top = foot.y - (size.y - base) * scale.y;
+        let tall = imprint
+            .cropped()
+            .map_or(size.y, |y| ((y - top) / scale.y).min(size.y));
         draw_texture_ex(
             sheet,
             foot.x - size.x * 0.5 * scale.x,
-            foot.y - (size.y - base) * scale.y,
+            top,
             tint,
             DrawTextureParams {
                 source: Some(Rect::new(
                     (cell % cols) as f32 * size.x,
                     (cell / cols) as f32 * size.y,
                     size.x,
-                    size.y,
+                    tall,
                 )),
-                dest_size: Some(scale * size),
+                dest_size: Some(scale * vec2(size.x, tall)),
                 rotation: swing,
                 pivot: Some(pivot),
                 flip_x: face < 0.,
@@ -1888,10 +1902,12 @@ mod tests {
                 };
                 let (hand, tip) = i.anchors();
                 let [back, end, point] = i.spear(hand, tip);
-                if tip.y < 474. {
+                // 칼끝이 돌 속에 있으면 그 아래는 그리지 않으니, 창끝은 늘 바닥에서 멎는다.
+                if tip.y < 474. || i.cropped().is_some() {
                     assert!(point.y <= 480.01, "{cell}: {point}");
                 }
-                assert!((point - hand).length() + 0.01 >= (tip - hand).length());
+                let hides = i.cropped().is_some();
+                assert!(hides || (point - hand).length() + 0.01 >= (tip - hand).length());
                 assert!((end - hand).dot(tip - hand) > 0.);
                 // 손을 지나 미끄러질 뿐, 길이는 한 틱에도 줄지 않는다.
                 let whole = (tip - hand).length() * 2.04;
