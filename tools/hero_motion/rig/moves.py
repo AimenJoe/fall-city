@@ -112,7 +112,9 @@ STRUCK = [
 SHOVED = [(150, 0.6, 142), (24, 0.58, 14)]
 # Landing with the sword still over the shoulder: it starts down the front.
 TOPPLE = [(31, (0.2, -0.2, 0.34), -74)]
-COUNT = STAND + 1 + CUTS + len(STRUCK) + len(SHOVED) + len(TOPPLE)
+# The same bare stance with the hook out, the sword left behind by a run that has just stopped.
+TRAILED = [(100, (-0.2, -0.2, -0.34), 138)]
+COUNT = STAND + 1 + CUTS + len(STRUCK) + len(SHOVED) + len(TOPPLE) + len(TRAILED)
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16
 
@@ -170,7 +172,7 @@ def move(i):
         if i < len(STRUCK):
             return carried(*STRUCK[i])
         i -= len(STRUCK)
-        return shoved(i) if i < len(SHOVED) else carried(*TOPPLE[i - len(SHOVED)])
+        return shoved(i) if i < len(SHOVED) else carried(*(TOPPLE + TRAILED)[i - len(SHOVED)])
     if i > STAND:
         return planted(i - STAND - 1)
     if CATCH + len(KNOCK) <= i < STAND:

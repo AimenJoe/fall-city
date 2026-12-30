@@ -168,6 +168,10 @@ impl Wield {
     pub(super) fn behind(&self) -> bool {
         gap(self.turn(), 2.4) < gap(self.turn(), 0.)
     }
+    /// 달리는 몸처럼 등 뒤에 끌고 있는가.
+    pub(super) fn trails(&self) -> bool {
+        gap(self.turn(), 2.4) < 0.9
+    }
     /// 앞 틱에 달리고 있었는가.
     pub(super) fn ran(&self) -> bool {
         self.last.is_some_and(|l| l.ran)

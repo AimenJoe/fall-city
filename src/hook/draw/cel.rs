@@ -970,6 +970,8 @@ pub(super) fn lift(grabbing: u8) -> usize {
     cel_map::CELLS[index].saturating_sub(38).min(7)
 }
 
+/// 고리를 던진 채 선 몸. 검은 달리던 그대로 뒤에 있다.
+pub(super) const TRAILED: usize = 287;
 pub(super) fn tow_cell(stride: Option<usize>) -> usize {
     stride.map_or(100, |i| 101 + i / 2)
 }
@@ -1458,6 +1460,7 @@ impl Frame {
             Hold::Tow if pass.is_some_and(|c| matches!(c, 101..=116) || TAKES.contains(&c)) => {
                 pass.unwrap_or_default()
             }
+            Hold::Tow if pose.own == Some(TRAILED) => TRAILED,
             Hold::Tow => tow_cell(pose.stride),
             Hold::Reach => 32 + usize::from(pose.legs),
             Hold::Hang => hang_cell(pose.legs, now, h.ground),
@@ -1614,7 +1617,7 @@ fn kind(cell: usize) -> u8 {
         0..=7 | 117..=140 | 229..=231 => 0,
         8..=23 => 1,
         24..=29 | 187..=191 | 197..=198 | 218..=219 | 232..=233 | 238 => 2,
-        30 | 31 | 239 => 3,
+        30 | 31 | 239 | 286 => 3,
         32..=37 | 214..=217 => 4,
         38..=53 => 5,
         54..=61 => 6,
@@ -1622,10 +1625,10 @@ fn kind(cell: usize) -> u8 {
         70..=77 => 8,
         78..=93 => 9,
         94..=99 | 192..=196 => 10,
-        100..=116 | 220..=223 | 261..=267 => 11,
+        100..=116 | 220..=223 | 261..=267 | TRAILED => 11,
         141..=146 | 199..=200 => 12,
         147..=158 | 237 | 269..=280 => 13,
-        159..=171 | 227..=228 => 14,
+        159..=171 | 227..=228 | 281..=285 => 14,
         172..=174 => 15,
         175..=182 => 16,
         STOWED..=213 => 18,
@@ -1653,7 +1656,7 @@ pub(super) fn lead(s: &Stage, pose: &Pose) -> (Option<Vec2>, Vec2) {
     };
     let fist = match f.cell {
         _ if f.sheet != Sheet::Moves => None,
-        32..=37 | 100..=116 | 220..=223 | 261..=267 => Some(REACH),
+        32..=37 | 100..=116 | 220..=223 | 261..=267 | TRAILED => Some(REACH),
         187 | 238 => Some(LOWER[0].1),
         188 => Some(LOWER[1].1),
         // 공중에서 돌아서는 동안에도 고리를 놓지 않는다.
@@ -1817,7 +1820,7 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 287),
+            (Sheet::Moves, 288),
             (Sheet::Arc, 102),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),
