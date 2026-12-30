@@ -50,6 +50,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     static final long SLOW_MS = 1500;
     // 서버가 답도 오류도 주지 않으면 아무것도 끝나지 않는다. 이만큼 기다린 뒤에는 다시 해 볼 단추를 준다.
     static final long STUCK_MS = 15000;
+    static final long SETTLE_MS = 600;
 
     final Handler ui = new Handler(Looper.getMainLooper());
     final Pad pad = new Pad();
@@ -279,13 +280,14 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
 
     /** 눌렀다는 것이 보이도록 글을 바꾸고 잠깐 뒤에 받는다. 끊긴 망에서는 받기가 곧바로 실패한다. */
     void press() {
-        if (button.getVisibility() != View.VISIBLE) return;
+        // 누르는 사이에 게임이 열렸으면 다시 열지 않는다.
+        if (notice.getVisibility() != View.VISIBLE || button.getVisibility() != View.VISIBLE) return;
         quiet();
         web.stopLoading();
         missed = true;
         tell("다시 해 보는 중이에요.", false);
         ui.removeCallbacks(again);
-        ui.postDelayed(again, 600);
+        ui.postDelayed(again, SETTLE_MS);
     }
 
     View notice() {
@@ -325,7 +327,11 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         front = true;
         web.onResume();
         immersive();
-        retry();
+        if (missed) {
+            // 바로 받으면 막 끝난 오류 화면의 그려졌다는 알림이 늦게 와서 안내를 지운다.
+            ui.removeCallbacks(again);
+            ui.postDelayed(again, SETTLE_MS);
+        }
     }
 
     @Override
