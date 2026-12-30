@@ -1279,7 +1279,7 @@ impl Show {
         let brakes = self.pace > 3. && self.pace - pace > 0.4;
         self.halt = if rises || !h.ground || cuts {
             0
-        } else if stops || self.halt == 0 && brakes && !self.wield.behind() {
+        } else if stops || self.halt == 0 && brakes && self.wield.leads(h.face) {
             // 검이 아직 앞에 있으면 뒤로 보냈다 되가져오지 않는다.
             31
         } else if self.halt > 0 || brakes {
@@ -3266,8 +3266,6 @@ impl Show {
         };
         let fall = self.fall.as_ref();
         let skid = match index {
-            // 검이 앞에 있으면 뒤로 보냈다 되가져오지 않고, 웅크린 채 밀린다.
-            32..=63 if cel::skid(s).is_some() && self.wield.leads(h.face) => Some(31),
             32..=63 if cel::skid(s).is_some() => cel::skid(s),
             // 멈춰 서는 한두 틱에 벌떡 섰다가 다시 달리지 않는다.
             0..=31 if self.skid > 0 => Some(174),
