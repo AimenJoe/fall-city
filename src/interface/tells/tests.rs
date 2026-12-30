@@ -214,10 +214,9 @@ fn belfry(w: &World, _: usize) -> Actions {
         ..STILL
     }
 }
-/// 중앙역에서 시작해 문지기의 갈고리를 막 얻었다.
+/// 문지기를 이기고 아직 도시에 나가 보지 않았다.
 fn freed(w: &mut World) {
     w.route.boss = true;
-    w.visited |= 1 << City as u16;
 }
 /// 그 목표가 놀이 중에 뜨는 상황. 멈춘 화면에만 나오는 것은 `false`를 함께 준다.
 fn place(g: Goal) -> (Case, bool) {
@@ -602,6 +601,36 @@ fn both_gates_say_how_to_go_through() {
             let t = Tell::pick(s);
             t.is_some_and(|t| (t, t.say(s, &KO, 0), t.key()) == (Tell::Gate, text, Some(5)))
         }));
+    }
+}
+/// 문지기가 가시 고리를 준비하다 쓰러져도 피하라는 글이 남아 갈 곳을 가리지 않는다.
+#[test]
+fn a_fallen_gatekeeper_leaves_no_warning() {
+    for chapter in [Chapter::Echo, Chapter::Hook] {
+        // 준비하는 틱마다 그때 쓰러뜨려 본다.
+        for nth in 1..=30 {
+            let Case {
+                mut w, mut guide, ..
+            } = Case::room(D, 140.).with(|w| w.route.chapter = chapter);
+            let mut step = |w: &mut World| {
+                w.player.hp = 6;
+                w.step(STILL, Default::default());
+                guide.observe(w);
+                told(w, &guide, &KO, 0).0
+            };
+            let mut warned = 0;
+            for _ in 0..60 * 60 {
+                warned += i32::from(step(&mut w) == KO.dread);
+                if warned == nth {
+                    break;
+                }
+            }
+            assert_eq!(warned, nth);
+            w.enemies.iter_mut().for_each(|e| e.hp = 0);
+            let said: Vec<_> = (0..240).map(|_| step(&mut w)).collect();
+            assert!(!said.contains(&KO.dread), "{chapter:?} {nth}");
+            assert_eq!(said.last(), Some(&KO.d_bounce));
+        }
     }
 }
 /// 갈고리를 얻은 문지기 방에서 도시로 나갈 때까지, 안내만 따라가면 끊기지 않고 도시에 선다.

@@ -104,14 +104,10 @@ impl World {
         r.room == Room::City && r.chapter == Filed && r.news > HEARD
     }
     /// 문지기의 갈고리를 얻고도 아직 넓은 도시에 나가 보지 않았는가. 그동안은 어디서나 도시로 가는 문을 먼저 알린다.
-    /// 중앙역에서 시작한 탐험만이다. 방에서 시작하던 때의 진행에는 도시에 선 적이 없어 나오지 않는다.
+    /// 방에서 시작하던 때의 진행도 같다. 그때는 도시가 없었으니 이 사람들도 처음 본다.
     pub fn city_waits(&self) -> bool {
         let r = &self.route;
-        r.boss
-            && r.chapter == Hook
-            && r.rang == 0
-            && self.visited & (1 << Room::City as u16) != 0
-            && !r.trail.left_street()
+        r.boss && r.chapter == Hook && r.rang == 0 && !r.trail.left_street()
     }
     /// 시장의 증기가 아직 길을 막는가.
     pub fn steamed(&self) -> bool {

@@ -231,7 +231,7 @@ table!(Tell(Sit) {
     /// 이미 뜬 몸에게 점프를 시키지 않는다.
     AirCombo: CUT, Now, |_, t, _| t.air_combo => |s| aloft(s);
     Dread: EVADE, Read, |_, t, _| t.dread
-        => |s| !s.lesson && s.w.enemies.iter().any(|e| cue::dread(e).is_some());
+        => |s| !s.lesson && s.alive(|e| cue::dread(e).is_some());
     Gleam: EVADE, Now, |_, t, _| t.gleam => |s| !s.lesson && s.guide.parries(s.w);
     /// 톡 쏘아 글을 못 본 사람에게, 놓치고 난 뒤 곁에 적이 남아 있으면 다시 권한다.
     Retry: ROPE, Calm, |_, t, _| t.try_tow
