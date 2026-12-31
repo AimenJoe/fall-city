@@ -135,32 +135,58 @@ fn marks(out: &mut Sheet, item: Item, n: usize, p: Vec2, gap: f32) {
 pub(super) fn compose(g: &Gauge, signs: &Signs) -> Sheet {
     let mut out = Sheet::default();
     let pulse = 0.5 + 0.5 * (g.ticks as f32 * 0.1).sin();
-    let v = vec2(80., 61.);
-    if g.echo_open {
-        let mut b = out.take(Item::Dial, Shape::Disc(v, 39.));
-        b.disc(v, 36., INK);
-        b.ring(v, 33., 2., BRASS);
-        let hand = Vec2::from_angle(g.charge * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2);
-        b.line(v, v + hand * 17., 3., LILAC);
-        b.diamond(v, 5., BRASS);
-        if g.ready {
-            b.ring(v, 37., 2., LILAC);
+    // 역무원 표찰. 빈 칸은 홈만 남기고 채운 칸은 밝은 면과 윗단으로 읽는다.
+    let plate = color_u8!(12, 24, 36, 247);
+    let x = (g.inset[0] + 5.).max(34.);
+    let life = Rect::new(x, 18., 164., 29.);
+    let mut b = out.take(Item::Life, Shape::Slab(life));
+    b.put(Stroke::Slab(life, plate));
+    b.line(vec2(x + 1., 20.), vec2(x + 163., 20.), 2., BRASS);
+    for j in 0..6 {
+        let at = x + 6. + j as f32 * 26.;
+        if j < g.hp {
+            b.put(Stroke::Slab(Rect::new(at, 25., 21., 17.), ICE));
+            b.put(Stroke::Slab(Rect::new(at, 25., 21., 3.), WHITE));
+            b.line(
+                vec2(at + 2., 40.),
+                vec2(at + 19., 40.),
+                2.,
+                color_u8!(47, 125, 122, 255),
+            );
+        } else {
+            let rail = color_u8!(162, 177, 181, 255);
+            b.line(vec2(at + 1., 40.), vec2(at + 20., 40.), 3., rail);
+            b.line(vec2(at + 7., 36.), vec2(at + 14., 28.), 2., rail);
         }
     }
-    let mut b = out.take(Item::Life, Shape::Slab(Rect::new(116., 37., 148., 28.)));
-    for j in 0..6 {
-        let p = vec2(130. + j as f32 * 24., 51.);
-        b.diamond(p, 14., INK);
-        b.diamond(p, 10., if j < g.hp { ICE } else { DARKGRAY });
-    }
-    if !g.touch && g.echo_open {
-        marks(&mut out, Item::Marks, g.marks, v + vec2(0., 50.), 17.);
+    if g.echo_open {
+        let track = Rect::new(x, 48., 164., 18.);
+        let mut b = out.take(Item::Dial, Shape::Slab(track));
+        b.put(Stroke::Slab(track, plate));
+        let p = vec2(x + 12., 57.);
+        b.ring(p, 6., 2., LILAC);
+        if g.ready {
+            b.diamond(p, 4., WHITE);
+        }
+        b.put(Stroke::Slab(
+            Rect::new(x + 25., 54., 132., 6.),
+            color_u8!(60, 70, 85, 255),
+        ));
+        if g.charge > 0. {
+            b.put(Stroke::Slab(
+                Rect::new(x + 25., 54., 132. * g.charge, 6.),
+                if g.ready { WHITE } else { LILAC },
+            ));
+        }
+        if !g.touch {
+            marks(&mut out, Item::Marks, g.marks, vec2(80., 105.), 17.);
+        }
     }
     for i in 0..2 {
         let (p, r) = corner(g.width, i);
         let mut b = out.take(Item::Corner(i), Shape::Disc(p, r + 0.7));
-        b.disc(p, r, INK);
-        b.ring(p, 30., 1.6, BRASS);
+        b.disc(p, r.min(28.), plate);
+        b.ring(p, 26., 1.6, BRASS);
         if i == 0 {
             for a in [-5., 5.] {
                 let bar = Rect::new(p.x + a - 2., p.y - 9., 4., 18.);
@@ -231,6 +257,7 @@ fn stick(g: &Gauge, key: Option<usize>, pulse: f32, out: &mut Sheet) {
     b.diamond(thumb, 8., ICE);
 }
 fn touch(g: &Gauge, key: Option<usize>, pulse: f32, i: usize, out: &mut Sheet) {
+    let plate = color_u8!(12, 24, 36, 247);
     let (p, r) = button(g.width, g.large, i);
     let act = action(g.swapped, i);
     let c = match act {
@@ -266,7 +293,14 @@ fn touch(g: &Gauge, key: Option<usize>, pulse: f32, i: usize, out: &mut Sheet) {
     }
     if act == 2 && g.cooldown > 0 {
         let h = 30. * (1. - g.cooldown as f32 / 30.).clamp(0., 1.);
-        b.line(p + vec2(-15., 29.), p + vec2(h - 15., 29.), 4., ICE);
+        b.put(Stroke::Slab(
+            Rect::new(p.x - 17., p.y + 23., 34., 9.),
+            plate,
+        ));
+        b.line(p + vec2(-15., 27.), p + vec2(15., 27.), 2., GRAY);
+        if h > 0. {
+            b.line(p + vec2(-15., 27.), p + vec2(h - 15., 27.), 5., WHITE);
+        }
     }
     b.ring(p, r - 1., 2., Color { a: 0.68, ..c });
     if act == 2 {

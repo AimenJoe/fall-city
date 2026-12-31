@@ -51,6 +51,7 @@ pub(super) struct Lens {
     v: Vec2,
     lead: Vec2,
     pub zoom: f32,
+    previous_zoom: f32,
     /// 뛰어오른 바닥의 높이.
     floor: Option<f32>,
     /// 줄이나 바람을 탄 뒤로 아직 땅에 내려서지 않았다.
@@ -68,6 +69,7 @@ impl Lens {
             was: at,
             at,
             zoom: 1.,
+            previous_zoom: 1.,
             ..Self::default()
         }
     }
@@ -134,7 +136,11 @@ impl Lens {
         self.v = (self.v + (goal - self.at) * vec2(CHASE, pull)) * 0.58;
         self.at += self.v;
         let wide = 1. - 0.13 * ((speed - 8.) / 10.).clamp(0., 1.);
+        self.previous_zoom = self.zoom;
         self.zoom += (wide - self.zoom) * 0.035;
+    }
+    pub fn scale(&self, alpha: f32) -> f32 {
+        self.previous_zoom + (self.zoom - self.previous_zoom) * alpha
     }
     /// 틱 사이를 이은 화면 가운데.
     pub fn seen(&self, alpha: f32) -> Vec2 {

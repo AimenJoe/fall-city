@@ -250,6 +250,9 @@ impl World {
         }
         self.engage(self.pending);
         if self.open_scene() {
+            // 창구로 걷거나 줄을 당길 때는 일반 이동 틱을 건너뛴다.
+            // 이때도 직전 틱의 위치에서만 보간한다.
+            self.line.hero.was = self.line.hero.at;
             self.line.ticks = self.ticks;
             self.line
                 .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
@@ -608,5 +611,18 @@ mod tests {
             w.enemies[0].hp,
             w.ticks
         );
+    }
+    #[test]
+    fn counter_walk_interpolates_only_the_last_step() {
+        let mut w = World::story();
+        w.player.body.x = 222.;
+        w.line.start(&w.player);
+        for _ in 0..48 {
+            let before = w.player.body.x;
+            w.step(Default::default(), Default::default());
+            assert!((w.seen_body(0.).x - before).abs() < 0.01);
+            assert!((w.seen_body(0.5).x - (w.player.body.x + before) * 0.5).abs() < 0.01);
+        }
+        assert!((w.player.body.mid() - crate::opening::INSIDE).abs() <= 1.);
     }
 }

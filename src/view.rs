@@ -220,7 +220,10 @@ fn on_panel(f: &Frame, (left, size): (Vec2, Vec2), p: Vec2) -> Vec2 {
     (p - left) / k - vec2(0., (size.y / k - 540.) * 0.5)
 }
 fn home_camera(floor: f32, height: f32, hero: f32, top: f32) -> f32 {
-    (floor - height * 0.61).min(hero - height * 0.18).min(top)
+    // 착지 직전 렌즈가 창구의 기준선에 가까워지면 96 단위에 걸쳐 감속한다.
+    let cap = floor - height * 0.61;
+    let overlap = (1. - (cap - top).abs() / 96.).max(0.);
+    (cap.min(top) - 24. * overlap * overlap).min(hero - height * 0.18)
 }
 /// 이어진 도시. 카메라가 지도 안에서 주인공을 따라간다.
 /// 보이는 자리를 돌려준다.
@@ -230,9 +233,10 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     // 첫 거리에서는 발밑 빈 공간보다 지붕과 착지할 바닥을 보인다.
     // 갈고리를 얻으면 도시의 틀로 천천히 옮긴다.
     let settled = crate::station::settled(&world.route, f.alpha);
-    let home = home_camera(world.line.map.start.y, size.y, world.player.body.y, left.y);
+    let body = world.seen_body(f.alpha);
+    let home = home_camera(world.line.map.start.y, size.y, body.y, left.y);
     left.y = home + (left.y - home) * settled;
-    let x = world.seen_body(f.alpha).mid();
+    let x = body.mid();
     left.x += 290. * (1. - settled) * crate::station::lookout(&world.route, x);
     left.y += f.look * 52.;
     look_at((Vec2::ZERO, size));
@@ -754,6 +758,14 @@ mod tests {
                     r.w
                 );
             }
+        }
+    }
+    #[test]
+    fn the_counter_dead_zone_brakes_before_the_limit() {
+        let at = |n: i32| home_camera(2160., 540., 2112., 1650. + n as f32 * 16.);
+        for i in 1..20 {
+            assert!(at(i) >= at(i - 1));
+            assert!((at(i + 1) - 2. * at(i) + at(i - 1)).abs() < 1.4);
         }
     }
 }
