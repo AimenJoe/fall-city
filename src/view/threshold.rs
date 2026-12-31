@@ -254,6 +254,9 @@ fn jet(f: &Frame, area: Aabb) {
     // 지나고 나면 위로 걷히며 옅어진다.
     let left = if w.steamed() {
         1.
+    } else if w.route.chapter > crate::station::Chapter::Dodge {
+        // 그 뒤에 켜지는 알림을 증기가 걷히는 때로 읽지 않는다.
+        0.
     } else {
         (f32::from(w.route.news.saturating_sub(110)) - f.alpha).max(0.) / 40.
     };
@@ -367,8 +370,7 @@ fn laundry(f: &Frame, floor: f32) {
             line(wire, anchor, 2., WOOD);
         }
         draw_rectangle(x - 92., y - 119., 184., 187., EDGE);
-        draw_rectangle(x - 99., y + 62., 198., 8., WOOD);
-        draw_rectangle(x - 99., y + 70., 198., 5., EDGE);
+        draw_rectangle(x - 92., y + 62., 184., 13., EDGE);
         for dx in [-42., 42.] {
             draw_rectangle(x + dx - 37., y - 108., 74., 120., TEAL);
             for i in 0..3 {
@@ -376,11 +378,11 @@ fn laundry(f: &Frame, floor: f32) {
                 draw_rectangle(left, y - 93., 17., 47., LIGHT);
                 draw_rectangle(left, y - 65., 17., 4., WOOD);
             }
-            draw_rectangle(x + dx - 37., y - 38., 74., 5., WOOD);
+            draw_rectangle(x + dx - 37., y - 38., 74., 5., EDGE);
         }
         for dy in [-120., -20.] {
-            draw_rectangle(x - 105., y + dy, 210., 12., EDGE);
-            draw_rectangle(x - 102., y + dy, 204., 3., WOOD);
+            // 벽 안쪽의 어두운 띠. 밖으로 내밀거나 윗면이 밝으면 디딜 발판으로 보인다.
+            draw_rectangle(x - 92., y + dy, 184., 12., EDGE);
         }
         prop(5, x, y - 96., 234., 1.);
         prop(2, x - 61., y + 31., 76., 1.);
@@ -477,7 +479,9 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
                 5.,
                 color,
             );
-            painted::kit::BELL.draw(vec2(2505., floor - 128.), 0., Vec2::splat(0.85), WHITE);
+            // 울리는 종으로 보이지 않게, 발판의 무늬와 같은 자물쇠를 단다.
+            draw_poly(2513., floor - 118., 4, 17., 0., EDGE);
+            draw_poly_lines(2513., floor - 118., 4, 15., 0., 3., color);
         }
     }
 }

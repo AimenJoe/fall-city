@@ -224,11 +224,12 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     let (world, show) = (f.world, f.show);
     let (mut left, size) = show.view(&world.line, screen, f.alpha);
     // 첫 거리에서는 발밑 빈 공간보다 지붕과 착지할 바닥을 보인다.
-    if !world.route.chapter.permits(4) {
-        left.y = home_camera(world.line.map.start.y, size.y, world.player.body.y, left.y);
-    }
+    // 갈고리를 얻으면 도시의 틀로 천천히 옮긴다.
+    let settled = crate::station::settled(&world.route, f.alpha);
+    let home = home_camera(world.line.map.start.y, size.y, world.player.body.y, left.y);
+    left.y = home + (left.y - home) * settled;
     let x = world.seen_body(f.alpha).mid();
-    left.x += 170. * crate::station::lookout(&world.route, x);
+    left.x += 170. * (1. - settled) * crate::station::lookout(&world.route, x);
     left.y += f.look * 52.;
     look_at((Vec2::ZERO, size));
     show.far(&world.line, &f.panel.sky, (left, size));

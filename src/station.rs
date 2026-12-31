@@ -24,6 +24,8 @@ use crate::enemy::{Enemy, Kind};
 use macroquad::math::vec2;
 use Chapter::*;
 pub const CHIME: f32 = 1780.;
+/// 넓은 화면에서도 이만큼 떨어지면 보이지 않는다.
+const VISTA: f32 = 900.;
 pub const KNOT: Aabb = Aabb::new(1030., 1980., 120., 38.);
 pub const PIPE: Aabb = Aabb::new(1460., 1720., 28., 440.);
 pub const SENSOR: Aabb = Aabb::new(2310., 2152., 190., 8.);
@@ -103,10 +105,19 @@ fn broken(map: &mut Map, open: bool) {
         map.set(Cell(x, y + 1), block);
     }
 }
+/// 갈고리를 얻은 뒤 화면이 거리의 틀에서 도시의 틀로 옮겨 간 몫(0~1). 2초에 걸쳐 옮겨 튀지 않는다.
+pub fn settled(r: &Route, alpha: f32) -> f32 {
+    if r.chapter != Hook {
+        return 0.;
+    }
+    let left = (f32::from(r.news) - alpha).max(0.);
+    let k = (1. - (left - 40.) / 120.).clamp(0., 1.);
+    k * k * (3. - 2. * k)
+}
 /// 끊긴 자리로 다가가는 동안 화면을 건너편으로 미는 몫(0~1). 폰에서 기둥이 버튼에 가리지 않는다.
 /// 자리로만 정해 건너는 중에도, 돌려준 뒤에도 화면이 튀지 않는다.
 pub fn lookout(r: &Route, x: f32) -> f32 {
-    if r.chapter != Echo || !r.gate {
+    if r.chapter < Echo || !r.gate {
         return 0.;
     }
     let near = GAP.start as f32 * TILE;
@@ -368,6 +379,20 @@ impl World {
             p.tethered = false;
         }
     }
+    /// 문지기가 비운 자리에 도시의 적이 들어선다. 쓰러진 문지기는 그림이 이어지도록 맨 앞에 그대로 두고,
+    /// 화면에 드는 자리의 적은 다음에 도시를 지을 때 선다. 눈앞에서 갑자기 생기지 않는다.
+    fn succeed(&mut self, fallen: Vec<Enemy>) {
+        let here = self.player.body.mid();
+        let coming = std::mem::take(&mut self.enemies);
+        let keeper = fallen.into_iter().filter(|e| e.kind == Kind::Boss);
+        self.enemies = keeper
+            .chain(
+                coming
+                    .into_iter()
+                    .filter(|e| (e.body.mid() - here).abs() > VISTA),
+            )
+            .collect();
+    }
     pub(crate) fn finish_report(&mut self) {
         self.route.news = HEARD;
         self.milestone();
@@ -446,7 +471,11 @@ impl World {
             _ => 180,
         };
         if next == Carry || (next == Hook && self.route.continuous) {
+            let fallen = std::mem::take(&mut self.enemies);
             self.station();
+            if next == Hook {
+                self.succeed(fallen);
+            }
         }
         if next == Filed {
             self.player.look_ticks = 0;
@@ -467,6 +496,39 @@ mod tests {
     };
     use macroquad::math::vec2;
 
+    /// 쓰러진 문지기는 갈고리를 얻은 뒤에도 같은 자리의 그림으로 남고, 새 적은 눈앞에 생기지 않는다.
+    #[test]
+    fn the_keeper_falls_in_sight_and_nobody_pops_in() {
+        let mut w = World::story();
+        w.route.chapter = Echo;
+        (w.route.gate, w.route.lent) = (true, true);
+        w.station();
+        let floor = w.line.map.start.y;
+        w.stand(vec2(KEEPER - 90., floor));
+        w.step(Default::default(), Tuning::default());
+        assert!(settled(&w.route, 0.) == 0. && w.enemies[0].kind == Kind::Boss);
+        w.enemies[0].hp = 0;
+        w.step(Default::default(), Tuning::default());
+        assert_eq!(w.route.chapter, Hook);
+        let mut was = settled(&w.route, 1.);
+        assert!(was < 0.01, "{was}");
+        for _ in 0..200 {
+            let e = &w.enemies[0];
+            assert!(e.kind == Kind::Boss && e.hp == 0);
+            let here = w.player.body.mid();
+            assert!(w.enemies[1..]
+                .iter()
+                .all(|e| (e.body.mid() - here).abs() > 700.));
+            w.step(Default::default(), Tuning::default());
+            let now = settled(&w.route, 1.);
+            assert!(now >= was && now - was < 0.02);
+            was = now;
+        }
+        assert!(was == 1. && w.enemies.len() > 1);
+        // 도시를 다시 지으면 모두 제자리에 서고, 쓰러진 몸은 남지 않는다.
+        w.station();
+        assert_eq!(w.enemies.len(), w.line.dwellers().len());
+    }
     #[test]
     fn descent_and_skipping_do_not_bypass_the_station() {
         let mut w = World::story();

@@ -1,4 +1,5 @@
-//! 창구의 신고. 한 번의 누름으로 한 줄을 완성하거나 다음 줄로 넘어간다.
+//! 창구의 신고. 연타하던 손이 읽기 전에 넘기지 못하게 줄마다 잠깐 누름을 받지 않는다.
+//! 한 번의 누름으로 한 줄을 완성하거나 다음 줄로 넘어간다.
 use super::*;
 use crate::text::{caption, Told};
 
@@ -10,6 +11,12 @@ enum Turn {
     Next,
     Skip,
 }
+/// 창이 열린 뒤 모든 누름을 버리는 초. 달려오던 손이 첫 줄을 넘기지 않는다.
+const OPENING: f32 = 0.35;
+/// 새 줄이 나온 뒤 버리는 초.
+const TURN: f32 = 0.3;
+/// 눌러서 한 줄을 완성한 뒤, 그 줄을 보게 두는 초.
+const DWELL: f32 = 0.8;
 #[derive(Default)]
 pub struct Report {
     pub open: bool,
@@ -17,6 +24,8 @@ pub struct Report {
     age: f32,
     shown: f32,
     prior: bool,
+    /// 누름을 받지 않고 남은 초.
+    hold: f32,
     press: Option<(u64, Turn)>,
     queued: Turn,
 }
@@ -33,6 +42,7 @@ impl Report {
         *self = Self {
             open: true,
             prior: true,
+            hold: OPENING,
             ..Default::default()
         };
     }
@@ -70,7 +80,11 @@ impl Report {
         let previous = back && !self.prior;
         self.prior = back;
         let mut turn = std::mem::take(&mut self.queued);
-        if ui.back || a.dodge {
+        self.hold -= dt;
+        if self.hold > 0. {
+            return;
+        }
+        if ui.back {
             turn = Turn::Skip;
         } else if previous {
             turn = Turn::Previous;
@@ -82,12 +96,17 @@ impl Report {
             Turn::Previous if self.line > 0 => {
                 self.line -= 1;
                 self.shown = 1000.;
+                self.hold = TURN;
             }
-            Turn::Next if (self.shown as usize) < len => self.shown = len as f32,
+            Turn::Next if (self.shown as usize) < len => {
+                self.shown = len as f32;
+                self.hold = DWELL;
+            }
             Turn::Next if self.line == 2 => self.open = false,
             Turn::Next => {
                 self.line += 1;
                 self.shown = 0.;
+                self.hold = TURN;
             }
             _ => (),
         }
@@ -97,6 +116,7 @@ impl Panel {
     #[cfg(target_arch = "wasm32")]
     pub fn report_ready(&self) -> bool {
         self.report.open
+            && self.report.hold <= 0.
             && self.report.shown as usize
                 >= self.words().report[self.report.line + 2].chars().count()
     }
@@ -276,45 +296,78 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn wait(d: &mut Report, seconds: f32) {
+        d.read(&Actions::default(), &Ui::default(), 8, seconds);
+    }
     #[test]
     fn cancel_and_held_direction_do_not_turn_two_pages() {
         let mut d = Report::default();
         d.start();
+        wait(&mut d, OPENING);
         let p = vec2(700., 460.);
         d.pointer(1, 1, p, 960.);
         d.pointer(4, 1, p, 960.);
         d.pointer(3, 1, p, 960.);
-        d.read(&Actions::default(), &Ui::default(), 8, 0.);
-        assert_eq!(d.shown, 0.);
+        wait(&mut d, 0.);
+        assert_eq!((d.line, d.shown as usize), (0, 8));
         let next = Ui {
             accept: true,
             ..Default::default()
         };
-        for _ in 0..4 {
+        for _ in 0..2 {
             d.read(&Actions::default(), &next, 8, 0.);
+            wait(&mut d, 1.);
         }
         assert_eq!(d.line, 2);
         for _ in 0..3 {
-            d.read(
-                &Actions {
-                    axis: -1.,
-                    ..Default::default()
-                },
-                &Ui::default(),
-                8,
-                0.,
-            );
+            let left = Actions {
+                axis: -1.,
+                ..Default::default()
+            };
+            d.read(&left, &Ui::default(), 8, 0.5);
         }
         assert_eq!(d.line, 1);
-        d.read(
-            &Actions {
-                dodge: true,
-                ..Default::default()
-            },
-            &Ui::default(),
-            8,
-            0.,
-        );
+        let back = Ui {
+            back: true,
+            ..Default::default()
+        };
+        d.read(&Actions::default(), &back, 8, 0.);
         assert!(!d.open);
+    }
+    /// 싸우던 손이 모든 버튼을 두드려도 줄마다 다 나온 글을 볼 틈이 있고, 회피로 신고를 건너뛰지 않는다.
+    #[test]
+    fn a_mashing_hand_still_sees_every_line_whole() {
+        for every in [1, 5, 9, 14] {
+            let mut d = Report::default();
+            d.start();
+            let mut whole = [0; 3];
+            for tick in 0..60 * 20 {
+                let on = tick % every == 0;
+                let a = Actions {
+                    attack: on,
+                    jump: on,
+                    dodge: on,
+                    ..Default::default()
+                };
+                let p = vec2(700., 460.);
+                if on {
+                    d.pointer(1, 1, p, 960.);
+                    d.pointer(3, 1, p, 960.);
+                }
+                let early = Ui {
+                    back: tick < 18,
+                    ..Default::default()
+                };
+                d.read(&a, &early, 24, 1. / 60.);
+                if !d.open {
+                    break;
+                }
+                whole[d.line] += usize::from(d.shown as usize >= 24);
+            }
+            assert!(
+                !d.open && whole.iter().all(|&n| n >= 45),
+                "{every} {whole:?}"
+            );
+        }
     }
 }
