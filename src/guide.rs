@@ -222,7 +222,9 @@ impl Guide {
         self.echoed |= w.echo.uses > 0;
         let at = vec2(p.body.x, p.body.y);
         self.stay += 1;
-        if (at - self.spot).length() > ROAM {
+        // 장면을 보거나 신고를 듣는 시간은 길을 못 찾는 시간이 아니다. 방금 처음 해낸 손에 같은 말을 되풀이하지도 않는다.
+        let moved = (at - self.spot).length() > ROAM || self.learned != old;
+        if moved || w.opening().is_some() || w.telling() {
             (self.spot, self.stay) = (at, 0);
         }
         self.missed = if w.line.missed() {
@@ -372,8 +374,9 @@ impl Guide {
         let r = &w.route;
         use crate::station::Chapter as Ch;
         match (r.room, r.chapter) {
-            (Room::City, Ch::Search) => {
-                if !w.player.grounded || !self.teaching(w) {
+            (Room::City, Ch::Search) => return Route,
+            (Room::City, Ch::Filed) => {
+                if w.telling() || !w.player.grounded || !self.teaching(w) {
                     return Route;
                 }
                 return match self.street(w) {
@@ -382,7 +385,9 @@ impl Guide {
                 };
             }
             (Room::City, Ch::Dodge) if w.steamed() => return Dodge,
-            (Room::City, Ch::Echo) if r.lending() && w.player.body.x > 2360. => return Hook,
+            (Room::City, Ch::Echo) if r.lending() && w.player.body.x >= crate::station::REACH => {
+                return Hook
+            }
             (Room::City, Ch::Echo) if r.continuous && !r.gate && w.player.body.x > 2200. => {
                 return Echo
             }

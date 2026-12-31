@@ -75,6 +75,8 @@ pub struct Route {
     /// 줄로 감아올리는 중이면 어느 쪽 끝인가.
     pub hoist: Option<crate::station::Hoist>,
     pub chapter: crate::station::Chapter,
+    /// 첫 장면의 어디까지 왔는가. 끝나면 읽지 않고, 저장하지 않는다.
+    pub opening: crate::opening::Opening,
     pub news: u16,
     /// 시장의 증기를 회피로 지났다. 그 뒤로는 새지 않는다.
     pub slipped: bool,
@@ -251,6 +253,10 @@ impl Room {
     }
 }
 impl Route {
+    /// 들어온 쪽으로 아직 밀고 있어 문이 열리지 않는가.
+    pub fn grips(&self) -> bool {
+        self.held != 0.
+    }
     pub fn new(room: Room) -> Self {
         Self {
             room,
@@ -371,11 +377,7 @@ impl World {
         }
         if room.open() {
             self.player.face = 1.;
-            let mut start = self.line.map.start;
-            if self.route.chapter == crate::station::Chapter::Carry {
-                start.x = crate::station::GLOVE;
-            }
-            self.stand(start);
+            self.stand(self.line.map.start);
             if self.route.continuous
                 || self.route.chapter != crate::station::Chapter::Hook
                 || self.route.boss

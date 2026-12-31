@@ -745,7 +745,6 @@ mod tests {
     fn a_run_from_the_rooms_goes_on_along_the_street() {
         use crate::station::{Chapter::*, CHIME};
         for (chapter, at, more) in [
-            (Carry, 'g', ""),
             (Filed, 'g', ""),
             (Filed, 'a', ""),
             (Dodge, 'b', "seen=abg\n"),
@@ -772,14 +771,22 @@ mod tests {
             } else {
                 w.line.map.start.x
             };
-            if chapter != Carry {
-                assert!((w.player.body.mid() - home).abs() < 60., "{text}");
-            }
+            assert!((w.player.body.mid() - home).abs() < 60., "{text}");
             // 다시 적으면 새 형식이고, 껐다 켜도 같은 자리다.
             assert!(s.restart() && s.keep(&w));
             let again = disk.open().resume().unwrap();
             assert!(disk.progress().contains("v=3\n") && again.route.continuous);
             assert_eq!(again.player.body.x, w.player.body.x);
+        }
+    }
+    /// 장갑을 들고 있던 저장은 첫 장면부터 다시 본다. 쓰러진 횟수는 남는다.
+    #[test]
+    fn a_run_that_held_the_glove_starts_at_the_counter() {
+        for v in [2, 3] {
+            let text = format!("v={v}\nline=1\nchapter=1\nat=g\ndeaths=4\nseen=g\n");
+            let w = Shared::with(&text).open().resume().unwrap();
+            assert!(w.opening().is_some(), "{text}");
+            assert_eq!(w.route.deaths, 4);
         }
     }
     /// 도시로 나가라는 안내는 문지기를 이기고 아직 첫 거리 밖을 못 본 사람에게 나온다. 어느 판에서 시작했든 같다.

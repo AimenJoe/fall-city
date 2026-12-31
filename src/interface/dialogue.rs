@@ -17,11 +17,19 @@ const OPENING: f32 = 0.35;
 const TURN: f32 = 0.3;
 /// 눌러서 한 줄을 완성한 뒤, 그 줄을 보게 두는 초.
 const DWELL: f32 = 0.8;
+/// 줄이 나온 뒤 적어도 이만큼은 다음으로 넘기지 않는 초. 짧은 줄은 누르기도 전에 다 나온다.
+const READ: f32 = 1.1;
+/// 패드의 B를 이만큼 쉬었다 눌러야 건너뛰기로 듣는 초. 이보다 잦으면 싸우던 손의 연타다.
+const CALM: f32 = 0.8;
 #[derive(Default)]
 pub struct Report {
     pub open: bool,
-    pub(super) line: usize,
+    line: usize,
     age: f32,
+    /// 지금 줄이 나온 뒤 지난 초.
+    since: f32,
+    /// 패드의 B를 누르지 않고 지난 초.
+    rest: f32,
     shown: f32,
     prior: bool,
     /// 누름을 받지 않고 남은 초.
@@ -37,7 +45,18 @@ fn buttons(width: f32) -> [(Rect, Turn); 3] {
         (Rect::new(end - 178., 322., 178., 66.), Turn::Skip),
     ]
 }
+/// 신고의 줄 수.
+const LINES: usize = 4;
 impl Report {
+    /// 지금 줄을 말하는 이, 하는 일, 말. 둘째 줄은 길잡이가 되묻는다.
+    pub(super) fn line(&self, t: &crate::words::Words) -> (Say, Say, Say) {
+        let naru = |i: usize| (t.report[0], t.report[1], t.report[i]);
+        match self.line {
+            0 => naru(2),
+            1 => (t.asked[0], t.asked[1], t.asked[2]),
+            n => naru(n + 1),
+        }
+    }
     pub fn start(&mut self) {
         *self = Self {
             open: true,
@@ -73,32 +92,41 @@ impl Report {
             _ => (),
         }
     }
+    /// 패드의 B. 줄을 다 보이고 쉬었다 누른 것만 건너뛰기고, 연타는 다음 누름과 같다.
+    pub(super) fn cancel(&mut self, len: usize) -> bool {
+        std::mem::take(&mut self.rest) >= CALM && self.whole(len)
+    }
     /// 지금 줄이 끝까지 나왔는가.
     pub(super) fn whole(&self, len: usize) -> bool {
         self.shown as usize >= len
     }
     pub(super) fn read(&mut self, a: &Actions, ui: &Ui, len: usize, dt: f32) {
         self.age += dt;
+        self.since += dt;
+        self.rest += dt;
         self.shown += dt * 23.;
         let back = ui.up || a.axis < -0.65;
         let previous = back && !self.prior;
         self.prior = back;
         let mut turn = std::mem::take(&mut self.queued);
         self.hold -= dt;
+        // 건너뛰기는 창이 막 열린 때만 막는다. 줄을 보게 두는 동안에도 듣는다.
+        if (ui.back || turn == Turn::Skip) && self.age >= OPENING {
+            self.open = false;
+            return;
+        }
         if self.hold > 0. {
             return;
         }
-        if ui.back {
-            turn = Turn::Skip;
-        } else if previous {
+        if previous {
             turn = Turn::Previous;
         } else if ui.accept || a.jump || a.attack {
             turn = Turn::Next;
         }
         match turn {
-            Turn::Skip => self.open = false,
             Turn::Previous if self.line > 0 => {
                 self.line -= 1;
+                self.since = 0.;
                 self.shown = 1000.;
                 self.hold = TURN;
             }
@@ -106,10 +134,11 @@ impl Report {
                 self.shown = len as f32;
                 self.hold = DWELL;
             }
-            Turn::Next if self.line == 2 => self.open = false,
+            Turn::Next if self.since < READ => (),
+            Turn::Next if self.line + 1 == LINES => self.open = false,
             Turn::Next => {
                 self.line += 1;
-                self.shown = 0.;
+                (self.shown, self.since) = (0., 0.);
                 self.hold = TURN;
             }
             _ => (),
@@ -121,8 +150,8 @@ impl Panel {
     pub fn report_ready(&self) -> bool {
         self.report.open
             && self.report.hold <= 0.
-            && self.report.shown as usize
-                >= self.words().report[self.report.line + 2].chars().count()
+            && self.report.since >= READ
+            && self.report.shown as usize >= self.report.line(self.words()).2.chars().count()
     }
     fn inscription(&self, s: &str, r: Rect, ty: Type, c: Color) {
         if s.is_empty() {
@@ -143,6 +172,83 @@ impl Panel {
         );
         for line in &page.pages[0] {
             self.letters.write(line, c, true);
+        }
+    }
+    /// 접수표. 나루가 말하는 대로 품목 칸에 집을 그린다. 칸이 좁아 굴뚝이 삐져나가고, 끝에 사람을 찍는다.
+    fn claim(&self, c: Vec2) {
+        let d = &self.report;
+        if d.line < 2 {
+            return;
+        }
+        let paper = color_u8!(243, 229, 198, 255);
+        let ink = color_u8!(38, 44, 58, 255);
+        let red = color_u8!(190, 52, 40, 255);
+        let (w, h) = (210., 178.);
+        draw_rectangle(
+            c.x - w * 0.5 + 5.,
+            c.y - h * 0.5 + 6.,
+            w,
+            h,
+            Color::new(0., 0., 0., 0.35),
+        );
+        draw_rectangle(c.x - w * 0.5, c.y - h * 0.5, w, h, paper);
+        draw_rectangle(c.x - w * 0.5, c.y - h * 0.5, w, 14., red);
+        for y in [58., 74.] {
+            draw_line(
+                c.x - 84.,
+                c.y + y,
+                c.x + 34.,
+                c.y + y,
+                2.,
+                Color { a: 0.35, ..ink },
+            );
+        }
+        // 품목 칸과, 그보다 큰 집.
+        draw_rectangle_lines(
+            c.x - 62.,
+            c.y - 44.,
+            124.,
+            88.,
+            2.,
+            Color { a: 0.55, ..ink },
+        );
+        let at = |x: f32, y: f32| c + vec2(x, y);
+        let house = [
+            (at(-46., 36.), at(-46., -10.)),
+            (at(-46., -10.), at(0., -40.)),
+            (at(0., -40.), at(46., -10.)),
+            (at(46., -10.), at(46., 36.)),
+            (at(46., 36.), at(-46., 36.)),
+            (at(24., -26.), at(24., -64.)),
+            (at(24., -64.), at(38., -64.)),
+            (at(38., -64.), at(38., -16.)),
+        ];
+        let window = [
+            (at(-30., 2.), at(-4., 2.)),
+            (at(-4., 2.), at(-4., 26.)),
+            (at(-4., 26.), at(-30., 26.)),
+            (at(-30., 26.), at(-30., 2.)),
+        ];
+        let pen = |strokes: &[(Vec2, Vec2)], drawn: f32| {
+            for (i, (a, b)) in strokes.iter().enumerate() {
+                let k = (drawn - i as f32).clamp(0., 1.);
+                if k > 0. {
+                    let e = a.lerp(*b, k);
+                    draw_line(a.x, a.y, e.x, e.y, 3.5, ink);
+                    draw_circle(e.x, e.y, 1.75, ink);
+                }
+            }
+        };
+        // 글자가 나오는 빠르기(1초에 23자)로 그린다. 줄을 완성하면 그림도 완성된다.
+        let k = d.shown / 23. * 9.;
+        if d.line == 2 {
+            pen(&house, k);
+        } else {
+            pen(&house, 99.);
+            pen(&window, k);
+            if k > 5. {
+                draw_circle(c.x - 17., c.y + 16., 4.5, red);
+            }
         }
     }
     pub(super) fn draw_report(&self) {
@@ -172,15 +278,20 @@ impl Panel {
             Type::serif(23),
             BRASS,
         );
+        self.claim(vec2(self.width * 0.5 + 250., 200.));
         let blink = (d.age + 0.35) % 3.4 < 0.115;
-        let sad = d.line > 0;
+        let sad = d.line > 1;
+        let (who, post, line) = d.line(self.words());
+        let wide = 24. + 34. * who.chars().count() as f32;
+        // 되묻는 동안 나루는 어두워져 듣는다.
+        let lit = if d.line == 1 { 0.5 } else { 1. };
         thread_local! {static NARU:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/naru.png"),Some(ImageFormat::Png));}
         NARU.with(|tex| {
             draw_texture_ex(
                 tex,
                 x + 4.,
                 260.,
-                WHITE,
+                Color::new(lit, lit, lit, 1.),
                 DrawTextureParams {
                     source: Some(Rect::new(
                         if blink { 256. } else { 0. },
@@ -194,19 +305,18 @@ impl Panel {
             )
         });
         self.inscription(
-            t[0],
-            Rect::new(x + 253., 335., 75., 46.),
+            who,
+            Rect::new(x + 253., 335., wide, 46.),
             Type::serif(30),
             BRASS,
         );
         self.inscription(
-            t[1],
-            Rect::new(x + 337., 338., 156., 42.),
+            post,
+            Rect::new(x + 262. + wide, 338., 156., 42.),
             Type::body(20),
             WHITE,
         );
         draw_line(x + 256., 381., x + 832., 381., 1.5, trim);
-        let line = t[2 + d.line];
         let part: String = line.chars().take(d.shown as usize).collect();
         // 고정된 왼쪽 끝에서 글자가 자란다.
         if !part.is_empty() {
@@ -228,7 +338,7 @@ impl Panel {
                 self.letters.write(l, WHITE, true);
             }
         }
-        for i in 0..3 {
+        for i in 0..LINES {
             paint::diamond(
                 x + 268. + i as f32 * 21.,
                 466.,
@@ -241,7 +351,7 @@ impl Panel {
             if k == Turn::Previous && d.line == 0 {
                 continue;
             }
-            let name = if k == Turn::Next && d.line == 2 {
+            let name = if k == Turn::Next && d.line + 1 == LINES {
                 t[8]
             } else {
                 t[5 + i]
@@ -273,6 +383,8 @@ impl Panel {
             sheet.street_hint(self.width, vec2(self.width / 2., 0.), false, true);
         } else if h == t.thread[9] {
             sheet.street_hint(self.width, screen(1916., 1955.), true, false);
+        } else if t.station[..3].contains(&h) {
+            sheet.street_hint(self.width, screen(150., 2052.), true, false);
         } else if h == t.station[7] || h == t.thread[2] || t.learn_slip.contains(&h) {
             sheet.street_hint(self.width, screen(1310., 2044.), true, false);
         } else if h == t.thread[12] || h == t.thread[13] {
@@ -314,13 +426,14 @@ mod tests {
         d.pointer(3, 1, p, 960.);
         wait(&mut d, 0.);
         assert_eq!((d.line, d.shown as usize), (0, 8));
+        wait(&mut d, READ);
         let next = Ui {
             accept: true,
             ..Default::default()
         };
         for _ in 0..2 {
             d.read(&Actions::default(), &next, 8, 0.);
-            wait(&mut d, 1.);
+            wait(&mut d, READ);
         }
         assert_eq!(d.line, 2);
         for _ in 0..3 {
@@ -338,40 +451,70 @@ mod tests {
         d.read(&Actions::default(), &back, 8, 0.);
         assert!(!d.open);
     }
-    /// 싸우던 손이 모든 버튼을 두드려도 줄마다 다 나온 글을 볼 틈이 있고, 회피로 신고를 건너뛰지 않는다.
+    /// 싸우던 손이 모든 버튼을 두드려도 줄마다 다 나온 글을 볼 틈이 있다. 짧은 줄도, 패드의 B도 같다.
     #[test]
     fn a_mashing_hand_still_sees_every_line_whole() {
-        for every in [1, 5, 9, 14] {
+        for (pad, every) in [false, true]
+            .into_iter()
+            .flat_map(|p| [1, 5, 9, 14, 20].map(|e| (p, e)))
+        {
             let mut d = Report::default();
             d.start();
-            let mut whole = [0; 3];
+            let mut whole = [0; LINES];
             for tick in 0..60 * 20 {
+                let len = d.line(&crate::words::KO).2.chars().count();
                 let on = tick % every == 0;
                 let a = Actions {
-                    attack: on,
-                    jump: on,
+                    attack: on && !pad,
+                    jump: on && !pad,
                     dodge: on,
                     ..Default::default()
                 };
                 let p = vec2(700., 460.);
-                if on {
+                if on && !pad {
                     d.pointer(1, 1, p, 960.);
                     d.pointer(3, 1, p, 960.);
                 }
-                let early = Ui {
+                let mut ui = Ui {
                     back: tick < 18,
                     ..Default::default()
                 };
-                d.read(&a, &early, 24, 1. / 60.);
+                if on && pad {
+                    let skip = d.cancel(len);
+                    ui.back |= skip;
+                    ui.accept = !skip;
+                }
+                d.read(&a, &ui, len, 1. / 60.);
                 if !d.open {
                     break;
                 }
-                whole[d.line] += usize::from(d.shown as usize >= 24);
+                whole[d.line] += usize::from(d.whole(len));
             }
             assert!(
                 !d.open && whole.iter().all(|&n| n >= 45),
-                "{every} {whole:?}"
+                "{pad} {every} {whole:?}"
             );
         }
+    }
+    /// 줄을 막 완성한 때에도 건너뛰기는 듣고, 쉬었다 누른 패드의 B도 건너뛴다.
+    #[test]
+    fn a_calm_skip_is_heard_at_once() {
+        let mut d = Report::default();
+        d.start();
+        wait(&mut d, OPENING);
+        let next = Ui {
+            accept: true,
+            ..Default::default()
+        };
+        d.read(&Actions::default(), &next, 40, 0.);
+        assert!(d.hold > 0. && d.whole(40));
+        let (r, _) = buttons(960.)[2];
+        d.pointer(1, 1, r.center(), 960.);
+        d.pointer(3, 1, r.center(), 960.);
+        d.read(&Actions::default(), &Ui::default(), 40, 0.01);
+        assert!(!d.open);
+        d.start();
+        wait(&mut d, CALM);
+        assert!(d.cancel(8) && !d.cancel(8));
     }
 }

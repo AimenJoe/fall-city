@@ -137,6 +137,8 @@ with sync_playwright() as p,picture('desktop') as watch:
     reopen("\u0000=\nat=zz\nv=?")
     press("Enter");wait("fallCityState.menu===0&&fallCityState.room===9&&fallCityState.flags===0")
     wait("fallCityState.grounded")
+    # The first scene is watched before the clerk can walk.
+    wait("fallCityState.tick>280")
     press("k");press("i");press("l");ticks(6)
     assert state()["x"]==206 and not state()["dash"] and not state()["uses"],state()
     page.evaluate("padAxes[1]=-1;padButtons[3]=true;padButtons[1]=true")
@@ -159,7 +161,7 @@ with sync_playwright() as p,picture('desktop') as watch:
     }""")
     wait("fallCityState.menu===0 && fallCityState.room===9")
     page.keyboard.up("Enter")
-    wait("fallCityState.x>300");page.keyboard.up("d")
+    wait("fallCityState.x>285");page.keyboard.up("d")
     page.screenshot(path=str(ROOT/"tests/storage-smoke.png"))
     print("damaged and blocked storage",state())
     page.close()

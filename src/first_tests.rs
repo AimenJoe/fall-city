@@ -543,6 +543,30 @@ fn a_stuck_hand_is_told_again() {
         }
     }
 }
+/// 한참 서 있다가 시키는 대로 처음 뛴 손에, 내려서자마자 같은 말을 되풀이하지 않는다.
+#[test]
+fn a_late_first_jump_is_not_asked_for_again() {
+    use crate::guide::skill::MOVE;
+    let mut w = World::fresh();
+    let mut g = Guide::default();
+    g.learned = MOVE;
+    (w.player.body.x, w.player.body.y) = (10.2 * TILE - 14., 54. * TILE - 48.);
+    for i in 0..60 * 12 {
+        let jump = i == 60 * 9;
+        let a = Actions {
+            jump,
+            jump_held: jump,
+            ..STILL
+        };
+        w.step(a, Tuning::default());
+        g.observe(&w);
+        if i < 60 * 9 {
+            assert_eq!(g.step(&w), Step::Jump);
+        } else if w.player.grounded && i > 60 * 9 + 5 {
+            assert_ne!(g.step(&w), Step::Jump, "{i}");
+        }
+    }
+}
 /// 첫 거리의 안내 사이에는 다른 글이 끼어들지 않고, 넷을 배우면 종으로 가라고 한다.
 #[test]
 fn nothing_cuts_in_between_the_first_lessons() {
@@ -602,6 +626,7 @@ fn borrower(x: f32) -> World {
     r.news = 0;
     w.station();
     w.stand(vec2(x, 54.) * TILE);
+    w.player.face = 1.;
     w
 }
 /// 끊긴 자리에서 무엇을 했는가. 건넌 때(초)를 돌려준다.
@@ -694,6 +719,41 @@ fn a_fall_into_the_gap_is_hauled_back() {
         back |= w.player.grounded && w.player.body.right() < 64. * TILE;
     }
     assert!(back && w.player.hp == 6 && w.route.hoist.is_none());
+}
+/// 빌린 갈고리는 틈 곁에서만 나간다. 시장에서 뛰며 쏘아도 틈까지 끌려가지 않는다.
+#[test]
+fn a_borrowed_hook_stays_near_the_gap() {
+    let mut w = borrower(50.);
+    for i in 0..60 * 4 {
+        let a = Actions {
+            axis: if i < 60 { 0.3 } else { -0.3 },
+            jump: i % 40 == 0,
+            jump_held: true,
+            hook: i % 40 == 15,
+            hook_held: i % 40 >= 15,
+            ..STILL
+        };
+        run(&mut w, a, 1);
+        assert!(w.player.body.x < 2360. && w.line.rope == crate::hook::Rope::Idle);
+    }
+    assert!(!w.lent_here() && w.route.lending());
+}
+/// 매듭을 베라는 말은 발판 위나 매듭 곁에서만 나온다. 먼 바닥에서 뛰어도 바뀌지 않는다.
+#[test]
+fn only_a_hand_near_the_knot_is_told_to_cut_it() {
+    let mut w = World::fresh();
+    for (x, bottom, grounded, near) in [
+        (1090., 2080., true, true),
+        (1000., 2080., true, true),
+        (1090., 2060., false, true),
+        (700., 2060., false, false),
+        (1300., 2060., false, false),
+        (1090., 2160., true, false),
+    ] {
+        let p = &mut w.player;
+        (p.body.x, p.body.y, p.grounded) = (x - p.body.w / 2., bottom - p.body.h, grounded);
+        assert_eq!(w.at_knot(), near, "{x} {bottom}");
+    }
 }
 /// 땅에 서서 앞으로 톡 쏘면 어디서부터 건너가는가.
 #[test]

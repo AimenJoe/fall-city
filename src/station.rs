@@ -4,21 +4,22 @@ use crate::{
     hook::{Cell, Map, Rope, Tile, TILE},
     input::Actions,
     player::Evade,
-    route::{Room, Route, TO_HALL},
+    route::{Room, Route},
     world::{Event, World},
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum Chapter {
-    Search,
-    Carry,
-    Filed,
-    Dodge,
-    Echo,
+    /// 창구에서 줄을 당기기까지(`opening.rs`). 저장하지 않는다.
+    Search = 0,
+    // 1은 장갑을 들고 돌아오던 때의 번호다. 다른 뜻으로 다시 쓰지 않는다.
+    Filed = 2,
+    Dodge = 3,
+    Echo = 4,
     /// 문지기 이후. 독립 연습 장면도 모든 조작을 쓴다.
     #[default]
-    Hook,
+    Hook = 5,
 }
 use crate::enemy::{Enemy, Kind};
 use macroquad::math::vec2;
@@ -32,12 +33,17 @@ pub const SENSOR: Aabb = Aabb::new(2310., 2152., 190., 8.);
 pub const KEEPER: f32 = 3080.;
 /// 문지기 앞의 끊긴 자리. 올의 갈고리를 한 번 빌려 건너면 화물칸이 와서 메운다.
 pub const GAP: std::ops::Range<i32> = 64..73;
-/// 올이 갈고리를 빌려주며 선 자리.
-pub const LENDER: f32 = 2410.;
+/// 올이 갈고리를 빌려주며 선 자리. 잔상을 남기는 발판과 틈 사이다.
+pub const LENDER: f32 = 2500.;
+/// 빌린 갈고리가 나가기 시작하는 자리와, 앞으로 톡 쏘면 기둥에 걸리는 자리.
+const BORROW: f32 = 2360.;
+pub const REACH: f32 = 2400.;
+/// 빗장이 열린 뒤 세는 틱과, 올이 줄을 타고 내려와 바닥에 닿을 때 남은 틱. 그 뒤로 말한다.
+pub const OPENED: u16 = 240;
+pub const LANDED: u16 = 150;
 /// 건너편 바닥이 시작하는 칸.
 const FAR: i32 = GAP.end - 1;
 
-pub const GLOVE: f32 = 780.;
 /// 시장 입구에서 새는 증기. 천장까지 막아 뛰어넘을 수 없고, 다치지 않으며, 회피로만 지난다.
 pub const STEAM: Aabb = Aabb::new(300., 0., 26., 480.);
 /// 증기 앞에서 회피를 일러 주는 나루가 선 자리.
@@ -47,8 +53,9 @@ pub const FILED: u16 = 300;
 /// 이만큼 남았을 때 신고를 다 듣고 신호소 쪽 길이 열린다.
 pub const HEARD: u16 = 20;
 impl Chapter {
+    /// 장갑을 들고 있던 저장(1)은 첫 장면부터 다시 본다. 잃는 것은 없다.
     pub fn read(s: &str) -> Option<Self> {
-        [Search, Carry, Filed, Dodge, Echo, Hook]
+        [Search, Search, Filed, Dodge, Echo, Hook]
             .get(s.parse::<usize>().ok()?)
             .copied()
     }
@@ -131,9 +138,7 @@ impl World {
         w.route.continuous = true;
         w.route.chapter = Search;
         w.station();
-        w.player.body.y -= 264.;
-        w.player.vy = 4.;
-        w.player.grounded = false;
+        w.player.face = -1.;
         w.line.start(&w.player);
         w
     }
@@ -174,7 +179,8 @@ impl World {
         for x in 1..3 {
             map.set(Cell(x, 54), if free { Tile::Plank } else { Tile::Stone });
         }
-        if r.chapter != Search {
+        // 신고를 듣고 나서는 길에서 처음 벤다.
+        if r.chapter > Filed {
             for y in 51..54 {
                 map.set(Cell(16, y), Tile::Air);
             }
@@ -308,7 +314,7 @@ impl World {
         if ch < Echo {
             a.echo = false;
         }
-        if !self.route.permits(4) {
+        if !ch.permits(4) && !self.lent_here() {
             a.hook = false;
             a.hook_held = false;
         } else if ch < Hook {
@@ -316,6 +322,15 @@ impl World {
             a.lean = macroquad::math::Vec2::ZERO;
         }
         a
+    }
+    /// 빌린 갈고리를 쓸 수 있는 자리인가. 시장으로 되돌아간 몸이 줄에 끌려오지 않는다.
+    pub fn lent_here(&self) -> bool {
+        self.route.lending() && self.player.body.x >= BORROW
+    }
+    /// 신호소의 매듭을 벨 수 있는 자리인가. 발판 위에 섰거나 매듭 아래에서 뛰었다.
+    pub fn at_knot(&self) -> bool {
+        let p = &self.player;
+        p.body.bottom() <= 2080. && (p.grounded || (p.body.mid() - KNOT.mid()).abs() < 110.)
     }
     /// 나루가 아직 말하는 중인가. 그동안은 위를 누르고 있어도 문으로 들어가지 않는다.
     pub fn telling(&self) -> bool {
@@ -327,6 +342,10 @@ impl World {
     pub fn city_waits(&self) -> bool {
         let r = &self.route;
         r.boss && r.chapter == Hook && r.rang == 0 && !r.trail.left_street()
+    }
+    /// 첫 거리의 벽돌이 아직 길을 막는가.
+    pub fn bricked(&self) -> bool {
+        (52..54).any(|y| self.line.map.get(Cell(16, y)) == Tile::Brick)
     }
     /// 시장의 증기가 아직 길을 막는가.
     pub fn steamed(&self) -> bool {
@@ -401,7 +420,6 @@ impl World {
         let r = &mut self.route;
         let p = &self.player;
         let x = p.body.mid();
-        let floor = p.grounded && p.body.bottom() == self.line.map.start.y;
         if r.continuous && r.room.open() {
             if r.chapter == Filed && r.news == HEARD {
                 for y in 46..54 {
@@ -427,7 +445,7 @@ impl World {
                 && self.echo.ghost.is_some_and(|g| g.body.overlaps(SENSOR))
             {
                 r.gate = true;
-                r.news = 150;
+                r.news = OPENED;
                 self.events.push(Event::Unlock);
                 self.concourse();
                 return;
@@ -456,8 +474,6 @@ impl World {
                 Echo
             }
             (Room::City, Echo) if r.continuous && r.boss => Hook,
-            (Room::City, Search) if floor && (x - GLOVE).abs() < 32. => Carry,
-            (Room::City, Carry) if floor && (x - TO_HALL).abs() < 45. => Filed,
             (Room::B, Filed) if x >= 130. => Dodge,
             (Room::C, Dodge) if r.ability => Echo,
             (Room::D, Echo) if r.boss => Hook,
@@ -465,24 +481,24 @@ impl World {
         };
         r.chapter = next;
         r.news = match next {
-            Filed => FILED,
             // 증기를 지난 뒤에야 배웠다고 알린다.
             Dodge => 0,
             _ => 180,
         };
-        if next == Carry || (next == Hook && self.route.continuous) {
+        if next == Hook && self.route.continuous {
             let fallen = std::mem::take(&mut self.enemies);
             self.station();
-            if next == Hook {
-                self.succeed(fallen);
-                // 싸우며 버틴 시간은 쉰 시간이 아니다. 이긴 자리의 땅이 곧바로 울려 몸을 띄우지 않는다.
-                if let Some(ruin) = &mut self.line.ruin {
-                    ruin.idle = 0;
-                }
+            self.succeed(fallen);
+            // 싸우며 버틴 시간은 쉰 시간이 아니다. 이긴 자리의 땅이 곧바로 울려 몸을 띄우지 않는다.
+            if let Some(ruin) = &mut self.line.ruin {
+                ruin.idle = 0;
             }
-        }
-        if next == Filed {
-            self.player.look_ticks = 0;
+            // 화물칸이 틈을 메우고 동쪽 벽이 열리는 것이 한 장에 바뀐다. 무너지는 먼지로 잇는다.
+            let floor = self.line.map.start.y;
+            for (x, up, k) in [(68.5, 0., 0.5), (76., 0., 0.4), (80.5, 200., 0.8)] {
+                let at = vec2(x * TILE, floor - up);
+                self.line.events.push(crate::hook::Event::Crash(at, k));
+            }
         }
         if self.route.continuous || !matches!(next, Echo | Dodge) {
             self.events.push(Event::Unlock);
@@ -535,14 +551,12 @@ mod tests {
         assert_eq!(w.enemies.len(), w.line.dwellers().len());
     }
     #[test]
-    fn descent_and_skipping_do_not_bypass_the_station() {
+    fn mashing_through_the_first_scene_does_not_bypass_the_station() {
         let mut w = World::story();
         let mut g = Guide::default();
         g.learned = u8::MAX;
         let floor = w.line.map.start.y;
-        let mut contacts = 0;
-        for tick in 0..150 {
-            let before = w.player.body.bottom();
+        for tick in 0..600 {
             let a = Actions {
                 vertical: -1,
                 aim: -1,
@@ -555,47 +569,17 @@ mod tests {
             };
             assert_eq!(w.heed(&a, 1. / 60., false), 1. / 60.);
             w.step(a, Tuning::default());
-            let p = &w.player;
-            assert!(p.body.bottom() >= before && p.body.bottom() <= floor);
-            if p.grounded && before < floor {
-                contacts += 1;
-            }
-            assert_eq!((p.dash, p.aim, w.echo.uses), (0, 0, 0));
-            assert!(p.chain <= 1 && !w.line.hanging() && !w.echo.ready());
+            assert_eq!(w.player.body.bottom(), floor);
+            assert_eq!((w.player.dash, w.player.aim, w.echo.uses), (0, 0, 0));
+            assert!(!w.line.hanging() && !w.echo.ready());
             assert_eq!(g.step(&w), Step::Route);
         }
-        assert_eq!(contacts, 1);
         assert_eq!((w.route.room, w.route.chapter), (City, Search));
         assert!(!w.route.at_gate(&w.player.body, &w.line));
     }
     #[test]
     fn street_to_gatekeeper_in_order() {
-        let mut w = World::story();
-        let mut back = false;
-        for _ in 0..500 {
-            let x = w.player.body.x;
-            let jump = if back {
-                (540. ..586.).contains(&x)
-            } else {
-                (360. ..395.).contains(&x)
-            };
-            let a = Actions {
-                axis: if back { -1. } else { 1. },
-                jump: jump && w.player.grounded,
-                jump_held: true,
-                attack: !back && x > 580.,
-                ..Default::default()
-            };
-            w.step(a, Tuning::default());
-            if !back && w.route.chapter == Carry {
-                w.wake();
-                assert_eq!(w.player.body.mid(), GLOVE);
-                back = true;
-            }
-            if w.route.chapter == Filed {
-                break;
-            }
-        }
+        let mut w = crate::opening::dragged();
         assert_eq!(w.route.chapter, Filed);
         w.wake();
         for _ in 0..60 {
@@ -623,7 +607,8 @@ mod tests {
                     1.
                 },
                 aim: if loft { -1 } else { 0 },
-                attack: loft && w.player.grounded && w.player.body.bottom() == 2080.,
+                attack: loft && w.player.grounded && w.player.body.bottom() == 2080.
+                    || w.route.chapter == Filed && x > 580. && w.bricked(),
                 jump: jump && w.player.grounded && w.player.body.bottom() == 2160.,
                 jump_held: true,
                 dodge: x > 1400. && !w.route.slipped && i % 20 == 0,
@@ -727,7 +712,7 @@ mod tests {
             })
         };
         std::thread::scope(|s| {
-            for chapter in [Search, Carry, Filed, Dodge, Echo] {
+            for chapter in [Search, Filed, Dodge, Echo] {
                 s.spawn(move || {
                     for seed in 0..24 {
                         assert!(!leaks(chapter, seed), "{chapter:?} {seed}");

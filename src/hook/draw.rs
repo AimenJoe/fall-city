@@ -180,6 +180,8 @@ pub struct Show {
     legs: SwingLegs,
     footing: cel::Footing,
     cloth: cloth::Cloth,
+    /// 목도리를 아직 돌려받지 못했다.
+    pub bare: bool,
     /// 되짚어 가는 동안 입은 지난 모습.
     film: Option<Imprint>,
     ease: ease::Ease,
@@ -451,6 +453,7 @@ impl Show {
             legs: SwingLegs::default(),
             footing: cel::Footing::default(),
             cloth: cloth::Cloth::new(),
+            bare: false,
             film: None,
             ease: ease::Ease::default(),
             aims: Default::default(),

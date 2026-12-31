@@ -111,7 +111,9 @@ impl Show {
             }
         }
         let neck = cel::collar(s, &pose).0;
-        self.cloth.draw(pose.foot, neck, alpha, pose.tint);
+        if !self.bare {
+            self.cloth.draw(pose.foot, neck, alpha, pose.tint);
+        }
         let chest = pose.foot - vec2(0., 46.);
         self.parry.draw(chest, cel::point(s, &pose), h.face, |p| {
             above(s, chest.y, p)
