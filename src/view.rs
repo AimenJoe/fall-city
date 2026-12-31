@@ -249,6 +249,7 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     threshold::lesson(f);
     people(f, (left, size));
     if world.route.continuous {
+        threshold::before(f, home);
         threshold::foreground(f);
     }
     if f.flash > 0. {

@@ -738,6 +738,15 @@ fn a_borrowed_hook_stays_near_the_gap() {
     }
     assert!(!w.lent_here() && w.route.lending());
 }
+/// 빗장을 연 뒤 시장의 뜬 돌에서 높이 뛰어도 틈까지 끌려가지 않는다.
+#[test]
+fn a_high_leap_over_the_market_is_left_alone() {
+    let mut w = borrower(50.);
+    let p = &mut w.player;
+    (p.body.x, p.body.y, p.grounded) = (1490., 45. * 40., false);
+    run(&mut w, STILL, 60);
+    assert!(w.route.hoist.is_none() && (w.player.body.x - 1490.).abs() < 40.);
+}
 /// 매듭을 베라는 말은 발판 위나 매듭 곁에서만 나온다. 먼 바닥에서 뛰어도 바뀌지 않는다.
 #[test]
 fn only_a_hand_near_the_knot_is_told_to_cut_it() {

@@ -383,8 +383,15 @@ impl Panel {
             sheet.street_hint(self.width, vec2(self.width / 2., 0.), false, true);
         } else if h == t.thread[9] {
             sheet.street_hint(self.width, screen(1916., 1955.), true, false);
-        } else if t.station[..3].contains(&h) {
-            sheet.street_hint(self.width, screen(150., 2052.), true, false);
+        } else if t.station[..2].contains(&h) {
+            sheet.street_hint(
+                self.width,
+                screen(crate::opening::GUEST, 2052.),
+                true,
+                false,
+            );
+        } else if h == t.station[2] {
+            sheet.street_hint(self.width, screen(crate::opening::DESK, 2052.), true, false);
         } else if h == t.station[7] || h == t.thread[2] || t.learn_slip.contains(&h) {
             sheet.street_hint(self.width, screen(1310., 2044.), true, false);
         } else if h == t.thread[12] || h == t.thread[13] {

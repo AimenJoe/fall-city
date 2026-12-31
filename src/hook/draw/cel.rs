@@ -1110,6 +1110,8 @@ pub(super) struct Cel {
     arc: Texture2D,
     palm: Texture2D,
     followups: Texture2D,
+    /// 칼을 쥐기 전의 몸. `EMPTY`에 적힌 칸만 있다.
+    empty: Texture2D,
 }
 
 impl Cel {
@@ -1120,6 +1122,7 @@ impl Cel {
             arc: load(include_bytes!("../../../assets/hook/arc.png")),
             palm: load(include_bytes!("../../../assets/hook/palm.png")),
             followups: load(include_bytes!("../../../assets/hook/followups.png")),
+            empty: load(include_bytes!("../../../assets/hook/empty.png")),
         }
     }
 }
@@ -1750,8 +1753,17 @@ pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32) {
     (at, neck[2] + f.swing * pose.face)
 }
 
+/// 같은 몸짓을 빈손으로 그린 칸.
+fn empty_cell(sheet: Sheet, cell: usize) -> Option<usize> {
+    let known = || cel_map::EMPTY.iter().position(|c| *c == cell);
+    (sheet == Sheet::Moves).then(known).flatten()
+}
+
 impl Cel {
     pub(super) fn print(&self, imprint: Imprint, tint: Color) {
+        self.press(imprint, tint, false);
+    }
+    fn press(&self, imprint: Imprint, tint: Color, unarmed: bool) {
         let Imprint {
             frame,
             weapon,
@@ -1769,7 +1781,10 @@ impl Cel {
             scale,
             swing,
         } = frame;
+        let bare = unarmed.then(|| empty_cell(sheet, cell)).flatten();
+        let (cell, cols) = bare.map_or((cell, cols), |k| (k, cel_map::EMPTY_ROW));
         let sheet = match sheet {
+            Sheet::Moves if bare.is_some() => &self.empty,
             Sheet::Moves => &self.moves,
             Sheet::Arc => &self.arc,
             Sheet::Palm => &self.palm,
@@ -1806,10 +1821,10 @@ impl Cel {
             imprint.equipment(tint);
         }
     }
-    pub(super) fn draw(&self, s: &Stage, clamp: &Texture2D, pose: Pose) {
+    pub(super) fn draw(&self, s: &Stage, clamp: &Texture2D, pose: Pose, unarmed: bool) {
         let h = &s.hero;
         let tint = pose.tint;
-        self.print(Imprint::new(s, &pose), tint);
+        self.press(Imprint::new(s, &pose), tint, unarmed);
         if let Some(i) = h.holding {
             let age = usize::from(s.foes[i].age);
             let beat = (age as f32 * (0.26 + 0.004 * age as f32)).sin();

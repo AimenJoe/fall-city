@@ -25,6 +25,8 @@ pub struct Opening {
     pub age: u16,
     /// 줄을 당긴 몫(0~1).
     pub pull: f32,
+    /// 당기지 않고 줄만 쥐고 선 틱.
+    pub still: u16,
     /// 줄을 잡은 자리.
     from: f32,
 }
@@ -34,6 +36,17 @@ pub const STAMP: u16 = 210;
 const DONE: u16 = 270;
 /// 눌러서 다음 때로 넘길 수 있기까지. 메뉴를 고른 손이 첫 줄을 지우지 않는다.
 const HOLD: u16 = 30;
+/// 길잡이가 창구 안쪽에 선 자리와, 창구, 장갑을 찾으러 온 손님이 선 자리.
+pub const INSIDE: f32 = 88.;
+pub const DESK: f32 = 142.;
+pub const GUEST: f32 = 228.;
+/// 창구를 다 돌아 나온 자리. 그 전에는 몸이 창구 뒤로 지난다.
+pub const OUT: f32 = DESK + 62.;
+/// 줄을 놓고 이만큼 서 있으면 당기는 법을 다시 알린다.
+pub const STILL: u16 = 180;
+/// 줄이 잘리는 때. 집이 떨어지는 동안이고, 줄을 다 당긴 뒤로 지난 틱이다.
+pub const CUT: u16 = 44;
+pub const DOWN: u16 = CUT + 53;
 /// 목도리가 걸린 자리.
 pub const SCARF: f32 = 330.;
 /// 다 당기면 물러선 거리와, 그만큼 끌려온 집.
@@ -78,7 +91,7 @@ impl World {
             Beat::Match => {
                 self.pending = Actions::default();
                 // 창구 너머 손님을 본다.
-                self.player.face = -1.;
+                self.player.face = 1.;
                 let since = o.age
                     - [0, TURN, STAMP]
                         .into_iter()
@@ -117,6 +130,7 @@ impl World {
                 self.pending = Actions::default();
                 let before = o.pull;
                 let on = a.axis < -0.3;
+                o.still = if on { 0 } else { o.still.saturating_add(1) };
                 if on {
                     o.pull = (o.pull + STEP / BACK).min(1.);
                 }
@@ -140,6 +154,32 @@ impl World {
         }
         self.route.opening = o;
         held
+    }
+    /// 줄이 잘리고, 집이 승강장 끝을 부수며 지나, 구름 밑에서 마지막으로 울린다.
+    pub(crate) fn house_falls(&mut self) {
+        if !self.telling() || !self.route.continuous {
+            return;
+        }
+        let floor = self.line.map.start.y;
+        let age = crate::station::FILED - self.route.news;
+        for (at, up, jolt) in [(CUT, 210., 0.5), (CUT + 22, 0., 0.9), (CUT + 40, 0., 1.)] {
+            if age == at {
+                let p = vec2(455. - DRAG, floor - up);
+                self.line.events.push(Scene::Crash(p, jolt));
+            }
+        }
+    }
+    /// 아직 칼을 쥐지 않은 접수원인가. 신고를 다 듣고 나서야 쥐고 나선다.
+    pub fn unarmed(&self) -> bool {
+        self.opening().is_some() || self.route.continuous && self.telling()
+    }
+    /// 이 장면에서 듣지 않는 조작인가. 버튼을 흐리게 두어, 켜져 있는데 안 듣는 일이 없게 한다.
+    pub fn deaf(&self, act: usize) -> bool {
+        match self.opening().map(|o| o.beat) {
+            Some(Beat::Scarf) => act == 0,
+            Some(_) => true,
+            None => self.route.continuous && self.telling(),
+        }
     }
 }
 
@@ -177,12 +217,12 @@ mod tests {
         let right = Actions { axis: 1., ..still };
         assert!(w.player.grounded || w.line.map.start.y == w.player.body.bottom());
         go(&mut w, right, 100);
-        assert_eq!(w.player.body.mid(), w.line.map.start.x);
+        assert_eq!(w.player.body.mid(), INSIDE);
         go(&mut w, still, 200);
         assert_eq!(w.opening().unwrap().beat, Beat::Scarf);
         go(&mut w, still, 300);
         assert_eq!(w.opening().unwrap().beat, Beat::Scarf);
-        go(&mut w, right, 120);
+        go(&mut w, right, 150);
         assert_eq!(w.opening().unwrap().beat, Beat::Pull);
         go(&mut w, still, 200);
         assert_eq!(w.opening().unwrap().pull, 0.);
@@ -193,6 +233,41 @@ mod tests {
         go(&mut w, left, 120);
         assert!(w.opening().is_none() && w.telling());
         assert_eq!((w.player.hp, w.player.grounded), (6, true));
+    }
+    /// 집은 소리 없이 떨어지지 않는다. 자르고, 부수고, 밑에서 한 번 더 크게 울린다.
+    #[test]
+    fn the_house_falls_with_three_blows() {
+        let mut w = dragged();
+        let mut blows = vec![];
+        while w.telling() {
+            assert!(w.unarmed() && w.deaf(0) && w.deaf(1));
+            go(&mut w, Actions::default(), 1);
+            blows.extend(w.line.events.iter().filter_map(|e| match e {
+                Scene::Crash(_, k) => Some((crate::station::FILED - w.route.news, *k)),
+                _ => None,
+            }));
+        }
+        let when: Vec<_> = blows.iter().map(|b| b.0).collect();
+        assert_eq!(when, [CUT, CUT + 22, CUT + 40]);
+        assert!(blows.windows(2).all(|b| b[0].1 < b[1].1));
+        // 신고를 들은 손은 칼을 쥐고, 버튼도 다시 듣는다.
+        assert!(!w.unarmed() && !w.deaf(0) && !w.deaf(1));
+    }
+    /// 반쯤 당기고 멈춘 손에는 당기라는 말이 다시 나온다.
+    #[test]
+    fn a_hand_that_stops_halfway_is_counted() {
+        let mut w = World::story();
+        let still = Actions::default();
+        while w.opening().is_some_and(|o| o.beat != Beat::Pull) {
+            go(&mut w, Actions { axis: 1., ..still }, 1);
+        }
+        go(&mut w, Actions { axis: -1., ..still }, 70);
+        let o = w.opening().unwrap();
+        assert!(o.pull > 0.4 && o.still == 0);
+        go(&mut w, still, usize::from(STILL) + 1);
+        assert!(w.opening().unwrap().still > STILL);
+        go(&mut w, Actions { axis: -1., ..still }, 1);
+        assert_eq!(w.opening().unwrap().still, 0);
     }
     /// 연타하는 손도 줄마다 반 초는 본다. 뛰어서 목도리를 넘어가지 못한다.
     #[test]

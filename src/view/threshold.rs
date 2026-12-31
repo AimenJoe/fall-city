@@ -206,40 +206,63 @@ pub(super) fn walk(f: &Frame, _view: (Vec2, Vec2), depth: f32) {
     }
 }
 
+/// 첫 장면의 소품. `tools/painted/opening.py`가 묶은 칸의 차례다.
+#[derive(Clone, Copy)]
+enum Piece {
+    Shelf = 0,
+    Desk = 1,
+    Stamp = 2,
+    Bricks = 3,
+    Red = 4,
+    Blue = 5,
+    Lining = 6,
+    Near = 7,
+    Far = 8,
+    Arm = 9,
+}
+/// 소품 하나. 가운데를 `at`에 두고 그 자리를 축으로 돌린다.
+fn piece(kind: Piece, at: Vec2, size: Vec2, turn: f32, flip: bool) {
+    thread_local! {
+        static SHEET:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/opening.png"),Some(ImageFormat::Png));
+    }
+    let i = kind as u8;
+    SHEET.with(|sheet| {
+        draw_texture_ex(
+            sheet,
+            at.x - size.x * 0.5,
+            at.y - size.y * 0.5,
+            WHITE,
+            DrawTextureParams {
+                source: Some(Rect::new(
+                    f32::from(i % 4) * 192.,
+                    f32::from(i / 4) * 192.,
+                    192.,
+                    192.,
+                )),
+                dest_size: Some(size),
+                rotation: turn,
+                flip_x: flip,
+                ..Default::default()
+            },
+        )
+    });
+}
+/// 바닥에 드리운 그림자.
+fn shade(x: f32, floor: f32, half: f32, a: f32) {
+    for k in [1., 0.7] {
+        let c = Color { a: a * 0.5, ..EDGE };
+        draw_ellipse(x, floor, half * k, 6. * k, 0., c);
+    }
+}
 /// 장갑 한 짝. `turn`이 0이면 겉, 1이면 뒤집은 안감이다. 꽃은 안감에만 있고, 짝끼리 똑같다.
-fn mitten(p: Vec2, side: f32, cloth: Color, turn: f32) {
+fn mitten(p: Vec2, side: f32, cloth: Piece, turn: f32) {
     let wide = (turn * std::f32::consts::PI).cos().abs().max(0.12);
-    let inside = turn > 0.5;
-    let cloth = if inside {
-        color_u8!(246, 226, 188, 255)
-    } else {
-        cloth
-    };
-    for (extra, c) in [(2., EDGE), (0., cloth)] {
-        draw_ellipse(p.x, p.y - 5., 10. * wide + extra, 10. + extra, 0., c);
-        draw_ellipse(
-            p.x + side * 9. * wide,
-            p.y,
-            5. * wide + extra,
-            5. + extra,
-            0.,
-            c,
-        );
-        let half = 9. * wide + extra;
-        draw_rectangle(p.x - half, p.y - 5., half * 2., 17. + extra, c);
-    }
-    draw_rectangle(p.x - 10. * wide, p.y + 7., 20. * wide, 5., LIGHT);
-    if !inside {
-        return;
-    }
-    for i in 0..5 {
-        let petal = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 5.) * 5.;
-        draw_circle(p.x + petal.x * wide, p.y - 3. + petal.y, 3., RED);
-    }
-    draw_circle(p.x, p.y - 3., 2.5, LIGHT);
+    let cloth = if turn > 0.5 { Piece::Lining } else { cloth };
+    piece(cloth, p, vec2(46. * wide, 46.), 0., side < 0.);
 }
 /// 발이 `foot`에 놓인 나루. 길잡이가 오는 왼쪽을 본다.
 fn courier(f: &Frame, foot: Vec2) {
+    shade(foot.x, foot.y, 22., 0.8);
     draw_texture_ex(
         &f.panel.courier,
         foot.x - 48.,
@@ -294,21 +317,34 @@ fn jet(f: &Frame, area: Aabb) {
         draw_circle(p.x, p.y, 9. + 13. * k, mist(0.3 * (1. - 0.4 * k)));
     }
 }
-/// 신고할 나루가 화면에 드는 때.
-const ARRIVES: u16 = 236;
+/// 신고할 나루가 화면에 드는 때. 집이 다 떨어진 뒤다.
+const ARRIVES: u16 = crate::station::FILED - crate::opening::DOWN - 3;
+/// 나루가 창구 앞에 와 선 때.
+const STOPS: u16 = 178;
 pub(super) fn counter(f: &Frame, home: Vec2) {
+    use crate::opening::DESK;
     use crate::station::Chapter::*;
     let w = f.world;
     let r = &w.route;
     if r.chapter == Hook && !r.continuous {
         return;
     }
-    let x = home.x - 83.;
-    let y = home.y;
+    let floor = home.y;
+    if r.continuous {
+        platform(f, floor);
+        piece(
+            Piece::Shelf,
+            vec2(84., floor - 56.),
+            Vec2::splat(112.),
+            0.,
+            false,
+        );
+        guest(f, home);
+    }
     // 집이 떨어진 뒤에야 계단을 뛰어내려 창구로 거슬러 온다.
     if r.chapter >= Filed && !(r.chapter == Filed && r.news > ARRIVES) {
         let away = if r.chapter == Filed {
-            (f32::from(r.news.saturating_sub(178)) - f.alpha).max(0.) / f32::from(ARRIVES - 178)
+            (f32::from(r.news.saturating_sub(STOPS)) - f.alpha).max(0.) / f32::from(ARRIVES - STOPS)
         } else {
             0.
         };
@@ -319,14 +355,170 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
         } else {
             0.
         };
-        courier(f, vec2(at, y - 80. * step * step - bob));
+        courier(f, vec2(at, floor - 80. * step * step - bob));
     }
-    draw_rectangle(x - 39., y - 41., 78., 41., EDGE);
-    draw_rectangle(x - 36., y - 35., 72., 32., WOOD);
-    draw_rectangle(x - 42., y - 41., 84., 4., LIGHT);
-    tag(vec2(x, y - 20.));
-    if let Some(o) = w.opening() {
-        pairing(o, f.alpha, vec2(x, y - 41.));
+    let x = if r.continuous { DESK } else { home.x - 83. };
+    if !behind(f) {
+        desk(f, vec2(x, floor));
+    }
+}
+/// 길잡이가 아직 창구 안쪽에 있는가. 그동안은 창구가 몸을 가린다.
+fn behind(f: &Frame) -> bool {
+    let w = f.world;
+    w.opening()
+        .is_some_and(|o| o.beat != crate::opening::Beat::Pull)
+        && w.player.body.mid() < crate::opening::OUT
+}
+/// 몸 앞에 놓이는 창구.
+pub(super) fn before(f: &Frame, home: Vec2) {
+    if behind(f) {
+        desk(f, vec2(crate::opening::DESK, home.y));
+    }
+}
+fn desk(f: &Frame, foot: Vec2) {
+    shade(foot.x, foot.y, 54., 1.);
+    piece(
+        Piece::Desk,
+        foot - vec2(0., 46.),
+        Vec2::splat(92.),
+        0.,
+        false,
+    );
+    tag(foot - vec2(22., 21.));
+    if let Some(o) = f.world.opening() {
+        pairing(o, f.alpha, foot - vec2(0., 44.));
+    }
+}
+/// 장갑을 찾으러 온 손님. 도장을 받으면 회랑의 계단으로 돌아간다.
+fn guest(f: &Frame, home: Vec2) {
+    use crate::opening::{Beat, GUEST};
+    let Some(o) = f.world.opening() else {
+        return;
+    };
+    let age = f32::from(o.age) + f.alpha;
+    let gone = match o.beat {
+        Beat::Match => 0.,
+        Beat::Scarf => (age / 80.).min(1.),
+        Beat::Pull => 1.,
+    };
+    if gone >= 1. {
+        return;
+    }
+    let walk = (gone / 0.35).min(1.);
+    let up = ((gone - 0.35) / 0.65).max(0.);
+    let at = vec2(
+        GUEST + (home.x - GUEST) * walk,
+        home.y - 26. * up - 3. * (gone * 28.).sin().abs(),
+    );
+    let size = 89. * (1. - 0.3 * up);
+    if up == 0. {
+        shade(at.x, home.y, 20., 0.8);
+    }
+    prop_to(
+        12,
+        at.x,
+        at.y - size * 0.42,
+        size,
+        1. - up * up,
+        true,
+        WHITE,
+    );
+}
+/// 승강장 끝. 노란 선이 있고, 집이 지나간 자리는 부서져 있다.
+fn platform(f: &Frame, floor: f32) {
+    use crate::opening::{CUT, DOWN};
+    use crate::station::{Chapter::*, FILED};
+    const FROM: f32 = 232.;
+    const HOLE: std::ops::Range<f32> = 322. ..440.;
+    const TO: f32 = 626.;
+    let r = &f.world.route;
+    let broken = match r.chapter {
+        Search => false,
+        Filed => FILED - r.news >= CUT + 22,
+        Dodge | Echo | Hook => true,
+    };
+    let paint = |from: f32, to: f32| {
+        draw_rectangle(from, floor - 1., to - from, 8., EDGE);
+        draw_rectangle(from, floor, to - from, 6., color_u8!(232, 180, 58, 255));
+        draw_rectangle(from, floor, to - from, 1.5, LIGHT);
+        let mut x = from + 7.;
+        while x < to - 4. {
+            draw_rectangle(x, floor + 2.5, 5., 2., WOOD);
+            x += 13.;
+        }
+    };
+    // 계단이 놓인 자리는 비운다.
+    if !broken {
+        paint(FROM, HOLE.end);
+        paint(562., TO);
+        return;
+    }
+    paint(FROM, HOLE.start - 6.);
+    paint(562., TO);
+    // 끊긴 끝은 꺾여 매달린다.
+    let end = vec2(HOLE.start - 6., floor + 3.);
+    line(end, end + vec2(13., 11.), 8., EDGE);
+    line(end, end + vec2(12., 10.), 5., color_u8!(232, 180, 58, 255));
+    // 뜯긴 턱과 돌 속으로 번진 금. 깊이가 고르지 않은 한 줄로 이어, 가시로 보이지 않는다.
+    let lip = [
+        (0., 0.),
+        (5., 9.),
+        (17., 7.),
+        (24., 13.),
+        (41., 12.),
+        (52., 8.),
+        (63., 14.),
+        (80., 11.),
+        (92., 15.),
+        (106., 8.),
+        (118., 0.),
+    ];
+    for w in lip.windows(2) {
+        let (a, b) = (vec2(w[0].0, w[0].1), vec2(w[1].0, w[1].1));
+        let at = |p: Vec2| vec2(HOLE.start + p.x, floor - 1. + p.y);
+        let (top_a, top_b) = (at(vec2(a.x, 0.)), at(vec2(b.x, 0.)));
+        draw_triangle(top_a, top_b, at(a), EDGE);
+        draw_triangle(top_b, at(b), at(a), EDGE);
+        line(at(a), at(b), 1.5, color_u8!(108, 134, 156, 255));
+    }
+    for (x, path) in [
+        (344., [(6., 24.), (-4., 41.), (5., 60.)]),
+        (383., [(-7., 27.), (4., 46.), (-3., 71.)]),
+        (418., [(5., 22.), (12., 38.), (6., 52.)]),
+    ] {
+        let mut a = vec2(x, floor + 8.);
+        for (i, (dx, dy)) in path.into_iter().enumerate() {
+            let b = vec2(x + dx, floor + dy);
+            line(a, b, 3.4 - i as f32, EDGE);
+            a = b;
+        }
+    }
+    piece(
+        Piece::Bricks,
+        vec2(337., floor - 17.),
+        Vec2::splat(40.),
+        0.,
+        false,
+    );
+    piece(
+        Piece::Bricks,
+        vec2(424., floor - 13.),
+        Vec2::splat(31.),
+        0.,
+        true,
+    );
+    // 집이 쏟아지는 동안에는 구름이 틈으로 솟는다.
+    if r.chapter == Filed && FILED - r.news < DOWN + 40 {
+        let k = f32::from(FILED - r.news - CUT - 22) / f32::from(DOWN + 18 - CUT);
+        for i in 0..14 {
+            let u = i as f32 / 13.;
+            let p = vec2(
+                HOLE.start + 118. * u + 9. * (i as f32 * 2.1).sin(),
+                floor - 60. * k * (0.4 + (i as f32 * 1.7).sin().abs()),
+            );
+            let c = Color::new(0.75, 0.82, 0.88, 0.32 * (1. - k).max(0.));
+            draw_circle(p.x, p.y, 10. + 16. * k, c);
+        }
     }
 }
 /// 창구 위에서 장갑의 짝을 맞춘다. 두 손이 함께 뒤집히고, 같은 꽃이 나오면 도장을 찍는다.
@@ -339,14 +531,11 @@ fn pairing(o: crate::opening::Opening, alpha: f32, top: Vec2) {
     let turn = ((age - f32::from(TURN)) / 22.).clamp(0., 1.);
     // 맞대 보려고 가까이 모은다.
     let near = ((age - f32::from(TURN) - 30.) / 20.).clamp(0., 1.);
-    for (side, cloth) in [
-        (-1., color_u8!(201, 60, 48, 255)),
-        (1., color_u8!(64, 122, 150, 255)),
-    ] {
-        let lift = 16. + 3. * (age * 0.06 + side).sin();
+    for (side, cloth) in [(-1., Piece::Red), (1., Piece::Blue)] {
+        let lift = 24. + 3. * (age * 0.06 + side).sin();
         mitten(
-            top + vec2(side * (24. - 8. * near), -lift),
-            -side,
+            top + vec2(side * (27. - 8. * near), -lift),
+            side,
             cloth,
             turn,
         );
@@ -355,27 +544,30 @@ fn pairing(o: crate::opening::Opening, alpha: f32, top: Vec2) {
     if fall < -14. {
         return;
     }
-    // 손잡이 달린 도장이 내려와 찍고 들린다.
+    // 묵직한 도장이 내려와 찍고 들린다.
     let high = if fall < 0. {
         (fall / 14.).powi(2) * 70.
     } else {
         ((fall - 14.) / 14.).clamp(0., 1.).powi(2) * 90.
     };
-    let p = top - vec2(0., 34. + high);
-    if fall < 0. || fall > 14. {
-        // 도장이 떠 있는 동안에만 자국이 보인다.
-        if fall > 14. {
-            draw_circle_lines(top.x, top.y + 21., 11., 3., RED);
-            draw_line(top.x - 5., top.y + 21., top.x - 1., top.y + 25., 3., RED);
-            draw_line(top.x - 1., top.y + 25., top.x + 6., top.y + 16., 3., RED);
-        }
+    if fall > 14. {
+        // 도장이 뜬 뒤에 찍힌 표가 보인다.
+        let p = top + vec2(0., -12.);
+        draw_rectangle(p.x - 19., p.y - 13., 38., 26., EDGE);
+        draw_rectangle(
+            p.x - 17.,
+            p.y - 11.,
+            34.,
+            22.,
+            color_u8!(246, 226, 188, 255),
+        );
+        draw_circle_lines(p.x, p.y, 8.5, 2.5, RED);
+        line(p + vec2(-4., 0.), p + vec2(-1., 3.5), 2.5, RED);
+        line(p + vec2(-1., 3.5), p + vec2(5., -4.), 2.5, RED);
     }
-    draw_rectangle(p.x - 13., p.y + 18., 26., 16., EDGE);
-    draw_rectangle(p.x - 11., p.y + 20., 22., 9., RED);
-    draw_rectangle(p.x - 6., p.y - 4., 12., 24., EDGE);
-    draw_rectangle(p.x - 4., p.y - 2., 8., 21., WOOD);
-    draw_circle(p.x, p.y - 6., 9., EDGE);
-    draw_circle(p.x, p.y - 6., 7., WOOD);
+    let p = top - vec2(0., 28. + high);
+    draw_rectangle(p.x - 18., p.y + 18., 36., 4., RED);
+    piece(Piece::Stamp, p, Vec2::splat(46.), 0., false);
 }
 
 const TEAL: Color = color_u8!(25, 66, 76, 255);
@@ -394,6 +586,9 @@ fn sleeve(at: Vec2, sway: f32) {
 }
 // 디자인 자료실 원화를 한 장으로 묶어, 보이는 거리만 그린다.
 fn prop(i: u8, x: f32, y: f32, size: f32, alpha: f32) {
+    prop_to(i, x, y, size, alpha, false, WHITE);
+}
+fn prop_to(i: u8, x: f32, y: f32, size: f32, alpha: f32, flip: bool, dye: Color) {
     thread_local! {
         static STREET:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/concourse.png"),Some(ImageFormat::Png));
     }
@@ -402,7 +597,7 @@ fn prop(i: u8, x: f32, y: f32, size: f32, alpha: f32) {
             sheet,
             x - size * 0.5,
             y - size * 0.5,
-            Color { a: alpha, ..WHITE },
+            Color { a: alpha, ..dye },
             DrawTextureParams {
                 source: Some(Rect::new(
                     f32::from(i % 4) * 192.,
@@ -411,13 +606,14 @@ fn prop(i: u8, x: f32, y: f32, size: f32, alpha: f32) {
                     192.,
                 )),
                 dest_size: Some(Vec2::splat(size)),
+                flip_x: flip,
                 ..Default::default()
             },
         )
     });
 }
 /// 집이 매달린 굵은 줄이 잘리는 때. 사고가 시작하고 지난 틱이다.
-const CUT: f32 = 44.;
+const CUT: f32 = crate::opening::CUT as f32;
 /// 세탁소와 신호줄은 발판보다 한 층 뒤에 놓인다.
 fn laundry(f: &Frame, floor: f32) {
     use crate::{
@@ -433,7 +629,7 @@ fn laundry(f: &Frame, floor: f32) {
     };
     let time = f.world.ticks as f32 + f.alpha;
     let pull = open.map_or(1., |o| o.pull);
-    let fall = ((age - CUT) / 53.).clamp(0., 1.);
+    let fall = ((age - CUT) / f32::from(crate::opening::DOWN - crate::opening::CUT)).clamp(0., 1.);
     let start = vec2(138., floor - 133.);
     let rub = if open.is_some_and(|o| o.beat == Beat::Pull) && f.world.player.vx != 0. {
         1.5 * (time * 1.9).sin()
@@ -447,6 +643,18 @@ fn laundry(f: &Frame, floor: f32) {
     line(board, board + vec2(0., 70.), 5., EDGE);
     delay(board, if age < 60. { 1 } else { 2 });
     if y < floor + 175. {
+        if fall == 0. {
+            shade(x, floor, 96., 0.7);
+        }
+        // 굴뚝은 차양 뒤의 벽에서 솟는다.
+        draw_rectangle(x + 47., y - 196., 21., 90., EDGE);
+        draw_rectangle(x + 50., y - 188., 15., 80., color_u8!(74, 60, 62, 255));
+        draw_rectangle(x + 50., y - 188., 4., 80., color_u8!(116, 88, 78, 255));
+        for i in 0..4 {
+            draw_rectangle(x + 50., y - 176. + 11. * i as f32, 15., 2., EDGE);
+        }
+        draw_rectangle(x + 43., y - 199., 29., 9., EDGE);
+        draw_rectangle(x + 45., y - 197., 25., 5., WOOD);
         for dx in [-81., 81.] {
             let anchor = vec2(x + dx, y - 119.);
             // 위는 역의 기둥에 묶여 그대로라, 집이 끌려오면 줄이 기운다.
@@ -473,13 +681,12 @@ fn laundry(f: &Frame, floor: f32) {
             // 벽 안쪽의 어두운 띠. 밖으로 내밀거나 윗면이 밝으면 디딜 발판으로 보인다.
             draw_rectangle(x - 92., y + dy, 184., 12., EDGE);
         }
+        keeper(vec2(x + 40., y), time, pull, fall);
         prop(5, x, y - 96., 234., 1.);
         prop(2, x - 61., y + 31., 76., 1.);
         prop(6, x + 23., y + 34., 103., 1.);
         prop(1, x + 23., y - 12., 102., 1.);
         prop(0, x - 49., y - 47., 90., 1.);
-        draw_rectangle(x + 49., y - 164., 17., 44., EDGE);
-        draw_rectangle(x + 45., y - 165., 25., 5., WOOD);
     }
     if (0. ..CUT + 40.).contains(&age) && r.chapter == Filed {
         shears(vec2(x + 74., floor - 268.), age);
@@ -563,29 +770,66 @@ fn scarf(p: Vec2, sway: f32) {
     draw_rectangle(p.x - 3., p.y - 9., 6., 14., EDGE);
     draw_rectangle(p.x - 1.5, p.y - 8., 3., 12., WOOD);
 }
-/// 화면 귀퉁이에서 들어온 황동 손가락 둘이 굵은 줄을 집어 자르고 물러난다. 손가락 두 개가 비어 있다.
+/// 불 켜진 창 안의 단. 집이 끌려오면 창틀을 붙들고, 떨어질 때는 두 팔을 든다.
+fn keeper(at: Vec2, time: f32, pull: f32, fall: f32) {
+    let (left, top) = (at.x - 44., at.y - 92.);
+    draw_rectangle(left, top, 88., 92., color_u8!(168, 96, 44, 255));
+    draw_rectangle(left, top, 88., 60., color_u8!(226, 146, 62, 255));
+    draw_circle(at.x + 14., at.y - 40., 32., color_u8!(255, 204, 112, 255));
+    let dark = color_u8!(36, 24, 34, 255);
+    let sway = (time * 0.05).sin() * 1.5
+        + if pull > 0. && fall == 0. {
+            (time * 0.9).sin()
+        } else {
+            0.
+        };
+    let head = vec2(at.x + 24. + sway, at.y - 41.);
+    // 머릿수건의 매듭이 뒤로 삐친다.
+    draw_circle(head.x, head.y, 9., dark);
+    draw_circle(head.x + 9., head.y - 6., 4.5, dark);
+    line(head + vec2(8., -5.), head + vec2(17., 0.), 3.5, dark);
+    let neck = head + vec2(0., 13.);
+    draw_ellipse(neck.x, neck.y + 9., 14., 11., 0., dark);
+    draw_rectangle(neck.x - 14., neck.y + 9., 28., 19., dark);
+    let up = if fall > 0. { 1. } else { pull * 0.55 };
+    for side in [-1., 1.] {
+        // 창틀 밖으로는 나가지 않는다.
+        let inside = |p: Vec2| vec2(p.x.min(left + 83.), p.y);
+        let from = neck + vec2(12. * side, 5.);
+        let elbow = inside(from + vec2(9. * side, 11. - 14. * up));
+        let hand = inside(elbow + vec2(5. * side, 10. - 27. * up));
+        line(from, elbow, 7., dark);
+        line(elbow, hand, 6., dark);
+        draw_circle(elbow.x, elbow.y, 3.5, dark);
+        draw_circle(hand.x, hand.y, 4., dark);
+    }
+    // 창살.
+    line(vec2(left + 88., top), vec2(left + 88., at.y), 4., EDGE);
+    line(vec2(left, top), vec2(left, at.y), 4., EDGE);
+}
+/// 화면 귀퉁이에서 들어온 황동 손가락 둘이 굵은 줄을 집어 자르고 물러난다.
 fn shears(at: Vec2, age: f32) {
+    /// 원화의 못에서 손가락 끝, 팔꿈치까지.
+    const REACH: f32 = 60.;
+    const LINK: f32 = 66.;
+    /// 원화가 놓인 각도.
+    const FINGER: f32 = -2.12;
+    const FOREARM: f32 = 1.91;
     let k = if age < CUT {
         1. - (1. - (age / 34.).min(1.)).powi(3)
     } else {
         1. - ((age - CUT - 6.) / 26.).clamp(0., 1.).powi(2)
     };
     let shut = ((age - CUT + 6.) / 6.).clamp(0., 1.);
-    let palm = at + vec2(46., -34.) + vec2(260., -190.) * (1. - k);
-    let brass = color_u8!(214, 160, 74, 255);
-    for (extra, c) in [(5., EDGE), (0., brass)] {
-        line(palm, palm + vec2(230., -170.), 26. + extra, c);
-        draw_circle(palm.x, palm.y, 19. + extra * 0.5, c);
-        for side in [-1., 1.] {
-            let open = (1. - shut) * 24. + 3.;
-            let knuckle = palm + vec2(-22. + 14. * side, 10. * side) + vec2(-4., 4.);
-            let tip = palm + vec2(-50., 36.) + vec2(0.6, 0.8) * open * side;
-            line(palm, knuckle, 11. + extra, c);
-            line(knuckle, tip, 9. + extra, c);
-            draw_circle(knuckle.x, knuckle.y, 7. + extra * 0.5, c);
-        }
-    }
-    draw_circle(palm.x, palm.y, 6., EDGE);
+    let (big, aim, arm) = (1.7, 2.5_f32, -0.72_f32);
+    let size = Vec2::splat(192. * big);
+    let palm = at - Vec2::from_angle(aim) * REACH * big + vec2(260., -230.) * (1. - k);
+    let elbow = palm + Vec2::from_angle(arm) * LINK * big;
+    piece(Piece::Arm, elbow, size, arm - FOREARM, false);
+    piece(Piece::Arm, palm, size, arm - FOREARM, false);
+    let open = 0.26 * (1. - shut) - 0.1 * shut;
+    piece(Piece::Far, palm, size, aim - FINGER + open, false);
+    piece(Piece::Near, palm, size, aim - FINGER - open, false);
     if (0. ..7.).contains(&(age - CUT)) {
         for i in 0..6 {
             let d = Vec2::from_angle(i as f32 * 1.05 + 0.3);
@@ -628,7 +872,6 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
     let near = |x: f32| (left.x - 250. ..left.x + size.x + 250.).contains(&x);
     if near(440.) {
         laundry(f, floor);
-        prop(12, 92., floor - 37., 89., 1.);
     }
     let time = w.ticks as f32 + f.alpha;
     if near(1060.) {

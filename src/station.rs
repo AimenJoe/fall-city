@@ -38,6 +38,8 @@ pub const LENDER: f32 = 2500.;
 /// 빌린 갈고리가 나가기 시작하는 자리와, 앞으로 톡 쏘면 기둥에 걸리는 자리.
 const BORROW: f32 = 2360.;
 pub const REACH: f32 = 2400.;
+/// 틈 바로 앞. 여기 선 손에는 올이 다 내려오기를 기다리지 않고 쏘는 법을 알린다.
+pub const BRINK: f32 = GAP.start as f32 * TILE - 60.;
 /// 빗장이 열린 뒤 세는 틱과, 올이 줄을 타고 내려와 바닥에 닿을 때 남은 틱. 그 뒤로 말한다.
 pub const OPENED: u16 = 240;
 pub const LANDED: u16 = 150;
@@ -49,7 +51,7 @@ pub const STEAM: Aabb = Aabb::new(300., 0., 26., 480.);
 /// 증기 앞에서 회피를 일러 주는 나루가 선 자리.
 pub const NARU: f32 = 226.;
 /// 장갑을 돌려준 뒤 이어지는 세 줄이 떠 있는 틱.
-pub const FILED: u16 = 300;
+pub const FILED: u16 = 330;
 /// 이만큼 남았을 때 신고를 다 듣고 신호소 쪽 길이 열린다.
 pub const HEARD: u16 = 20;
 impl Chapter {
@@ -138,7 +140,8 @@ impl World {
         w.route.continuous = true;
         w.route.chapter = Search;
         w.station();
-        w.player.face = -1.;
+        w.player.face = 1.;
+        w.player.body.x = crate::opening::INSIDE - w.player.body.w * 0.5;
         w.line.start(&w.player);
         w
     }
@@ -281,7 +284,9 @@ impl World {
             && p.body.right() > FAR as f32 * TILE - 6.
             && p.body.bottom() > floor;
         // 빌린 줄로는 지붕에 올라 문지기를 넘어가지 못한다.
-        let away = p.body.bottom() > floor + 200. || p.body.y < 46. * TILE;
+        // 그 규칙은 틈 곁에서만 본다. 멀리 시장의 뜬 돌에서 높이 뛴 몸은 끌어오지 않는다.
+        let away =
+            p.body.bottom() > floor + 200. || p.body.y < 46. * TILE && p.body.x >= BORROW - 200.;
         if ledge || away {
             self.route.hoist = Some(if ledge { Hoist::Over } else { Hoist::Back });
             self.line.rope = Rope::Idle;

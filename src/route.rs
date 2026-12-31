@@ -582,6 +582,7 @@ impl World {
             self.refuge();
             if self.route.continuous {
                 self.route.news = self.route.news.saturating_sub(1);
+                self.house_falls();
                 self.milestone();
                 return;
             }

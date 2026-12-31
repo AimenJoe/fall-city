@@ -163,6 +163,12 @@ impl Wield {
         let was = std::mem::replace(&mut self.drew, first);
         first && !was
     }
+    /// 막 어깨 위로 뽑아 든 검.
+    pub(super) fn raise(&mut self) {
+        if let Some(last) = &mut self.last {
+            last.turn = -1.5;
+        }
+    }
     pub(super) fn pass(&self) -> Option<usize> {
         self.pass
     }

@@ -182,6 +182,8 @@ pub struct Show {
     cloth: cloth::Cloth,
     /// 목도리를 아직 돌려받지 못했다.
     pub bare: bool,
+    /// 아직 칼을 쥐지 않았다.
+    unarmed: bool,
     /// 되짚어 가는 동안 입은 지난 모습.
     film: Option<Imprint>,
     ease: ease::Ease,
@@ -454,6 +456,7 @@ impl Show {
             footing: cel::Footing::default(),
             cloth: cloth::Cloth::new(),
             bare: false,
+            unarmed: false,
             film: None,
             ease: ease::Ease::default(),
             aims: Default::default(),
