@@ -728,9 +728,9 @@ impl Panel {
                 })
                 .collect(),
             build: if cfg!(feature = "dev") {
-                "0.2.0   DEV"
+                "0.3.0   DEV"
             } else {
-                "0.2.0"
+                "0.3.0"
             },
             news: self.news.clone(),
         }
@@ -811,6 +811,10 @@ impl Panel {
     }
     /// 게임 위에 얹힌 것들. 탐험 중에는 막 닫힌 메뉴의 뒷모습만 그린다.
     pub(super) fn after(&self) {
+        if self.report.open {
+            self.draw_report();
+            return;
+        }
         if self.menu.clear > 0. {
             self.scene.clear(self.width, self.menu.clear / CLEAR);
         }

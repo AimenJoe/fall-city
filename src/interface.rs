@@ -12,6 +12,7 @@ use macroquad::prelude::*;
 use std::{cell::RefCell, rc::Rc};
 mod board;
 mod chime;
+mod dialogue;
 mod hud;
 mod letters;
 mod menu;
@@ -71,7 +72,10 @@ pub enum Page {
 use Page::*;
 type Kept<A, B> = RefCell<Option<(A, Rc<B>)>>;
 pub struct Panel {
+    pub report: dialogue::Report,
     pub chapter: crate::station::Chapter,
+    /// 올의 갈고리를 빌려 쓰는 동안.
+    pub lent: bool,
     #[cfg(not(target_arch = "wasm32"))]
     fingers: std::collections::HashSet<u64>,
     pub page: Page,
@@ -224,6 +228,7 @@ impl Panel {
         let touch = cfg!(any(target_os = "android", target_os = "ios"));
         Self {
             chapter: Default::default(),
+            lent: false,
             #[cfg(not(target_arch = "wasm32"))]
             fingers: Default::default(),
             page: Title,
@@ -255,6 +260,7 @@ impl Panel {
                 include_bytes!("../assets/courier.png"),
                 Some(ImageFormat::Png),
             ),
+            report: Default::default(),
             letters: Letters::new(),
             kept: Default::default(),
             shown: Default::default(),
@@ -374,7 +380,7 @@ impl Panel {
         self.touch
             && self.page == Play
             && (0..5).any(|i| {
-                if !self.chapter.permits(self.action(i)) {
+                if !self.opens(self.action(i)) {
                     return false;
                 }
                 let (at, r) = button(self.width, self.large, i);
@@ -400,6 +406,10 @@ impl Panel {
         p.y < 105. && p.x > self.width - 193.
     }
     fn pointer(&mut self, kind: u32, id: u64, p: Vec2, a: &mut Actions, ui: &mut Ui) {
+        if self.report.open {
+            self.report.pointer(kind, id, p, self.width);
+            return;
+        }
         if kind == 5 {
             self.clear();
             self.quit_press();
@@ -478,7 +488,7 @@ impl Panel {
             return;
         }
         for i in 0..self.keys() {
-            if !self.chapter.permits(self.action(i)) {
+            if !self.opens(self.action(i)) {
                 continue;
             }
             let (q, r) = self.key(i);
@@ -508,6 +518,7 @@ impl Panel {
         }
         if screen_height() > screen_width() {
             self.clear();
+            self.report.pointer(5, 0, Vec2::ZERO, self.width);
             #[cfg(target_arch = "wasm32")]
             unsafe {
                 while pointer_sample(0) != 0. {
@@ -566,6 +577,23 @@ impl Panel {
         if is_mouse_button_pressed(MouseButton::Left) || is_mouse_button_pressed(MouseButton::Right)
         {
             moved |= self.use_mouse();
+        }
+        if self.report.open {
+            if !self.touch && !moved {
+                let p = from_screen(mouse_position().into());
+                if is_mouse_button_pressed(MouseButton::Left) {
+                    self.report.pointer(1, u64::MAX, p, self.width);
+                }
+                if is_mouse_button_released(MouseButton::Left) {
+                    self.report.pointer(3, u64::MAX, p, self.width);
+                }
+            }
+            let len = self.words().report[self.report.line + 2].chars().count();
+            self.report.read(a, ui, len, get_frame_time().min(0.1));
+            *a = Default::default();
+            *ui = Default::default();
+            self.clear();
+            return;
         }
         if !self.touch && self.page != Play {
             let p = from_screen(mouse_position().into());
@@ -769,13 +797,21 @@ impl Panel {
         let hint = shown.as_ref().and_then(|(_, s)| s.hint.as_ref());
         hint.map_or(0., signs::foot).max(crate::hook::LINE)
     }
+    /// 그 조작의 터치 버튼이 나와 있고 눌리는가.
+    fn opens(&self, act: usize) -> bool {
+        self.chapter.permits(act) || act == 4 && self.lent
+    }
     /// 놀이 화면의 자리표. `aimed`는 버튼 밑에 드는 조준 표시, `lead`는 다음 종이 있는 쪽이다.
     pub fn sheet(&self, w: &World, aimed: Option<Vec2>, lead: Option<Lead>) -> Sheet {
+        if self.report.open {
+            return Sheet::default();
+        }
         let signs = self.signs(w);
         let push = self.stick.map_or(0., |(_, _, d)| axis(d.x));
         let pages = signs.hint.as_ref().map_or(1, |s| s.pages.len());
         let gauge = hud::Gauge {
             chapter: w.route.chapter,
+            lent: w.route.lending(),
             width: self.width,
             inset: self.inset(),
             touch: self.touch,

@@ -40,9 +40,11 @@ pub fn frame(f: Frame) {
     screen.zoom.y *= -1.;
     set_camera(&screen);
     let (mut mark, mut way) = (None, None);
+    let mut street = None;
     let town = !panel.at_title() && world.route.room.open();
     if town {
         let seen = city(&f, vec2(width, vh));
+        street = Some(seen);
         mark = under_thumb(&f, seen).then_some(seen);
         way = lead(&f, seen);
     } else {
@@ -93,7 +95,10 @@ pub fn frame(f: Frame) {
     }
     set_camera(&screen);
     let aimed = mark.map(|seen| on_panel(&f, seen, world.line.aim().at));
-    let sheet = panel.sheet(world, aimed, way);
+    let mut sheet = panel.sheet(world, aimed, way);
+    if let Some(seen) = street.filter(|_| world.route.continuous && panel.page == Page::Play) {
+        panel.street_words(&mut sheet, |x, y| on_panel(&f, seen, vec2(x, y)));
+    }
     panel.draw(world, &sheet);
     if let Some(seen) = mark {
         look_at(seen);
@@ -222,14 +227,19 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     if !world.route.chapter.permits(4) {
         left.y = home_camera(world.line.map.start.y, size.y, world.player.body.y, left.y);
     }
+    let x = world.seen_body(f.alpha).mid();
+    left.x += 170. * crate::station::lookout(&world.route, x);
     left.y += f.look * 52.;
     look_at((Vec2::ZERO, size));
     show.far(&world.line, &f.panel.sky, (left, size));
     look_at((left, size));
+    if world.route.continuous {
+        threshold::district(f, left, size);
+    }
     show.land(&world.line, (left, size), f.alpha);
     let home = world.line.map.start;
     // 회랑보다 낮게 걸어 들어서자마자 표지가 보이게 한다.
-    if world.route.chapter >= crate::station::Chapter::Filed {
+    if !world.route.continuous && world.route.chapter >= crate::station::Chapter::Filed {
         door(vec2(TO_HALL, home.y), 178., Sign::Up, SKYBLUE);
     } else {
         threshold::hall(home, SKYBLUE);
@@ -237,6 +247,9 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     threshold::counter(f, home);
     threshold::lesson(f);
     people(f, (left, size));
+    if world.route.continuous {
+        threshold::foreground(f);
+    }
     if f.flash > 0. {
         let shade = Color::new(1., 1., 1., f.flash * 0.8);
         draw_rectangle(left.x, left.y, size.x, size.y, shade);

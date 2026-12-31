@@ -72,6 +72,21 @@ impl Show {
         let distance = self.travel - (1. - alpha) * (s.hero.at.x - s.hero.was.x).abs();
         (distance.rem_euclid(cycle) * 32. / cycle).round() as usize % 32
     }
+    pub fn stairs(&self, s: &Stage, alpha: f32, foot: Vec2, phase: f32, depth: f32) {
+        let mut pose = self.stance(s, alpha);
+        pose.index = 32 + ((phase * 32.) as usize % 32);
+        pose.foot = foot;
+        pose.pivot = foot;
+        pose.tint = Color::new(
+            1. - 0.28 * depth,
+            1. - 0.21 * depth,
+            1. - 0.1 * depth,
+            1. - depth.powi(6),
+        );
+        self.cloth
+            .draw(foot, cel::collar(s, &pose).0, alpha, pose.tint);
+        self.cel.draw(s, &self.clamp, pose);
+    }
     pub(super) fn hero(&self, s: &Stage, alpha: f32) {
         let h = &s.hero;
         let at = mix(h.was, h.at, alpha);

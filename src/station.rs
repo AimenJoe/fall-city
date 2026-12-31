@@ -1,10 +1,10 @@
 //! 첫 접수에서 문지기까지. 안내를 읽었는지와 실제로 얻었는지는 별개다.
 use crate::{
     collision::Aabb,
-    hook::{Cell, Rope, Tile},
+    hook::{Cell, Map, Rope, Tile, TILE},
     input::Actions,
     player::Evade,
-    route::{Room, TO_HALL},
+    route::{Room, Route, TO_HALL},
     world::{Event, World},
 };
 
@@ -20,15 +20,29 @@ pub enum Chapter {
     #[default]
     Hook,
 }
+use crate::enemy::{Enemy, Kind};
+use macroquad::math::vec2;
 use Chapter::*;
+pub const CHIME: f32 = 1780.;
+pub const KNOT: Aabb = Aabb::new(1030., 1980., 120., 38.);
+pub const PIPE: Aabb = Aabb::new(1460., 1720., 28., 440.);
+pub const SENSOR: Aabb = Aabb::new(2310., 2152., 190., 8.);
+pub const KEEPER: f32 = 3080.;
+/// 문지기 앞의 끊긴 자리. 올의 갈고리를 한 번 빌려 건너면 화물칸이 와서 메운다.
+pub const GAP: std::ops::Range<i32> = 64..73;
+/// 올이 갈고리를 빌려주며 선 자리.
+pub const LENDER: f32 = 2410.;
+/// 건너편 바닥이 시작하는 칸.
+const FAR: i32 = GAP.end - 1;
+
 pub const GLOVE: f32 = 780.;
 /// 시장 입구에서 새는 증기. 천장까지 막아 뛰어넘을 수 없고, 다치지 않으며, 회피로만 지난다.
 pub const STEAM: Aabb = Aabb::new(300., 0., 26., 480.);
 /// 증기 앞에서 회피를 일러 주는 나루가 선 자리.
 pub const NARU: f32 = 226.;
 /// 장갑을 돌려준 뒤 이어지는 세 줄이 떠 있는 틱.
-pub const FILED: u16 = 190;
-/// 이만큼 남았을 때 문이 열린다. 마지막 줄까지 읽을 틈을 두고, 그때부터 위로 미는 스틱이 빛난다.
+pub const FILED: u16 = 300;
+/// 이만큼 남았을 때 신고를 다 듣고 신호소 쪽 길이 열린다.
 pub const HEARD: u16 = 20;
 impl Chapter {
     pub fn read(s: &str) -> Option<Self> {
@@ -45,9 +59,65 @@ impl Chapter {
         }
     }
 }
+/// 신호소 발판을 내리는 시장 종의 번호.
+pub fn chime() -> u8 {
+    let w = World::fresh();
+    let at = |b: &crate::hook::Bell| (b.at.x - CHIME).abs();
+    let all = w.line.bells.iter().enumerate();
+    all.min_by(|a, b| at(a.1).total_cmp(&at(b.1)))
+        .map_or(0, |(i, _)| i as u8)
+}
+/// 줄이 몸을 올려 세우는 쪽. 빌려준 이쪽 끝이거나, 갈고리를 건 건너편이다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hoist {
+    Back,
+    Over,
+}
+impl Route {
+    /// 문지기가 아직 움직이지 않는가. 건너기 전과, 막 건너 숨을 고르는 동안이다.
+    pub fn hushed(&self) -> bool {
+        self.lending() || self.chapter == Echo && self.lent && self.news > 60
+    }
+    /// 올의 갈고리를 빌려 쓰는 동안. 문지기 앞의 틈을 건널 때까지다.
+    pub fn lending(&self) -> bool {
+        self.continuous && self.chapter == Echo && self.gate && !self.lent
+    }
+    /// 지금 그 조작을 쓸 수 있는가. 얻은 것과 빌린 것을 함께 본다.
+    pub fn permits(&self, key: usize) -> bool {
+        self.chapter.permits(key) || key == 4 && self.lending()
+    }
+}
+/// 화물칸이 오기 전의 끊긴 자리. 건너편 기둥은 앞으로 톡 쏘면 걸리고, 매달린 돌은 뛰어 넘는 몸을 막는다.
+/// 폭과 자리는 서툰 손 60명으로 쟀다(`a_borrowed_hook_carries_a_first_hand_across`).
+fn broken(map: &mut Map, open: bool) {
+    let (void, block) = if open {
+        (Tile::Air, Tile::Stone)
+    } else {
+        (Tile::Stone, Tile::Air)
+    };
+    for x in GAP.start..FAR {
+        map.set(Cell(x, 54), void);
+    }
+    for (x, y) in [(GAP.end, 52), (66, 50), (67, 50)] {
+        map.set(Cell(x, y), block);
+        map.set(Cell(x, y + 1), block);
+    }
+}
+/// 끊긴 자리로 다가가는 동안 화면을 건너편으로 미는 몫(0~1). 폰에서 기둥이 버튼에 가리지 않는다.
+/// 자리로만 정해 건너는 중에도, 돌려준 뒤에도 화면이 튀지 않는다.
+pub fn lookout(r: &Route, x: f32) -> f32 {
+    if r.chapter != Echo || !r.gate {
+        return 0.;
+    }
+    let near = GAP.start as f32 * TILE;
+    let ramp = |from: f32, to: f32| ((x - from) / (to - from)).clamp(0., 1.);
+    let k = ramp(near - 230., near - 90.).min(1. - ramp(near + 60., near + 400.));
+    k * k * (3. - 2. * k)
+}
 impl World {
     pub fn story() -> Self {
         let mut w = Self::fresh();
+        w.route.continuous = true;
         w.route.chapter = Search;
         w.station();
         w.player.body.y -= 264.;
@@ -59,6 +129,10 @@ impl World {
     /// 첫 거리와 넓은 도시의 경계는 실제 벽이다. 되살아날 때도 같은 길을 만든다.
     pub(crate) fn station(&mut self) {
         let chapter = self.route.chapter;
+        if self.route.continuous {
+            self.concourse();
+            return;
+        }
         if chapter != Hook {
             self.enemies.clear();
             // 갈고리를 던지는 디딤돌은 갈고리를 얻은 뒤에 있다. 그 전에는 장갑이 놓인 평평한 거리다.
@@ -81,6 +155,137 @@ impl World {
             }
         }
     }
+    /// 같은 지도 위에 끊긴 선로를 잇는다. 거점 복구와 현장 변화가 같은 칸을 쓴다.
+    fn concourse(&mut self) {
+        let r = &self.route;
+        let map = &mut self.line.map;
+        let free = r.chapter == Hook;
+        for x in 1..3 {
+            map.set(Cell(x, 54), if free { Tile::Plank } else { Tile::Stone });
+        }
+        if r.chapter != Search {
+            for y in 51..54 {
+                map.set(Cell(16, y), Tile::Air);
+            }
+        }
+        for x in 18..27 {
+            for y in 52..54 {
+                map.set(Cell(x, y), Tile::Air);
+            }
+        }
+        // 선로 위를 지나는 화물칸. 원래 틈은 아래쪽 길과 이어져 있다.
+        for x in 26..34 {
+            map.set(Cell(x, 54), if free { Tile::Plank } else { Tile::Stone });
+        }
+        for x in 64..74 {
+            map.set(Cell(x, 54), if free { Tile::Plank } else { Tile::Stone });
+        }
+        if !free {
+            broken(map, r.lending());
+        }
+        for x in [35, 36, 53, 54] {
+            for y in 48..54 {
+                map.set(Cell(x, y), Tile::Air);
+            }
+        }
+        for y in 46..54 {
+            map.set(
+                Cell(23, y),
+                if r.chapter < Filed || (r.chapter == Filed && r.news > HEARD) {
+                    Tile::Stone
+                } else {
+                    Tile::Air
+                },
+            );
+            map.set(Cell(63, y), if r.gate { Tile::Air } else { Tile::Stone });
+            map.set(
+                Cell(80, y),
+                if free && y < 51 {
+                    Tile::Air
+                } else {
+                    Tile::Stone
+                },
+            );
+        }
+        if r.bell.is_some() {
+            for x in 24..30 {
+                map.set(Cell(x, 52), Tile::Plank);
+            }
+        }
+        if r.shortcut {
+            for x in 11..13 {
+                for y in 52..54 {
+                    map.set(Cell(x, y), Tile::Air);
+                }
+            }
+        }
+        if !free {
+            self.enemies.clear();
+            if r.gate {
+                self.enemies
+                    .push(Enemy::at(Kind::Boss, vec2(KEEPER, 2160.)));
+            }
+        } else {
+            self.enemies = self.line.dwellers();
+        }
+    }
+    /// 줄로 감아올리는 동안. 틈에 빠지면 올이 이쪽 끝에 다시 세우고, 건너편 턱에 걸리면 턱 위로 올라선다.
+    /// 다치지 않는다. 먼저 위로, 난간을 넘으면 옆으로 가고, 그동안 벽과 다투지 않게 자리를 바로 옮긴다.
+    pub(crate) fn hoist(&mut self) -> bool {
+        let Some(side) = self.route.hoist else {
+            return false;
+        };
+        let floor = self.line.map.start.y;
+        let p = &mut self.player;
+        let lip = FAR as f32 * TILE;
+        let (edge, high) = match side {
+            Hoist::Over => (lip + 6., floor - p.body.h),
+            Hoist::Back => (GAP.start as f32 * TILE - 90., floor - p.body.h - 40.),
+        };
+        (p.vx, p.vy, p.dash, p.grounded) = (0., 0., 0, false);
+        if p.body.y != high {
+            p.body.y += (high - p.body.y).clamp(-13., 13.);
+        } else {
+            p.body.x += (edge - p.body.x).clamp(-12., 12.);
+            if p.body.x == edge {
+                self.route.hoist = None;
+            }
+        }
+        true
+    }
+    /// 틈을 건너 땅을 밟으면 줄이 올에게 되감기고, 화물칸이 틈을 메운다.
+    pub(crate) fn give_back(&mut self) {
+        let p = &mut self.player;
+        let floor = self.line.map.start.y;
+        if !self.route.lending() {
+            return;
+        }
+        let ledge = self.line.anchor().is_some()
+            && p.body.right() > FAR as f32 * TILE - 6.
+            && p.body.bottom() > floor;
+        // 빌린 줄로는 지붕에 올라 문지기를 넘어가지 못한다.
+        let away = p.body.bottom() > floor + 200. || p.body.y < 46. * TILE;
+        if ledge || away {
+            self.route.hoist = Some(if ledge { Hoist::Over } else { Hoist::Back });
+            self.line.rope = Rope::Idle;
+            p.tethered = false;
+            return;
+        }
+        if !p.grounded || p.body.x < FAR as f32 * TILE || p.body.bottom() != floor {
+            return;
+        }
+        self.route.lent = true;
+        self.route.news = 150;
+        self.line.rope = Rope::Idle;
+        self.line.focus.cancel();
+        p.tethered = false;
+        self.pending = Actions::default();
+        self.echo.forget();
+        self.events.push(Event::Lift);
+        let enemies = std::mem::take(&mut self.enemies);
+        self.concourse();
+        self.enemies = enemies;
+    }
     pub(crate) fn lesson_input(&self, mut a: Actions) -> Actions {
         let ch = self.route.chapter;
         if ch < Dodge {
@@ -92,9 +297,12 @@ impl World {
         if ch < Echo {
             a.echo = false;
         }
-        if ch < Hook {
+        if !self.route.permits(4) {
             a.hook = false;
             a.hook_held = false;
+        } else if ch < Hook {
+            // 빌린 것은 앞으로만 쏜다. 겨누는 법은 제 것을 얻고 배운다.
+            a.lean = macroquad::math::Vec2::ZERO;
         }
         a
     }
@@ -112,7 +320,7 @@ impl World {
     /// 시장의 증기가 아직 길을 막는가.
     pub fn steamed(&self) -> bool {
         let r = &self.route;
-        r.room == Room::B && r.chapter <= Dodge && !r.slipped
+        (r.room == Room::B || r.continuous && r.room.open()) && r.chapter <= Dodge && !r.slipped
     }
     /// 증기를 막 지난 몸이 숨을 고를 만큼 적을 뒤로 물린다.
     pub(crate) fn hold_back(&mut self) {
@@ -123,7 +331,8 @@ impl World {
     }
     /// 회피한 몸만 지난다. 한 번 지나면 증기가 멎어 돌아올 때 다시 묻지 않는다.
     pub(crate) fn steam(&mut self, was: Aabb) {
-        if !self.steamed() || !self.player.body.overlaps(STEAM) {
+        let jet = if self.route.room.open() { PIPE } else { STEAM };
+        if !self.steamed() || !self.player.body.overlaps(jet) {
             return;
         }
         let p = &mut self.player;
@@ -133,10 +342,10 @@ impl World {
             self.events.push(Event::Unlock);
             return;
         }
-        p.body.x = if was.mid() < STEAM.mid() {
-            STEAM.x - p.body.w
+        p.body.x = if was.mid() < jet.mid() {
+            jet.x - p.body.w
         } else {
-            STEAM.right()
+            jet.right()
         };
         p.vx = 0.;
     }
@@ -159,12 +368,69 @@ impl World {
             p.tethered = false;
         }
     }
+    pub(crate) fn finish_report(&mut self) {
+        self.route.news = HEARD;
+        self.milestone();
+    }
     pub(crate) fn milestone(&mut self) {
         let r = &mut self.route;
         let p = &self.player;
         let x = p.body.mid();
         let floor = p.grounded && p.body.bottom() == self.line.map.start.y;
+        if r.continuous && r.room.open() {
+            if r.chapter == Filed && r.news == HEARD {
+                for y in 46..54 {
+                    self.line.map.set(Cell(23, y), Tile::Air);
+                }
+                self.events.push(Event::Lift);
+            }
+            if r.chapter == Dodge
+                && r.slipped
+                && r.bell.is_some()
+                && !r.shortcut
+                && p.aim < 0
+                && p.strike(self.weapon.tune(Default::default()))
+                    .is_some_and(|hit| hit.overlaps(KNOT))
+            {
+                r.shortcut = true;
+                self.events.push(Event::Lift);
+                self.concourse();
+                return;
+            }
+            if r.chapter == Echo
+                && !r.gate
+                && self.echo.ghost.is_some_and(|g| g.body.overlaps(SENSOR))
+            {
+                r.gate = true;
+                r.news = 150;
+                self.events.push(Event::Unlock);
+                self.concourse();
+                return;
+            }
+            if r.chapter == Echo
+                && r.gate
+                && self
+                    .enemies
+                    .iter()
+                    .any(|e| e.kind == Kind::Boss && e.hp == 0)
+            {
+                r.boss = true;
+                r.wins |= 1 << Room::D as u16;
+                self.projectiles.clear();
+            }
+        }
         let next = match (r.room, r.chapter) {
+            (Room::City, Filed) if r.continuous && x >= 1280. && r.news <= HEARD => Dodge,
+            (Room::City, Dodge)
+                if r.continuous
+                    && r.slipped
+                    && r.shortcut
+                    && self.line.bell_near(p.body).is_some() =>
+            {
+                r.ability = true;
+                Echo
+            }
+            (Room::City, Echo) if r.continuous && r.boss => Hook,
             (Room::City, Search) if floor && (x - GLOVE).abs() < 32. => Carry,
             (Room::City, Carry) if floor && (x - TO_HALL).abs() < 45. => Filed,
             (Room::B, Filed) if x >= 130. => Dodge,
@@ -179,13 +445,13 @@ impl World {
             Dodge => 0,
             _ => 180,
         };
-        if next == Carry {
+        if next == Carry || (next == Hook && self.route.continuous) {
             self.station();
         }
         if next == Filed {
             self.player.look_ticks = 0;
         }
-        if !matches!(next, Echo | Dodge) {
+        if self.route.continuous || !matches!(next, Echo | Dodge) {
             self.events.push(Event::Unlock);
         }
     }
@@ -196,7 +462,6 @@ mod tests {
     use super::*;
     use crate::{
         guide::{Guide, Step},
-        hook::TILE,
         route::Room::*,
         tuning::Tuning,
     };
@@ -266,42 +531,62 @@ mod tests {
         }
         assert_eq!(w.route.chapter, Filed);
         w.wake();
-        for tick in 0..100 {
+        for _ in 0..60 {
             w.step(
                 Actions {
-                    vertical: if tick > 2 { -1 } else { 0 },
+                    vertical: -1,
                     ..Default::default()
                 },
                 Tuning::default(),
             );
-            if w.route.room == A {
-                break;
-            }
+            assert_eq!(w.route.room, City);
         }
-        assert_eq!(w.route.room, A);
-        for i in 0..620 {
-            w.step(
-                Actions {
-                    axis: 1.,
-                    // 증기 앞에 잠깐 막혔다가 한 번 회피한다.
-                    dodge: w.steamed() && w.route.chapter == Dodge && i % 60 == 59,
-                    ..Default::default()
+        let mut saw_pipe = false;
+        for i in 0..1100 {
+            let x = w.player.body.x;
+            let back = w.route.bell.is_some() && !w.route.shortcut;
+            let loft = back && x <= 1080.;
+            let jump = loft || (360. ..410.).contains(&x) || (1660. ..1720.).contains(&x);
+            let a = Actions {
+                axis: if loft {
+                    0.
+                } else if back {
+                    -1.
+                } else {
+                    1.
                 },
-                Tuning::default(),
-            );
-            let r = &w.route;
-            assert!(!r.chapter.permits(4));
-            if r.room == B && w.player.body.mid() >= 130. {
-                assert_eq!(r.chapter, Dodge);
-            }
-            if r.room == F {
+                aim: if loft { -1 } else { 0 },
+                attack: loft && w.player.grounded && w.player.body.bottom() == 2080.,
+                jump: jump && w.player.grounded && w.player.body.bottom() == 2160.,
+                jump_held: true,
+                dodge: x > 1400. && !w.route.slipped && i % 20 == 0,
+                echo: x > 2370. && w.echo.ready() && w.echo.uses == 0,
+                ..Default::default()
+            };
+            w.heed(&a, 1. / 60., false);
+            w.step(a, Tuning::default());
+            assert_eq!(w.route.room, City);
+            assert!(!w.route.chapter.permits(4));
+            saw_pipe |= w.route.chapter == Dodge && !w.route.slipped;
+            if w.route.gate && w.player.body.x > 2600. {
                 break;
             }
         }
-        assert_eq!((w.route.room, w.route.chapter), (F, Echo));
-        crate::route::cross(&mut w, |_| {});
-        assert_eq!(w.route.room, D);
-        assert!(!w.route.chapter.permits(4));
+        assert!(
+            saw_pipe
+                && w.route.shortcut
+                && w.route.slipped
+                && w.route.gate
+                && w.route.chapter == Echo,
+            "{:?} {:?} {}",
+            w.route,
+            w.player,
+            w.echo.uses
+        );
+        assert_eq!(w.enemies.len(), 1);
+        w.respawn();
+        assert_eq!(w.player.body.mid(), CHIME);
+        assert!(w.route.gate && w.enemies[0].kind == Kind::Boss);
         for foe in &mut w.enemies {
             foe.hp = 0;
         }
@@ -314,13 +599,20 @@ mod tests {
         assert_eq!(w.line.map.get(Cell(1, 54)), Tile::Plank);
         assert!(!w.enemies.is_empty());
     }
-    /// 갈고리를 얻기 전에는 어느 단계에서 어떻게 움직여도 첫 거리를 벗어나지 못한다. 벗어나면 돌아올 길이 없다.
+    /// 접수 전에는 역을 벗어나지 않고, 접수 후에도 갈고리 없이 지하에 빠지지 않는다.
     #[test]
-    fn nothing_leaves_the_street_before_the_hook() {
+    fn no_escape_before_filing_or_through_the_side_shaft() {
         use crate::open_tests::Dice;
         let far = |w: &World| {
             let b = w.player.body;
-            b.right() > 23. * TILE + 1. || b.bottom() > 54. * TILE + 1. || b.y < 45. * TILE
+            b.bottom() > 54. * TILE + 1.
+                || b.y < 45. * TILE
+                || b.right()
+                    > if w.route.chapter < Filed {
+                        23. * TILE + 1.
+                    } else {
+                        80. * TILE + 1.
+                    }
         };
         let leaks = |chapter: Chapter, seed: u32| {
             let mut dice = Dice(seed * 7919 + 13);
@@ -351,6 +643,18 @@ mod tests {
                 w.heed(&a, 1. / 60., false);
                 w.step(a, Tuning::default());
                 w.events.clear();
+                if w.route.chapter == Hook {
+                    assert!(w.route.boss && w.route.gate);
+                    return false;
+                }
+                // 빌린 갈고리로는 매달리고, 틈에 빠지면 올이 감아올린다.
+                if w.route.lending() {
+                    assert!(w.route.room == City);
+                    let b = w.player.body;
+                    return b.bottom() > 62. * TILE
+                        || b.y < 45. * TILE
+                        || b.right() > 80. * TILE + 1.;
+                }
                 assert!(w.route.room == City && !w.line.hanging());
                 far(&w)
             })

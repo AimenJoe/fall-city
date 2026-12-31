@@ -345,6 +345,27 @@ fn rings(w: &World) -> bool {
 /// 다음에 갈 곳. 놀이 중의 안내와 멈춤, 지도가 같은 말을 쓴다.
 pub(super) fn goal(w: &World, t: &Words) -> Say {
     use crate::station::Chapter::*;
+    if w.route.continuous && w.route.room == City {
+        let x = w.player.body.mid();
+        return match w.route.chapter {
+            Search => t.station[0],
+            Carry => t.station[1],
+            Filed if x > 930. => t.thread[1],
+            Filed => t.station[5],
+            Dodge if !w.route.slipped => t.thread[2],
+            Dodge if w.route.shortcut => t.thread[11],
+            Dodge if w.route.bell.is_some() && x < 1340. => t.thread[10],
+            Dodge if w.route.bell.is_some() => t.thread[9],
+            Dodge => t.thread[3],
+            Echo if w.route.lending() => t.thread[12],
+            Echo if w.route.gate && x > 2640. => t.thread[7],
+            Echo if w.route.gate => t.thread[6],
+            Echo if x > 2280. => t.thread[5],
+            Echo => t.thread[4],
+            Hook if w.route.news > 0 => t.thread[8],
+            Hook => Goal::pick(w).map_or("", |g| g.say(w, t, 0)),
+        };
+    }
     match (w.route.room, w.route.chapter) {
         (City, Search) => t.station[0],
         (City, Carry) => t.station[1],
@@ -374,6 +395,47 @@ pub(super) fn station_hint(
             (s, Some(key))
         }
     };
+    if r.continuous && r.room == City {
+        let x = w.player.body.mid();
+        let cue = |s, k| (s, (!hide).then_some(k));
+        let story = (goal(w, t), None);
+        return Some(match r.chapter {
+            Search if !w.player.grounded => quiet,
+            Search if !hide && guide.lingering() => match guide.step(w) {
+                Step::Move => tip(t.learn_move[h], 5),
+                Step::Jump => tip(t.learn_jump[h], 1),
+                Step::Attack => tip(t.learn_brick[h], 0),
+                _ => story,
+            },
+            Search if !hide && (300. ..500.).contains(&x) => cue(lines[0], 1),
+            Search if !hide && (530. ..650.).contains(&x) => cue(lines[0], 0),
+            Search | Carry => story,
+            Filed if r.news > 250 => tell(2),
+            Filed if r.news > 175 => (t.thread[0], None),
+            Filed if r.news > 98 => tell(3),
+            Filed if r.news > crate::station::HEARD => (lines[4], None),
+            Filed => story,
+            Dodge if !r.slipped && x > 1360. && !hide => tip(t.learn_slip[h], 2),
+            Dodge if r.shortcut => cue(t.thread[11], 1),
+            Dodge if r.bell.is_some() && x < 1340. => {
+                cue(t.thread[10], usize::from(w.player.body.bottom() > 2080.))
+            }
+            Dodge if r.bell.is_some() => story,
+            Dodge if r.slipped && r.news > 80 => tell(7),
+            Dodge if r.slipped && !hide => cue(t.thread[3], 1),
+            Dodge => story,
+            Echo if r.lending() && r.news == 0 && x > 2360. && !hide => tip(t.learn_hook[h], 4),
+            Echo if r.lending() => (t.thread[12], None),
+            Echo if r.lent && r.news > 0 => (t.thread[13], None),
+            Echo if r.news > 100 => tell(8),
+            Echo if !r.gate && x > 2280. && w.echo.ready() && !hide => tip(t.learn_echo[h], 3),
+            Echo if r.gate && x > 2640. => return None,
+            Echo => story,
+            Hook if r.news > 115 => tell(9),
+            Hook if r.news > 0 && !hide => tip(t.learn_aim[h], 4),
+            Hook => return None,
+        });
+    }
     Some(match (r.room, r.chapter) {
         (Room::City, Search) => match guide.step(w) {
             Step::Move if hide => tell(0),

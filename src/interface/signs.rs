@@ -235,7 +235,7 @@ impl Reader {
     /// 지금 상황의 안내를 듣는다. `many`는 떠 있는 안내의 장 수다.
     pub fn hear(&mut self, s: &Sit, words: &Words, hand: usize, many: usize, dt: f32) {
         let now = Tell::pick(s)
-            .filter(|t| t.key().is_none_or(|key| s.w.route.chapter.permits(key)))
+            .filter(|t| t.key().is_none_or(|key| s.w.route.permits(key)))
             .map(|t| (t, t.say(s, words, hand)));
         let stands = self.tell.is_some_and(|t| t.stands(s));
         self.take(now, stands, many, dt);
