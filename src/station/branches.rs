@@ -94,7 +94,7 @@ impl World {
         if foot == 2160. && (1240. ..1360.).contains(&x) && !r.finds.ticket {
             return Some(Trap);
         }
-        if foot == 2160. && (1860. ..1980.).contains(&x) {
+        if (foot == 2080. || foot == 2120.) && (1860. ..1980.).contains(&x) {
             return Some(Ledger);
         }
         if foot == 2160. && (2040. ..2200.).contains(&x) {
@@ -194,6 +194,23 @@ mod tests {
         run(&mut w, STILL, 5);
         w
     }
+    #[test]
+    fn market_clues_are_on_the_walkable_steps() {
+        let mut w = market();
+        w.stand(vec2(CHIME, 2080.));
+        run(&mut w, STILL, 4);
+        for (x, place) in [
+            (1870., Place::Ledger),
+            (1950., Place::Ledger),
+            (2130., Place::Fold),
+        ] {
+            walk(&mut w, x);
+            assert_eq!(w.place(), Some(place));
+        }
+        assert_eq!(w.route.finds, Finds::default());
+        assert!(!w.route.shortcut);
+    }
+
     #[test]
     fn hook_back_over_departed_car_without_echo() {
         let mut w = market();
