@@ -45,10 +45,6 @@ impl Route {
         for x in 23..34 {
             map.set(Cell(x, 49), Tile::Plank);
         }
-        // 서쪽 환승벽(20열)에서 시장 쪽 처마까지 이어진 지붕. 빗장 상태에 따라 생기지 않는다.
-        for x in 21..42 {
-            map.set(Cell(x, 45), Tile::Stone);
-        }
         if f.chart {
             // 빗장이 풀리면 운반대와 함께 관받침을 접는다.
             for y in 50..52 {
@@ -273,6 +269,29 @@ mod tests {
         w.stand(vec2(1530., 2160.));
         run(&mut w, STILL, 5);
         w
+    }
+    #[test]
+    fn roof_is_fixed_before_steam_bell_and_reentry() {
+        let mut w = World::arrival();
+        let check = |w: &World| {
+            for x in 20..42 {
+                assert_eq!(w.line.map.get(Cell(x, 45)), Tile::Stone, "roof column {x}");
+            }
+        };
+        check(&w);
+        w.route.chapter = Dodge;
+        w.station();
+        check(&w);
+        w.route.slipped = true;
+        w.route.paths(&mut w.line.map);
+        check(&w);
+        assert_ne!(w.line.map.get(Cell(26, 49)), Tile::Plank);
+        w.route.bell = Some(chime());
+        w.route.paths(&mut w.line.map);
+        check(&w);
+        assert_eq!(w.line.map.get(Cell(26, 49)), Tile::Plank);
+        w.respawn();
+        check(&w);
     }
     #[test]
     fn market_clues_are_on_the_walkable_steps() {

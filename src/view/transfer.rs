@@ -153,11 +153,11 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
         part(BRACE, 989., 2019., 75.);
         part(BRACE, 1312., 2019., 75.);
         part(PULLEY, 1285., 1884., 36.);
+        part(PILLAR, 1050., 2280., 39.);
+        part(PILLAR, 1350., 2280., 39.);
+        part(CARGO, 1331., 2280., 45.);
+        part(SIGN, 1090., 2240., 54.);
         if w.route.side_paths() {
-            part(PILLAR, 1050., 2280., 39.);
-            part(PILLAR, 1350., 2280., 39.);
-            part(CARGO, 1331., 2280., 45.);
-            part(SIGN, 1090., 2240., 54.);
             if w.route.finds.ticket {
                 part(SIGNAL, 1054., 2160., 32.);
             }

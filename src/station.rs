@@ -164,6 +164,10 @@ fn transfer(map: &mut Map) {
             );
         }
     }
+    // 서쪽 환승벽(20열)에서 시장 쪽 처마까지 이어진 지붕. 빗장 상태에 따라 생기지 않는다.
+    for x in 21..42 {
+        map.set(Cell(x, 45), Tile::Stone);
+    }
     // 창구 뒤로 내려가는 통로. 점프로 옆 지붕에 걸리지 않는다.
     for y in 43..50 {
         map.set(Cell(4, y), Tile::Stone);
