@@ -30,7 +30,7 @@ with sync_playwright() as p,picture('desktop') as watch:
     def state(): return page.evaluate("window.fallCityState")
     def press(k): page.keyboard.press(k,delay=50)
     # A new run starts in the city. The rooms are tested from a run saved in the hall.
-    hall="v=2\nchapter=5\nat=a\n"
+    hall="v=3\nchapter=5\nat=a\n"
     wait("fallCityState.menu===1");page.evaluate("t=>localStorage.setItem('fallcity.dev.save',t)",hall)
     page.reload();wait("fallCityState.menu===1");page.locator("#glcanvas").focus()
     press("Enter");wait("fallCityState.menu===0&&fallCityState.room===2&&fallCityState.tick>2")
@@ -103,7 +103,7 @@ with sync_playwright() as p,picture('desktop') as watch:
     def reopen(text):
         page.evaluate("t=>localStorage.setItem('fallcity.dev.save',t)",text)
         page.reload();wait("fallCityState.menu===1");page.locator("#glcanvas").focus()
-    run="ability=1\nat=d\ndeaths=2\ngate=1\nseen=abcdf\nchapter=5\nv=2\nwon=bc\n"
+    run="ability=1\nat=d\ndeaths=2\ngate=1\nseen=abcdf\nchapter=5\nv=3\nwon=bc\n"
     reopen(run)
     press("Enter");wait("fallCityState.room===5&&fallCityState.flags===17&&fallCityState.deaths===2&&fallCityState.enemy_hp>0")
     press("1");wait("fallCityState.scenario===0")
@@ -115,7 +115,7 @@ with sync_playwright() as p,picture('desktop') as watch:
     # Resuming with left already held stays in the corridor until the key is released once.
     def ticks(n):
         tick=state()["tick"];wait(f"fallCityState.tick>{tick+n}")
-    reopen("ability=1\nat=a\ngate=1\nseen=abcdef\nshortcut=1\nchapter=5\nv=2\nwon=bcd\n")
+    reopen("ability=1\nat=a\ngate=1\nseen=abcdef\nshortcut=1\nchapter=5\nv=3\nwon=bcd\n")
     page.keyboard.down("a");press("Enter");wait("fallCityState.menu===0&&fallCityState.x===0")
     ticks(40);assert state()["room"]==2,state()
     page.keyboard.up("a");ticks(3)

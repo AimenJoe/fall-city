@@ -40,6 +40,10 @@ enum Lesson {
 fn next(f: &Frame) -> Option<Lesson> {
     let (w, g) = (f.world, &f.panel.guide);
     let b = w.player.body;
+    if w.route.continuous && (!g.lingering() || w.route.chapter != crate::station::Chapter::Search)
+    {
+        return None;
+    }
     if !w.route.chapter.permits(4)
         && (w.route.chapter != crate::station::Chapter::Search
             || !w.player.grounded
@@ -152,8 +156,8 @@ pub(super) fn lesson(f: &Frame) {
         }
     }
 }
-/// 문턱을 지나는 길잡이. 여느 때의 그림 그대로 문 쪽으로 물러나며 작아지고 어두워진다.
-pub(super) fn walk(f: &Frame, view: (Vec2, Vec2), depth: f32) {
+/// 발걸음과 미닫이문의 시간을 맞춘다.
+pub(super) fn walk(f: &Frame, _view: (Vec2, Vec2), depth: f32) {
     let w = f.world;
     let b = w.seen_body(f.alpha);
     let open = w.route.room.open();
@@ -168,21 +172,36 @@ pub(super) fn walk(f: &Frame, view: (Vec2, Vec2), depth: f32) {
             }
         }
     }
-    let foot = vec2(b.mid(), b.bottom());
-    let step = (depth * std::f32::consts::TAU).sin().abs() * 2.5;
-    let to = foot + vec2((gate - foot.x) * depth, -32. * depth - step);
-    let k = 1. - 0.36 * depth;
-    // 발이 `to`에 오고 몸이 `k`배로 보이게 보는 자리를 옮겨 그린다.
-    let far = (foot - (to - view.0) / k, view.1 / k);
-    look_at(far);
-    f.show.actor(&w.line, f.alpha, far);
-    look_at(view);
-    // 안으로 갈수록 아치 그늘이 짙어진다.
-    let shade = Color {
-        a: 0.68 * depth * depth,
-        ..EDGE
+    let leaving = matches!(f.panel.guide.passage(w, f.alpha), Some((true, _)));
+    let t = depth.clamp(0., 1.);
+    let x = b.mid() + (gate - b.mid()) * t + 11. * (std::f32::consts::PI * t).sin();
+    let lift = |step: f32| {
+        let k = (t * 2. - step).clamp(0., 1.);
+        k * k * (3. - 2. * k)
     };
-    draw_rectangle(gate - 26., to.y - 88., 52., 92., shade);
+    let foot = vec2(x, b.bottom() - 10. * (lift(0.) + lift(1.)));
+    draw_ellipse(x, foot.y, 16., 4., 0., Color { a: 0.65, ..EDGE });
+    draw_circle(
+        gate,
+        b.bottom() - 77.,
+        23.,
+        Color {
+            a: 0.28 * t,
+            ..LIGHT
+        },
+    );
+    f.show
+        .stairs(&w.line, f.alpha, foot, if leaving { 1. - t } else { t }, t);
+    let shut = ((t - 0.54) / 0.46).clamp(0., 1.);
+    if shut > 0. {
+        for side in [-1., 1.] {
+            let edge = gate + side * 36. * (1. - shut);
+            let left = if side < 0. { gate - 36. } else { edge };
+            draw_rectangle(left, b.bottom() - 96., 36. * shut, 96., EDGE);
+            draw_rectangle(edge - 1.5, b.bottom() - 96., 3., 94., WOOD);
+            draw_circle(edge + side * 4., b.bottom() - 48., 2.5, LIGHT);
+        }
+    }
 }
 
 // 꽃의 색과 모양은 짝이 같고 겉감만 다르다.
@@ -222,7 +241,11 @@ pub(super) fn market(f: &Frame) {
         return;
     }
     courier(f, vec2(NARU, STEAM.bottom()));
-    let (x, floor) = (STEAM.mid(), STEAM.bottom());
+    jet(f, STEAM);
+}
+fn jet(f: &Frame, area: Aabb) {
+    let w = f.world;
+    let (x, floor) = (area.mid(), area.bottom());
     // 바닥의 창살. 증기가 멎은 뒤에도 남는다.
     draw_rectangle(x - 24., floor - 4., 48., 8., EDGE);
     for i in 0..5 {
@@ -240,12 +263,12 @@ pub(super) fn market(f: &Frame) {
     let time = w.ticks as f32 + f.alpha;
     // 비치는 기둥 하나가 천장까지 닿고, 그 안에서 김이 뭉게뭉게 오른다.
     let mist = |a: f32| Color::new(0.86, 0.93, 0.97, a * left);
-    draw_rectangle(x - 17., 0., 34., floor, mist(0.34));
-    draw_rectangle(x - 8., 0., 16., floor, mist(0.3));
+    draw_rectangle(x - 17., area.y, 34., area.h, mist(0.34));
+    draw_rectangle(x - 8., area.y, 16., area.h, mist(0.3));
     for i in 0..26 {
         let k = (i as f32 / 26. + time * 0.012).fract();
         let sway = (i as f32 * 2.4 + time * 0.05).sin();
-        let p = vec2(x + sway * (5. + 11. * k), floor - 6. - k * floor);
+        let p = vec2(x + sway * (5. + 11. * k), floor - 6. - k * area.h);
         draw_circle(p.x, p.y, 9. + 13. * k, mist(0.3 * (1. - 0.4 * k)));
     }
 }
@@ -253,13 +276,17 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
     use crate::station::{Chapter::*, GLOVE};
     let w = f.world;
     let r = &w.route;
-    if r.chapter == Hook {
+    if r.chapter == Hook && !r.continuous {
         return;
     }
     let x = home.x - 83.;
     let y = home.y;
     if r.chapter >= Filed {
-        let offset = 34. * (r.news.saturating_sub(120) as f32 / 70.).powi(2);
+        let offset = if r.chapter == Filed {
+            65. * (r.news.saturating_sub(170).min(60) as f32 / 60.).powi(2)
+        } else {
+            0.
+        };
         courier(f, vec2(home.x + 70. + offset, y));
     }
     draw_rectangle(x - 39., y - 41., 78., 41., EDGE);
@@ -277,5 +304,201 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
         dart(vec2(x, y - 101.), Vec2::Y, 1.);
     } else {
         mitten(vec2(x + 15., y - 55.), -1., BLUE);
+    }
+}
+
+const TEAL: Color = color_u8!(25, 66, 76, 255);
+const LINEN: Color = color_u8!(255, 192, 81, 255);
+fn line(a: Vec2, b: Vec2, width: f32, c: Color) {
+    draw_line(a.x, a.y, b.x, b.y, width, c);
+}
+fn sleeve(at: Vec2, sway: f32) {
+    let wrist = at + vec2(sway, 32.);
+    line(at, wrist, 15., EDGE);
+    line(at, wrist, 11., LINEN);
+    for y in [23., 28.] {
+        let p = at.lerp(wrist, y / 32.);
+        line(p - vec2(7., 0.), p + vec2(7., 0.), 2., WHITE);
+    }
+}
+// 디자인 자료실 원화를 한 장으로 묶어, 보이는 거리만 그린다.
+fn prop(i: u8, x: f32, y: f32, size: f32, alpha: f32) {
+    thread_local! {
+        static STREET:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/concourse.png"),Some(ImageFormat::Png));
+    }
+    STREET.with(|sheet| {
+        draw_texture_ex(
+            sheet,
+            x - size * 0.5,
+            y - size * 0.5,
+            Color { a: alpha, ..WHITE },
+            DrawTextureParams {
+                source: Some(Rect::new(
+                    f32::from(i % 4) * 192.,
+                    f32::from(i / 4) * 192.,
+                    192.,
+                    192.,
+                )),
+                dest_size: Some(Vec2::splat(size)),
+                ..Default::default()
+            },
+        )
+    });
+}
+/// 세탁소와 신호줄은 발판보다 한 층 뒤에 놓인다.
+fn laundry(f: &Frame, floor: f32) {
+    use crate::station::{Chapter::*, FILED};
+    let r = &f.world.route;
+    let age = match r.chapter {
+        Search | Carry => 0.,
+        Filed => f32::from(FILED - r.news) + f.alpha,
+        _ => f32::from(FILED),
+    };
+    let fall = ((age - 44.) / 53.).clamp(0., 1.);
+    let start = vec2(138., floor - 133.);
+    let x = 455. + 48. * fall;
+    let y = floor - 105. + fall * fall * 420.;
+    line(start, start + vec2(0., 105.), 6., EDGE);
+    if y < floor + 175. {
+        for dx in [-81., 81.] {
+            let anchor = vec2(x + dx, y - 119.);
+            let wire = anchor - vec2(dx * 0.65, if age < 44. { 315. } else { 54. });
+            line(wire, anchor, 6., EDGE);
+            line(wire, anchor, 2., WOOD);
+        }
+        draw_rectangle(x - 92., y - 119., 184., 187., EDGE);
+        draw_rectangle(x - 99., y + 62., 198., 8., WOOD);
+        draw_rectangle(x - 99., y + 70., 198., 5., EDGE);
+        for dx in [-42., 42.] {
+            draw_rectangle(x + dx - 37., y - 108., 74., 120., TEAL);
+            for i in 0..3 {
+                let left = x + dx - 30. + i as f32 * 21.;
+                draw_rectangle(left, y - 93., 17., 47., LIGHT);
+                draw_rectangle(left, y - 65., 17., 4., WOOD);
+            }
+            draw_rectangle(x + dx - 37., y - 38., 74., 5., WOOD);
+        }
+        for dy in [-120., -20.] {
+            draw_rectangle(x - 105., y + dy, 210., 12., EDGE);
+            draw_rectangle(x - 102., y + dy, 204., 3., WOOD);
+        }
+        prop(5, x, y - 96., 234., 1.);
+        prop(2, x - 61., y + 31., 76., 1.);
+        prop(6, x + 23., y + 34., 103., 1.);
+        prop(1, x + 23., y - 12., 102., 1.);
+        prop(0, x - 49., y - 47., 90., 1.);
+        draw_rectangle(x + 49., y - 164., 17., 44., EDGE);
+        draw_rectangle(x + 45., y - 165., 25., 5., WOOD);
+    }
+    let end = if age < 65. {
+        vec2(x - 52., y - 34.)
+    } else {
+        start + vec2(15. + 10. * (age * 0.1).sin(), 102.)
+    };
+    let mid = start.lerp(end, 0.5) + vec2(0., if age < 65. { 18. } else { 0. });
+    line(start, mid, 2., LIGHT);
+    line(mid, end, 2., LIGHT);
+    if age < 65. {
+        sleeve(
+            end.lerp(mid, 0.33),
+            5. * (f.world.ticks as f32 * 0.07).sin(),
+        );
+    }
+}
+pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
+    use crate::station::{PIPE, SENSOR};
+    let w = f.world;
+    let floor = w.line.map.start.y;
+    let near = |x: f32| (left.x - 250. ..left.x + size.x + 250.).contains(&x);
+    if near(440.) {
+        laundry(f, floor);
+        prop(12, 92., floor - 37., 89., 1.);
+    }
+    let time = w.ticks as f32 + f.alpha;
+    if near(1060.) {
+        prop(14, 1100., floor - 141., 290., 0.88);
+        let post = vec2(1040., floor - 216.);
+        if !w.route.shortcut {
+            sleeve(post + vec2(12., 41.), 6. * (time * 0.05).sin());
+            tag(post + vec2(52., 52.));
+            for dx in [12., 52.] {
+                line(post + vec2(dx, 0.), post + vec2(dx, 45.), 2., LIGHT);
+            }
+            if w.route.bell.is_some() {
+                draw_circle_lines(
+                    1092.,
+                    floor - 164.,
+                    16. + (time * 0.12).sin() * 3.,
+                    2.,
+                    LIGHT,
+                );
+            }
+        }
+        prop(8, 1195., floor - 101., 74., 1.);
+        for i in 0..5 {
+            let x = 1040. + i as f32 * 64.;
+            draw_rectangle(x, floor - 10., 61., 9., TEAL);
+            draw_rectangle(x + 4., floor - 10., 53., 2., LIGHT);
+        }
+    }
+    if near(PIPE.x) {
+        prop(10, 1310., floor - 45., 96., 1.);
+        prop(13, 1468., floor - 14., 88., 1.);
+        jet(f, PIPE);
+    }
+    if near(1870.) {
+        prop(11, 1916., floor - 116., 164., 1.);
+        prop(5, 2075., floor - 173., 187., 1.);
+        prop(7, 2108., floor - 100., 122., 1.);
+        prop(6, 2035., floor - 71., 93., 1.);
+        prop(3, 1961., floor - 60., 100., 1.);
+    }
+    if near(SENSOR.mid()) {
+        let color = if w.route.gate {
+            SKYBLUE
+        } else {
+            color_u8!(222, 174, 255, 255)
+        };
+        draw_rectangle(SENSOR.x, floor - 6., SENSOR.w, 6., color);
+        for i in 0..2 {
+            let x = SENSOR.mid() - 28. + i as f32 * 58.;
+            let y = floor - 28. + (time * 0.06 + i as f32).sin() * 4.;
+            draw_poly_lines(x, y, 4, 12., 0., 3., color);
+        }
+        if !w.route.gate {
+            line(
+                vec2(2513., floor - 7.),
+                vec2(2513., floor - 230.),
+                5.,
+                color,
+            );
+            painted::kit::BELL.draw(vec2(2505., floor - 128.), 0., Vec2::splat(0.85), WHITE);
+        }
+    }
+}
+/// 기둥을 지나는 동안 발과 목도리가 서로 다른 시각에 가려진다.
+pub(super) fn foreground(f: &Frame) {
+    let p = f.world.player.body.mid();
+    if (p - 1100.).abs() > 900. {
+        return;
+    }
+    let floor = f.world.line.map.start.y;
+    let light = (1. - (p - 1100.).abs() / 165.).clamp(0., 1.);
+    for x in [980., 1220.] {
+        let a = 0.92 - 0.68 * (1. - (p - x).abs() / 68.).clamp(0., 1.);
+        prop(4, x, floor - 101., 213., a);
+    }
+    for i in 0..4 {
+        let x = 1010. + i as f32 * 60.;
+        draw_rectangle(
+            x,
+            floor - 167.,
+            58.,
+            164.,
+            Color {
+                a: 0.08 + light * 0.08,
+                ..TEAL
+            },
+        );
     }
 }

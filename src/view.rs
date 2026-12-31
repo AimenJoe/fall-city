@@ -226,10 +226,13 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     look_at((Vec2::ZERO, size));
     show.far(&world.line, &f.panel.sky, (left, size));
     look_at((left, size));
+    if world.route.continuous {
+        threshold::district(f, left, size);
+    }
     show.land(&world.line, (left, size), f.alpha);
     let home = world.line.map.start;
     // 회랑보다 낮게 걸어 들어서자마자 표지가 보이게 한다.
-    if world.route.chapter >= crate::station::Chapter::Filed {
+    if !world.route.continuous && world.route.chapter >= crate::station::Chapter::Filed {
         door(vec2(TO_HALL, home.y), 178., Sign::Up, SKYBLUE);
     } else {
         threshold::hall(home, SKYBLUE);
@@ -237,6 +240,9 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     threshold::counter(f, home);
     threshold::lesson(f);
     people(f, (left, size));
+    if world.route.continuous {
+        threshold::foreground(f);
+    }
     if f.flash > 0. {
         let shade = Color::new(1., 1., 1., f.flash * 0.8);
         draw_rectangle(left.x, left.y, size.x, size.y, shade);

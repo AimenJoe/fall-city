@@ -69,6 +69,7 @@ impl Trail {
 }
 #[derive(Default, Clone, Debug)]
 pub struct Route {
+    pub continuous: bool,
     pub chapter: crate::station::Chapter,
     pub news: u16,
     /// 시장의 증기를 회피로 지났다. 그 뒤로는 새지 않는다.
@@ -269,7 +270,8 @@ impl Route {
         // 도시에서는 문 위아래로도 다른 땅이 있다.
         let level = !self.room.open() || (b.bottom() - line.map.start.y).abs() < 60.;
         let near = |e: &Exit| matches!(e.side, Side::Gate(g) if (b.mid() - g).abs() < STEP);
-        self.chapter >= crate::station::Chapter::Filed
+        !(self.continuous && self.room.open())
+            && self.chapter >= crate::station::Chapter::Filed
             && level
             && self.room.spec().exits.iter().any(near)
     }
@@ -370,7 +372,10 @@ impl World {
                 start.x = crate::station::GLOVE;
             }
             self.stand(start);
-            if self.route.chapter != crate::station::Chapter::Hook || self.route.boss {
+            if self.route.continuous
+                || self.route.chapter != crate::station::Chapter::Hook
+                || self.route.boss
+            {
                 self.station();
             }
             for (i, b) in self.line.bells.iter_mut().enumerate() {
@@ -412,7 +417,15 @@ impl World {
         self.route.notice = 90;
         // 갈고리를 얻기 전에 닿은 먼 종에서는 돌아올 길이 없다. 창구에서 다시 선다.
         let bell = self.route.bell.map(usize::from);
-        let bell = bell.filter(|_| self.route.chapter.permits(4));
+        let bell = bell.filter(|&i| {
+            self.route.chapter.permits(4)
+                || self.route.continuous
+                    && self
+                        .line
+                        .bells
+                        .get(i)
+                        .is_some_and(|b| (b.at.x - crate::station::CHIME).abs() < 1.)
+        });
         if let Some(b) = bell.and_then(|i| self.line.bells.get_mut(i)) {
             b.rung = true;
             self.route.at_bell = true;
@@ -493,6 +506,12 @@ impl World {
         };
         let fresh = r.bell != Some(i as u8);
         if fresh || came && self.player.hp < 6 {
+            if fresh && r.continuous && r.bell.is_none() {
+                for x in 24..30 {
+                    self.line.map.set(Cell(x, 52), crate::hook::Tile::Plank);
+                }
+                self.events.push(Event::Lift);
+            }
             r.bell = Some(i as u8);
             r.checkpoint = r.room;
             r.notice = 90;
@@ -555,6 +574,11 @@ impl World {
     pub fn travel(&mut self, a: Actions, steer: f32) {
         if self.route.room.open() {
             self.refuge();
+            if self.route.continuous {
+                self.route.news = self.route.news.saturating_sub(1);
+                self.milestone();
+                return;
+            }
         }
         let p = &self.player;
         let x = p.body.mid();
