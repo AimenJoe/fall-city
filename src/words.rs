@@ -236,6 +236,8 @@ words! {
     thread: [Say; 14],
     paths: [Say; 12],
     meet: [Say; 6],
+    use_button: [Say; 4],
+    near_name: [Say; 4],
     return_device: [Say; 4],
     walk_back: Hands,
     learn_move: Hands,

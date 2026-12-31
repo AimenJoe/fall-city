@@ -95,7 +95,12 @@ with sync_playwright() as pw,picture():
  contact('down',1,42,318);wait('fallCityState.x<=219');contact('up',1,42,318)
  wait('fallCityState.vx===0')
  assert 110<state()['x']<275
- contact('down',7,87,273);wait('fallCityState.x<=75');contact('up',7,87,273)
+ # Interaction belongs to its own pointer. Cancellation cannot open the counter.
+ contact('down',8,791,116);contact('cancel',8,791,116)
+ p.wait_for_timeout(180);assert state()['x']>110
+ contact('down',1,96,318)
+ contact('down',8,791,116);contact('move',1,101,318);contact('up',8,791,116)
+ wait('fallCityState.x<=75');contact('up',1,101,318)
  at_desk=state()['tick']
  wait(f'fallCityState.tick>{at_desk}+290')
  contact('down',7,87,273);wait('fallCityState.look===-1')
@@ -147,7 +152,7 @@ with sync_playwright() as pw,picture():
  wait('fallCityState.x>=1430');contact('up',1,126,318)
  wait('fallCityState.vx===0')
  assert 'chapter=2' in p.evaluate("k=>localStorage.getItem(k)",KEY)
- contact('down',7,87,273);checkpoint(3);contact('up',7,87,273)
+ tap(791,116);checkpoint(3)
  contact('down',1,126,318);assert state()['room']==9
  tap(709,260);wait('fallCityState.x>=1640')
  def reach_bell():

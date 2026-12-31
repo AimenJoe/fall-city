@@ -18,6 +18,7 @@ const UP: Actions = Actions {
     ..STILL
 };
 pub(crate) const STILL: Actions = Actions {
+    use_near: None,
     axis: 0.,
     vertical: 0,
     drop: false,
@@ -747,5 +748,56 @@ fn the_depth_of_the_gate_never_jumps() {
     assert!(go(20, UP).0 > 0.9);
     let right = Actions { axis: 1., ..STILL };
     assert_eq!(go(12, right).1, 0.);
+    assert_eq!(w.route.room, Room::A);
+}
+
+#[test]
+fn nearby_tap_commits_once_and_cannot_follow_a_departure() {
+    use crate::opening::{Beat, Target};
+    let mut w = World::arrival();
+    w.stand(vec2(228., 2160.));
+    w.player.grounded = true;
+    assert_eq!(w.nearby(), Some(Target::Guest));
+    let talk = Actions {
+        axis: 1.,
+        use_near: Some(Target::Guest),
+        ..STILL
+    };
+    run(
+        &mut w,
+        Actions {
+            use_near: Some(Target::Lever),
+            ..STILL
+        },
+        1,
+    );
+    assert_eq!(w.route.opening.beat, Beat::Walk);
+    w.player.vx = 140.;
+    run(&mut w, talk, 1);
+    assert_eq!(w.route.opening.beat, Beat::Match);
+    assert_eq!(w.nearby(), None);
+    let mut w = World::new(Scene::Explore);
+    w.player.body.x = TO_CITY - 14.;
+    run(&mut w, STILL, 3);
+    assert_eq!(w.nearby(), Some(Target::Door));
+    let mut latch = crate::input::Latch::default();
+    latch.push(Actions {
+        use_near: Some(Target::Door),
+        ..STILL
+    });
+    latch.push(STILL);
+    run(&mut w, latch.take(), 1);
+    assert_eq!(w.route.room, Room::City);
+    run(&mut w, latch.take(), 90);
+    assert_eq!(w.route.room, Room::City);
+    assert_eq!(w.nearby(), Some(Target::Door));
+    run(
+        &mut w,
+        Actions {
+            use_near: Some(Target::Door),
+            ..STILL
+        },
+        1,
+    );
     assert_eq!(w.route.room, Room::A);
 }

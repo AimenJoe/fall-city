@@ -296,6 +296,7 @@ mod tests {
         w
     }
     const CALL: Actions = Actions {
+        use_near: None,
         axis: 0.,
         vertical: 0,
         aim: 0,

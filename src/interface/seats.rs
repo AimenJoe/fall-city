@@ -18,6 +18,7 @@ pub(super) enum Item {
     Corner(usize),
     Stick,
     Key(usize),
+    Nearby,
     KeyMarks,
     /// 다음 종을 가리키는 화살표. 남은 자리에 선다.
     Arrow,

@@ -2,6 +2,7 @@
 use macroquad::prelude::*;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Actions {
+    pub use_near: Option<crate::opening::Target>,
     pub axis: f32,
     pub vertical: i8,
     pub aim: i8,
@@ -27,6 +28,7 @@ impl Latch {
     }
     pub fn push(&mut self, a: Actions) {
         // Continuous steering is independent of the buffered jump edge.
+        self.pending.use_near = a.use_near.or(self.pending.use_near);
         self.pending.axis = a.axis;
         if a.hook || !self.pending.hook {
             self.pending.lean = a.lean;
@@ -48,6 +50,7 @@ impl Latch {
     }
     pub fn take(&mut self) -> Actions {
         let a = self.pending;
+        self.pending.use_near = None;
         self.pending.jump = false;
         self.pending.attack = false;
         self.pending.dodge = false;
