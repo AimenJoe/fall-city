@@ -83,7 +83,7 @@ with sync_playwright() as pw,picture():
  def contact(kind,i,x,y):finger(kind,i,*point(x,y))
  wait('fallCityState.grounded')
  # The clerk stays at the counter until the gloves are matched.
- contact('down',1,126,318);wait('fallCityState.tick>60');assert state()['x']==206
+ contact('down',1,126,318);wait('fallCityState.tick>60');assert state()['x']==74
  contact('up',1,126,318)
  assert p.evaluate('k=>localStorage.getItem(k)',KEY) is None
  # The house only comes down once the thumb has pulled the line all the way.

@@ -85,7 +85,7 @@ impl Show {
         );
         self.cloth
             .draw(foot, cel::collar(s, &pose).0, alpha, pose.tint);
-        self.cel.draw(s, &self.clamp, pose);
+        self.cel.draw(s, &self.clamp, pose, false);
     }
     pub(super) fn hero(&self, s: &Stage, alpha: f32) {
         let h = &s.hero;
@@ -118,7 +118,7 @@ impl Show {
         self.parry.draw(chest, cel::point(s, &pose), h.face, |p| {
             above(s, chest.y, p)
         });
-        self.cel.draw(s, &self.clamp, pose);
+        self.cel.draw(s, &self.clamp, pose, self.unarmed);
         self.near(s, foot);
         if self.wake > 0 {
             self.gathers(foot, alpha);
@@ -217,6 +217,13 @@ impl Show {
         }
         let (neck, lean) = spot(self, 1., h.at);
         self.worn = Some((neck, lean, air));
+    }
+    /// 칼을 쥐거나 내려놓는다. 쥐는 틱에는 어깨 위로 뽑은 검을 앞으로 내린다.
+    pub fn arms(&mut self, armed: bool) {
+        if armed && self.unarmed {
+            self.wield.raise();
+        }
+        self.unarmed = !armed;
     }
     /// 앞 몸짓과 앞 틱에 이은 자세.
     pub(super) fn joined(&self, s: &Stage, alpha: f32) -> cel::Pose {

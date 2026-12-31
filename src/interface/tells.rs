@@ -437,11 +437,13 @@ pub(super) fn station_hint(
                 Opening {
                     beat: Beat::Pull,
                     pull,
+                    still,
                     ..
-                } if pull < 0.4 => (t.learn_pull[h], None),
+                } if pull < 0.4 || still > crate::opening::STILL => (t.learn_pull[h], None),
                 _ => story,
             },
-            Filed if r.news > 250 => (t.opening[1], None),
+            // 줄을 자르는 손과 떨어지는 집을 글로 가리지 않는다.
+            Filed if crate::station::FILED - r.news < crate::opening::CUT + 16 => return None,
             Filed if r.news > 175 => (t.thread[0], None),
             Filed if r.news > 98 => tell(3),
             Filed if r.news > crate::station::HEARD => (lines[4], None),
@@ -464,7 +466,10 @@ pub(super) fn station_hint(
             Dodge if r.slipped && r.news > 80 => tell(7),
             Dodge if r.slipped && !hide => cue(t.thread[3], 1),
             Dodge => story,
-            Echo if r.lending() && r.news == 0 && x >= crate::station::REACH && !hide => {
+            Echo if r.lending()
+                && !hide
+                && (x >= crate::station::BRINK || r.news == 0 && x >= crate::station::REACH) =>
+            {
                 tip(t.learn_hook[h], 4)
             }
             // 올이 다 내려온 뒤에 말한다.

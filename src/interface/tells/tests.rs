@@ -324,7 +324,7 @@ fn a_held_thumb_hears_naru_out() {
     use crate::station::FILED;
     let mut w = crate::opening::dragged();
     let mut g = Guide::default();
-    let mut shown = [0; 3];
+    let mut shown = [0; 2];
     let up = Actions {
         vertical: -1,
         ..STILL
@@ -340,19 +340,15 @@ fn a_held_thumb_hears_naru_out() {
         g.observe(&w);
         assert!(!w.telling() || g.depth(1.) == 0.);
 
-        let line = station_hint(&w, &g, &KO, 0, false).unwrap().0;
-        for (n, say) in shown
-            .iter_mut()
-            .zip([KO.opening[1], KO.station[3], KO.station[4]])
-        {
-            *n += i32::from(line == say && g.passage(&w, 0.).is_none());
+        let line = station_hint(&w, &g, &KO, 0, false).map(|h| h.0);
+        // 줄이 잘리고 집이 떨어지기 시작할 때까지는 아무 글도 가리지 않는다.
+        assert_eq!(line.is_none(), tick + 1 < crate::opening::CUT + 16);
+        for (n, say) in shown.iter_mut().zip([KO.station[3], KO.station[4]]) {
+            *n += i32::from(line == Some(say) && g.passage(&w, 0.).is_none());
         }
     }
     assert_eq!(w.route.room, City);
-    assert!(
-        shown[0] >= 40 && shown[1] >= 65 && shown[2] >= 60,
-        "{shown:?}"
-    );
+    assert!(shown[0] >= 65 && shown[1] >= 60, "{shown:?}");
 }
 /// 표에 적은 안내의 글은 하나도 빠짐없이 언젠가 화면에 나온다. 부르는 곳이 없는 글이 남지 않는다.
 #[test]

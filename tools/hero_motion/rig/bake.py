@@ -357,6 +357,16 @@ def armed(i):
     return not (38 <= i < 62 or 78 <= i < 100 or 175 <= i < 183 or 192 <= i < 197 or 205 <= i < 214)
 
 
+# The clerk before the report has no sword yet.
+if "empty" in sys.argv:
+    from moves import move
+    from empty import CELLS
+
+    for obj in weapon:
+        obj.hide_render = True
+    for i in CELLS:
+        render(move(i), "empty", i)
+
 if "anchors" in sys.argv:
     import json
     (dest / "cloth.json").write_text(json.dumps(cloth()))

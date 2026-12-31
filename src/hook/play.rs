@@ -134,6 +134,7 @@ impl Play {
             }
         }
         self.show.bare = w.opening().is_some();
+        self.show.arms(!w.unarmed());
         let p = &w.player;
         let back = p.evade != crate::player::Evade::Lunge && p.vx * p.face < 0.;
         let ground = w.route.ground(&s.map);

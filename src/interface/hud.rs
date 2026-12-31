@@ -31,6 +31,8 @@ pub(super) struct Gauge {
     pub chapter: crate::station::Chapter,
     /// 올의 갈고리를 빌려 쓰는 동안. 아직 내 것이 아니어도 버튼이 나온다.
     pub lent: bool,
+    /// 첫 장면에서 듣지 않는 조작. 공격과 점프다.
+    pub deaf: [bool; 2],
     pub width: f32,
     /// 화면 양쪽에서 노치가 가리는 만큼.
     pub inset: [f32; 2],
@@ -228,6 +230,7 @@ fn touch(g: &Gauge, key: Option<usize>, pulse: f32, i: usize, out: &mut Sheet) {
     let (p, r) = button(g.width, g.large, i);
     let act = action(g.swapped, i);
     let c = match act {
+        0 | 1 if g.deaf[act] => DARKGRAY,
         0 => BRASS,
         1 => ICE,
         2 if g.cooldown > 0 => GRAY,

@@ -812,6 +812,7 @@ impl Panel {
         let gauge = hud::Gauge {
             chapter: w.route.chapter,
             lent: w.lent_here(),
+            deaf: [w.deaf(0), w.deaf(1)],
             width: self.width,
             inset: self.inset(),
             touch: self.touch,

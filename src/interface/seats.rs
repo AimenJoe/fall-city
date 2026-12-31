@@ -252,18 +252,25 @@ impl Sheet {
         if y < 12. || y + old.h > 528. {
             return;
         }
-        let r = Rect::new(x, y, old.w, old.h);
-        let area = Shape::Slab(Rect {
-            h: r.h + if tail { 11. } else { 0. },
-            ..r
+        let area = |x: f32| {
+            let h = old.h + if tail { 11. } else { 0. };
+            Shape::Slab(Rect::new(x, y, old.w, h))
+        };
+        let clear = |x: &f32| {
+            let mut others = self.seats.iter().filter(|s| s.item != Item::Hint);
+            others.all(|s| area(*x).gap(s.shape) >= 4.)
+        };
+        // 버튼에 걸리면 머리 위에 꼬리가 남는 만큼만 옆으로 비킨다. 화면이 움직여도 위로 튀지 않는다.
+        let slide = if tail { old.w * 0.5 - 22. } else { 0. };
+        let spots = (0..=20).flat_map(|i| {
+            let d = slide * i as f32 / 20.;
+            [x - d, x + d].map(|x| x.clamp(40., width - old.w - 40.))
         });
-        if self
-            .seats
-            .iter()
-            .any(|s| s.item != Item::Hint && area.gap(s.shape) < 4.)
-        {
+        let Some(x) = spots.into_iter().find(clear) else {
             return;
-        }
+        };
+        let r = Rect::new(x, y, old.w, old.h);
+        let area = area(x);
         let seat = &mut self.seats[n];
         seat.shape = area;
         let shift = r.point() - old.point();
