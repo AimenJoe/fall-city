@@ -895,7 +895,13 @@ impl Panel {
             clock: self.clock,
         };
         if self.page == Play {
-            return hud::compose(&gauge, &signs);
+            let mut sheet = hud::compose(&gauge, &signs);
+            if self.touch {
+                if let Some(target) = w.nearby() {
+                    self.place_use(target, &mut sheet);
+                }
+            }
+            return sheet;
         }
         let mut sheet = Sheet::default();
         hud::words(&gauge, &signs, &mut sheet);
@@ -907,11 +913,6 @@ impl Panel {
             self.turned(&self.loom());
         } else if self.page == Play {
             self.lay(sheet, |s| !s.item.wordy());
-            if self.touch && !self.report.open {
-                if let Some(target) = w.nearby() {
-                    self.draw_use(target);
-                }
-            }
         } else {
             self.menu(w);
         }

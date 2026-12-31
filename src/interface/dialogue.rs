@@ -149,7 +149,7 @@ impl Panel {
             && self.report.since >= READ
             && self.report.shown as usize >= self.report.line(self.words()).2.chars().count()
     }
-    pub(super) fn draw_use(&self, target: crate::opening::Target) {
+    pub(super) fn place_use(&self, target: crate::opening::Target, sheet: &mut Sheet) {
         use crate::opening::Target::*;
         let (p, r) = use_key(self.width, self.large);
         let pressed = self.using.is_some();
@@ -159,9 +159,10 @@ impl Panel {
             Device => 2,
             Lever => 3,
         }];
-        draw_circle(
-            p.x,
-            p.y,
+        use super::seats::{Item, Shape, Stroke};
+        let mut brush = sheet.take(Item::Nearby, Shape::Disc(p, r + 2.));
+        brush.disc(
+            p,
             r,
             if pressed {
                 color_u8!(22, 99, 99, 245)
@@ -169,13 +170,24 @@ impl Panel {
                 color_u8!(8, 29, 43, 225)
             },
         );
-        draw_circle_lines(p.x, p.y, r - 2., 4., BRASS);
-        self.inscription(
+        brush.ring(p, r - 2., 4., BRASS);
+        let rect = Rect::new(p.x - r, p.y - 24., r * 2., 48.);
+        let page = caption(
+            &self.letters,
             label,
-            Rect::new(p.x - r, p.y - 24., r * 2., 48.),
-            Type::serif(30),
-            WHITE,
+            Told {
+                ty: Type::serif(30),
+                pad: Vec2::ZERO,
+                tail: Vec2::ZERO,
+                rows: 1,
+                mid: p.x,
+                least: 0.,
+            },
+            &[rect],
         );
+        for line in &page.pages[0] {
+            brush.put(Stroke::Text(line.clone(), WHITE));
+        }
     }
     fn inscription(&self, s: &str, r: Rect, ty: Type, c: Color) {
         if s.is_empty() {
