@@ -788,7 +788,8 @@ mod tests {
         assert!(w.route.chapter.permits(4));
         w.enter(City, 0.);
         assert_eq!(w.line.map.get(Cell(23, 50)), Tile::Air);
-        assert_eq!(w.line.map.get(Cell(1, 54)), Tile::Plank);
+        assert_eq!(w.line.map.get(Cell(1, 54)), Tile::Stone);
+        assert_eq!(w.line.map.get(Cell(32, 57)), Tile::Plank);
         assert!(!w.enemies.is_empty());
     }
     /// 접수 전에는 역을 벗어나지 않고, 접수 후에도 갈고리 없이 지하에 빠지지 않는다.
@@ -861,10 +862,17 @@ mod tests {
                 });
             }
         });
-        // 창구 왼쪽의 널이 그 옆문이었다. 갈고리를 얻으면 열린다.
-        for (chapter, opens) in [(Dodge, false), (Echo, false), (Hook, true)] {
+        // 창구 아래 귀환문은 갈고리를 얻은 뒤에도 배수 전에는 닫혀 있다.
+        for (chapter, opens) in [(Dodge, false), (Echo, false), (Hook, false), (Hook, true)] {
             let mut w = World::story();
             w.route.chapter = chapter;
+            if chapter == Hook {
+                w.route.slipped = true;
+                w.route.bell = Some(11);
+                w.route.boss = true;
+                w.route.gate = true;
+                w.route.finds.drained = opens;
+            }
             w.enter(City, 0.);
             w.enemies.clear();
             w.stand(vec2(1.6, 54.) * TILE);
