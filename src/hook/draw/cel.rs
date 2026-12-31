@@ -1130,6 +1130,7 @@ impl Cel {
 }
 
 pub(super) struct Pose {
+    pub walk: bool,
     pub index: usize,
     pub legs: u8,
     /// 공중에서 돌아서는 동안의 칸.
@@ -1549,7 +1550,7 @@ impl Frame {
                 && h.swing.is_none()
                 && matches!(s.rope, Rope::Idle)
             {
-                Some(cell - 8 + if super::walking(s) { 0 } else { 16 })
+                Some(cell - 8 + if pose.walk { 0 } else { 16 })
             } else {
                 None
             },
