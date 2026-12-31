@@ -275,6 +275,9 @@ fn pump(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) 
         }
         draw_circle(595., 2720., 5., brass);
     }
+    if r.finds.drained && left.x < 810. && left.y + size.y > 2530. {
+        super::east::draw(w);
+    }
     if left.x > 460. {
         return;
     }

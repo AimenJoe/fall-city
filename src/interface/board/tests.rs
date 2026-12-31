@@ -683,6 +683,7 @@ fn every_leaf_fits_beside_its_map() {
     w.route.finds.chart = true;
     w.route.gate = true;
     w.route.finds.drained = true;
+    w.route.finds.east = crate::station::east::East::Sent;
     w.route.ability = true;
     let mut book = super::super::journal::Book::of(&w);
     book.turn(0);

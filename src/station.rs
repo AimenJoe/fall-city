@@ -1,5 +1,6 @@
 //! 첫 접수에서 문지기까지. 안내를 읽었는지와 실제로 얻었는지는 별개다.
 mod branches;
+pub(crate) mod east;
 pub(crate) mod pump;
 use crate::{
     collision::Aabb,
@@ -525,6 +526,7 @@ impl World {
         let interact = self.route.opening.engage == Some(18);
         self.discover(interact);
         self.draw_weight();
+        self.service_mirror(interact);
         let pump = interact && self.at_device();
         let learn = interact && self.by_mechanic();
         let r = &mut self.route;

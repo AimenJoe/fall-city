@@ -6,6 +6,7 @@ pub struct Finds {
     pub ticket: bool,
     pub chart: bool,
     pub drained: bool,
+    pub east: super::east::East,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {

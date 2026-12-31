@@ -612,6 +612,35 @@ fn every_word_of_the_hints_is_said() {
         assert_eq!(line, KO.sluice[i]);
         said.insert(line);
     }
+    use crate::station::east::East;
+    w.route.ability = true;
+    for (i, (state, x, y)) in [
+        (East::Down, 570., 2800.),
+        (East::Down, 730., 2800.),
+        (East::Down, 730., 2800.),
+        (East::Down, 730., 2800.),
+        (East::Lit, 730., 2800.),
+        (East::Bag, 730., 2800.),
+        (East::Bag, 460., 2840.),
+        (East::Sent, 460., 2840.),
+        (East::Lit, 580., 2800.),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        w.route.finds.east = state;
+        w.route.service.pull = u8::from(i == 2);
+        w.route.service.latch = u8::from(i == 3);
+        w.route.service.motion = u8::from(i == 7);
+        w.stand(macroquad::math::vec2(x, y));
+        let line = station_hint(&w, &guide, &KO, 0, false).unwrap().0;
+        assert_eq!(line, KO.east[i]);
+        said.insert(line);
+        if let Some(target) = w.nearby() {
+            said.insert(super::use_label(target, &KO));
+            said.insert(super::touch_hint(target, &KO, line));
+        }
+    }
     // 신고 창에서 길잡이가 하는 말은 안내 자리에 나오지 않는다.
     said.extend(KO.asked);
     let mut door = World::new(crate::scene::Scene::Explore);

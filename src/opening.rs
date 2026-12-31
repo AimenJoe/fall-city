@@ -85,6 +85,9 @@ pub enum Target {
     Mechanic,
     Device,
     Lever,
+    Winch,
+    Bag,
+    Send,
     Door,
 }
 impl World {
@@ -108,6 +111,8 @@ impl World {
             Some(Mechanic)
         } else if self.at_device() {
             Some(Device)
+        } else if let Some(target) = self.east_target() {
+            Some(target)
         } else if self.press_lever() {
             Some(Lever)
         } else if self.route.gate_armed() && self.route.can_enter(&p.body, &self.line) {

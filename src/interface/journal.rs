@@ -16,6 +16,9 @@ pub(super) enum Entry {
     Gate,
     Drain,
     Spring,
+    Mirror,
+    Tag,
+    Parcel,
 }
 
 impl Entry {
@@ -26,6 +29,8 @@ impl Entry {
             Self::Ticket => vec2(1090., 2280.),
             Self::Chart => vec2(1300., 1960.),
             Self::Drain => crate::station::pump::WEIGHT.mid(),
+            Self::Mirror | Self::Tag => vec2(crate::station::east::WINCH, 2800.),
+            Self::Parcel => vec2(crate::station::east::BOX_X, 2840.),
             Self::Spring => crate::station::pump::DEVICE,
             Self::Gate => vec2(SENSOR.mid(), 2160.),
         };
@@ -39,11 +44,12 @@ impl Entry {
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub(super) struct Book {
     // 지도 화면의 읽기 전용 스냅샷. 미발견 사건은 페이지 자체가 없다.
-    entries: [Option<Entry>; 7],
+    entries: [Option<Entry>; 10],
     pub page: Option<usize>,
 }
 impl Book {
     pub fn of(w: &World) -> Self {
+        use crate::station::east::East;
         use Entry::*;
         let r = &w.route;
         if !r.continuous || !r.room.open() {
@@ -62,6 +68,9 @@ impl Book {
                 r.gate.then_some(Gate),
                 r.finds.drained.then_some(Drain),
                 (r.finds.drained && r.ability).then_some(Spring),
+                (r.finds.east >= East::Lit).then_some(Mirror),
+                (r.finds.east >= East::Bag).then_some(Tag),
+                (r.finds.east == East::Sent).then_some(Parcel),
             ],
             page: None,
         }
