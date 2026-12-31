@@ -788,10 +788,19 @@ fn a_tap_from_the_near_side_reaches_the_post() {
 /// 빌린 갈고리를 아무 데나 써도 지붕을 넘어 문지기를 건너뛰지 못하고, 어디에도 갇히지 않는다.
 #[test]
 fn a_borrowed_hook_never_skips_the_keeper() {
+    for chart in [false, true] {
+        check_keeper_roof(chart);
+    }
+}
+fn check_keeper_roof(chart: bool) {
     std::thread::scope(|s| {
         for seed in 0..48 {
             s.spawn(move || {
                 let mut w = borrower(58.5);
+                if chart {
+                    w.route.finds.chart = true;
+                    w.station();
+                }
                 let mut dice = Dice(seed * 7919 + 13);
                 let mut a = STILL;
                 for _ in 0..60 * 120 {

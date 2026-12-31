@@ -8,7 +8,7 @@ use crate::{
     route::{Room, Route},
     world::{Event, World},
 };
-pub use branches::{Finds, Place};
+pub use branches::{Finds, Place, GANTRY};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
