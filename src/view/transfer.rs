@@ -210,6 +210,24 @@ fn pump(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) 
     let face = WEIGHT.mid().x + 20.;
     let iron = color_u8!(45, 54, 64, 255);
     let brass = color_u8!(248, 183, 84, 255);
+    // 서쪽 뚜껑과 추에 같은 황동 고리를 단다. 열린 뚜껑은 왼쪽으로 접힌다.
+    let ring = |x, y| {
+        draw_circle(x, y, 11., iron);
+        draw_circle_lines(x, y, 9., 3., brass);
+        draw_line(x - 5., y, x + 5., y, 2., brass);
+    };
+    if left.x < 152. && left.y < 2800. {
+        let grip = if r.finds.drained { 42. } else { 80. };
+        for x in [47., 113.] {
+            draw_line(x, 2170., x, 2780., 5., iron);
+            draw_line(x, 2170., x, 2780., 1.5, color_u8!(177, 136, 71, 255));
+        }
+        if !r.finds.drained {
+            draw_rectangle(40., 2160., 80., 12., iron);
+        }
+        ring(grip, 2166.);
+        ring(113., 2768.);
+    }
     if r.works_open() {
         part(SIGNAL, 1321., 2160., 32.);
     }
@@ -217,12 +235,19 @@ fn pump(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) 
     if left.y + size.y < 2300. {
         return;
     }
+    let travel = if r.finds.drained {
+        r.sluice_tick.map_or(1., |start| {
+            (w.ticks.saturating_sub(start) as f32 / 24.).min(1.)
+        })
+    } else {
+        0.
+    };
     if left.x < 910. {
-        let sill = if r.finds.drained { 2720. } else { 2800. };
+        let sill = 2800. - 80. * (travel * 2.).min(1.);
         part(CARGO, face - 20., sill, 40.);
         if !r.finds.drained {
             part(PULLEY, face - 18., 2718., 32.);
-            draw_circle_lines(face, 2688., 9., 3., brass);
+            ring(face, 2688.);
         }
     }
     part(MOTOR, 1298., 2400., 75.);
@@ -240,9 +265,10 @@ fn pump(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) 
     part(BRACE, 961., 2786., 91.);
     part(MOTOR, 721., 2800., 98.);
     let water = color_u8!(72, 171, 177, 120);
-    if !r.finds.drained {
-        draw_rectangle(400., 2710., 400., 90., water);
-        draw_line(400., 2710., 800., 2710., 3., water);
+    if travel < 1. {
+        let surface = 2710. + 90. * travel * travel;
+        draw_rectangle(400., surface, 400., 2800. - surface, water);
+        draw_line(400., surface, 800., surface, 3., water);
     } else {
         for y in [2680., 2710., 2770., 2790.] {
             draw_line(490., y, 595., 2720., 4., color_u8!(116, 145, 132, 255));

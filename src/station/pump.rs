@@ -73,7 +73,11 @@ impl World {
             return;
         }
         let Rope::Stuck {
-            at, foe: None, age, ..
+            at,
+            len,
+            foe: None,
+            age,
+            ..
         } = self.line.rope
         else {
             return;
@@ -81,6 +85,7 @@ impl World {
         // 달라붙기만 한 첫 프레임, 적 견인, 옆 기둥, 추 위에서 아래로 쏜 줄은 제외한다.
         let face = (WEIGHT.0 + 1) as f32 * TILE;
         if age < 2
+            || self.line.hero.chest().distance(at) <= len
             || (at.x - face).abs() > 1.
             || !(2640. ..2720.).contains(&at.y)
             || self.player.body.mid() <= face
@@ -88,6 +93,7 @@ impl World {
             return;
         }
         self.route.finds.drained = true;
+        self.route.sluice_tick = Some(self.ticks);
         self.route.waterway(&mut self.line.map);
         self.events.push(Event::Lift);
     }
@@ -108,22 +114,26 @@ mod tests {
         w.route.gate = true;
         w.station();
         w.stand(vec2(1010., 2720.));
-        for (x, y, foe, age) in [
-            (840., 2680., Some(0), 12),
-            (840., 2680., None, 1),
-            (840., 2720., None, 5),
-            (800., 2680., None, 5),
-            (840., 2680., None, 2),
+        w.line.start(&w.player);
+        let distance = w.line.hero.chest().distance(vec2(840., 2680.));
+        assert!(distance < 180.);
+        for (x, y, foe, age, len, open) in [
+            (840., 2680., Some(0), 12, 120., false),
+            (840., 2680., None, 1, 120., false),
+            (840., 2720., None, 5, 120., false),
+            (800., 2680., None, 5, 120., false),
+            (840., 2680., None, 2, 180., false),
+            (840., 2680., None, 2, distance, false),
+            (840., 2680., None, 2, 120., true),
         ] {
             w.line.rope = Rope::Stuck {
                 at: vec2(x, y),
                 foe,
                 age,
                 crack: false,
-                len: 180.,
+                len,
             };
             w.draw_weight();
-            let open = age == 2;
             assert_eq!(w.route.finds.drained, open);
             assert_eq!(
                 w.line.map.get(Cell(1, 54)),
