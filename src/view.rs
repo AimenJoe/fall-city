@@ -15,6 +15,7 @@ use crate::{
 #[cfg(feature = "dev")]
 use crate::{lab::Lab, scene::Scene};
 use macroquad::prelude::*;
+pub(crate) use threshold::stamp;
 
 pub struct Frame<'a> {
     pub world: &'a World,

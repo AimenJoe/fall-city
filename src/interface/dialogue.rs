@@ -235,14 +235,20 @@ impl Panel {
                 }
             }
         };
-        // 글자가 나오는 빠르기(1초에 23자)로 그린다. 줄을 완성하면 그림도 완성된다.
-        let k = d.shown / 23. * 9.;
+        // 짧은 줄도 다 읽는 순간 그림이 끝난다. 다음 줄로 넘어가도 도장은 닿지 않는다.
+        let progress = (d.shown / d.line(self.words()).2.chars().count() as f32).min(1.);
+        let hover = if d.line == 2 {
+            (progress * 1.4).min(1.)
+        } else {
+            1.
+        };
+        crate::view::stamp(at(80., -64. + 80. * hover * (2. - hover)));
         if d.line == 2 {
-            pen(&house, k);
+            pen(&house, progress * house.len() as f32);
         } else {
             pen(&house, 99.);
-            pen(&window, k);
-            if k > 5. {
+            pen(&window, progress * 5.);
+            if progress >= 0.95 {
                 draw_circle(c.x - 17., c.y + 16., 4.5, red);
             }
         }
