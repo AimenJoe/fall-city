@@ -1,5 +1,33 @@
 //! 주인공의 자세를 고르고 그린다.
 use super::*;
+// 한 셀의 접지 중 지나간 거리 일부만 상쇄한다. 전부 잠그면 몸통도 계단처럼 움직인다.
+fn planted_offset(distance: f32) -> f32 {
+    let step = STRIDE / 16.;
+    // 각 그림은 32단계 중 두 칸이다. 중심은 첫 칸에서 1/4 보폭 뒤다.
+    let phase = distance / step + 0.25;
+    let weight = match phase.floor().rem_euclid(8.) as usize {
+        0 | 4 => 0.25,
+        1..=3 => 0.5,
+        _ => 0.,
+    };
+    (0.5 - phase.rem_euclid(1.)) * step * weight
+}
+
+#[test]
+fn stance_tracks_the_ground_only_on_contact() {
+    let step = STRIDE / 16.;
+    for n in 0..16 {
+        let x = n as f32 * step;
+        let delta = planted_offset(x + step * 0.5) - planted_offset(x);
+        if n % 8 >= 5 {
+            assert_eq!(delta, 0.);
+        } else {
+            assert!(delta < 0. && delta >= -step * 0.25);
+        }
+        assert_eq!(planted_offset(x + step * 0.25), 0.);
+    }
+}
+
 impl Show {
     /// 16 columns of 128 px cells. Pose interpolation is baked in tools/hero_motion.
     /// 공중에서 다 벤 뒤에 내려앉는 중이다. 맞는 네모가 이미 없으니 벌떡 서지 않고
@@ -251,6 +279,21 @@ impl Show {
             let k = self.waking(alpha);
             pose.stretch *= Vec2::ONE + vec2(-0.34, 0.12) * (1. - k);
             pose.tint = fade(WHITE, 0.25 + 0.75 * k);
+        }
+        if !pose.walk
+            && (32..64).contains(&pose.index)
+            && pose.pass.is_none()
+            && pose.own.is_none()
+            && s.hero.ground
+            && s.hero.holding.is_none()
+            && s.hero.swing.is_none()
+            && matches!(s.rope, Rope::Idle)
+            && self.wake == 0
+        {
+            let d = self.travel - (1. - alpha) * ground_distance(s, false);
+            let dx = planted_offset(d) * pose.face;
+            pose.foot.x += dx;
+            pose.pivot.x += dx;
         }
         pose
     }
