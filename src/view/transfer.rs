@@ -8,7 +8,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
     let w = f.world;
     if !w.route.continuous
         || w.route.chapter >= crate::station::Chapter::Hook
-        || left.y > 1950.
+        || left.y > 2160.
         || left.x > 1100.
         || left.y + size.y < 1110.
     {
@@ -110,6 +110,13 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         for x in [206., 520., 840.] {
             part(PILLAR, x, 1930., 82.)
         }
+        // 창구의 창틀은 환승참 기둥에서 이어진다. 가운데는 집이 떨어질 공간이다.
+        for x in [178., 634.] {
+            part(PILLAR, x, 2160., 70.);
+        }
+        part(SPAN, 296., 2075., 234.);
+        part(SPAN, 524., 2075., 234.);
+        part(SIGN, 123., 2020., 72.);
         // 아래쪽 두 줄은 세탁소의 실제 견인·절단 연출에서 이어진다.
         for x in [426.65, 483.35] {
             part(PULLEY, x, 1760., 23.)
