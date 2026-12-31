@@ -112,6 +112,7 @@ with sync_playwright() as pw,picture():
   resume();field('east=sent');field('drained=1');field(clue+'=1')
   assert not errors,errors
   print('east mirror, parcel, restore and',clue,'OK')
+  pages.clear()
   b.close()
   sys.exit(0)
  wait('fallCityState.grounded')
