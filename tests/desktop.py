@@ -112,8 +112,12 @@ with sync_playwright() as p,picture('desktop') as watch:
     page.evaluate("padButtons[0]=true");wait("fallCityState.dialogue===2")
     page.evaluate("padButtons[0]=false")
     wait("fallCityState.read")
-    page.evaluate("padButtons[1]=true");wait("fallCityState.dialogue===0&&!fallCityState.paused")
+    page.evaluate("padButtons[1]=true")
+    page.wait_for_timeout(250)
     page.evaluate("padButtons[1]=false")
+    assert state()['dialogue']==2 and state()['paused']
+    page.evaluate("padButtons[9]=true");wait("fallCityState.dialogue===0&&!fallCityState.paused")
+    page.evaluate("padButtons[9]=false")
     wait("fallCityState.tick>135")
     assert state()['attack']==255 and state()['grounded'] and not state()['dash']
     reopen(run)

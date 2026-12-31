@@ -112,13 +112,15 @@ fn broken(map: &mut Map, open: bool) {
         map.set(Cell(x, y + 1), block);
     }
 }
-/// 갈고리를 얻은 뒤 화면이 거리의 틀에서 도시의 틀로 옮겨 간 몫(0~1). 2초에 걸쳐 옮겨 튀지 않는다.
+const HOOK_NOTICE: u16 = 180;
+const PAN_TICKS: u16 = 30;
+/// 갈고리를 얻은 직후 30틱 동안 거리에서 도시 구도로 옮긴다. 안내는 그대로 남는다.
 pub fn settled(r: &Route, alpha: f32) -> f32 {
     if r.chapter != Hook {
         return 0.;
     }
     let left = (f32::from(r.news) - alpha).max(0.);
-    let k = (1. - (left - 40.) / 120.).clamp(0., 1.);
+    let k = ((f32::from(HOOK_NOTICE) - left) / f32::from(PAN_TICKS)).clamp(0., 1.);
     k * k * (3. - 2. * k)
 }
 /// 끊긴 자리로 다가가는 동안 화면을 건너편으로 미는 몫(0~1). 폰에서 기둥이 버튼에 가리지 않는다.
@@ -403,7 +405,9 @@ impl World {
     fn succeed(&mut self, fallen: Vec<Enemy>) {
         let here = self.player.body.mid();
         let coming = std::mem::take(&mut self.enemies);
-        let keeper = fallen.into_iter().filter(|e| e.kind == Kind::Boss);
+        let keeper = fallen
+            .into_iter()
+            .filter(|e| e.kind == Kind::Boss && e.hp == 0);
         self.enemies = keeper
             .chain(
                 coming
@@ -483,6 +487,7 @@ impl World {
         r.news = match next {
             // 증기를 지난 뒤에야 배웠다고 알린다.
             Dodge => 0,
+            Hook => HOOK_NOTICE,
             _ => 180,
         };
         if next == Hook && self.route.continuous {
@@ -533,7 +538,7 @@ mod tests {
         assert_eq!(w.line.ruin.as_ref().map(|r| r.idle), Some(0));
         let mut was = settled(&w.route, 1.);
         assert!(was < 0.01, "{was}");
-        for _ in 0..200 {
+        for tick in 1..=200 {
             let e = &w.enemies[0];
             assert!(e.kind == Kind::Boss && e.hp == 0);
             let here = w.player.body.mid();
@@ -542,7 +547,14 @@ mod tests {
                 .all(|e| (e.body.mid() - here).abs() > 700.));
             w.step(Default::default(), Tuning::default());
             let now = settled(&w.route, 1.);
-            assert!(now >= was && now - was < 0.02);
+            // smoothstep의 최대 기울기는 1.5. 15틱에 절반, 30틱에 도착한다.
+            assert!(now >= was && now - was <= 1.5 / 30. + 0.0001);
+            if tick == 15 {
+                assert!((settled(&w.route, 0.) - 0.5).abs() < 0.001);
+            }
+            if tick >= 30 {
+                assert_eq!(settled(&w.route, 0.), 1.);
+            }
             was = now;
         }
         assert!(was == 1. && w.enemies.len() > 1);
