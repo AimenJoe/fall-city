@@ -168,6 +168,13 @@ fn transfer(map: &mut Map) {
     for x in 21..42 {
         map.set(Cell(x, 45), Tile::Stone);
     }
+    // 다락과 인쇄실 바닥은 시장 종이 울리기 전부터 있다. 23열은 수하물 문과 겹친다.
+    for x in 24..34 {
+        map.set(Cell(x, 49), Tile::Plank);
+    }
+    for x in 26..34 {
+        map.set(Cell(x, 57), Tile::Stone);
+    }
     // 창구 뒤로 내려가는 통로. 점프로 옆 지붕에 걸리지 않는다.
     for y in 43..50 {
         map.set(Cell(4, y), Tile::Stone);
@@ -291,6 +298,14 @@ impl World {
                     Tile::Stone
                 },
             );
+        }
+        if map.get(Cell(23, 49)) == Tile::Air {
+            map.set(Cell(23, 49), Tile::Plank);
+        }
+        if free && r.side_paths() {
+            for x in 26..34 {
+                map.set(Cell(x, 57), Tile::Plank);
+            }
         }
         if r.bell.is_some() {
             for x in 24..30 {
@@ -515,7 +530,9 @@ impl World {
             }
             if r.chapter == Filed && r.news == HEARD {
                 for y in 46..54 {
-                    self.line.map.set(Cell(23, y), Tile::Air);
+                    self.line
+                        .map
+                        .set(Cell(23, y), if y == 49 { Tile::Plank } else { Tile::Air });
                 }
                 self.events.push(Event::Lift);
             }

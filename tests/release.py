@@ -96,6 +96,10 @@ with sync_playwright() as pw,picture():
   assert not state()['dialogue']
  contact('up',1,126,318)
  contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)
+ # The trail alone cannot write a diary entry.
+ tap(792,43);menu(2);pick('지도');menu(3)
+ assert '길잡이의 일기' not in rows()
+ pick('돌아가기');menu(2);pick('계속하기');menu(0)
  # Pass the guest, return, and hold up to talk. Walking by must not grab the line.
  contact('down',1,126,318);wait('fallCityState.x>=362');contact('up',1,126,318)
  wait('fallCityState.vx===0')
@@ -151,7 +155,14 @@ with sync_playwright() as pw,picture():
  tap(792,43);menu(2);assert '안내 마치기' not in rows();pick('첫 화면');menu(1)
  p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.grounded&&fallCityState.tick>=2')
  assert state()['lesson']==0 and state()['dialogue']==0,state()
- print('lessons come after the report, and skipping lasts OK',flush=True)
+ # The returned glove and the filed report survive a real reload.
+ tap(792,43);menu(2);pick('지도');menu(3)
+ pick('길잡이의 일기');wait("'뒷장' in fallCityRows")
+ pick('뒷장');pick('앞장')
+ pick('도시 지도');wait("'길잡이의 일기' in fallCityRows")
+ pick('돌아가기');menu(2);pick('계속하기');menu(0)
+ assert state()['attack']==255 and state()['grounded']
+ print('journal, return from map and lessons after the report OK',flush=True)
  contact('down',1,126,318);wait('fallCityState.x>=360')
  contact('down',2,683,335);wait('fallCityState.x>=520');contact('up',2,683,335)
  # Now there is a reason to go: the brick is cut on the way out, not before.

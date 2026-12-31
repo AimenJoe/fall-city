@@ -1,0 +1,138 @@
+//! 수첩은 지도에 찍힌 사건을 한 건씩 읽는다. 진행도와 페이지 순서를 저장하지 않는다.
+use crate::{
+    hook::TILE,
+    opening::{Beat, DESK, SCARF, STAMP},
+    station::{Chapter, SENSOR},
+    world::World,
+};
+use macroquad::math::{vec2, Vec2};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Entry {
+    Glove,
+    Home,
+    Ticket,
+    Chart,
+    Gate,
+}
+
+impl Entry {
+    pub fn at(self) -> Vec2 {
+        let foot = match self {
+            Self::Glove => vec2(DESK, 2160.),
+            Self::Home => vec2(SCARF, 2160.),
+            Self::Ticket => vec2(1090., 2280.),
+            Self::Chart => vec2(1300., 1960.),
+            Self::Gate => vec2(SENSOR.mid(), 2160.),
+        };
+        foot / TILE
+    }
+    pub fn done(self) -> bool {
+        self != Self::Home
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub(super) struct Book {
+    // 지도 화면의 읽기 전용 스냅샷. 미발견 사건은 페이지 자체가 없다.
+    entries: [Option<Entry>; 5],
+    pub page: Option<usize>,
+}
+impl Book {
+    pub fn of(w: &World) -> Self {
+        use Entry::*;
+        let r = &w.route;
+        if !r.continuous || !r.room.open() {
+            return Self::default();
+        }
+        let glove = r.chapter > Chapter::Search
+            || matches!(r.opening.beat, Beat::Scarf | Beat::Pull)
+            || (r.opening.beat == Beat::Match && r.opening.age >= STAMP);
+        let report = r.chapter >= Chapter::Filed && !w.telling();
+        Self {
+            entries: [
+                glove.then_some(Glove),
+                report.then_some(Home),
+                r.finds.ticket.then_some(Ticket),
+                r.finds.chart.then_some(Chart),
+                r.gate.then_some(Gate),
+            ],
+            page: None,
+        }
+    }
+    pub fn len(self) -> usize {
+        self.entries.iter().flatten().count()
+    }
+    pub fn current(self) -> Option<Entry> {
+        self.entries.into_iter().flatten().nth(self.page?)
+    }
+    pub fn pending(self) -> Option<Entry> {
+        self.entries.into_iter().flatten().find(|e| !e.done())
+    }
+    pub fn turn(&mut self, by: i32) {
+        if by == 0 {
+            self.page = if self.page.is_some() {
+                None
+            } else {
+                self.entries
+                    .iter()
+                    .flatten()
+                    .position(|e| !e.done())
+                    .or_else(|| (self.len() > 0).then_some(0))
+            };
+        } else if let Some(i) = self.page {
+            self.page = Some((i as i32 + by).rem_euclid(self.len() as i32) as usize);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Entry::*;
+    #[test]
+    fn a_stamp_is_not_a_report() {
+        let mut w = World::arrival();
+        assert_eq!(Book::of(&w).len(), 0);
+        w.route.opening.beat = Beat::Match;
+        w.route.opening.age = STAMP - 1;
+        assert_eq!(Book::of(&w).len(), 0);
+        w.route.opening.age += 1;
+        assert_eq!(Book::of(&w).entries[0], Some(Glove));
+        w.route.chapter = Chapter::Filed;
+        w.route.news = crate::station::FILED;
+        assert!(w.telling());
+        assert_eq!(Book::of(&w).pending(), None);
+        w.route.news = 0;
+        assert_eq!(Book::of(&w).pending(), Some(Home));
+    }
+    #[test]
+    fn neither_the_knot_nor_the_area_reveals_the_other_clue() {
+        for first in [Ticket, Chart] {
+            let mut w = World::story();
+            w.route.chapter = Chapter::Echo;
+            w.route.shortcut = true;
+            w.route.trail.walk(crate::hook::Cell(29, 53));
+            assert_eq!(Book::of(&w).len(), 2);
+            w.route.finds.ticket = first == Ticket;
+            w.route.finds.chart = first == Chart;
+            let mut b = Book::of(&w);
+            assert_eq!(b.len(), 3);
+            b.turn(0);
+            assert_eq!(b.current(), Some(Home));
+            b.turn(1);
+            assert_eq!(b.current(), Some(first));
+            for _ in 0..100 {
+                b.turn(1);
+                b.turn(-1);
+            }
+            assert_eq!(b.current(), Some(first));
+            w.route.finds.ticket = true;
+            w.route.finds.chart = true;
+            let both = Book::of(&w);
+            assert_eq!(both.len(), 4);
+            w.respawn();
+            assert_eq!(Book::of(&w), both);
+        }
+    }
+}

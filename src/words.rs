@@ -96,6 +96,11 @@ words! {
     // 화면의 제목
     paused: Say,
     city_map: Say,
+    notebook: Say,
+    leaf: [Say;2],
+    filing: [Say;2],
+    subjects: [Say;5],
+    notes: [Say;5],
     sure: Say,
     drilled: Say,
     done: Say,

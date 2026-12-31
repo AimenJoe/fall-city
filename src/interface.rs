@@ -14,6 +14,7 @@ mod board;
 mod chime;
 mod dialogue;
 mod hud;
+mod journal;
 mod letters;
 mod menu;
 mod paint;
@@ -323,6 +324,7 @@ impl Panel {
             && page != Play;
         self.page = page;
         self.town.settle();
+        self.news.book.page = None;
         self.focus = if returning {
             self.parent_focus.min(self.items().len().saturating_sub(1))
         } else {
@@ -347,6 +349,13 @@ impl Panel {
             Back => self.open(self.parent),
             Sound => self.quiet = !self.quiet,
             Near => self.town.turn(),
+            Leaf(by) => {
+                self.town.settle();
+                self.news.book.turn(by);
+                if by == 0 {
+                    self.focus = 0;
+                }
+            }
             Tips => {
                 self.hide_tips = !self.hide_tips;
                 if !self.hide_tips {
@@ -670,12 +679,17 @@ impl Panel {
                     self.skip(ui);
                 }
             } else if ui.back || ui.map || (a.dodge && !accept) {
-                self.leave(match self.page {
-                    End => End,
-                    Settings | Lab | Confirm | Map | Armory | Guide => self.parent,
-                    Title => Title,
-                    _ => Play,
-                });
+                if self.page == Map && self.news.book.page.is_some() {
+                    self.news.book.turn(0);
+                    self.focus = 0;
+                } else {
+                    self.leave(match self.page {
+                        End => End,
+                        Settings | Lab | Confirm | Map | Armory | Guide => self.parent,
+                        Title => Title,
+                        _ => Play,
+                    });
+                }
             } else if accept {
                 // 시작을 누르는 프레임에 미리 잡은 이동 방향으로 다른 칸을 고르지 않는다.
                 self.choose(self.focus, ui);
@@ -766,7 +780,9 @@ impl Panel {
         if self.page == Map && w.route.room.open() {
             self.town.drift(&w.route.trail);
         }
+        let page = self.news.book.page;
         self.news = board::News::of(w, &self.town, self.words());
+        self.news.book.page = page.filter(|&i| i < self.news.book.len());
         if self.page != Play || screen_height() > screen_width() {
             return;
         }
