@@ -307,6 +307,7 @@ mod tests {
             e.step(&body(2, -1.), true, false);
             assert_eq!(e.flip, back.flip);
             let mut pose = Pose {
+                walk: false,
                 index: 64,
                 legs: 0,
                 turn: None,
