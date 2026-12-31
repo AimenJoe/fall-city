@@ -448,6 +448,21 @@ pub(super) fn station_hint(
         let x = w.player.body.mid();
         let cue = |s, k| (s, (!hide).then_some(k));
         let story = (goal(w, t), None);
+        // 검표구에서 길 안내가 눈앞의 공격을 덮지 않는다. 글을 꺼도 몸의 신호는 남는다.
+        if r.chapter == Echo && !r.ability && !hide {
+            for e in w.enemies.iter().filter(|e| e.hp > 0) {
+                if cue::dread(e).is_some() {
+                    return Some(tip(t.dread, 2));
+                }
+                if e.posted
+                    && e.parries()
+                    && !learned(w, Move::Parry)
+                    && cue::glint(e, w.player.body, r.ground(&w.line.map)).is_some()
+                {
+                    return Some(tip(t.gleam, 2));
+                }
+            }
+        }
         if let Some(place) = w.place() {
             use crate::station::Place::*;
             let n = match place {
@@ -539,7 +554,7 @@ pub(super) fn station_hint(
             Dodge if r.slipped && !hide => cue(t.thread[3], 1),
             Dodge => story,
             Echo if !r.ability && !r.gate => (t.return_device[0], None),
-            Echo if !r.ability && r.news > 0 => (t.return_device[1], None),
+            Echo if !r.ability && r.news > 0 && x <= 2640. => (t.return_device[1], None),
             Echo if r.lending()
                 && !hide
                 && (x >= crate::station::BRINK || r.news == 0 && x >= crate::station::REACH) =>
