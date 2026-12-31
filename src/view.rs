@@ -229,7 +229,7 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     let home = home_camera(world.line.map.start.y, size.y, world.player.body.y, left.y);
     left.y = home + (left.y - home) * settled;
     let x = world.seen_body(f.alpha).mid();
-    left.x += 170. * (1. - settled) * crate::station::lookout(&world.route, x);
+    left.x += 290. * (1. - settled) * crate::station::lookout(&world.route, x);
     left.y += f.look * 52.;
     look_at((Vec2::ZERO, size));
     show.far(&world.line, &f.panel.sky, (left, size));

@@ -619,6 +619,8 @@ fn delay(at: Vec2, minutes: u8) {
         line(*a, *b, 3., LIGHT);
     }
 }
+/// 빗장이 선 자리. 벽 앞에 다 보인다.
+const LATCH: f32 = 2495.;
 pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
     use crate::station::{GAP, LENDER, PIPE, SENSOR};
     let w = f.world;
@@ -686,26 +688,56 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         }
         if !w.route.gate {
             line(
-                vec2(2513., floor - 7.),
-                vec2(2513., floor - 230.),
+                vec2(LATCH, floor - 7.),
+                vec2(LATCH, floor - 230.),
                 5.,
                 color,
             );
             // 울리는 종으로 보이지 않게, 발판의 무늬와 같은 자물쇠를 단다.
-            draw_poly(2513., floor - 118., 4, 17., 0., EDGE);
-            draw_poly_lines(2513., floor - 118., 4, 15., 0., 3., color);
+            draw_poly(LATCH, floor - 118., 4, 17., 0., EDGE);
+            draw_poly_lines(LATCH, floor - 118., 4, 15., 0., 3., color);
         }
     }
 }
 /// 끊긴 자리에서 갈고리를 빌려주는 올과, 톡 쏘아 걸 기둥의 표시.
 fn loan(f: &Frame, floor: f32) {
-    use crate::station::{Chapter, GAP, LENDER};
+    use crate::station::{Chapter, Hoist, GAP, LANDED, LENDER, OPENED};
     let r = &f.world.route;
     if !r.gate || r.chapter != Chapter::Echo {
         return;
     }
-    prop(10, LENDER, floor - 45., 96., 1.);
-    if r.lending() {
+    // 빗장이 열리면 위에서 줄을 타고 내려온다. 아직 움직이는 잔상과 겹치지 않는다.
+    let left = f32::from(r.news.saturating_sub(LANDED)) - f.alpha;
+    let high = if r.lending() {
+        420. * (left / f32::from(OPENED - LANDED)).clamp(0., 1.).powi(2)
+    } else {
+        0.
+    };
+    let hand = vec2(LENDER + 14., floor - 58. - high);
+    if high > 0. {
+        line(hand, vec2(hand.x, floor - 900.), 5., EDGE);
+        line(hand, vec2(hand.x, floor - 900.), 2.5, LIGHT);
+    }
+    prop(10, LENDER, floor - 45. - high, 96., 1.);
+    // 감아올리는 줄. 턱을 돌아 몸에 닿는다.
+    if let Some(side) = r.hoist {
+        let b = f.world.seen_body(f.alpha);
+        let body = vec2(b.mid(), b.y + 14.);
+        let (from, lip) = match side {
+            Hoist::Back => (hand, vec2(GAP.start as f32 * TILE + 4., floor - 6.)),
+            Hoist::Over => {
+                let post = vec2(GAP.end as f32 * TILE, floor - 40.);
+                (post, post)
+            }
+        };
+        // 턱 위로 올라선 뒤에는 곧게 당긴다.
+        let bend = if body.y < lip.y { from } else { lip };
+        for (w, c) in [(5., EDGE), (2.5, LIGHT)] {
+            line(from, bend, w, c);
+            line(bend, body, w, c);
+        }
+    }
+    if r.lending() && r.news <= LANDED {
         let push = 5. * (f.world.ticks as f32 * 0.09).sin();
         let face = vec2(GAP.end as f32 * TILE, floor - 40.);
         draw_circle_lines(face.x, face.y, 17. + push, 3., LIGHT);

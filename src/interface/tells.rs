@@ -302,6 +302,8 @@ table!(Goal(World) {
     RangAll: |_, t, _| t.rang_all
         => |w| w.route.room == City && w.route.rang.count_ones() as usize == w.line.bells.len();
     NextBell: |_, t, _| t.next_bell => |w| w.route.room == City;
+    /// 등을 켜러 밀고 온 손은 한 번 떼야 옆문으로 나간다.
+    ERelease: |_, t, _| t.e_release => |w| w.route.room == E && w.route.reward && w.route.grips();
     /// 갈고리를 얻으면 넓은 도시가 열린다. 한 번 나가 볼 때까지 전망대와 지름길보다 먼저 알린다.
     CityOut: |_, t, _| t.city_out => |w| w.route.room == A && w.city_waits();
     CityBack: |_, t, _| t.city_back
@@ -455,16 +457,18 @@ pub(super) fn station_hint(
             Filed => story,
             Dodge if !r.slipped && x > 1360. && !hide => tip(t.learn_slip[h], 2),
             Dodge if r.shortcut => cue(t.thread[11], 1),
-            Dodge if r.bell.is_some() && x < 1340. && w.player.body.bottom() > 2080. => {
-                cue(t.thread[10], 1)
-            }
-            // 발판 위. 위로 밀며 베어야만 닿는다.
+            Dodge if r.bell.is_some() && x < 1340. && !w.at_knot() => cue(t.thread[10], 1),
+            // 발판 위나 매듭 곁. 위로 밀며 베어야만 닿는다.
             Dodge if r.bell.is_some() && x < 1340. && !hide => tip(t.learn_knot[h], 0),
             Dodge if r.bell.is_some() => story,
             Dodge if r.slipped && r.news > 80 => tell(7),
             Dodge if r.slipped && !hide => cue(t.thread[3], 1),
             Dodge => story,
-            Echo if r.lending() && r.news == 0 && x > 2360. && !hide => tip(t.learn_hook[h], 4),
+            Echo if r.lending() && r.news == 0 && x >= crate::station::REACH && !hide => {
+                tip(t.learn_hook[h], 4)
+            }
+            // 올이 다 내려온 뒤에 말한다.
+            Echo if r.lending() && r.news > crate::station::LANDED => return None,
             Echo if r.lending() => (t.thread[12], None),
             Echo if r.lent && r.news > 0 => (t.thread[13], None),
             Echo if r.news > 100 => tell(8),

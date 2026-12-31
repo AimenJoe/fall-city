@@ -194,6 +194,7 @@ pub static KO: Words = Words {
     d_back: "왼쪽 금빛 바닥으로 돌아가세요",
     d_bounce: "금빛 바닥에 착지해 왼쪽 윗길로",
     e_lit: "점등 완료   /   왼쪽 회랑 · 오른쪽 출구",
+    e_release: "왼쪽을 한 번 떼고 다시 밀어 나가세요",
     e_choice: "왼쪽 관측등은 선택, 출구는 오른쪽",
     lab_spring: "금빛 빗금 위에 착지하세요",
     drill: "길게 누를수록 높이 뜹니다",

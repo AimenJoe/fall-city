@@ -278,6 +278,13 @@ fn place(g: Goal) -> (Case, bool) {
         DBack => Case::room(D, 600.).with(|w| (w.route.boss, w.enemies) = (true, vec![])),
         DBounce => Case::room(D, 100.),
         ELit => Case::room(E, 400.).with(|w| w.route.reward = true),
+        ERelease => Case::room(E, 100.).with(|w| {
+            let left = Actions { axis: -1., ..STILL };
+            for _ in 0..3 {
+                w.step(left, Default::default());
+            }
+            assert!(w.route.reward);
+        }),
         EChoice => Case::room(E, 400.),
         LabSpring => Case::at(Scene::Shaft).knows(skill::ALL),
         Drill => Case::at(Scene::Footwork).knows(skill::ALL),

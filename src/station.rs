@@ -33,8 +33,14 @@ pub const SENSOR: Aabb = Aabb::new(2310., 2152., 190., 8.);
 pub const KEEPER: f32 = 3080.;
 /// 문지기 앞의 끊긴 자리. 올의 갈고리를 한 번 빌려 건너면 화물칸이 와서 메운다.
 pub const GAP: std::ops::Range<i32> = 64..73;
-/// 올이 갈고리를 빌려주며 선 자리.
-pub const LENDER: f32 = 2410.;
+/// 올이 갈고리를 빌려주며 선 자리. 잔상을 남기는 발판과 틈 사이다.
+pub const LENDER: f32 = 2500.;
+/// 빌린 갈고리가 나가기 시작하는 자리와, 앞으로 톡 쏘면 기둥에 걸리는 자리.
+const BORROW: f32 = 2360.;
+pub const REACH: f32 = 2400.;
+/// 빗장이 열린 뒤 세는 틱과, 올이 줄을 타고 내려와 바닥에 닿을 때 남은 틱. 그 뒤로 말한다.
+pub const OPENED: u16 = 240;
+pub const LANDED: u16 = 150;
 /// 건너편 바닥이 시작하는 칸.
 const FAR: i32 = GAP.end - 1;
 
@@ -308,7 +314,7 @@ impl World {
         if ch < Echo {
             a.echo = false;
         }
-        if !self.route.permits(4) {
+        if !ch.permits(4) && !self.lent_here() {
             a.hook = false;
             a.hook_held = false;
         } else if ch < Hook {
@@ -316,6 +322,15 @@ impl World {
             a.lean = macroquad::math::Vec2::ZERO;
         }
         a
+    }
+    /// 빌린 갈고리를 쓸 수 있는 자리인가. 시장으로 되돌아간 몸이 줄에 끌려오지 않는다.
+    pub fn lent_here(&self) -> bool {
+        self.route.lending() && self.player.body.x >= BORROW
+    }
+    /// 신호소의 매듭을 벨 수 있는 자리인가. 발판 위에 섰거나 매듭 아래에서 뛰었다.
+    pub fn at_knot(&self) -> bool {
+        let p = &self.player;
+        p.body.bottom() <= 2080. && (p.grounded || (p.body.mid() - KNOT.mid()).abs() < 110.)
     }
     /// 나루가 아직 말하는 중인가. 그동안은 위를 누르고 있어도 문으로 들어가지 않는다.
     pub fn telling(&self) -> bool {
@@ -430,7 +445,7 @@ impl World {
                 && self.echo.ghost.is_some_and(|g| g.body.overlaps(SENSOR))
             {
                 r.gate = true;
-                r.news = 150;
+                r.news = OPENED;
                 self.events.push(Event::Unlock);
                 self.concourse();
                 return;
@@ -477,6 +492,12 @@ impl World {
             // 싸우며 버틴 시간은 쉰 시간이 아니다. 이긴 자리의 땅이 곧바로 울려 몸을 띄우지 않는다.
             if let Some(ruin) = &mut self.line.ruin {
                 ruin.idle = 0;
+            }
+            // 화물칸이 틈을 메우고 동쪽 벽이 열리는 것이 한 장에 바뀐다. 무너지는 먼지로 잇는다.
+            let floor = self.line.map.start.y;
+            for (x, up, k) in [(68.5, 0., 0.5), (76., 0., 0.4), (80.5, 200., 0.8)] {
+                let at = vec2(x * TILE, floor - up);
+                self.line.events.push(crate::hook::Event::Crash(at, k));
             }
         }
         if self.route.continuous || !matches!(next, Echo | Dodge) {

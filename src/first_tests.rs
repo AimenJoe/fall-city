@@ -720,6 +720,41 @@ fn a_fall_into_the_gap_is_hauled_back() {
     }
     assert!(back && w.player.hp == 6 && w.route.hoist.is_none());
 }
+/// 빌린 갈고리는 틈 곁에서만 나간다. 시장에서 뛰며 쏘아도 틈까지 끌려가지 않는다.
+#[test]
+fn a_borrowed_hook_stays_near_the_gap() {
+    let mut w = borrower(50.);
+    for i in 0..60 * 4 {
+        let a = Actions {
+            axis: if i < 60 { 0.3 } else { -0.3 },
+            jump: i % 40 == 0,
+            jump_held: true,
+            hook: i % 40 == 15,
+            hook_held: i % 40 >= 15,
+            ..STILL
+        };
+        run(&mut w, a, 1);
+        assert!(w.player.body.x < 2360. && w.line.rope == crate::hook::Rope::Idle);
+    }
+    assert!(!w.lent_here() && w.route.lending());
+}
+/// 매듭을 베라는 말은 발판 위나 매듭 곁에서만 나온다. 먼 바닥에서 뛰어도 바뀌지 않는다.
+#[test]
+fn only_a_hand_near_the_knot_is_told_to_cut_it() {
+    let mut w = World::fresh();
+    for (x, bottom, grounded, near) in [
+        (1090., 2080., true, true),
+        (1000., 2080., true, true),
+        (1090., 2060., false, true),
+        (700., 2060., false, false),
+        (1300., 2060., false, false),
+        (1090., 2160., true, false),
+    ] {
+        let p = &mut w.player;
+        (p.body.x, p.body.y, p.grounded) = (x - p.body.w / 2., bottom - p.body.h, grounded);
+        assert_eq!(w.at_knot(), near, "{x} {bottom}");
+    }
+}
 /// 땅에 서서 앞으로 톡 쏘면 어디서부터 건너가는가.
 #[test]
 fn a_tap_from_the_near_side_reaches_the_post() {

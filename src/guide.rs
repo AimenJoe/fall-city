@@ -385,7 +385,9 @@ impl Guide {
                 };
             }
             (Room::City, Ch::Dodge) if w.steamed() => return Dodge,
-            (Room::City, Ch::Echo) if r.lending() && w.player.body.x > 2360. => return Hook,
+            (Room::City, Ch::Echo) if r.lending() && w.player.body.x >= crate::station::REACH => {
+                return Hook
+            }
             (Room::City, Ch::Echo) if r.continuous && !r.gate && w.player.body.x > 2200. => {
                 return Echo
             }

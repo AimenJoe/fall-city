@@ -589,9 +589,9 @@ impl Panel {
                 }
             }
             let len = self.report.line(self.words()).2.chars().count();
-            // 패드의 B는 건너뛰기라고 적혀 있지만, 싸우던 손이 연타하는 단추이기도 하다. 줄부터 다 보여 준다.
+            // 패드의 B는 건너뛰기라고 적혀 있지만, 싸우던 손이 연타하는 단추이기도 하다. 쉬었다 누른 것만 건너뛴다.
             if self.hand() == 1 && a.dodge {
-                if self.report.whole(len) {
+                if self.report.cancel(len) {
                     ui.back = true;
                 } else {
                     ui.accept = true;
@@ -819,7 +819,7 @@ impl Panel {
         let pages = signs.hint.as_ref().map_or(1, |s| s.pages.len());
         let gauge = hud::Gauge {
             chapter: w.route.chapter,
-            lent: w.route.lending(),
+            lent: w.lent_here(),
             width: self.width,
             inset: self.inset(),
             touch: self.touch,

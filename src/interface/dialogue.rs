@@ -17,11 +17,19 @@ const OPENING: f32 = 0.35;
 const TURN: f32 = 0.3;
 /// 눌러서 한 줄을 완성한 뒤, 그 줄을 보게 두는 초.
 const DWELL: f32 = 0.8;
+/// 줄이 나온 뒤 적어도 이만큼은 다음으로 넘기지 않는 초. 짧은 줄은 누르기도 전에 다 나온다.
+const READ: f32 = 1.1;
+/// 패드의 B를 이만큼 쉬었다 눌러야 건너뛰기로 듣는 초. 이보다 잦으면 싸우던 손의 연타다.
+const CALM: f32 = 0.8;
 #[derive(Default)]
 pub struct Report {
     pub open: bool,
     line: usize,
     age: f32,
+    /// 지금 줄이 나온 뒤 지난 초.
+    since: f32,
+    /// 패드의 B를 누르지 않고 지난 초.
+    rest: f32,
     shown: f32,
     prior: bool,
     /// 누름을 받지 않고 남은 초.
@@ -84,32 +92,41 @@ impl Report {
             _ => (),
         }
     }
+    /// 패드의 B. 줄을 다 보이고 쉬었다 누른 것만 건너뛰기고, 연타는 다음 누름과 같다.
+    pub(super) fn cancel(&mut self, len: usize) -> bool {
+        std::mem::take(&mut self.rest) >= CALM && self.whole(len)
+    }
     /// 지금 줄이 끝까지 나왔는가.
     pub(super) fn whole(&self, len: usize) -> bool {
         self.shown as usize >= len
     }
     pub(super) fn read(&mut self, a: &Actions, ui: &Ui, len: usize, dt: f32) {
         self.age += dt;
+        self.since += dt;
+        self.rest += dt;
         self.shown += dt * 23.;
         let back = ui.up || a.axis < -0.65;
         let previous = back && !self.prior;
         self.prior = back;
         let mut turn = std::mem::take(&mut self.queued);
         self.hold -= dt;
+        // 건너뛰기는 창이 막 열린 때만 막는다. 줄을 보게 두는 동안에도 듣는다.
+        if (ui.back || turn == Turn::Skip) && self.age >= OPENING {
+            self.open = false;
+            return;
+        }
         if self.hold > 0. {
             return;
         }
-        if ui.back {
-            turn = Turn::Skip;
-        } else if previous {
+        if previous {
             turn = Turn::Previous;
         } else if ui.accept || a.jump || a.attack {
             turn = Turn::Next;
         }
         match turn {
-            Turn::Skip => self.open = false,
             Turn::Previous if self.line > 0 => {
                 self.line -= 1;
+                self.since = 0.;
                 self.shown = 1000.;
                 self.hold = TURN;
             }
@@ -117,10 +134,11 @@ impl Report {
                 self.shown = len as f32;
                 self.hold = DWELL;
             }
+            Turn::Next if self.since < READ => (),
             Turn::Next if self.line + 1 == LINES => self.open = false,
             Turn::Next => {
                 self.line += 1;
-                self.shown = 0.;
+                (self.shown, self.since) = (0., 0.);
                 self.hold = TURN;
             }
             _ => (),
@@ -132,6 +150,7 @@ impl Panel {
     pub fn report_ready(&self) -> bool {
         self.report.open
             && self.report.hold <= 0.
+            && self.report.since >= READ
             && self.report.shown as usize >= self.report.line(self.words()).2.chars().count()
     }
     fn inscription(&self, s: &str, r: Rect, ty: Type, c: Color) {
@@ -407,13 +426,14 @@ mod tests {
         d.pointer(3, 1, p, 960.);
         wait(&mut d, 0.);
         assert_eq!((d.line, d.shown as usize), (0, 8));
+        wait(&mut d, READ);
         let next = Ui {
             accept: true,
             ..Default::default()
         };
         for _ in 0..2 {
             d.read(&Actions::default(), &next, 8, 0.);
-            wait(&mut d, 1.);
+            wait(&mut d, READ);
         }
         assert_eq!(d.line, 2);
         for _ in 0..3 {
@@ -431,40 +451,70 @@ mod tests {
         d.read(&Actions::default(), &back, 8, 0.);
         assert!(!d.open);
     }
-    /// 싸우던 손이 모든 버튼을 두드려도 줄마다 다 나온 글을 볼 틈이 있고, 회피로 신고를 건너뛰지 않는다.
+    /// 싸우던 손이 모든 버튼을 두드려도 줄마다 다 나온 글을 볼 틈이 있다. 짧은 줄도, 패드의 B도 같다.
     #[test]
     fn a_mashing_hand_still_sees_every_line_whole() {
-        for every in [1, 5, 9, 14] {
+        for (pad, every) in [false, true]
+            .into_iter()
+            .flat_map(|p| [1, 5, 9, 14, 20].map(|e| (p, e)))
+        {
             let mut d = Report::default();
             d.start();
             let mut whole = [0; LINES];
             for tick in 0..60 * 20 {
+                let len = d.line(&crate::words::KO).2.chars().count();
                 let on = tick % every == 0;
                 let a = Actions {
-                    attack: on,
-                    jump: on,
+                    attack: on && !pad,
+                    jump: on && !pad,
                     dodge: on,
                     ..Default::default()
                 };
                 let p = vec2(700., 460.);
-                if on {
+                if on && !pad {
                     d.pointer(1, 1, p, 960.);
                     d.pointer(3, 1, p, 960.);
                 }
-                let early = Ui {
+                let mut ui = Ui {
                     back: tick < 18,
                     ..Default::default()
                 };
-                d.read(&a, &early, 24, 1. / 60.);
+                if on && pad {
+                    let skip = d.cancel(len);
+                    ui.back |= skip;
+                    ui.accept = !skip;
+                }
+                d.read(&a, &ui, len, 1. / 60.);
                 if !d.open {
                     break;
                 }
-                whole[d.line] += usize::from(d.shown as usize >= 24);
+                whole[d.line] += usize::from(d.whole(len));
             }
             assert!(
                 !d.open && whole.iter().all(|&n| n >= 45),
-                "{every} {whole:?}"
+                "{pad} {every} {whole:?}"
             );
         }
+    }
+    /// 줄을 막 완성한 때에도 건너뛰기는 듣고, 쉬었다 누른 패드의 B도 건너뛴다.
+    #[test]
+    fn a_calm_skip_is_heard_at_once() {
+        let mut d = Report::default();
+        d.start();
+        wait(&mut d, OPENING);
+        let next = Ui {
+            accept: true,
+            ..Default::default()
+        };
+        d.read(&Actions::default(), &next, 40, 0.);
+        assert!(d.hold > 0. && d.whole(40));
+        let (r, _) = buttons(960.)[2];
+        d.pointer(1, 1, r.center(), 960.);
+        d.pointer(3, 1, r.center(), 960.);
+        d.read(&Actions::default(), &Ui::default(), 40, 0.01);
+        assert!(!d.open);
+        d.start();
+        wait(&mut d, CALM);
+        assert!(d.cancel(8) && !d.cancel(8));
     }
 }

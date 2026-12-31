@@ -253,6 +253,10 @@ impl Room {
     }
 }
 impl Route {
+    /// 들어온 쪽으로 아직 밀고 있어 문이 열리지 않는가.
+    pub fn grips(&self) -> bool {
+        self.held != 0.
+    }
     pub fn new(room: Room) -> Self {
         Self {
             room,

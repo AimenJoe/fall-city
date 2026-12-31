@@ -198,6 +198,7 @@ words! {
     d_back: Say,
     d_bounce: Say,
     e_lit: Say,
+    e_release: Say,
     e_choice: Say,
     lab_spring: Say,
     drill: Say,
