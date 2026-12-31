@@ -198,8 +198,6 @@ async fn main() {
         if panel.page != Page::Play || portrait || ui.reset {
             look = 0.;
             world.player.look_ticks = 0;
-        } else {
-            look += (world.player.look() - look) * (1. - (-10. * get_frame_time().min(0.1)).exp());
         }
         let paused = panel.page != Page::Play || portrait || reading;
         if !paused {
@@ -232,6 +230,8 @@ async fn main() {
             panel.guide.observe(&world);
             acc -= 1. / 60.;
         }
+        // 이륙한 프레임부터 이전 시선 오프셋을 서서히 놓는다.
+        look += (world.player.look() - look) * (1. - (-10. * get_frame_time().min(0.1)).exp());
         hook.show.touch = panel.touch;
         hook.show.sign = panel.brow();
         if paused {

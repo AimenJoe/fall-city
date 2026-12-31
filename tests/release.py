@@ -255,7 +255,17 @@ with sync_playwright() as pw,picture():
   contact('up',3,x,y)
   start_over()
   wait('fallCityState.x===140')
- print('look, rising and downward cuts, dash slides OK',flush=True)
+ # Hold up from takeoff. Observe every presented airborne frame, including the descent.
+ p.evaluate('''() => {window.airLook=[];const poll=()=>{const s=fallCityState;
+ if(!s.grounded)airLook.push([s.tick,s.gaze,s.look]);else if(airLook.length)return;
+ requestAnimationFrame(poll)};poll()}''')
+ contact('down',1,87,273);contact('down',0,696,335)
+ wait('airLook.length>0&&fallCityState.grounded')
+ contact('up',0,696,335)
+ assert p.evaluate('airLook.every(a=>a[2]===0)&&airLook.some(a=>a[1]===-1)'),p.evaluate('airLook')
+ wait('fallCityState.look===-1')
+ contact('up',1,87,273);wait('fallCityState.gaze===0')
+ print('ground-only look, rising and downward cuts, dash slides OK',flush=True)
  contact('down',0,696,335);wait('fallCityState.y<425')
  contact('down',1,126,318);wait('fallCityState.vx>0&&!fallCityState.grounded')
  contact('down',2,50,318);contact('up',1,126,318)

@@ -150,6 +150,10 @@ impl World {
     pub fn step(&mut self, a: Actions, t: Tuning) {
         let before = self.ticks;
         self.advance(a, t);
+        // 발판 끝, 반동, 갈고리는 플레이어 입력을 처리한 뒤에도 발을 뗄 수 있다.
+        if !self.player.grounded {
+            self.player.look_ticks = 0;
+        }
         if self.ticks == before {
             self.line.hold(self.freeze);
         } else {
