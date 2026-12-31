@@ -55,7 +55,7 @@ with sync_playwright() as pw,picture():
   localStorage.setItem(run,text);
   localStorage.setItem(kept,(localStorage.getItem(kept)||'v=1\\n').replace(/^learned=.*\\n?/m,''))})()''')
  def start_over():
-  p.evaluate("seed=>sessionStorage.setItem('seed',JSON.stringify(seed))",[KEY,'v=2\nchapter=5\nat=a\n'])
+  p.evaluate("seed=>sessionStorage.setItem('seed',JSON.stringify(seed))",[KEY,'v=3\nchapter=5\nat=a\n'])
   p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===2&&fallCityState.x===140')
  # The loading cover takes taps until the first frame is on screen.
  def menu(i):wait('document.querySelector("#cover.done")&&fallCityState.menu==='+str(i))
@@ -106,21 +106,57 @@ with sync_playwright() as pw,picture():
  p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.x>730')
  contact('down',1,42,318);wait('fallCityState.x<=586')
  contact('down',2,683,335);wait('fallCityState.x<420')
- contact('up',2,683,335);wait('fallCityState.x<=227')
- contact('up',1,42,318);checkpoint(2)
+ contact('up',2,683,335);checkpoint(2)
+ contact('up',1,42,318)
  p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.grounded&&fallCityState.tick>=2')
  print('first errand, locked skills, return and resume OK',flush=True)
- # Skipping hints never disables the building. A held thumb must not bounce through again.
- contact('down',7,87,273)
- wait('fallCityState.room===2')
- wait('fallCityState.look===-1')
- assert state()['room']==2
+ # A report survives reload, stops time and consumes its own controls.
+ wait('fallCityState.dialogue===1')
+ stopped=state()['tick']
+ contact('down',11,721,334);contact('cancel',11,721,334)
+ wait('fallCityState.read')
+ assert state()['dialogue']==1 and state()['tick']==stopped
+ press(720,335);wait('fallCityState.dialogue===2')
+ press(580,335);wait('fallCityState.dialogue===1')
+ press(720,335);wait('fallCityState.dialogue===2')
+ wait('fallCityState.read')
+ press(720,335);wait('fallCityState.dialogue===3')
+ wait('fallCityState.read')
+ press(720,335);wait('fallCityState.dialogue===0&&fallCityState.tick>'+str(stopped))
+ assert state()['attack']==255 and state()['grounded'] and not state()['dash']
+ wait(f"(localStorage.getItem('{KEY}')||'').includes('report=0')")
+ print('report, cancel, previous, close and no leaked attack OK',flush=True)
+ # A held thumb never swaps the city for the old hall.
+ contact('down',7,87,273);wait('fallCityState.look===-1');assert state()['room']==9
  contact('up',7,87,273);wait('fallCityState.gaze===0')
- # A thumb leaning 12 degrees to the right still opens it.
- contact('down',8,97,274);wait('fallCityState.room===9')
- contact('up',8,97,274);wait('fallCityState.gaze===0')
- assert state()['lesson']==0
- print('street and hall, hold, release and return OK',flush=True)
+ contact('down',1,126,318);wait('fallCityState.x>=360')
+ contact('down',2,683,335);wait('fallCityState.x>=520');contact('up',2,683,335)
+ wait('fallCityState.x>=1430');checkpoint(3);assert state()['room']==9
+ tap(709,260);wait('fallCityState.x>=1640')
+ def reach_bell():
+  contact('down',2,683,335);wait('fallCityState.x>=1750');contact('up',2,683,335)
+  contact('up',1,126,318);wait('fallCityState.grounded')
+  if state()['x']>1810:
+   contact('down',1,42,318);wait('fallCityState.x<=1770');contact('up',1,42,318)
+ reach_bell()
+ wait(f"(localStorage.getItem('{KEY}')||'').includes('bell=')")
+ assert not state()['flags']&3
+ contact('down',1,42,318);wait('fallCityState.x<=1115');contact('up',1,42,318)
+ contact('down',2,683,335);wait('fallCityState.y<2025');contact('up',2,683,335)
+ wait('fallCityState.grounded&&fallCityState.y<2060')
+ contact('down',7,87,273);wait('fallCityState.look===-1')
+ tap(779,321);wait('fallCityState.flags&2');contact('up',7,87,273)
+ assert not state()['flags']&1
+ contact('down',1,126,318);wait('fallCityState.x>=1640')
+ reach_bell()
+ checkpoint(4)
+ p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.x>1700&&fallCityState.ready')
+ contact('down',1,126,318);wait('fallCityState.x>=2380');contact('up',1,126,318)
+ tap(707,146);wait('fallCityState.uses===1')
+ wait('fallCityState.flags&16')
+ contact('down',1,126,318);wait('fallCityState.x>=2600');contact('up',1,126,318)
+ assert state()['room']==9 and state()['enemy_hp']>0,state()
+ print('same scrolling city, steam, bell resume, echo relay and gatekeeper OK',flush=True)
  start_over()
  # The hook flies where the stick points: straight up to the rail.
  contact('down',1,87,273);wait('fallCityState.look===-1')

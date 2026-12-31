@@ -80,6 +80,15 @@ async fn main() {
     let sfx = sfx::Sfx::load().await;
     loop {
         let (mut a, mut ui) = input.poll();
+        let filing = panel.page == Page::Play && world.route.continuous && world.telling();
+        if filing && world.route.news <= 175 && !panel.report.open {
+            panel.report.start();
+            panel.clear();
+            latch = Latch::default();
+            world.pending = Default::default();
+            acc = 0.;
+        }
+        let reading = panel.report.open;
         let steer = a.axis;
         let old = panel.page;
         panel.resume = saves.resume_room();
@@ -88,6 +97,14 @@ async fn main() {
         panel.chapter = world.route.chapter;
         panel.teaching = panel.guide.teaching(&world);
         panel.poll(&mut a, &mut ui);
+        if reading && !panel.report.open {
+            world.finish_report();
+        }
+        if filing {
+            a = Default::default();
+            panel.clear();
+            latch = Default::default();
+        }
         // 손가락이 끊기거나 화면을 벗어나면 갈고리를 쏘지 않고 거둔다.
         let cut = std::mem::take(&mut panel.cut);
         if cut {
@@ -180,7 +197,7 @@ async fn main() {
         } else {
             look += (world.player.look() - look) * (1. - (-10. * get_frame_time().min(0.1)).exp());
         }
-        let paused = panel.page != Page::Play || portrait;
+        let paused = panel.page != Page::Play || portrait || reading;
         if !paused {
             latch.push(a);
         }

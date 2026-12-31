@@ -311,7 +311,7 @@ fn every_goal_has_its_moment() {
         .collect();
     assert!(lost.is_empty(), "다른 안내에 늘 가려 안 나온다: {lost:?}");
 }
-/// 장갑을 돌려준 바로 다음 틱부터 위를 계속 누르고 있어도 나루의 말이 다 나온 뒤에 들어간다.
+/// 위를 누르고 있어도 같은 거리에서 신고를 듣는다.
 #[test]
 fn a_held_thumb_hears_naru_out() {
     use crate::station::FILED;
@@ -330,20 +330,20 @@ fn a_held_thumb_hears_naru_out() {
     for tick in 0..FILED + 30 {
         w.heed(&up, 1. / 60., false);
         w.step(up, Default::default());
-        if w.route.room == A {
-            // 말이 끝나면 다시 누르지 않아도 곧 들어간다.
-            assert!(tick + 1 < FILED + 10, "{tick}");
-            break;
-        }
+        assert_eq!(w.route.room, City);
+        assert_eq!(
+            w.line.map.get(crate::hook::Cell(23, 53)).blocks(),
+            tick + 1 < FILED - crate::station::HEARD
+        );
         g.observe(&w);
         assert!(!w.telling() || g.depth(1.) == 0.);
-        // 들어가는 그림이 시작되면 글은 비킨다.
+
         let line = station_hint(&w, &g, &KO, 0, false).unwrap().0;
         for (n, say) in shown.iter_mut().zip(&KO.station[2..5]) {
             *n += i32::from(line == *say && g.passage(&w, 0.).is_none());
         }
     }
-    assert_eq!(w.route.room, A);
+    assert_eq!(w.route.room, City);
     assert!(
         shown[0] >= 40 && shown[1] >= 65 && shown[2] >= 60,
         "{shown:?}"
@@ -430,6 +430,35 @@ fn every_word_of_the_hints_is_said() {
             assert_eq!(now, (say, key));
             said.insert(now.0);
         }
+    }
+    w.route.room = City;
+    for (i, (ch, x, news)) in [
+        (Ch::Filed, 220., 210),
+        (Ch::Filed, 1050., 0),
+        (Ch::Dodge, 1300., 0),
+        (Ch::Dodge, 1600., 0),
+        (Ch::Echo, 2000., 0),
+        (Ch::Echo, 2390., 0),
+        (Ch::Echo, 2550., 0),
+        (Ch::Echo, 2750., 0),
+        (Ch::Hook, 3000., 80),
+        (Ch::Dodge, 1700., 0),
+        (Ch::Dodge, 1100., 0),
+        (Ch::Dodge, 1250., 0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        w.route.chapter = ch;
+        w.route.slipped = i >= 3;
+        w.route.bell = (i >= 9).then_some(11);
+        w.route.shortcut = i == 11;
+        w.route.gate = (6..9).contains(&i);
+        w.player.body.x = x;
+        w.route.news = news;
+        let line = station_hint(&w, &guide, &KO, 0, true).map_or_else(|| goal(&w, &KO), |v| v.0);
+        assert_eq!(line, KO.thread[i]);
+        said.insert(line);
     }
     let all = super::super::signs::tests::hints(&KO);
     let left: Vec<_> = all.iter().filter(|s| !said.contains(*s)).collect();
@@ -637,7 +666,7 @@ fn a_fallen_gatekeeper_leaves_no_warning() {
 #[test]
 fn the_hints_lead_from_the_gatekeeper_to_the_city() {
     let play = |learned: u8| {
-        let mut w = World::story();
+        let mut w = World::fresh();
         w.step(STILL, Default::default());
         w.route.chapter = Chapter::Echo;
         w.route.ability = true;

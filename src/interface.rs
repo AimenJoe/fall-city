@@ -12,6 +12,7 @@ use macroquad::prelude::*;
 use std::{cell::RefCell, rc::Rc};
 mod board;
 mod chime;
+mod dialogue;
 mod hud;
 mod letters;
 mod menu;
@@ -71,6 +72,7 @@ pub enum Page {
 use Page::*;
 type Kept<A, B> = RefCell<Option<(A, Rc<B>)>>;
 pub struct Panel {
+    pub report: dialogue::Report,
     pub chapter: crate::station::Chapter,
     #[cfg(not(target_arch = "wasm32"))]
     fingers: std::collections::HashSet<u64>,
@@ -255,6 +257,7 @@ impl Panel {
                 include_bytes!("../assets/courier.png"),
                 Some(ImageFormat::Png),
             ),
+            report: Default::default(),
             letters: Letters::new(),
             kept: Default::default(),
             shown: Default::default(),
@@ -400,6 +403,10 @@ impl Panel {
         p.y < 105. && p.x > self.width - 193.
     }
     fn pointer(&mut self, kind: u32, id: u64, p: Vec2, a: &mut Actions, ui: &mut Ui) {
+        if self.report.open {
+            self.report.pointer(kind, id, p, self.width);
+            return;
+        }
         if kind == 5 {
             self.clear();
             self.quit_press();
@@ -508,6 +515,7 @@ impl Panel {
         }
         if screen_height() > screen_width() {
             self.clear();
+            self.report.pointer(5, 0, Vec2::ZERO, self.width);
             #[cfg(target_arch = "wasm32")]
             unsafe {
                 while pointer_sample(0) != 0. {
@@ -566,6 +574,23 @@ impl Panel {
         if is_mouse_button_pressed(MouseButton::Left) || is_mouse_button_pressed(MouseButton::Right)
         {
             moved |= self.use_mouse();
+        }
+        if self.report.open {
+            if !self.touch && !moved {
+                let p = from_screen(mouse_position().into());
+                if is_mouse_button_pressed(MouseButton::Left) {
+                    self.report.pointer(1, u64::MAX, p, self.width);
+                }
+                if is_mouse_button_released(MouseButton::Left) {
+                    self.report.pointer(3, u64::MAX, p, self.width);
+                }
+            }
+            let len = self.words().report[self.report.line + 2].chars().count();
+            self.report.read(a, ui, len, get_frame_time().min(0.1));
+            *a = Default::default();
+            *ui = Default::default();
+            self.clear();
+            return;
         }
         if !self.touch && self.page != Play {
             let p = from_screen(mouse_position().into());
@@ -771,6 +796,9 @@ impl Panel {
     }
     /// 놀이 화면의 자리표. `aimed`는 버튼 밑에 드는 조준 표시, `lead`는 다음 종이 있는 쪽이다.
     pub fn sheet(&self, w: &World, aimed: Option<Vec2>, lead: Option<Lead>) -> Sheet {
+        if self.report.open {
+            return Sheet::default();
+        }
         let signs = self.signs(w);
         let push = self.stick.map_or(0., |(_, _, d)| axis(d.x));
         let pages = signs.hint.as_ref().map_or(1, |s| s.pages.len());

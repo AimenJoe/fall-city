@@ -364,6 +364,9 @@ impl Guide {
             .find(|s| !self.knows(s.0) && here(s))
             .map_or(Step::Route, |s| s.1)
     }
+    pub fn lingering(&self) -> bool {
+        self.stay > 82
+    }
     pub fn step(&self, w: &World) -> Step {
         use Step::*;
         let r = &w.route;
@@ -377,6 +380,17 @@ impl Guide {
                     step @ (Move | Jump | Attack) => step,
                     _ => Route,
                 };
+            }
+            (Room::City, Ch::Dodge) if w.steamed() => return Dodge,
+            (Room::City, Ch::Echo) if r.continuous && !r.gate && w.player.body.x > 2200. => {
+                return Echo
+            }
+            (Room::City, Ch::Hook) if r.continuous => {
+                return if !self.knows(HOOK) && w.player.body.x > 2600. {
+                    Aim
+                } else {
+                    Route
+                }
             }
             (Room::City, ch) if ch < Ch::Hook => return Route,
             (Room::B, Ch::Dodge) if w.steamed() => return Dodge,
