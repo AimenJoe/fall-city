@@ -397,7 +397,7 @@ fn guest(f: &Frame, home: Vec2) {
     };
     let age = f32::from(o.age) + f.alpha;
     let gone = match o.beat {
-        Beat::Match => 0.,
+        Beat::Walk | Beat::Match => 0.,
         Beat::Scarf => (age / 80.).min(1.),
         Beat::Pull => 1.,
     };
@@ -615,6 +615,16 @@ fn prop_to(i: u8, x: f32, y: f32, size: f32, alpha: f32, flip: bool, dye: Color)
 /// 집이 매달린 굵은 줄이 잘리는 때. 사고가 시작하고 지난 틱이다.
 const CUT: f32 = crate::opening::CUT as f32;
 /// 세탁소와 신호줄은 발판보다 한 층 뒤에 놓인다.
+fn haul(o: crate::opening::Opening, floor: f32) -> [Vec2; 3] {
+    let turn = crate::opening::strain(o.pull);
+    let k = (-turn - 0.035) / 0.16;
+    let at = |x, y| vec2(o.stood(), floor) + Vec2::from_angle(turn).rotate(vec2(x, y));
+    [
+        at(-7., -49.),
+        at(-2. - 10. * k, -35. - 5. * k),
+        at(25. - 10. * k, -48. + 4. * k),
+    ]
+}
 fn laundry(f: &Frame, floor: f32) {
     use crate::{
         opening::{Beat, DRAG, SCARF},
@@ -701,7 +711,7 @@ fn laundry(f: &Frame, floor: f32) {
     let sway = 5. * (time * 0.07).sin();
     match open {
         Some(o) if o.beat == Beat::Pull => {
-            let hand = vec2(o.stood() + 17., floor - 52.);
+            let hand = haul(o, floor)[2];
             slack(start, hand, 26.);
             slack(hand, window, 4. * (1. - o.pull));
             scarf(hand, 3. * (time * 0.2).sin());
@@ -870,6 +880,23 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
     let w = f.world;
     let floor = w.line.map.start.y;
     let near = |x: f32| (left.x - 250. ..left.x + size.x + 250.).contains(&x);
+    if w.opening()
+        .is_some_and(|o| o.beat == crate::opening::Beat::Walk)
+    {
+        // 승강장 끝의 끊어진 노란 선과 아래층의 불빛이 내려가는 길을 잇는다.
+        for (x, y, dir) in [(620., 1400., -1.), (180., 1680., 1.)] {
+            for i in 0..6 {
+                let at = x + dir * i as f32 * 34.;
+                draw_rectangle(at - 12., y - 3., 24., 3., LIGHT);
+            }
+            let lamp = vec2(x, y - 88.);
+            line(lamp, vec2(x, y), 4., EDGE);
+            for radius in [35., 23., 12.] {
+                draw_circle(x, lamp.y, radius, Color { a: 0.09, ..LIGHT });
+            }
+            draw_circle(x, lamp.y, 7., LIGHT);
+        }
+    }
     if near(440.) {
         laundry(f, floor);
     }
@@ -917,7 +944,12 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
     if near(LENDER) || near(GAP.end as f32 * TILE) {
         loan(f, floor);
     }
-    if near(SENSOR.mid()) {
+    if !w.route.ability && near(SENSOR.mid()) {
+        if !w.route.gate {
+            tag(vec2(SENSOR.mid(), floor - 32.));
+        }
+        draw_rectangle(SENSOR.x, floor - 5., SENSOR.w, 5., LIGHT);
+    } else if near(SENSOR.mid()) {
         let color = if w.route.gate {
             SKYBLUE
         } else {
@@ -946,7 +978,7 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
 fn loan(f: &Frame, floor: f32) {
     use crate::station::{Chapter, Hoist, GAP, LANDED, LENDER, OPENED};
     let r = &f.world.route;
-    if !r.gate || r.chapter != Chapter::Echo {
+    if !r.ability || !r.gate || r.chapter != Chapter::Echo {
         return;
     }
     // 빗장이 열리면 위에서 줄을 타고 내려온다. 아직 움직이는 잔상과 겹치지 않는다.
@@ -990,6 +1022,22 @@ fn loan(f: &Frame, floor: f32) {
 }
 /// 기둥을 지나는 동안 발과 목도리가 서로 다른 시각에 가려진다.
 pub(super) fn foreground(f: &Frame) {
+    if let Some(o) = f
+        .world
+        .opening()
+        .filter(|o| o.beat == crate::opening::Beat::Pull)
+    {
+        let [shoulder, elbow, hand] = haul(o, f.world.line.map.start.y);
+        for (width, dye) in [(11., EDGE), (7., color_u8!(43, 53, 80, 255))] {
+            line(shoulder, elbow, width, dye);
+            line(elbow, hand, width, dye);
+            draw_circle(elbow.x, elbow.y, width * 0.5, dye);
+        }
+        let cuff = elbow.lerp(hand, 0.68);
+        line(cuff, hand, 8., WOOD);
+        draw_circle(cuff.x, cuff.y, 3., LIGHT);
+        draw_circle(hand.x, hand.y, 5., EDGE);
+    }
     let p = f.world.player.body.mid();
     if (p - 1100.).abs() > 900. {
         return;

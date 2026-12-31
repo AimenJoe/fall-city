@@ -350,6 +350,9 @@ fn opening(w: &World, t: &Words) -> Say {
     use crate::opening::{STAMP, TURN};
     match w.route.opening {
         Opening {
+            beat: Beat::Walk, ..
+        } => "",
+        Opening {
             beat: Beat::Match,
             age,
             ..
@@ -384,6 +387,7 @@ pub(super) fn goal(w: &World, t: &Words) -> Say {
             Dodge if w.route.bell.is_some() && x < 1340. => t.thread[10],
             Dodge if w.route.bell.is_some() => t.thread[9],
             Dodge => t.thread[3],
+            Echo if !w.route.ability && !w.route.gate => t.return_device[0],
             Echo if w.route.lending() => t.thread[12],
             Echo if w.route.gate && x > 2640. => t.thread[7],
             Echo if w.route.gate => t.thread[6],
@@ -427,6 +431,25 @@ pub(super) fn station_hint(
         let story = (goal(w, t), None);
         return Some(match r.chapter {
             Search => match r.opening {
+                Opening {
+                    beat: Beat::Walk,
+                    still,
+                    ..
+                } => {
+                    if hide || still < 150 {
+                        return None;
+                    }
+                    if w.player.body.bottom() > 1500. {
+                        return Some((t.walk_back[h], None));
+                    }
+                    if x < 180. {
+                        tip(t.learn_move[h], 5)
+                    } else if (315. ..360.).contains(&x) {
+                        tip(t.learn_jump[h], 1)
+                    } else {
+                        return None;
+                    }
+                }
                 // 단의 말을 다 듣고도 서 있으면 걷는 법을 알린다.
                 Opening {
                     beat: Beat::Scarf,
@@ -466,6 +489,8 @@ pub(super) fn station_hint(
             Dodge if r.slipped && r.news > 80 => tell(7),
             Dodge if r.slipped && !hide => cue(t.thread[3], 1),
             Dodge => story,
+            Echo if !r.ability && !r.gate => (t.return_device[0], None),
+            Echo if !r.ability && r.news > 0 => (t.return_device[1], None),
             Echo if r.lending()
                 && !hide
                 && (x >= crate::station::BRINK || r.news == 0 && x >= crate::station::REACH) =>
@@ -480,6 +505,16 @@ pub(super) fn station_hint(
             Echo if !r.gate && x > 2280. && w.echo.ready() && !hide => tip(t.learn_echo[h], 3),
             Echo if r.gate && x > 2640. => return None,
             Echo => story,
+            Hook if r.ability && w.player.body.y > 2600. && x < 480. && r.news > 0 => {
+                if r.news > 115 || hide {
+                    (t.return_device[2], None)
+                } else {
+                    tip(t.learn_echo[h], 3)
+                }
+            }
+            Hook if !r.ability && x < 300. && w.player.body.bottom() == 2160. => {
+                (t.return_device[3], None)
+            }
             Hook if r.news > 115 => tell(9),
             Hook if r.news > 0 && !hide => tip(t.learn_aim[h], 4),
             Hook => return None,

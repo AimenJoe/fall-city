@@ -76,6 +76,8 @@ pub struct Panel {
     pub chapter: crate::station::Chapter,
     /// 올의 갈고리를 빌려 쓰는 동안.
     pub lent: bool,
+    pub echo_open: bool,
+    pub empty_hands: bool,
     #[cfg(not(target_arch = "wasm32"))]
     fingers: std::collections::HashSet<u64>,
     pub page: Page,
@@ -229,6 +231,8 @@ impl Panel {
         Self {
             chapter: Default::default(),
             lent: false,
+            echo_open: true,
+            empty_hands: false,
             #[cfg(not(target_arch = "wasm32"))]
             fingers: Default::default(),
             page: Title,
@@ -799,7 +803,11 @@ impl Panel {
     }
     /// 그 조작의 터치 버튼이 나와 있고 눌리는가.
     fn opens(&self, act: usize) -> bool {
-        self.chapter.permits(act) || act == 4 && self.lent
+        match act {
+            0 => !self.empty_hands,
+            3 => self.echo_open,
+            _ => self.chapter.permits(act) || act == 4 && self.lent,
+        }
     }
     /// 놀이 화면의 자리표. `aimed`는 버튼 밑에 드는 조준 표시, `lead`는 다음 종이 있는 쪽이다.
     pub fn sheet(&self, w: &World, aimed: Option<Vec2>, lead: Option<Lead>) -> Sheet {
@@ -812,6 +820,7 @@ impl Panel {
         let gauge = hud::Gauge {
             chapter: w.route.chapter,
             lent: w.lent_here(),
+            echo_open: w.route.permits(3),
             deaf: [w.deaf(0), w.deaf(1)],
             width: self.width,
             inset: self.inset(),

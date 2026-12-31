@@ -284,7 +284,7 @@ impl World {
         self.steam(was);
         // Enemy state and motion are updated before hit resolution so telegraphs and danger share the same phase.
         self.enemies_step();
-        if self.route.chapter.permits(3) {
+        if self.route.permits(3) {
             self.record(t);
         }
         self.shade_step(t, false);

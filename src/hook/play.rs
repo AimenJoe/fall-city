@@ -135,6 +135,10 @@ impl Play {
         }
         self.show.bare = w.opening().is_some();
         self.show.arms(!w.unarmed());
+        self.show.hauling = w
+            .opening()
+            .filter(|o| o.beat == crate::opening::Beat::Pull)
+            .map(|o| o.pull);
         let p = &w.player;
         let back = p.evade != crate::player::Evade::Lunge && p.vx * p.face < 0.;
         let ground = w.route.ground(&s.map);

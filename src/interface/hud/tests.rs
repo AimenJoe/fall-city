@@ -14,6 +14,7 @@ fn gauge(width: f32) -> Gauge {
     Gauge {
         chapter: Default::default(),
         lent: false,
+        echo_open: true,
         deaf: [false; 2],
         width,
         inset: [0.; 2],

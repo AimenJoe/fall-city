@@ -96,7 +96,9 @@ async fn main() {
         panel.town.here = world.route.room.open();
         panel.town.next = hook.show.goal.map(|g| g.bell);
         panel.chapter = world.route.chapter;
-        panel.lent = world.route.lending();
+        panel.lent = world.lent_here();
+        panel.echo_open = world.route.permits(3);
+        panel.empty_hands = world.unarmed();
         panel.teaching = panel.guide.teaching(&world);
         panel.poll(&mut a, &mut ui);
         if reading && !panel.report.open {
@@ -122,7 +124,7 @@ async fn main() {
             }
             Some(_) => {
                 stored &= saves.restart();
-                Some(World::story())
+                Some(World::arrival())
             }
             None => None,
         };

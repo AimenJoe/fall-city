@@ -10,6 +10,7 @@ use macroquad::math::vec2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Beat {
+    Walk,
     /// 창구에서 장갑의 짝을 맞추고 도장을 찍는다. 보는 장면이다.
     #[default]
     Match,
@@ -57,6 +58,9 @@ const GRASP: f32 = 26.;
 /// 한 틱에 물러서는 걸음.
 const STEP: f32 = 0.9;
 
+pub fn strain(pull: f32) -> f32 {
+    -0.035 - 0.16 * (pull * std::f32::consts::PI * 4.).sin().powi(2)
+}
 impl Opening {
     fn turn(&mut self, beat: Beat) {
         (self.beat, self.age) = (beat, 0);
@@ -88,6 +92,21 @@ impl World {
         let a = self.pending;
         let mut held = false;
         match o.beat {
+            Beat::Walk => {
+                self.pending.attack = false;
+                let p = &mut self.player;
+                o.still = if p.grounded && p.vx.abs() < 0.1 {
+                    o.still.saturating_add(1)
+                } else {
+                    0
+                };
+                if p.grounded && p.body.bottom() >= self.line.map.start.y {
+                    self.pending = Actions::default();
+                    p.vx = 0.;
+                    p.face = 1.;
+                    o.turn(Beat::Match);
+                }
+            }
             Beat::Match => {
                 self.pending = Actions::default();
                 // 창구 너머 손님을 본다.
@@ -176,7 +195,7 @@ impl World {
     /// 이 장면에서 듣지 않는 조작인가. 버튼을 흐리게 두어, 켜져 있는데 안 듣는 일이 없게 한다.
     pub fn deaf(&self, act: usize) -> bool {
         match self.opening().map(|o| o.beat) {
-            Some(Beat::Scarf) => act == 0,
+            Some(Beat::Walk | Beat::Scarf) => act == 0,
             Some(_) => true,
             None => self.route.continuous && self.telling(),
         }
@@ -184,6 +203,53 @@ impl World {
 }
 
 /// 장갑을 돌려주고 줄을 끝까지 당긴 세계. 집이 막 떨어지려 한다.
+#[cfg(test)]
+mod arrival_tests {
+    use super::*;
+    #[test]
+    fn arrivals_cross_the_upper_gallery_on_foot() {
+        let mut w = World::arrival();
+        let mut landed = false;
+        let mut turned = false;
+        for i in 0..650 {
+            let p = &w.player;
+            if p.grounded && p.body.bottom() == 1400. {
+                landed = true;
+            }
+            if p.grounded && p.body.bottom() == 1680. {
+                turned = true;
+            }
+            let a = Actions {
+                axis: if i < 100 {
+                    0.
+                } else if turned {
+                    -1.
+                } else {
+                    1.
+                },
+                jump: p.grounded && p.body.mid() > 315. && !turned && p.body.bottom() == 1400.,
+                jump_held: true,
+                attack: true,
+                dodge: true,
+                echo: true,
+                hook: true,
+                ..Default::default()
+            };
+            w.step(a, Default::default());
+            assert!(w.player.attack_age.is_none() && !w.line.hanging() && w.echo.uses == 0);
+            if w.route.opening.beat == Beat::Match {
+                break;
+            }
+        }
+        assert!(
+            landed && turned && w.route.opening.beat == Beat::Match,
+            "{:?} {:?}",
+            w.route.opening,
+            w.player.body
+        );
+        assert!(w.player.grounded && w.player.body.mid() < DESK);
+    }
+}
 #[cfg(test)]
 pub(crate) fn dragged() -> World {
     let mut w = World::story();

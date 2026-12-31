@@ -141,7 +141,8 @@ with sync_playwright() as p,picture('desktop') as watch:
     reopen("\u0000=\nat=zz\nv=?")
     press("Enter");wait("fallCityState.menu===0&&fallCityState.room===9&&fallCityState.flags===0")
     wait("fallCityState.grounded")
-    # The first scene is watched before the clerk can walk.
+    # Standing still on the gallery never starts the counter scene.
+    assert state()["y"]==1352
     wait("fallCityState.tick>280")
     press("k");press("i");press("l");ticks(6)
     assert state()["x"]==74 and not state()["dash"] and not state()["uses"],state()

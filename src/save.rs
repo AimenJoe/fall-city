@@ -847,6 +847,20 @@ mod tests {
         w.step(Actions::default(), Tuning::default());
         assert!(!again(&w));
     }
+    #[test]
+    fn the_pump_device_is_separate_from_the_gatekeeper() {
+        let disk =
+            Shared::with("v=3\nline=1\nchapter=5\nat=g\ngate=1\nshortcut=1\nlent=1\nwon=d\n");
+        let mut save = disk.open();
+        let mut w = save.resume().unwrap();
+        assert!(w.route.permits(4) && !w.route.permits(3));
+        w.stand(vec2(340., 2840.));
+        w.player.grounded = true;
+        w.milestone();
+        assert!(w.route.permits(3));
+        save.keep(&w);
+        assert!(disk.open().resume().unwrap().route.permits(3));
+    }
     /// 울린 종을 적지 않던 저장도 마지막 종은 안다.
     #[test]
     fn an_old_save_remembers_its_last_bell() {
