@@ -475,6 +475,10 @@ impl World {
             self.station();
             if next == Hook {
                 self.succeed(fallen);
+                // 싸우며 버틴 시간은 쉰 시간이 아니다. 이긴 자리의 땅이 곧바로 울려 몸을 띄우지 않는다.
+                if let Some(ruin) = &mut self.line.ruin {
+                    ruin.idle = 0;
+                }
             }
         }
         if next == Filed {
@@ -510,6 +514,7 @@ mod tests {
         w.enemies[0].hp = 0;
         w.step(Default::default(), Tuning::default());
         assert_eq!(w.route.chapter, Hook);
+        assert_eq!(w.line.ruin.as_ref().map(|r| r.idle), Some(0));
         let mut was = settled(&w.route, 1.);
         assert!(was < 0.01, "{was}");
         for _ in 0..200 {

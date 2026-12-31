@@ -107,8 +107,8 @@ with sync_playwright() as p,picture('desktop') as watch:
     # The counter report handles keyboard and gamepad before combat input.
     reopen("v=3\nchapter=2\nline=1\nreport=1\nat=g\n")
     press("Enter");wait("fallCityState.dialogue===1&&fallCityState.read")
-    press("Enter");wait("fallCityState.dialogue===2")
-    press("ArrowUp");wait("fallCityState.dialogue===1")
+    press("Enter");wait("fallCityState.dialogue===2&&fallCityState.read")
+    press("ArrowUp");wait("fallCityState.dialogue===1&&fallCityState.read")
     page.evaluate("padButtons[0]=true");wait("fallCityState.dialogue===2")
     page.evaluate("padButtons[0]=false")
     wait("fallCityState.read")
