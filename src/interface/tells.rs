@@ -417,9 +417,11 @@ pub(super) fn station_hint(
             Filed => story,
             Dodge if !r.slipped && x > 1360. && !hide => tip(t.learn_slip[h], 2),
             Dodge if r.shortcut => cue(t.thread[11], 1),
-            Dodge if r.bell.is_some() && x < 1340. => {
-                cue(t.thread[10], usize::from(w.player.body.bottom() > 2080.))
+            Dodge if r.bell.is_some() && x < 1340. && w.player.body.bottom() > 2080. => {
+                cue(t.thread[10], 1)
             }
+            // 발판 위. 위로 밀며 베어야만 닿는다.
+            Dodge if r.bell.is_some() && x < 1340. && !hide => tip(t.learn_knot[h], 0),
             Dodge if r.bell.is_some() => story,
             Dodge if r.slipped && r.news > 80 => tell(7),
             Dodge if r.slipped && !hide => cue(t.thread[3], 1),

@@ -461,6 +461,21 @@ fn every_word_of_the_hints_is_said() {
         assert_eq!(line, KO.thread[i]);
         said.insert(line);
     }
+    // 신호소 발판 위. 위로 밀며 베라는 말이 장치마다 나온다. 바닥에서는 올라가라고 한다.
+    w.route.chapter = Ch::Dodge;
+    (w.route.slipped, w.route.bell, w.route.shortcut) = (true, Some(11), false);
+    w.player.body.x = 1080.;
+    let y = std::mem::replace(&mut w.player.body.y, 52. * 40. - w.player.body.h);
+    for (h, say) in KO.learn_knot.into_iter().enumerate() {
+        let now = station_hint(&w, &guide, &KO, h, false).unwrap();
+        assert_eq!(now, (say, Some(0)));
+        said.insert(say);
+    }
+    let quiet = station_hint(&w, &guide, &KO, 0, true);
+    assert_eq!(quiet, Some((KO.thread[10], None)));
+    w.player.body.y = y;
+    let low = station_hint(&w, &guide, &KO, 0, false);
+    assert_eq!(low, Some((KO.thread[10], Some(1))));
     // 갈고리를 빌리는 자리. 기둥이 보이면 쏘는 법을, 안내를 껐으면 올의 말을 남긴다.
     w.route.chapter = Ch::Echo;
     w.route.gate = true;

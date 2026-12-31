@@ -116,8 +116,8 @@ with sync_playwright() as pw,picture():
  contact('down',11,721,334);contact('cancel',11,721,334)
  wait('fallCityState.read')
  assert state()['dialogue']==1 and state()['tick']==stopped
- press(720,335);wait('fallCityState.dialogue===2')
- press(580,335);wait('fallCityState.dialogue===1')
+ press(720,335);wait('fallCityState.dialogue===2&&fallCityState.read')
+ press(580,335);wait('fallCityState.dialogue===1&&fallCityState.read')
  press(720,335);wait('fallCityState.dialogue===2')
  wait('fallCityState.read')
  press(720,335);wait('fallCityState.dialogue===3')

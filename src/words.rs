@@ -238,6 +238,8 @@ words! {
     learn_echo: Hands,
     learn_hook: Hands,
     learn_aim: Hands,
+    /// 신호소 발판 위의 노란 매듭 앞에서.
+    learn_knot: Hands,
 
     // 개발판에만 있는 글
     #[cfg(feature = "dev")]
