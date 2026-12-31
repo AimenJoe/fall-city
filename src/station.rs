@@ -157,6 +157,20 @@ impl World {
                 map.set(Cell(x, y), if solid { Tile::Stone } else { Tile::Air });
             }
         }
+        // 동쪽 환승참. 승강기의 정비단을 오르거나 서쪽 창구로 간다.
+        for x in 20..=26 {
+            for y in 36..=42 {
+                let step = 42 - ((x - 20) / 2).min(2);
+                map.set(
+                    Cell(x, y),
+                    if x == 26 || y >= step {
+                        Tile::Stone
+                    } else {
+                        Tile::Air
+                    },
+                );
+            }
+        }
         // 창구 뒤로 내려가는 통로. 점프로 옆 지붕에 걸리지 않는다.
         for y in 43..50 {
             map.set(Cell(4, y), Tile::Stone);
@@ -545,8 +559,11 @@ impl World {
         if next == Hook && self.route.continuous {
             // 화물칸이 떠난 뒤에는 재방문과 저장 복구가 같은 지형을 사용한다.
             let old = Map::load(include_str!("hook/open.txt"));
-            for x in 1..=20 {
+            for x in 1..=26 {
                 for y in 27..46 {
+                    if x > 20 && !(36..=42).contains(&y) {
+                        continue;
+                    }
                     let c = Cell(x, y);
                     self.line.map.set(c, old.get(c));
                 }
