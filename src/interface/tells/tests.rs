@@ -865,3 +865,27 @@ fn the_hints_lead_from_the_gatekeeper_to_the_city() {
         assert_ne!(goal(&c.w, &KO), KO.city_back, "{room:?}");
     }
 }
+
+#[test]
+fn first_signals_take_the_route_line_only_during_danger() {
+    let mut w = World::story();
+    w.route.chapter = Chapter::Echo;
+    w.route.shortcut = true;
+    w.route.slipped = true;
+    w.route.bell = Some(11);
+    let read = |w: &World, hide| station_hint(w, &Guide::default(), &KO, 0, hide);
+    for (gate, x, line) in [(false, 2240., KO.gleam), (true, 2980., KO.dread)] {
+        w.route.gate = gate;
+        w.route.lent = gate;
+        w.route.news = 0;
+        w.station();
+        w.stand(vec2(x, 2160.));
+        for _ in 0..6 {
+            w.step(STILL, Default::default());
+        }
+        assert_eq!(read(&w, false), Some((line, Some(2))));
+        assert_ne!(read(&w, true).map(|h| h.0), Some(line));
+        w.enemies.iter_mut().for_each(|e| e.hp = 0);
+        assert_ne!(read(&w, false).map(|h| h.0), Some(line));
+    }
+}

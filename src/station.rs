@@ -223,6 +223,21 @@ impl World {
             }
         }
     }
+    /// 세 길 중 어느 쪽에서든 빗장을 풀면 검표구에 한 명만 선다.
+    pub(super) fn staff_gate(&mut self) {
+        let r = &self.route;
+        if r.side_paths()
+            && r.shortcut
+            && !r.gate
+            && !r.ability
+            && r.chapter < Hook
+            && self.enemies.is_empty()
+        {
+            let mut guard = Enemy::at(Kind::Patrol, vec2(2320., 2160.));
+            guard.posted = true;
+            self.enemies.push(guard);
+        }
+    }
     /// 같은 지도 위에 끊긴 선로를 잇는다. 거점 복구와 현장 변화가 같은 칸을 쓴다.
     fn concourse(&mut self) {
         let r = &self.route;
@@ -291,10 +306,20 @@ impl World {
             }
         }
         if !free {
-            self.enemies.clear();
+            // 검표판을 밟아도 순찰의 준비·빈틈·쓰러진 자세를 끊지 않는다.
+            self.enemies.retain(|e| e.posted && r.gate);
             if r.gate {
-                self.enemies
-                    .push(Enemy::at(Kind::Boss, vec2(KEEPER, 2160.)));
+                let at = vec2(KEEPER, 2160.);
+                self.enemies.insert(
+                    0,
+                    if r.ability {
+                        Enemy::at(Kind::Boss, at)
+                    } else {
+                        Enemy::gatekeeper(at)
+                    },
+                );
+            } else {
+                self.staff_gate();
             }
         } else {
             self.enemies = self.line.dwellers();
@@ -723,7 +748,8 @@ mod tests {
             w.player,
             w.echo.uses
         );
-        assert_eq!(w.enemies.len(), 1);
+        assert_eq!(w.enemies.len(), 2);
+        assert!(w.enemies[1].posted);
         assert!(!w.route.permits(3) && !w.route.lending() && w.echo.uses == 0);
         w.respawn();
         assert_eq!(w.player.body.mid(), CHIME);
