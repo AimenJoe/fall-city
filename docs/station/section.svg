@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 780" role="img" aria-label="중앙역 단면. 기존 낙하 동선과 수하물 승강기 점검단이 추가된 뒤의 동선">
+<rect width="900" height="780" fill="#0b1e2b"/>
+<style>text{font-family:sans-serif;font-size:19px;fill:#f5e9ca} .head{font-weight:bold;font-size:26px} .sub{fill:#76d5ce}</style>
+<text x="28" y="52" class="head">01    기존 동선</text>
+<path fill="none" stroke="#e1be86" stroke-width="6" stroke-dasharray="none" d="M66 120 L498 120"/>
+<path fill="none" stroke="#e1be86" stroke-width="6" stroke-dasharray="none" d="M155 210 L615 210"/>
+<path fill="none" stroke="#e1be86" stroke-width="6" stroke-dasharray="none" d="M66 348 L615 348"/>
+<path fill="none" stroke="#54e0cf" stroke-width="4" stroke-dasharray="none" d="M115 113 L540 113"/>
+<path fill="none" stroke="#54e0cf" stroke-width="4" stroke-dasharray="none" d="M540 113 L540 203"/>
+<path fill="none" stroke="#54e0cf" stroke-width="4" stroke-dasharray="none" d="M540 203 L109 203"/>
+<path fill="none" stroke="#54e0cf" stroke-width="4" stroke-dasharray="none" d="M109 203 L109 341"/>
+<text x="72" y="99" class="">착지 →</text>
+<text x="230" y="193" class="">← 돌아가기</text>
+<text x="69" y="327" class="">창구</text>
+<text x="306" y="327" class="">세탁소</text>
+<text x="496" y="327" class="">시장 →</text>
+<path fill="none" stroke="#e1be86" stroke-width="6" stroke-dasharray="none" d="M615 82 L615 213"/>
+<text x="640" y="160" class="">막힌 벽</text>
+<text x="28" y="382" class="head">02    여객과 수하물이 갈라지는 환승참</text>
+<path fill="none" stroke="#e1be86" stroke-width="6" stroke-dasharray="none" d="M66 450 L498 450"/>
+<path fill="none" stroke="#e1be86" stroke-width="6" stroke-dasharray="none" d="M155 540 L671 540"/>
+<path fill="none" stroke="#e1be86" stroke-width="6" stroke-dasharray="none" d="M66 678 L615 678"/>
+<path fill="none" stroke="#54e0cf" stroke-width="4" stroke-dasharray="none" d="M115 443 L540 443"/>
+<path fill="none" stroke="#54e0cf" stroke-width="4" stroke-dasharray="none" d="M540 443 L540 533"/>
+<path fill="none" stroke="#54e0cf" stroke-width="4" stroke-dasharray="none" d="M540 533 L109 533"/>
+<path fill="none" stroke="#54e0cf" stroke-width="4" stroke-dasharray="none" d="M109 533 L109 671"/>
+<text x="72" y="429" class="">착지 →</text>
+<text x="230" y="523" class="">← 대합실</text>
+<text x="69" y="657" class="">창구</text>
+<text x="306" y="657" class="">세탁소</text>
+<text x="496" y="657" class="">시장 →</text>
+<path fill="none" stroke="#758d9a" stroke-width="4" stroke-dasharray="9 6" d="M501 450 L661 538"/>
+<text x="566" y="469" class="">파손된 계단</text>
+<path fill="none" stroke="#e1be86" stroke-width="6" stroke-dasharray="none" d="M671 525 L732 525"/>
+<path fill="none" stroke="#e1be86" stroke-width="6" stroke-dasharray="none" d="M732 510 L793 510"/>
+<path fill="none" stroke="#54e0cf" stroke-width="4" stroke-dasharray="8 5" d="M540 533 L768 501"/>
+<text x="713" y="487" class="">점검단</text>
+<path fill="none" stroke="#ea8853" stroke-width="4" stroke-dasharray="7 4" d="M767 511 L767 652"/>
+<text x="698" y="681" class="">수하물선 ↓</text>
+<path fill="none" stroke="#ea8853" stroke-width="3" stroke-dasharray="none" d="M767 507 L367 532"/>
+<path fill="none" stroke="#ea8853" stroke-width="4" stroke-dasharray="none" d="M350 542 L350 632"/>
+<path fill="none" stroke="#ea8853" stroke-width="4" stroke-dasharray="none" d="M380 542 L380 632"/>
+<text x="397" y="593" class="">권양기 · 주택 고정줄</text>
+<text x="30" y="748" class="sub">청록 실선  필수 경로      청록 점선  선택 경로      주황  설비      회색  옛 통행로</text>
+</svg>

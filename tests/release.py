@@ -87,7 +87,14 @@ with sync_playwright() as pw,picture():
  assert p.evaluate('k=>localStorage.getItem(k)',KEY) is None
  contact('down',1,126,318);wait('fallCityState.x>=320')
  contact('down',2,683,335);wait('fallCityState.x>=430');contact('up',2,683,335)
- wait('fallCityState.y===1632&&fallCityState.grounded');contact('up',1,126,318)
+ wait('fallCityState.y===1632&&fallCityState.grounded')
+ if 'latch' not in sys.argv:
+  # Explore the lift, then double back without starting the guest event.
+  wait('fallCityState.x>=830')
+  contact('down',2,683,335);wait('fallCityState.x>=952');contact('up',2,683,335)
+  wait('fallCityState.grounded&&fallCityState.y===1552')
+  assert not state()['dialogue']
+ contact('up',1,126,318)
  contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)
  # Pass the guest, return, and hold up to talk. Walking by must not grab the line.
  contact('down',1,126,318);wait('fallCityState.x>=362');contact('up',1,126,318)

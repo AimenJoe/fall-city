@@ -141,26 +141,39 @@ pub fn lookout(r: &Route, x: f32) -> f32 {
     let k = ramp(near - 230., near - 90.).min(1. - ramp(near + 60., near + 400.));
     k * k * (3. - 2. * k)
 }
+/// 승강장과 수하물선은 발견 단계와 무관하다. 출입·복구와 처음 도착이 공유한다.
+fn transfer(map: &mut Map) {
+    for x in 1..=20 {
+        for y in 27..46 {
+            let solid =
+                y == 35 && x < 16 || y == 42 && x >= 4 || y == 34 && x == 9 || y == 27 || x == 20;
+            map.set(Cell(x, y), if solid { Tile::Stone } else { Tile::Air });
+        }
+    }
+    // 동쪽 환승참. 승강기의 정비단을 오르거나 서쪽 창구로 간다.
+    for x in 20..=26 {
+        for y in 36..=42 {
+            let step = 42 - ((x - 20) / 2).min(2);
+            map.set(
+                Cell(x, y),
+                if x == 26 || y >= step {
+                    Tile::Stone
+                } else {
+                    Tile::Air
+                },
+            );
+        }
+    }
+    // 창구 뒤로 내려가는 통로. 점프로 옆 지붕에 걸리지 않는다.
+    for y in 43..50 {
+        map.set(Cell(4, y), Tile::Stone);
+    }
+}
 impl World {
     /// 같은 역의 위층에서 내린다. 부서진 계단은 오른쪽으로, 아래층의 불빛은 왼쪽으로 이어진다.
     pub fn arrival() -> Self {
         let mut w = Self::story();
         w.route.opening.beat = crate::opening::Beat::Walk;
-        let map = &mut w.line.map;
-        for x in 1..=20 {
-            for y in 27..46 {
-                let solid = y == 35 && x < 16
-                    || y == 42 && x >= 4
-                    || y == 34 && x == 9
-                    || y == 27
-                    || x == 20;
-                map.set(Cell(x, y), if solid { Tile::Stone } else { Tile::Air });
-            }
-        }
-        // 창구 뒤로 내려가는 통로. 점프로 옆 지붕에 걸리지 않는다.
-        for y in 43..50 {
-            map.set(Cell(4, y), Tile::Stone);
-        }
         w.stand(vec2(crate::opening::INSIDE, 1200.));
         w.player.grounded = false;
         w.player.vy = 4.;
@@ -210,6 +223,7 @@ impl World {
     fn concourse(&mut self) {
         let r = &self.route;
         let map = &mut self.line.map;
+        transfer(map);
         let free = r.chapter == Hook;
         for x in 1..3 {
             map.set(Cell(x, 54), if free { Tile::Plank } else { Tile::Stone });
@@ -543,18 +557,6 @@ impl World {
             _ => 180,
         };
         if next == Hook && self.route.continuous {
-            // 화물칸이 떠난 뒤에는 재방문과 저장 복구가 같은 지형을 사용한다.
-            let old = Map::load(include_str!("hook/open.txt"));
-            for x in 1..=20 {
-                for y in 27..46 {
-                    let c = Cell(x, y);
-                    self.line.map.set(c, old.get(c));
-                }
-            }
-            for y in 46..50 {
-                let c = Cell(4, y);
-                self.line.map.set(c, old.get(c));
-            }
             let fallen = std::mem::take(&mut self.enemies);
             self.station();
             self.succeed(fallen);
