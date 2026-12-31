@@ -16,6 +16,9 @@ pub enum Place {
     Bridge,
     Letters,
 }
+/// 다락에서 빗장을 벗기면 종이 운반대가 배관 위 두 단을 잇는다.
+/// (첫 열, 끝 열 제외, 높이). 충돌과 받침대 그림이 공유한다.
+pub const GANTRY: [(i32, i32, i32); 2] = [(34, 39, 51), (39, 42, 52)];
 impl Route {
     pub fn side_paths(&self) -> bool {
         self.continuous && self.room.open() && self.slipped && self.bell.is_some()
@@ -25,6 +28,10 @@ impl Route {
             return;
         }
         let f = self.finds;
+        // 증기가 빠진 뒤에는 동쪽 관받침 아래로도 뛰어오를 수 있다.
+        for y in 50..52 {
+            map.set(Cell(37, y), Tile::Air);
+        }
         // 인쇄실의 입구는 동쪽 널판. 안에서 서쪽 철문을 열면 바로 신호소로 나온다.
         for x in 26..34 {
             let open = x >= 31 || x <= 27 && f.ticket;
@@ -44,6 +51,13 @@ impl Route {
             map.set(Cell(x, 45), Tile::Stone);
         }
         if f.chart {
+            // 시장 쪽에서 뛰어올 때 다락 끝에 한 칸의 착지 여유를 둔다.
+            map.set(Cell(34, 49), Tile::Plank);
+            for (start, end, y) in GANTRY {
+                for x in start..end {
+                    map.set(Cell(x, y), Tile::Plank);
+                }
+            }
             for x in 31..34 {
                 map.set(Cell(x, 52), Tile::Plank);
             }
@@ -254,6 +268,63 @@ mod tests {
     }
 
     #[test]
+    fn attic_unbolts_the_service_walk_above_the_spent_jet() {
+        let mut w = market();
+        let check = |w: &World, open: bool| {
+            for (a, b, y) in GANTRY {
+                for x in a..b {
+                    assert_eq!(w.line.map.get(Cell(x, y)) == Tile::Plank, open);
+                    assert!(!w.line.map.get(Cell(x, y + 1)).blocks());
+                    assert!(!w.line.map.get(Cell(x, y - 1)).blocks());
+                }
+            }
+        };
+        check(&w, false);
+        w.route.finds.ticket = true;
+        w.station();
+        check(&w, false);
+        w.route.finds.chart = true;
+        w.route.shortcut = true;
+        w.station();
+        check(&w, true);
+        w.stand(vec2(1280., 1960.));
+        run(&mut w, STILL, 5);
+        walk(&mut w, 1470.);
+        assert_eq!(w.player.body.bottom(), 2040.);
+        walk(&mut w, 1620.);
+        assert_eq!(w.player.body.bottom(), 2080.);
+        change_level(&mut w, true, 2160.);
+        w.respawn();
+        check(&w, true);
+        // 시장에서 돌아와 운반대 아래에서 바로 올라선다.
+        w.stand(vec2(1500., 2160.));
+        run(&mut w, STILL, 5);
+        change_level(&mut w, false, 2040.);
+        walk(&mut w, 1420.);
+        run(
+            &mut w,
+            Actions {
+                axis: -1.,
+                jump: true,
+                jump_held: true,
+                ..STILL
+            },
+            1,
+        );
+        run(
+            &mut w,
+            Actions {
+                axis: -1.,
+                jump_held: true,
+                ..STILL
+            },
+            42,
+        );
+        run(&mut w, STILL, 30);
+        assert_eq!(w.place(), Some(Place::Attic), "{:?}", w.player.body);
+    }
+
+    #[test]
     fn either_way_around_the_signal_post() {
         for lower in [true, false] {
             let mut w = market();
@@ -288,6 +359,7 @@ mod tests {
                     );
                     run(&mut w, STILL, 35);
                     assert!(w.route.finds.chart);
+                    assert_eq!(w.line.map.get(Cell(36, 51)), Tile::Plank);
                     walk(&mut w, 1290.);
                     change_level(&mut w, true, 2080.);
                     change_level(&mut w, true, 2160.);

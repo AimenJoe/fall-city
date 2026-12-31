@@ -6,7 +6,7 @@ include!("parts.rs");
 
 pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
     let w = f.world;
-    if !w.route.continuous || left.y > 2160. || left.x > 1100. || left.y + size.y < 1110. {
+    if !w.route.continuous || left.y > 2290. || left.x > 2580. || left.y + size.y < 1110. {
         return;
     }
     thread_local! {static PARTS: Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/transfer.png"),Some(ImageFormat::Png));}
@@ -38,6 +38,12 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
                 },
             );
         };
+        if !edge && left.x + size.x > 900. && left.y + size.y > 1760. {
+            district(w, left, size, &part);
+        }
+        if left.x > 1100. || left.y > 2160. {
+            return;
+        }
         if edge {
             // 실제 걸을 수 있는 모서리에만 밝은 띠를 둔다.
             for (a, b, y) in [
@@ -117,4 +123,79 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             part(PULLEY, x, 1760., 23.)
         }
     });
+}
+
+// 창구의 건축 부재를 재사용한다. 실제 발판은 지형이 마지막에 덮도록 둔다.
+fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) {
+    use crate::{
+        hook::TILE,
+        station::{GANTRY, PIPE, SENSOR},
+    };
+    let near = |a, b| left.x < b && left.x + size.x > a;
+    if near(900., 1720.) {
+        // 창구 쪽 분류대에서 동쪽 정비관까지 이어지는 두 개의 급기관.
+        let iron = color_u8!(43, 53, 65, 255);
+        let pipe = |x, y, a, b| {
+            draw_line(x, y, a, b, 11., iron);
+            draw_line(x, y, a, b, 5., color_u8!(119, 100, 78, 255));
+        };
+        for y in [1834., 1852.] {
+            pipe(940., y, PIPE.mid(), y);
+        }
+        pipe(PIPE.mid(), 1834., PIPE.mid(), 2158.);
+        for y in [1852., 1978., 2096.] {
+            draw_rectangle(PIPE.mid() - 11., y - 5., 22., 10., iron);
+        }
+        part(PILLAR, 946., 2160., 77.);
+        part(PILLAR, 1348., 2160., 75.);
+        part(MOTOR, 1528., 2160., 100.);
+        // 1층 통로와 아래 인쇄실은 같은 운반대의 양 끝이다.
+        part(BRACE, 989., 2019., 75.);
+        part(BRACE, 1312., 2019., 75.);
+        part(PULLEY, 1285., 1884., 36.);
+        if w.route.side_paths() {
+            part(PILLAR, 1050., 2280., 39.);
+            part(PILLAR, 1350., 2280., 39.);
+            part(CARGO, 1331., 2280., 45.);
+            part(SIGN, 1090., 2240., 54.);
+            if w.route.finds.ticket {
+                part(SIGNAL, 1054., 2160., 32.);
+            }
+            if w.route.finds.chart {
+                for (a, b, y) in GANTRY {
+                    let (x, end, floor) = (a as f32 * TILE, b as f32 * TILE, y as f32 * TILE);
+                    part(BRACE, x + 32., floor + 61., 62.);
+                    part(BRACE, end - 30., floor + 61., 62.);
+                    let width = (end - x) * 0.5;
+                    for fraction in [0.25, 0.75] {
+                        part(RAIL, x + (end - x) * fraction, floor, width);
+                    }
+                }
+            } else {
+                part(PULLEY, 1396., 1984., 49.);
+                part(CARGO, 1399., 2052., 52.);
+            }
+        }
+    }
+    if near(1710., 2580.) {
+        // 시장 지붕 아래에서 검표 문틀까지. 신호등은 통과 가능할 때에만 켜진다.
+        part(PILLAR, 1860., 2080., 63.);
+        part(SPAN, 2028., 2080., 289.);
+        part(PILLAR, 2190., 2160., 93.);
+        part(CARGO, 2245., 2160., 51.);
+        part(PILLAR, 2520., 2160., 97.);
+        draw_line(2170., 1900., 2520., 1900., 8., color_u8!(54, 47, 52, 255));
+        draw_line(
+            SENSOR.mid(),
+            1900.,
+            SENSOR.mid(),
+            1940.,
+            5.,
+            color_u8!(54, 47, 52, 255),
+        );
+        part(SIGN, SENSOR.mid(), 1985., 91.);
+        if w.route.gate {
+            part(SIGNAL, 2500., 2060., 48.);
+        }
+    }
 }
