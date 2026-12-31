@@ -84,6 +84,8 @@ pub(super) enum Mark {
 /// 월드에서 메뉴가 읽는 것.
 #[derive(Clone, PartialEq, Default, Debug)]
 pub(super) struct News {
+    pub book: super::journal::Book,
+    pub station: bool,
     pub place: Say,
     pub goal: Say,
     pub open: bool,
@@ -123,6 +125,8 @@ impl News {
             *s = w.visited & (1 << p as u16) != 0;
         }
         Self {
+            book: super::journal::Book::of(w),
+            station: r.continuous && r.chapter < crate::station::Chapter::Hook,
             place: whereat(w, r.room, t),
             goal: tells::goal(w, t),
             open: r.room.open(),
@@ -412,6 +416,37 @@ pub(super) fn compose(f: &Facts, m: &Loom) -> Board {
             out.body = Pane::new(&manual(f, m), window, m.ruler);
             out.foot = Some(foot);
         }
+        Map if f.news.book.page.is_some() => {
+            let foot = footing(f, m);
+            let top = from(100.);
+            let height = foot.window().y - top - 18.;
+            let t = f.words;
+            let book = f.news.book;
+            let entry = book.current().unwrap();
+            let tag = usize::from(entry.done());
+            let ink = if entry.done() { Tone::Ice } else { Tone::Brass };
+            let count = format!("{:02}  /  {:02}", book.page.unwrap() + 1, book.len());
+            let node = column(
+                Side::Left,
+                14.,
+                vec![
+                    hang(
+                        20.,
+                        Level::Middle,
+                        m.body(&count, 21, Tone::Pale),
+                        m.body(t.filing[tag], 23, ink),
+                    ),
+                    m.serif(t.subjects[entry as usize], 32, Tone::Cream),
+                    spot(94., 2., Part::Rule(ink)),
+                    m.body(t.notes[entry as usize], 26, Tone::White),
+                ],
+            );
+            let width = (f.wide() * 0.5).min(500.);
+            let area = Rect::new(f.right - width, top, width, height);
+            out.side = Some(Pane::new(&node, area, m.ruler));
+            out.map = Rect::new(f.left, top, area.x - f.left - 32., height);
+            out.foot = Some(foot);
+        }
         Map if f.news.open => {
             let foot = footing(f, m);
             // 이름을 지도에 다 못 놓으면 풀이에 적는데, 풀이가 길어지면 지도가 준다. 더 적을 것이 없을 때까지 다시 놓는다.
@@ -484,6 +519,7 @@ fn center(f: &Facts, m: &Loom, node: &Knot, top: f32) -> Pane<Part> {
 fn title(f: &Facts) -> Say {
     let t = f.words;
     match f.page {
+        Map if f.news.book.page.is_some() => t.notebook,
         Map => t.city_map,
         Settings => t.settings,
         Armory => t.armory,
@@ -760,7 +796,12 @@ fn lesson(f: &Facts, m: &Loom, wide: f32) -> Knot {
 }
 /// 맨 아래에 늘 보이는 칸들.
 fn footing(f: &Facts, m: &Loom) -> Pane<Part> {
-    let rows = (0..f.items.len()).map(|i| rung(f, m, i, vec2(330., 62.), 25));
+    let width = if f.page == Page::Map && f.items.len() == 3 {
+        ((f.wide() - 106.) / 3.).min(330.)
+    } else {
+        330.
+    };
+    let rows = (0..f.items.len()).map(|i| rung(f, m, i, vec2(width, 62.), 25));
     let node = shelf(Side::Left, vec2(50., 4.), rows.collect());
     let pane = Pane::whole(&node, vec2(f.left, 0.), f.wide(), m.ruler);
     let y = 514. - pane.size().y;
@@ -826,6 +867,9 @@ fn legend(f: &Facts, m: &Loom, listed: &[usize], top: f32, low: f32) -> (Pane<Pa
         (Mark::Been, fill(t.been, &[&n.share])),
     ];
     all.retain(|(mark, _)| *mark != Mark::Next || n.next.is_some());
+    if n.station {
+        all.retain(|(mark, _)| *mark == Mark::Here || (*mark == Mark::Home && n.rung > 0));
+    }
     let names = listed.iter().map(|&i| t.towns[i].to_string());
     all.extend(names.map(|s| (Mark::Number, s)));
     let first = all.len() - listed.len();
@@ -838,7 +882,16 @@ fn legend(f: &Facts, m: &Loom, listed: &[usize], top: f32, low: f32) -> (Pane<Pa
         };
         hang(11., Level::First, icon, m.body(&s, 23, Tone::White))
     });
-    let node = shelf(Side::Right, vec2(17., 0.), kids.collect());
+    let mut kids: Vec<_> = kids.collect();
+    if let Some(entry) = n.book.pending() {
+        kids.push(dotted(
+            Tone::Brass,
+            5.,
+            12.,
+            m.body(t.subjects[entry as usize], 23, Tone::Brass),
+        ));
+    }
+    let node = shelf(Side::Right, vec2(17., 0.), kids);
     let wide = Pane::whole(&node, Vec2::ZERO, f.wide(), m.ruler).size().x;
     let pane = Pane::whole(&node, Vec2::ZERO, wide, m.ruler);
     // 풀이가 길어지면 지도가 줄고, 지도가 너무 작아지면 풀이가 굴러간다.

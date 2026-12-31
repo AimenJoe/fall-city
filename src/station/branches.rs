@@ -32,18 +32,6 @@ impl Route {
         for x in 26..34 {
             let open = x >= 31 || x <= 27 && f.ticket;
             map.set(Cell(x, 54), if open { Tile::Plank } else { Tile::Stone });
-            map.set(
-                Cell(x, 57),
-                if self.chapter == Hook {
-                    Tile::Plank
-                } else {
-                    Tile::Stone
-                },
-            );
-        }
-        // 신호소 발판에서 한 번 더 뛰면 다락. 동쪽 빗장을 풀면 시장에서도 바로 오른다.
-        for x in 23..34 {
-            map.set(Cell(x, 49), Tile::Plank);
         }
         if f.chart {
             // 빗장이 풀리면 운반대와 함께 관받침을 접는다.
@@ -285,13 +273,24 @@ mod tests {
         w.route.slipped = true;
         w.route.paths(&mut w.line.map);
         check(&w);
-        assert_ne!(w.line.map.get(Cell(26, 49)), Tile::Plank);
+        assert_eq!(w.line.map.get(Cell(31, 54)), Tile::Stone);
+        let fixed = |w: &World| {
+            for x in 23..34 {
+                assert_eq!(w.line.map.get(Cell(x, 49)), Tile::Plank);
+            }
+            for x in 26..34 {
+                assert_eq!(w.line.map.get(Cell(x, 57)), Tile::Stone);
+            }
+        };
+        fixed(&w);
         w.route.bell = Some(chime());
         w.route.paths(&mut w.line.map);
         check(&w);
-        assert_eq!(w.line.map.get(Cell(26, 49)), Tile::Plank);
+        fixed(&w);
+        assert_eq!(w.line.map.get(Cell(31, 54)), Tile::Plank);
         w.respawn();
         check(&w);
+        fixed(&w);
     }
     #[test]
     fn market_clues_are_on_the_walkable_steps() {

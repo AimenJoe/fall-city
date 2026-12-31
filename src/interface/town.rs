@@ -96,6 +96,9 @@ pub(super) fn labels(
     frame: Rect,
     near: Option<(f32, Vec2)>,
 ) -> Vec<(usize, Label)> {
+    if f.news.station {
+        return vec![];
+    }
     let (zoom, mid) = near.unwrap_or((1., f.town * 0.5));
     let s = frame.w / f.town.x * zoom;
     let at = |p: Vec2| frame.center() + (p - mid) * s;
@@ -374,7 +377,11 @@ impl Panel {
         let body = &w.player.body;
         let me = vec2(body.mid(), body.y + body.h * 0.5) / TILE;
         if near && town.view.get().is_none() {
-            let bell = self.news.next.map(|i| self.news.bells[i]);
+            let bell = self
+                .news
+                .next
+                .filter(|_| !self.news.station)
+                .map(|i| self.news.bells[i]);
             let (zoom, at) = aim(me, bell, whole);
             town.view.set(Some((zoom, within(at, whole, zoom))));
         }
@@ -383,7 +390,23 @@ impl Panel {
             .get()
             .filter(|_| near)
             .unwrap_or((1., whole * 0.5));
-        let span = whole / zoom;
+        let leaf = self.news.book.current();
+        let (zoom, at) = if let Some(entry) = leaf {
+            let scale = (frame.w / 40.).min(frame.h / 26.);
+            let scale = scale.max(frame.w / whole.x).max(frame.h / whole.y);
+            let half = frame.size() * 0.5 / scale;
+            (scale / s, entry.at().clamp(half, whole - half))
+        } else if self.news.station && !near {
+            let zoom = (whole.x / 91.).min(whole.y / 36.);
+            (zoom, within(vec2(0., 43.), whole, zoom))
+        } else {
+            (zoom, at)
+        };
+        let span = if leaf.is_some() {
+            frame.size() / (s * zoom)
+        } else {
+            whole / zoom
+        };
         town.drawn.set((frame, s * zoom));
         let lens = Lens {
             frame,
@@ -393,26 +416,41 @@ impl Panel {
         };
         self.clip(Some(frame));
         self.paper(&lens);
-        self.yonder(&lens);
-        self.works(&lens);
-        draw_texture_ex(
-            &town.fog,
-            lens.at(Vec2::ZERO).x,
-            lens.at(Vec2::ZERO).y,
-            Color::new(1., 1., 1., k),
-            DrawTextureParams {
-                dest_size: Some(whole * lens.s),
-                ..Default::default()
-            },
-        );
-        self.ghost(&lens);
+        if self.news.station || leaf.is_some() {
+            survey(w, &lens, span);
+        } else {
+            self.yonder(&lens);
+            self.works(&lens);
+            draw_texture_ex(
+                &town.fog,
+                lens.at(Vec2::ZERO).x,
+                lens.at(Vec2::ZERO).y,
+                Color::new(1., 1., 1., k),
+                DrawTextureParams {
+                    dest_size: Some(whole * lens.s),
+                    ..Default::default()
+                },
+            );
+            self.ghost(&lens);
+        }
+        if let Some(entry) = leaf {
+            flag(&lens, entry);
+            self.clip(None);
+            self.border(frame, k);
+            return;
+        }
         self.names(&lens, board, near.then_some((zoom, at)));
         let mut pen = Pen::new();
         let home = r.bell.map(usize::from);
         let r2 = if near { 13. } else { 9.5 };
-        gate(&mut pen, lens.mark(GATE, r2), r2, k);
+        if !self.news.station {
+            gate(&mut pen, lens.mark(GATE, r2), r2, k);
+        }
         let r0 = if near { 13. } else { 9. };
         for (i, b) in w.line.bells.iter().enumerate() {
+            if self.news.station && home != Some(i) {
+                continue;
+            }
             let on = r.rang & (1 << i) != 0;
             let ring = match () {
                 _ if home == Some(i) => Ring::Home,
@@ -423,6 +461,10 @@ impl Panel {
             chime(&mut pen, lens.mark(b.at / TILE, room), r0, on, ring, k);
         }
         let r1 = if near { 10. } else { 8. };
+        if let Some(entry) = self.news.book.pending() {
+            pen.flush();
+            flag(&lens, entry);
+        }
         here(&mut pen, lens.mark(me, r1 * 2.5), r1, k);
         drop(pen);
         if near {
@@ -915,6 +957,72 @@ fn chime(pen: &mut Pen, p: Vec2, r: f32, on: bool, ring: Ring, k: f32) {
     }
 }
 /// 지금 자리. 숨 쉬는 고리로 눈에 먼저 들어온다.
+/// 역의 발판과 열린 문은 그 시점의 충돌 지도를 읽는다. 안개 밖과 화면 밖은 그리지 않는다.
+fn survey(w: &World, l: &Lens, span: Vec2) {
+    use crate::hook::Tile;
+    let map = &w.line.map;
+    let end = l.from + span;
+    let mut pen = Pen::new();
+    let edge = l.tone(color_u8!(171, 209, 202, 255), 0.9);
+    let stone = l.tone(color_u8!(53, 81, 95, 255), 0.97);
+    let beam = l.tone(color_u8!(202, 166, 104, 255), 1.);
+    for y in (l.from.y as i32).max(0)..(end.y.ceil() as i32).min(map.h) {
+        for x in (l.from.x as i32).max(0)..(end.x.ceil() as i32).min(map.w) {
+            let c = Cell(x, y);
+            if !w.route.trail.been(c) {
+                continue;
+            }
+            let tile = map.get(c);
+            if tile == Tile::Air {
+                continue;
+            }
+            let a = l.at(vec2(x as f32, y as f32));
+            let b = a + vec2(l.s, 0.);
+            let dy = vec2(0., l.s);
+            if tile == Tile::Plank {
+                pen.line(a, b, 2.4, beam);
+            } else {
+                pen.fill(&[a, b, b + dy, a + dy], stone);
+                if !map.get(Cell(x, y - 1)).solid() {
+                    pen.line(a, b, 2., edge);
+                }
+            }
+        }
+    }
+}
+fn flag(l: &Lens, entry: super::journal::Entry) {
+    let mut pen = Pen::new();
+    let p = l.at(entry.at());
+    let ink = l.tone(
+        if entry.done() {
+            color_u8!(120, 240, 224, 255)
+        } else {
+            color_u8!(255, 201, 112, 255)
+        },
+        1.,
+    );
+    let edge = l.tone(NIGHT, 1.);
+    let flag = [
+        vec2(0., -52.),
+        vec2(32., -52.),
+        vec2(24., -42.),
+        vec2(32., -32.),
+        vec2(0., -32.),
+    ]
+    .map(|d| d + p);
+    pen.line(p, p - vec2(0., 53.), 7., edge);
+    pen.line(p, p - vec2(0., 53.), 3., ink);
+    pen.fill(&flag, ink);
+    pen.stroke(&flag, true, 3., edge);
+    if entry.done() {
+        pen.stroke(
+            &[vec2(5., -42.), vec2(10., -37.), vec2(19., -47.)].map(|d| p + d),
+            false,
+            3.,
+            edge,
+        );
+    }
+}
 fn here(pen: &mut Pen, p: Vec2, r: f32, k: f32) {
     let beat = (get_time() as f32 * 3.).sin() * 0.5 + 0.5;
     let rhomb = |r: f32| [vec2(0., -r), vec2(r, 0.), vec2(0., r), vec2(-r, 0.)].map(|q| p + q);

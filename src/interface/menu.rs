@@ -237,6 +237,7 @@ pub(super) enum Go {
     Back,
     /// 도시 지도를 지금 자리 둘레로 키우거나 도로 줄인다.
     Near,
+    Leaf(i32),
     Sound,
     Tips,
     /// 첫 거리의 안내를 모두 아는 것으로 친다.
@@ -337,6 +338,16 @@ impl Panel {
             });
         }
         if self.page == Map && self.town.here {
+            if self.news.book.page.is_some() {
+                let mut pages = vec![(Go::Leaf(0), t.city_map, false)];
+                if self.news.book.len() > 1 {
+                    pages.extend([
+                        (Go::Leaf(-1), t.leaf[0], false),
+                        (Go::Leaf(1), t.leaf[1], false),
+                    ]);
+                }
+                return pages;
+            }
             let name = if self.town.near {
                 t.zoom_out
             } else {
@@ -344,6 +355,9 @@ impl Panel {
             };
             // 돌아가기가 먼저 골라져 있어야 확인을 눌러 닫힌다.
             all.push((Go::Near, name, false));
+            if self.news.book.len() > 0 {
+                all.push((Go::Leaf(0), t.notebook, false));
+            }
         }
         if self.page == Pause && self.teaching && !self.hide_tips {
             skippable(&mut all, t);
@@ -450,7 +464,9 @@ impl Panel {
         self.focus = i;
         let note = match self.go(i) {
             None => return,
-            Some(Go::Near | Go::Sound | Go::Tips | Go::Side | Go::Size | Go::Arm(_)) => Note::Turn,
+            Some(
+                Go::Leaf(_) | Go::Near | Go::Sound | Go::Tips | Go::Side | Go::Size | Go::Arm(_),
+            ) => Note::Turn,
             #[cfg(feature = "dev")]
             Some(Go::Longer) => Note::Turn,
             Some(Go::Back) => Note::Back,
