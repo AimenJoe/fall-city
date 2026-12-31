@@ -371,6 +371,19 @@ fn behind(f: &Frame) -> bool {
 }
 /// 몸 앞에 놓이는 창구.
 pub(super) fn before(f: &Frame, home: Vec2) {
+    if let Some(o) = f
+        .world
+        .opening()
+        .filter(|o| o.beat == crate::opening::Beat::Walk)
+    {
+        use crate::opening::Claim;
+        if o.claim != Claim::Found {
+            mitten(vec2(915., 1536.), 1., Piece::Blue, 0.);
+        }
+        if o.claim != Claim::Waiting {
+            mitten(vec2(159., 2110.), -1., Piece::Red, 0.);
+        }
+    }
     if behind(f) {
         desk(f, vec2(crate::opening::DESK, home.y));
     }

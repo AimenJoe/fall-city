@@ -643,6 +643,35 @@ fn every_word_of_the_hints_is_said() {
     }
     // 신고 창에서 길잡이가 하는 말은 안내 자리에 나오지 않는다.
     said.extend(KO.asked);
+    use crate::opening::Claim::{Asked, Found, Waiting};
+    for (i, x, y, claim, read) in [
+        (0, 172., 1400., Waiting, false),
+        (2, 172., 1400., Waiting, true),
+        (3, 992., 1600., Waiting, false),
+        (5, 992., 1600., Waiting, true),
+        (6, 228., 2160., Asked, true),
+        (7, 228., 2160., Asked, false),
+        (8, 992., 1600., Found, true),
+        (9, 74., 2160., Found, false),
+        (10, 88., 1400., Waiting, false),
+    ] {
+        let mut w = World::arrival();
+        w.stand(macroquad::math::vec2(x, y));
+        w.player.grounded = true;
+        let o = &mut w.route.opening;
+        o.claim = claim;
+        o.still = 60;
+        o.note = u16::from(read);
+        o.roster = read;
+        o.inspected = read;
+        let line = station_hint(&w, &guide, &KO, 0, false).unwrap().0;
+        assert_eq!(line, KO.shift[i]);
+        said.insert(line);
+        if let Some(target) = w.nearby() {
+            said.insert(super::use_label(target, &KO));
+            said.insert(super::touch_hint(target, &KO, line));
+        }
+    }
     let mut door = World::new(crate::scene::Scene::Explore);
     door.player.body.x = crate::route::TO_CITY - 14.;
     crate::open_tests::run(&mut door, crate::open_tests::STILL, 3);

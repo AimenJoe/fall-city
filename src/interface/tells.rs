@@ -349,6 +349,7 @@ pub(super) fn use_label(target: crate::opening::Target, t: &Words) -> Say {
     use crate::opening::Target::*;
     t.use_button[match target {
         Guest | Mechanic => 0,
+        Roster | Freight => 7,
         Door => 1,
         Device => 2,
         Lever => 3,
@@ -360,6 +361,8 @@ pub(super) fn use_label(target: crate::opening::Target, t: &Words) -> Say {
 pub(super) fn touch_hint(target: crate::opening::Target, t: &Words, line: Say) -> Say {
     use crate::opening::Target::*;
     match target {
+        Roster => t.shift[1],
+        Freight => t.shift[4],
         Guest if line == t.meet[0] => t.near_name[0],
         Mechanic if line == t.meet[1] => t.near_name[1],
         Device if line == t.meet[2] => t.near_name[2],
@@ -509,6 +512,33 @@ pub(super) fn station_hint(
                     still,
                     ..
                 } => {
+                    use crate::opening::{Claim, Target};
+                    let o = r.opening;
+                    let y = w.player.body.bottom();
+                    let note = |i| Some((t.shift[i], None));
+                    match w.nearby() {
+                        Some(Target::Roster) => return note(0),
+                        Some(Target::Freight) => return note(3),
+                        _ => {}
+                    }
+                    if o.note > 0 {
+                        return note(match o.claim {
+                            Claim::Asked => 6,
+                            Claim::Found => 8,
+                            Claim::Waiting if !o.inspected => 2,
+                            Claim::Waiting => 5,
+                        });
+                    }
+                    if o.claim == Claim::Asked {
+                        return (still > 36).then_some((t.shift[7], None));
+                    }
+                    if o.claim == Claim::Found && !w.at_guest() {
+                        return (still > 36)
+                            .then_some((t.shift[if y > 2000. { 9 } else { 8 }], None));
+                    }
+                    if y == 1400. && o.age < 145 && !o.roster && x < 108. {
+                        return note(10);
+                    }
                     if w.at_guest() {
                         return Some((t.meet[0], None));
                     }

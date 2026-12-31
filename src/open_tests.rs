@@ -755,6 +755,7 @@ fn the_depth_of_the_gate_never_jumps() {
 fn nearby_tap_commits_once_and_cannot_follow_a_departure() {
     use crate::opening::{Beat, Target};
     let mut w = World::arrival();
+    w.route.opening.claim = crate::opening::Claim::Found;
     w.stand(vec2(228., 2160.));
     w.player.grounded = true;
     assert_eq!(w.nearby(), Some(Target::Guest));

@@ -19,9 +19,20 @@ pub enum Beat {
     /// 잡은 줄을 왼쪽으로 당긴다.
     Pull,
 }
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Claim {
+    #[default]
+    Waiting,
+    Asked,
+    Found,
+}
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Opening {
     pub beat: Beat,
+    pub claim: Claim,
+    pub roster: bool,
+    pub inspected: bool,
+    pub note: u16,
     /// 이 박자가 시작하고 지난 틱.
     pub age: u16,
     /// 줄을 당긴 몫(0~1).
@@ -82,6 +93,8 @@ impl Opening {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
     Guest,
+    Roster,
+    Freight,
     Mechanic,
     Device,
     Lever,
@@ -105,7 +118,22 @@ impl World {
         {
             return None;
         }
-        if self.at_guest() {
+        if self
+            .opening()
+            .is_some_and(|o| o.beat == Beat::Walk && !o.roster)
+            && p.body.bottom() == 1400.
+            && (p.body.mid() - 172.).abs() < 62.
+        {
+            Some(Roster)
+        } else if self.opening().is_some_and(|o| {
+            o.beat == Beat::Walk
+                && o.claim != Claim::Found
+                && (!o.inspected || o.claim == Claim::Asked)
+        }) && p.body.bottom() == 1600.
+            && (p.body.mid() - 991.).abs() < 54.
+        {
+            Some(Freight)
+        } else if self.at_guest() {
             Some(Guest)
         } else if self.by_mechanic() {
             Some(Mechanic)
@@ -128,9 +156,10 @@ impl World {
         (r.continuous && r.room.open() && r.chapter == Chapter::Search).then_some(r.opening)
     }
     pub fn at_guest(&self) -> bool {
-        self.opening().is_some_and(|o| o.beat == Beat::Walk)
+        self.opening()
+            .is_some_and(|o| o.beat == Beat::Walk && o.claim != Claim::Asked)
             && self.player.body.bottom() == self.line.map.start.y
-            && (self.player.body.mid() - GUEST).abs() < 108.
+            && (self.player.body.mid() - GUEST).abs() < 76.
     }
     pub fn by_mechanic(&self) -> bool {
         self.route.continuous
@@ -177,9 +206,11 @@ impl World {
         o.age = o.age.saturating_add(1);
         let a = self.pending;
         let mut held = false;
+        let target = self.nearby();
         match o.beat {
             Beat::Walk => {
                 self.pending.attack = false;
+                o.note = o.note.saturating_sub(1);
                 let p = &mut self.player;
                 o.still = if p.grounded && p.vx.abs() < 0.1 {
                     o.still.saturating_add(1)
@@ -189,8 +220,25 @@ impl World {
                 if o.engage == Some(18) {
                     self.pending = Actions::default();
                     p.vx = 0.;
-                    p.face = 1.;
-                    o.turn(Beat::Match);
+                    o.engage = None;
+                    o.note = 240;
+                    match target {
+                        Some(Target::Roster) => o.roster = true,
+                        Some(Target::Freight) if o.claim == Claim::Asked => {
+                            o.claim = Claim::Found;
+                            self.events.push(Event::Unlock);
+                        }
+                        Some(Target::Freight) => o.inspected = true,
+                        Some(Target::Guest) if o.claim == Claim::Found => {
+                            p.face = 1.;
+                            o.turn(Beat::Match);
+                        }
+                        Some(Target::Guest) => {
+                            o.claim = Claim::Asked;
+                            p.face = 1.;
+                        }
+                        _ => {}
+                    }
                 }
             }
             Beat::Match => {
@@ -398,8 +446,67 @@ mod arrival_tests {
         assert_eq!(go(0., 0, 60).0, Beat::Walk);
         assert_eq!(go(0., -1, 17).0, Beat::Walk);
         assert_eq!(go(0., 0, 1).0, Beat::Walk);
-        assert_eq!(go(0., -1, 18).0, Beat::Match);
-        assert_eq!(go(0., 0, 340).0, Beat::Scarf);
+        assert_eq!(go(0., -1, 18).0, Beat::Walk);
+        assert_eq!(go(0., -1, 120).0, Beat::Walk);
+        assert_eq!(w.route.opening.claim, Claim::Asked);
+        assert_eq!(w.nearby(), None);
+        fn run(w: &mut World, axis: f32, jump: bool, n: usize) {
+            for i in 0..n {
+                w.step(
+                    Actions {
+                        axis,
+                        jump: jump && i == 0,
+                        jump_held: jump,
+                        ..Default::default()
+                    },
+                    Default::default(),
+                );
+            }
+        }
+        let walk = |w: &mut World, x: f32| {
+            let d = (x - w.player.body.mid()).signum();
+            for _ in 0..300 {
+                if (x - w.player.body.mid()) * d < 3. {
+                    break;
+                }
+                run(w, d, false, 1);
+            }
+            run(w, 0., false, 12);
+            assert!(
+                (x - w.player.body.mid()).abs() < 25.,
+                "walk to {x} {:?}",
+                w.player.body
+            );
+        };
+        walk(&mut w, 414.);
+        for floor in [2040., 1920., 1800., 1680.] {
+            run(&mut w, 0., true, 60);
+            assert_eq!(w.player.body.bottom(), floor, "{:?}", w.player.body);
+        }
+        walk(&mut w, 840.);
+        run(&mut w, 1., true, 45);
+        walk(&mut w, 993.);
+        assert_eq!(w.nearby(), Some(Target::Freight));
+        run(&mut w, 0., false, 20);
+        assert_eq!(w.route.opening.claim, Claim::Asked);
+        for target in [Target::Freight, Target::Guest] {
+            if target == Target::Guest {
+                run(&mut w, -1., false, 310);
+                walk(&mut w, GUEST);
+            }
+            assert_eq!(w.nearby(), Some(target));
+            w.step(
+                Actions {
+                    use_near: Some(target),
+                    ..Default::default()
+                },
+                Default::default(),
+            );
+            assert_eq!(w.route.opening.claim, Claim::Found);
+        }
+        assert_eq!(w.route.opening.beat, Beat::Match);
+        run(&mut w, 0., false, 340);
+        assert_eq!(w.route.opening.beat, Beat::Scarf);
     }
 }
 /// 장갑을 돌려주고 줄을 끝까지 당긴 세계. 집이 막 떨어지려 한다.

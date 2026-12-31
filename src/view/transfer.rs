@@ -50,7 +50,8 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         if edge {
             // 실제 걸을 수 있는 모서리에만 밝은 띠를 둔다.
             for (a, b, y) in [
-                (40., 640., 1400.),
+                (40., 240., 1400.),
+                (360., 640., 1400.),
                 (160., 880., 1680.),
                 (880., 960., 1640.),
                 (960., 1040., 1600.),
@@ -71,10 +72,29 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         for x in [187., 431.] {
             part(SPAN, x, 1615., 248.)
         }
-        for x in [149., 245., 458., 552.] {
+        for x in [149., 458., 552.] {
             part(RAIL, x, 1400., 96.)
         }
-        part(SEAT, 228., 1400., 50.);
+        // 교대 승강기. 안개가 풀릴 때 길잡이의 발과 같은 속도로 정차한다.
+        if let Some(o) = w.opening() {
+            let y = if o.age < 30 {
+                w.seen_body(f.alpha).bottom().min(1400.)
+            } else {
+                1400.
+            };
+            for x in [49., 128.] {
+                draw_line(x, 1080., x, y, 3., color_u8!(67, 51, 40, 255));
+                part(PULLEY, x, 1180., 18.);
+            }
+            part(LIFT, 90., y, 97.);
+        }
+        part(SEAT, 490., 1400., 50.);
+        part(SIGN, 171., 1352., 71.);
+        part(SIGNAL, 210., 1400., 39.);
+        for (x, y) in [(500., 2040.), (380., 1920.), (500., 1800.)] {
+            part(RAIL, x, y, 150.);
+            part(BRACE, x + 51., y + 55., 48.);
+        }
         part(SIGNAL, 592., 1400., 38.);
         // 끊긴 계단 위쪽의 경사 난간. 하단은 내려가는 방향으로 휘었다.
         for i in 0..4 {

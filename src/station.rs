@@ -147,9 +147,21 @@ pub fn lookout(r: &Route, x: f32) -> f32 {
 fn transfer(map: &mut Map) {
     for x in 1..=20 {
         for y in 27..46 {
-            let solid =
-                y == 35 && x < 16 || y == 42 && x >= 4 || y == 34 && x == 9 || y == 27 || x == 20;
+            let solid = y == 35 && (x < 6 || (9..16).contains(&x))
+                || y == 42 && x >= 4
+                || y == 34 && x == 9
+                || y == 27
+                || x == 20;
             map.set(Cell(x, y), if solid { Tile::Stone } else { Tile::Air });
+        }
+    }
+    for x in 9..=10 {
+        map.set(Cell(x, 46), Tile::Air);
+    }
+    // 창구에서 수하물 승강기로 올라가는 개방형 점검 계단. 서쪽 통로로 바로 돌아온다.
+    for (y, cols) in [(51, 10..15), (48, 7..12), (45, 10..15), (42, 9..16)] {
+        for x in cols {
+            map.set(Cell(x, y), Tile::Plank);
         }
     }
     // 동쪽 환승참. 승강기의 정비단을 오르거나 서쪽 창구로 간다.

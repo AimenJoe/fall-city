@@ -119,16 +119,27 @@ with sync_playwright() as pw,picture():
  # Land alone, then cross the upper gallery and walk back below it.
  assert state()['y']==1352 and state()['x']==74 and not state()['dialogue'],state()
  assert p.evaluate('k=>localStorage.getItem(k)',KEY) is None
- contact('down',1,126,318);wait('fallCityState.x>=320')
- contact('down',2,683,335);wait('fallCityState.x>=430');contact('up',2,683,335)
- wait('fallCityState.y===1632&&fallCityState.grounded')
+ def walk_to(x):
+  right=state()['x']<x
+  where=126 if right else 42
+  contact('down',1,where,318);wait(f"fallCityState.x{'>=' if right else '<='}{x}")
+  contact('up',1,where,318);wait('fallCityState.vx===0&&fallCityState.grounded')
+ def step_up(y):
+  contact('down',2,683,335)
+  wait(f'fallCityState.y==={y}&&fallCityState.grounded')
+  contact('up',2,683,335)
+ def lift():
+  walk_to(815)
+  contact('down',1,126,318);contact('down',2,683,335)
+  wait('fallCityState.x>=954');contact('up',2,683,335);contact('up',1,126,318)
+  wait('fallCityState.grounded&&fallCityState.y===1552&&fallCityState.vx===0')
+ walk_to(148)
+ if 'latch' not in sys.argv:tap(791,116)
+ walk_to(268)
+ assert state()['y']==1632
  if 'latch' not in sys.argv:
-  # Explore the lift, then double back without starting the guest event.
-  wait('fallCityState.x>=830')
-  contact('down',2,683,335);wait('fallCityState.x>=952');contact('up',2,683,335)
-  wait('fallCityState.grounded&&fallCityState.y===1552')
+  lift();tap(791,116)
   assert not state()['dialogue']
- contact('up',1,126,318)
  contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)
  # The trail alone cannot write a diary entry.
  tap(792,43);menu(2);pick('지도');menu(3)
@@ -145,7 +156,16 @@ with sync_playwright() as pw,picture():
  p.wait_for_timeout(180);assert state()['x']>110
  contact('down',1,96,318)
  contact('down',8,791,116);contact('move',1,101,318);contact('up',8,791,116)
- wait('fallCityState.x<=75');contact('up',1,101,318)
+ contact('up',1,101,318)
+ wait('fallCityState.vx===0')
+ # Asking again at the same spot cannot turn in an absent glove.
+ tap(791,116);p.wait_for_timeout(300);assert state()['x']>110
+ walk_to(401)
+ for y in [1992,1872,1752,1632]:step_up(y)
+ lift();tap(791,116);p.wait_for_timeout(280)
+ contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)
+ walk_to(195);tap(791,116)
+ wait('fallCityState.x<=75')
  at_desk=state()['tick']
  wait(f'fallCityState.tick>{at_desk}+290')
  contact('down',7,87,273);wait('fallCityState.look===-1')
