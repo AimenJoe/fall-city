@@ -168,6 +168,7 @@ words! {
     turn_back: Say,
 
     // 할 일
+    report: [Say; 11],
     to_city: Say,
     to_hall: Say,
     ring_first: Say,

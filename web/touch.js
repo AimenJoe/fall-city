@@ -53,8 +53,8 @@
   // 0 asks for less motion; 1 and 2 are the shares of the width covered on the left and right.
   env.surroundings=k=>window.fallCityAround?.[k]??0;
   env.has_touch=()=>navigator.maxTouchPoints>0?1:0;
-  env.fall_city_state=(scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips,weapon,holding,moves,enemyAge)=>{
-   window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips,weapon,holding,moves,enemyAge,version:"0.2.0"};
+  env.fall_city_state=(scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips,weapon,holding,moves,enemyAge,dialogue,read)=>{
+   window.fallCityState={scenario,tick,x,y,hp,enemy_hp,attack,dash,windup,phase,room,flags,lifts,deaths,vx,vy,grounded,uses,ready,paused,dev,menu,touch,swap,size,gaze,aim,look,dashCut,lesson,tips,weapon,holding,moves,enemyAge,dialogue,read,version:"0.2.0"};
    window.fallCityRows={};
   };
   // Menu rows by their label, as shares of the canvas. Tests press these instead of fixed coordinates.

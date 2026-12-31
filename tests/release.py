@@ -106,10 +106,26 @@ with sync_playwright() as pw,picture():
  p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.x>730')
  contact('down',1,42,318);wait('fallCityState.x<=586')
  contact('down',2,683,335);wait('fallCityState.x<420')
- contact('up',2,683,335);wait('fallCityState.x<=227')
- contact('up',1,42,318);checkpoint(2)
+ contact('up',2,683,335);checkpoint(2)
+ contact('up',1,42,318)
  p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.grounded&&fallCityState.tick>=2')
  print('first errand, locked skills, return and resume OK',flush=True)
+ # A report survives reload, stops time and consumes its own controls.
+ wait('fallCityState.dialogue===1')
+ stopped=state()['tick']
+ contact('down',11,721,334);contact('cancel',11,721,334)
+ wait('fallCityState.read')
+ assert state()['dialogue']==1 and state()['tick']==stopped
+ press(720,335);wait('fallCityState.dialogue===2')
+ press(580,335);wait('fallCityState.dialogue===1')
+ press(720,335);wait('fallCityState.dialogue===2')
+ wait('fallCityState.read')
+ press(720,335);wait('fallCityState.dialogue===3')
+ wait('fallCityState.read')
+ press(720,335);wait('fallCityState.dialogue===0&&fallCityState.tick>'+str(stopped))
+ assert state()['attack']==255 and state()['grounded'] and not state()['dash']
+ wait(f"(localStorage.getItem('{KEY}')||'').includes('report=0')")
+ print('report, cancel, previous, close and no leaked attack OK',flush=True)
  # A held thumb never swaps the city for the old hall.
  contact('down',7,87,273);wait('fallCityState.look===-1');assert state()['room']==9
  contact('up',7,87,273);wait('fallCityState.gaze===0')

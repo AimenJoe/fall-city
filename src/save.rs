@@ -93,6 +93,7 @@ impl Record {
 /// 탐험을 다시 세우는 데 필요한 것만. 체력·위치·적은 되살아날 때와 같은 규칙으로 다시 정해진다.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Progress {
+    report: bool,
     continuous: bool,
     slipped: bool,
     chapter: crate::station::Chapter,
@@ -113,6 +114,7 @@ impl Progress {
     fn of(w: &World) -> Self {
         let r = &w.route;
         Self {
+            report: r.continuous && w.telling(),
             continuous: r.continuous,
             slipped: r.slipped && r.continuous,
             chapter: r.chapter,
@@ -147,6 +149,7 @@ impl Progress {
         let checkpoint = at.unwrap_or(A);
         let bell: Option<u8> = r.get("bell").parse().ok();
         Some(Self {
+            report: r.on("report"),
             continuous: r.on("line"),
             slipped: r.on("slip"),
             chapter,
@@ -173,6 +176,7 @@ impl Progress {
         r.set("chapter", self.chapter as u8);
         if self.continuous {
             r.set("line", 1);
+            r.set("report", self.report as u8);
             r.set("slip", self.slipped as u8);
         }
         r.set("at", at.map_or('a', |(c, _)| *c));
@@ -214,6 +218,10 @@ impl Progress {
         r.rang = self.rang;
         r.trail = self.trail;
         w.wake();
+        if self.report && self.continuous && self.chapter == crate::station::Chapter::Filed {
+            w.route.news = crate::station::FILED;
+            w.station();
+        }
         w
     }
 }
@@ -621,6 +629,7 @@ mod tests {
     fn every_field_round_trips() {
         for (_, checkpoint) in ROOMS {
             let p = Progress {
+                report: false,
                 continuous: false,
                 slipped: false,
                 chapter: Default::default(),

@@ -104,6 +104,18 @@ with sync_playwright() as p,picture('desktop') as watch:
         page.evaluate("t=>localStorage.setItem('fallcity.dev.save',t)",text)
         page.reload();wait("fallCityState.menu===1");page.locator("#glcanvas").focus()
     run="ability=1\nat=d\ndeaths=2\ngate=1\nseen=abcdf\nchapter=5\nv=3\nwon=bc\n"
+    # The counter report handles keyboard and gamepad before combat input.
+    reopen("v=3\nchapter=2\nline=1\nreport=1\nat=g\n")
+    press("Enter");wait("fallCityState.dialogue===1&&fallCityState.read")
+    press("Enter");wait("fallCityState.dialogue===2")
+    press("ArrowUp");wait("fallCityState.dialogue===1")
+    page.evaluate("padButtons[0]=true");wait("fallCityState.dialogue===2")
+    page.evaluate("padButtons[0]=false")
+    wait("fallCityState.read")
+    page.evaluate("padButtons[1]=true");wait("fallCityState.dialogue===0&&!fallCityState.paused")
+    page.evaluate("padButtons[1]=false")
+    wait("fallCityState.tick>135")
+    assert state()['attack']==255 and state()['grounded'] and not state()['dash']
     reopen(run)
     press("Enter");wait("fallCityState.room===5&&fallCityState.flags===17&&fallCityState.deaths===2&&fallCityState.enemy_hp>0")
     press("1");wait("fallCityState.scenario===0")

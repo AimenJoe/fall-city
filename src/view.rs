@@ -40,9 +40,11 @@ pub fn frame(f: Frame) {
     screen.zoom.y *= -1.;
     set_camera(&screen);
     let (mut mark, mut way) = (None, None);
+    let mut street = None;
     let town = !panel.at_title() && world.route.room.open();
     if town {
         let seen = city(&f, vec2(width, vh));
+        street = Some(seen);
         mark = under_thumb(&f, seen).then_some(seen);
         way = lead(&f, seen);
     } else {
@@ -93,7 +95,10 @@ pub fn frame(f: Frame) {
     }
     set_camera(&screen);
     let aimed = mark.map(|seen| on_panel(&f, seen, world.line.aim().at));
-    let sheet = panel.sheet(world, aimed, way);
+    let mut sheet = panel.sheet(world, aimed, way);
+    if let Some(seen) = street.filter(|_| world.route.continuous && panel.page == Page::Play) {
+        panel.street_words(&mut sheet, |x, y| on_panel(&f, seen, vec2(x, y)));
+    }
     panel.draw(world, &sheet);
     if let Some(seen) = mark {
         look_at(seen);

@@ -244,6 +244,10 @@ impl World {
             p.tethered = false;
         }
     }
+    pub(crate) fn finish_report(&mut self) {
+        self.route.news = HEARD;
+        self.milestone();
+    }
     pub(crate) fn milestone(&mut self) {
         let r = &mut self.route;
         let p = &self.player;
