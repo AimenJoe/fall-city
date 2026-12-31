@@ -1,4 +1,5 @@
 //! 첫 접수에서 문지기까지. 안내를 읽었는지와 실제로 얻었는지는 별개다.
+mod branches;
 use crate::{
     collision::Aabb,
     hook::{Cell, Map, Rope, Tile, TILE},
@@ -7,6 +8,7 @@ use crate::{
     route::{Room, Route},
     world::{Event, World},
 };
+pub use branches::{Finds, Place};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
@@ -95,6 +97,9 @@ impl Route {
     }
     /// 지금 그 조작을 쓸 수 있는가. 얻은 것과 빌린 것을 함께 본다.
     pub fn permits(&self, key: usize) -> bool {
+        if key == 3 && self.continuous && !self.ability {
+            return false;
+        }
         self.chapter.permits(key) || key == 4 && self.lending()
     }
 }
@@ -137,6 +142,31 @@ pub fn lookout(r: &Route, x: f32) -> f32 {
     k * k * (3. - 2. * k)
 }
 impl World {
+    /// 같은 역의 위층에서 내린다. 부서진 계단은 오른쪽으로, 아래층의 불빛은 왼쪽으로 이어진다.
+    pub fn arrival() -> Self {
+        let mut w = Self::story();
+        w.route.opening.beat = crate::opening::Beat::Walk;
+        let map = &mut w.line.map;
+        for x in 1..=20 {
+            for y in 27..46 {
+                let solid = y == 35 && x < 16
+                    || y == 42 && x >= 4
+                    || y == 34 && x == 9
+                    || y == 27
+                    || x == 20;
+                map.set(Cell(x, y), if solid { Tile::Stone } else { Tile::Air });
+            }
+        }
+        // 창구 뒤로 내려가는 통로. 점프로 옆 지붕에 걸리지 않는다.
+        for y in 43..50 {
+            map.set(Cell(4, y), Tile::Stone);
+        }
+        w.stand(vec2(crate::opening::INSIDE, 1200.));
+        w.player.grounded = false;
+        w.player.vy = 4.;
+        w.line.start(&w.player);
+        w
+    }
     pub fn story() -> Self {
         let mut w = Self::fresh();
         w.route.continuous = true;
@@ -234,6 +264,7 @@ impl World {
                 map.set(Cell(x, 52), Tile::Plank);
             }
         }
+        r.paths(map);
         if r.shortcut {
             for x in 11..13 {
                 for y in 52..54 {
@@ -318,7 +349,7 @@ impl World {
             a.drop = false;
             a.attack &= self.player.attack_age.is_none();
         }
-        if ch < Echo {
+        if !self.route.permits(3) {
             a.echo = false;
         }
         if !ch.permits(4) && !self.lent_here() {
@@ -426,10 +457,19 @@ impl World {
         self.milestone();
     }
     pub(crate) fn milestone(&mut self) {
+        let interact = self.route.opening.engage == Some(18);
+        self.discover(interact);
+        let pump = interact && self.at_device();
+        let learn = interact && self.by_mechanic();
         let r = &mut self.route;
         let p = &self.player;
         let x = p.body.mid();
         if r.continuous && r.room.open() {
+            if pump {
+                r.ability = true;
+                r.news = 240;
+                self.events.push(Event::Unlock);
+            }
             if r.chapter == Filed && r.news == HEARD {
                 for y in 46..54 {
                     self.line.map.set(Cell(23, y), Tile::Air);
@@ -451,9 +491,17 @@ impl World {
             }
             if r.chapter == Echo
                 && !r.gate
-                && self.echo.ghost.is_some_and(|g| g.body.overlaps(SENSOR))
+                && (if r.ability {
+                    self.echo.ghost.is_some_and(|g| g.body.overlaps(SENSOR))
+                } else {
+                    r.shortcut && p.grounded && p.body.overlaps(SENSOR)
+                })
             {
                 r.gate = true;
+                // 회수한 표로 화물칸을 부른다. 새 여정에는 대여 조작이 없다.
+                if !r.ability {
+                    r.lent = true;
+                }
                 r.news = OPENED;
                 self.events.push(Event::Unlock);
                 self.concourse();
@@ -472,14 +520,13 @@ impl World {
             }
         }
         let next = match (r.room, r.chapter) {
-            (Room::City, Filed) if r.continuous && x >= 1280. && r.news <= HEARD => Dodge,
+            (Room::City, Filed) if learn => Dodge,
             (Room::City, Dodge)
                 if r.continuous
                     && r.slipped
                     && r.shortcut
                     && self.line.bell_near(p.body).is_some() =>
             {
-                r.ability = true;
                 Echo
             }
             (Room::City, Echo) if r.continuous && r.boss => Hook,
@@ -496,6 +543,18 @@ impl World {
             _ => 180,
         };
         if next == Hook && self.route.continuous {
+            // 화물칸이 떠난 뒤에는 재방문과 저장 복구가 같은 지형을 사용한다.
+            let old = Map::load(include_str!("hook/open.txt"));
+            for x in 1..=20 {
+                for y in 27..46 {
+                    let c = Cell(x, y);
+                    self.line.map.set(c, old.get(c));
+                }
+            }
+            for y in 46..50 {
+                let c = Cell(4, y);
+                self.line.map.set(c, old.get(c));
+            }
             let fallen = std::mem::take(&mut self.enemies);
             self.station();
             self.succeed(fallen);
@@ -612,11 +671,17 @@ mod tests {
         let mut saw_pipe = false;
         for i in 0..1100 {
             let x = w.player.body.x;
+            let learn = w.by_mechanic() && x > 1300.;
             let back = w.route.bell.is_some() && !w.route.shortcut;
             let loft = back && x <= 1080.;
             let jump = loft || (360. ..410.).contains(&x) || (1660. ..1720.).contains(&x);
             let a = Actions {
-                axis: if loft {
+                vertical: if learn && w.route.opening.engage.is_some() {
+                    -1
+                } else {
+                    0
+                },
+                axis: if loft || learn {
                     0.
                 } else if back {
                     -1.
@@ -653,6 +718,7 @@ mod tests {
             w.echo.uses
         );
         assert_eq!(w.enemies.len(), 1);
+        assert!(!w.route.permits(3) && !w.route.lending() && w.echo.uses == 0);
         w.respawn();
         assert_eq!(w.player.body.mid(), CHIME);
         assert!(w.route.gate && w.enemies[0].kind == Kind::Boss);
@@ -674,7 +740,8 @@ mod tests {
         use crate::open_tests::Dice;
         let far = |w: &World| {
             let b = w.player.body;
-            b.bottom() > 54. * TILE + 1.
+            let in_press = w.route.side_paths() && b.x >= 26. * TILE && b.right() <= 34. * TILE;
+            b.bottom() > (if in_press { 57. } else { 54. }) * TILE + 1.
                 || b.y < 45. * TILE
                 || b.right()
                     > if w.route.chapter < Filed {

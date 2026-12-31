@@ -31,6 +31,7 @@ pub(super) struct Gauge {
     pub chapter: crate::station::Chapter,
     /// 올의 갈고리를 빌려 쓰는 동안. 아직 내 것이 아니어도 버튼이 나온다.
     pub lent: bool,
+    pub echo_open: bool,
     /// 첫 장면에서 듣지 않는 조작. 공격과 점프다.
     pub deaf: [bool; 2],
     pub width: f32,
@@ -135,7 +136,7 @@ pub(super) fn compose(g: &Gauge, signs: &Signs) -> Sheet {
     let mut out = Sheet::default();
     let pulse = 0.5 + 0.5 * (g.ticks as f32 * 0.1).sin();
     let v = vec2(80., 61.);
-    if g.chapter.permits(3) {
+    if g.echo_open {
         let mut b = out.take(Item::Dial, Shape::Disc(v, 39.));
         b.disc(v, 36., INK);
         b.ring(v, 33., 2., BRASS);
@@ -152,7 +153,7 @@ pub(super) fn compose(g: &Gauge, signs: &Signs) -> Sheet {
         b.diamond(p, 14., INK);
         b.diamond(p, 10., if j < g.hp { ICE } else { DARKGRAY });
     }
-    if !g.touch && g.chapter.permits(3) {
+    if !g.touch && g.echo_open {
         marks(&mut out, Item::Marks, g.marks, v + vec2(0., 50.), 17.);
     }
     for i in 0..2 {
@@ -181,6 +182,9 @@ pub(super) fn compose(g: &Gauge, signs: &Signs) -> Sheet {
         stick(g, key, pulse, &mut out);
         for i in 0..5 {
             let act = action(g.swapped, i);
+            if act == 0 && g.deaf[0] || act == 3 && !g.echo_open {
+                continue;
+            }
             if g.chapter.permits(act) || act == 4 && g.lent {
                 touch(g, key, pulse, i, &mut out);
             }

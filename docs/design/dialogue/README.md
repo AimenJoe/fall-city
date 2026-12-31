@@ -21,3 +21,9 @@ convert docs/design/dialogue/naru.png -resize 512x512 -strip assets/naru.png
 | 패드 | A | 방향 패드 위 | Start |
 
 세로로 돌리거나 앱을 벗어났다가 돌아와도 손을 떼는 것만으로 진행하지 않아야 한다. 읽다가 게임을 다시 열면 첫 신고부터, 끝까지 읽거나 건너뛴 뒤 저장되면 열린 신호소 앞 거리에서 이어진다. 앞 문장 다시 읽기는 대화 중에만 가능하다.
+
+## 길잡이가 되묻는 칸
+
+[길잡이 원화](clerk.png)는 본편의 빈손 CEL과 대화 장면을 참조해 OpenAI ImageGen으로 생성한 투명 배경 원화다. 투구 아래 빛과 고개가 올라가는 동작으로 의문을 보인다. 나루의 얼굴이 남아 있는 동안 이름만 바뀌지 않게 화자와 함께 전환한다.
+
+게임용 파일은 저장소 루트에서 `convert docs/design/dialogue/clerk.png -resize 384x384 -strip PNG32:assets/clerk.png`로 패키징한다.

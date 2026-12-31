@@ -388,7 +388,9 @@ impl Guide {
             (Room::City, Ch::Echo) if r.lending() && w.player.body.x >= crate::station::REACH => {
                 return Hook
             }
-            (Room::City, Ch::Echo) if r.continuous && !r.gate && w.player.body.x > 2200. => {
+            (Room::City, Ch::Echo)
+                if r.continuous && r.ability && !r.gate && w.player.body.x > 2200. =>
+            {
                 return Echo
             }
             (Room::City, Ch::Hook) if r.continuous => {

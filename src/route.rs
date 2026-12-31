@@ -80,6 +80,7 @@ pub struct Route {
     pub news: u16,
     /// 시장의 증기를 회피로 지났다. 그 뒤로는 새지 않는다.
     pub slipped: bool,
+    pub finds: crate::station::Finds,
     pub room: Room,
     pub ability: bool,
     pub shortcut: bool,
@@ -519,6 +520,9 @@ impl World {
                 self.events.push(Event::Lift);
             }
             r.bell = Some(i as u8);
+            if fresh {
+                r.paths(&mut self.line.map);
+            }
             r.checkpoint = r.room;
             r.notice = 90;
             self.player.hp = 6;

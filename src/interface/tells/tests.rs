@@ -445,6 +445,7 @@ fn every_word_of_the_hints_is_said() {
         }
     }
     w.route.room = City;
+    w.route.ability = true;
     for (i, (ch, x, news)) in [
         (Ch::Filed, 220., 210),
         (Ch::Filed, 1050., 0),
@@ -457,7 +458,7 @@ fn every_word_of_the_hints_is_said() {
         (Ch::Hook, 3000., 80),
         (Ch::Dodge, 1700., 0),
         (Ch::Dodge, 1100., 0),
-        (Ch::Dodge, 1250., 0),
+        (Ch::Dodge, 1410., 0),
     ]
     .into_iter()
     .enumerate()
@@ -503,6 +504,81 @@ fn every_word_of_the_hints_is_said() {
             station_hint(&w, &guide, &KO, h, false),
             Some((say, Some(4)))
         );
+    }
+    // 빈 승강장의 안내는 멈춰 선 뒤에만 보인다.
+    let mut w = World::arrival();
+    assert!(station_hint(&w, &guide, &KO, 0, false).is_none());
+    w.route.opening.still = 150;
+    w.player.body.y = 1632.;
+    for (h, line) in KO.walk_back.into_iter().enumerate() {
+        assert_eq!(station_hint(&w, &guide, &KO, h, false), Some((line, None)));
+        said.insert(line);
+    }
+    for (i, (ch, gate, ability, x, y)) in [
+        (Ch::Echo, false, false, 1980., 2112.),
+        (Ch::Echo, true, false, 2390., 2112.),
+        (Ch::Hook, true, true, 326., 2792.),
+        (Ch::Hook, true, false, 74., 2112.),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        (w.route.chapter, w.route.gate, w.route.ability, w.route.news) = (ch, gate, ability, 180);
+        (w.player.body.x, w.player.body.y) = (x, y);
+        let line = station_hint(&w, &guide, &KO, 0, false).unwrap().0;
+        assert_eq!(line, KO.return_device[i]);
+        said.insert(line);
+    }
+    w.route.ability = false;
+    w.route.boss = true;
+    w.route.news = 0;
+    for (i, (chapter, x, y)) in [
+        (Ch::Search, 180., 2112.),
+        (Ch::Filed, 1300., 2112.),
+        (Ch::Hook, 326., 2792.),
+        (Ch::Search, 390., 2112.),
+        (Ch::Search, 74., 2112.),
+        (Ch::Search, 580., 2112.),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        w.route.chapter = chapter;
+        (w.player.body.x, w.player.body.y) = (x, y);
+        let line = station_hint(&w, &guide, &KO, 0, true).unwrap().0;
+        assert_eq!(line, KO.meet[i]);
+        said.insert(line);
+    }
+    let mut w = World::story();
+    w.route.chapter = Ch::Dodge;
+    w.route.slipped = true;
+    w.route.bell = Some(11);
+    w.player.grounded = true;
+    for (i, (x, y)) in [
+        (1280., 2280.),
+        (1090., 2280.),
+        (1090., 2280.),
+        (1090., 2280.),
+        (1200., 1960.),
+        (1200., 1960.),
+        (1200., 1960.),
+        (1900., 2080.),
+        (2150., 2160.),
+        (1290., 2160.),
+        (3000., 2160.),
+        (1100., 2080.),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        w.route.finds.ticket = matches!(i, 2 | 3 | 6 | 11);
+        w.route.finds.chart = matches!(i, 3 | 5 | 6 | 11);
+        w.route.boss = i == 10;
+        w.route.chapter = if i == 10 { Ch::Hook } else { Ch::Dodge };
+        w.stand(macroquad::math::vec2(x, y));
+        let line = station_hint(&w, &guide, &KO, 0, false).unwrap().0;
+        assert_eq!(line, KO.paths[i]);
+        said.insert(line);
     }
     // 신고 창에서 길잡이가 하는 말은 안내 자리에 나오지 않는다.
     said.extend(KO.asked);

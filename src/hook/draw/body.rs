@@ -237,6 +237,14 @@ impl Show {
     /// 지금 몸을 어떤 자세로 어디에 그릴지.
     pub(super) fn stance(&self, s: &Stage, alpha: f32) -> cel::Pose {
         let mut pose = self.joined(s, alpha);
+        if let Some(pull) = self.hauling {
+            // 빈손 견인 셀. 발밑을 축으로 뒤로 눕고 한 걸음마다 팔을 다시 뻗는다.
+            pose.own = Some(100);
+            pose.turn = None;
+            pose.pass = None;
+            pose.pivot = pose.foot;
+            pose.swing = crate::opening::strain(pull);
+        }
         pose.stretch *= Vec2::ONE + vec2(0.08, -0.12) * self.flinch.press(alpha);
         if self.wake > 0 {
             // 가늘고 길게 나타나 제 몸이 된다.

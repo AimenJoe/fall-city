@@ -10,6 +10,7 @@ use macroquad::math::vec2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Beat {
+    Walk,
     /// 창구에서 장갑의 짝을 맞추고 도장을 찍는다. 보는 장면이다.
     #[default]
     Match,
@@ -27,6 +28,8 @@ pub struct Opening {
     pub pull: f32,
     /// 당기지 않고 줄만 쥐고 선 틱.
     pub still: u16,
+    // 대상 앞에서 위 입력을 새로 시작한다. 수평 이동에서 바로 위로 돌려도 된다.
+    pub(crate) engage: Option<u8>,
     /// 줄을 잡은 자리.
     from: f32,
 }
@@ -57,6 +60,9 @@ const GRASP: f32 = 26.;
 /// 한 틱에 물러서는 걸음.
 const STEP: f32 = 0.9;
 
+pub fn strain(pull: f32) -> f32 {
+    -0.035 - 0.16 * (pull * std::f32::consts::PI * 4.).sin().powi(2)
+}
 impl Opening {
     fn turn(&mut self, beat: Beat) {
         (self.beat, self.age) = (beat, 0);
@@ -79,6 +85,49 @@ impl World {
         let r = &self.route;
         (r.continuous && r.room.open() && r.chapter == Chapter::Search).then_some(r.opening)
     }
+    pub fn at_guest(&self) -> bool {
+        self.opening().is_some_and(|o| o.beat == Beat::Walk)
+            && self.player.body.bottom() == self.line.map.start.y
+            && (self.player.body.mid() - GUEST).abs() < 108.
+    }
+    pub fn by_mechanic(&self) -> bool {
+        self.route.continuous
+            && self.route.room.open()
+            && self.route.chapter == Chapter::Filed
+            && !self.telling()
+            && (1230. ..1460.).contains(&self.player.body.mid())
+            && self.player.body.bottom() == self.line.map.start.y
+    }
+    pub fn at_device(&self) -> bool {
+        let r = &self.route;
+        r.continuous
+            && r.room.open()
+            && r.chapter == Chapter::Hook
+            && r.boss
+            && !r.ability
+            && self.player.body.bottom() > 2700.
+            && self.player.body.mid() < 440.
+            && self.line.bell_near(self.player.body).is_some()
+    }
+    pub(crate) fn engage(&mut self, a: Actions) {
+        let p = &self.player;
+        let near = p.grounded
+            && p.hurt == 0
+            && p.attack_age.is_none()
+            && p.dash == 0
+            && (self.at_guest() || self.by_mechanic() || self.at_device() || self.press_lever());
+        let hand = &mut self.route.opening.engage;
+        *hand = if !near || a.attack || a.jump || a.dodge {
+            None
+        } else if a.vertical >= 0 {
+            Some(0)
+        } else if a.axis.abs() > 0.3 {
+            // 대각선은 이동이다. 그 자리에서 위로 돌리면 처음부터 다시 센다.
+            hand.map(|_| 0)
+        } else {
+            hand.map(|n| n.saturating_add(1))
+        };
+    }
     /// 첫 장면의 한 틱. 줄을 쥔 동안에는 몸을 여기서 움직이고 참을 돌려준다.
     pub(crate) fn open_scene(&mut self) -> bool {
         let Some(mut o) = self.opening() else {
@@ -88,8 +137,35 @@ impl World {
         let a = self.pending;
         let mut held = false;
         match o.beat {
+            Beat::Walk => {
+                self.pending.attack = false;
+                let p = &mut self.player;
+                o.still = if p.grounded && p.vx.abs() < 0.1 {
+                    o.still.saturating_add(1)
+                } else {
+                    0
+                };
+                if o.engage == Some(18) {
+                    self.pending = Actions::default();
+                    p.vx = 0.;
+                    p.face = 1.;
+                    o.turn(Beat::Match);
+                }
+            }
             Beat::Match => {
                 self.pending = Actions::default();
+                // 말을 건 자리에서 창구 안으로 걸어간다.
+                let p = &mut self.player;
+                let left = INSIDE - p.body.mid();
+                if left.abs() > 1. {
+                    p.face = left.signum();
+                    p.vx = left.clamp(-4., 4.);
+                    p.body.x += p.vx;
+                    o.age = 0;
+                    self.route.opening = o;
+                    return true;
+                }
+                p.vx = 0.;
                 // 창구 너머 손님을 본다.
                 self.player.face = 1.;
                 let since = o.age
@@ -176,13 +252,115 @@ impl World {
     /// 이 장면에서 듣지 않는 조작인가. 버튼을 흐리게 두어, 켜져 있는데 안 듣는 일이 없게 한다.
     pub fn deaf(&self, act: usize) -> bool {
         match self.opening().map(|o| o.beat) {
-            Some(Beat::Scarf) => act == 0,
+            Some(Beat::Walk | Beat::Scarf) => act == 0,
             Some(_) => true,
             None => self.route.continuous && self.telling(),
         }
     }
 }
 
+#[cfg(test)]
+mod arrival_tests {
+    use super::*;
+    #[test]
+    fn turn_from_running_into_the_pipe_to_up_without_a_neutral_tick() {
+        for diagonal in [false, true] {
+            let mut w = World::story();
+            w.route.chapter = Chapter::Filed;
+            w.stand(vec2(1300., 2160.));
+            w.player.grounded = true;
+            let mut step = |axis, vertical| {
+                w.step(
+                    Actions {
+                        axis,
+                        vertical,
+                        ..Default::default()
+                    },
+                    Default::default(),
+                );
+                (w.route.chapter, w.player.body.x)
+            };
+            for _ in 0..60 {
+                assert_eq!(step(1., 0).0, Chapter::Filed);
+            }
+            assert_eq!(step(1., 0).1, 1432.);
+            if diagonal {
+                for _ in 0..30 {
+                    assert_eq!(step(1., -1).0, Chapter::Filed);
+                }
+            }
+            for _ in 0..17 {
+                assert_eq!(step(0., -1).0, Chapter::Filed);
+            }
+            assert_eq!(step(0., -1).0, Chapter::Dodge);
+        }
+    }
+
+    #[test]
+    fn arrivals_cross_the_upper_gallery_on_foot() {
+        let mut w = World::arrival();
+        let mut landed = false;
+        let mut turned = false;
+        for i in 0..650 {
+            let p = &w.player;
+            if p.grounded && p.body.bottom() == 1400. {
+                landed = true;
+            }
+            if p.grounded && p.body.bottom() == 1680. {
+                turned = true;
+            }
+            let a = Actions {
+                axis: if i < 100 {
+                    0.
+                } else if turned {
+                    -1.
+                } else {
+                    1.
+                },
+                jump: p.grounded && p.body.mid() > 315. && !turned && p.body.bottom() == 1400.,
+                jump_held: true,
+                attack: true,
+                dodge: true,
+                echo: true,
+                hook: true,
+                ..Default::default()
+            };
+            w.step(a, Default::default());
+            assert!(w.player.attack_age.is_none() && !w.line.hanging() && w.echo.uses == 0);
+            if w.player.body.bottom() == 2160. && w.player.grounded {
+                break;
+            }
+        }
+        assert!(
+            landed && turned && w.route.opening.beat == Beat::Walk,
+            "{:?} {:?}",
+            w.route.opening,
+            w.player.body
+        );
+        assert!(w.player.grounded && w.player.body.mid() < DESK);
+        let mut go = |axis, vertical, n| {
+            for _ in 0..n {
+                w.step(
+                    Actions {
+                        axis,
+                        vertical,
+                        ..Default::default()
+                    },
+                    Default::default(),
+                );
+            }
+            (w.route.opening.beat, w.player.body.mid())
+        };
+        let (beat, x) = go(1., -1, 120);
+        assert!(beat == Beat::Walk && x > SCARF);
+        assert!((0..150).any(|_| go(-1., 0, 1).1 <= 230.));
+        assert_eq!(go(0., 0, 60).0, Beat::Walk);
+        assert_eq!(go(0., -1, 17).0, Beat::Walk);
+        assert_eq!(go(0., 0, 1).0, Beat::Walk);
+        assert_eq!(go(0., -1, 18).0, Beat::Match);
+        assert_eq!(go(0., 0, 340).0, Beat::Scarf);
+    }
+}
 /// 장갑을 돌려주고 줄을 끝까지 당긴 세계. 집이 막 떨어지려 한다.
 #[cfg(test)]
 pub(crate) fn dragged() -> World {

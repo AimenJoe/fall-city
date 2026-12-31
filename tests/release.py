@@ -82,12 +82,22 @@ with sync_playwright() as pw,picture():
   canvas.dispatch_event('pointer'+kind,dict(pointerType='touch',pointerId=16777216+i,clientX=x,clientY=y))
  def contact(kind,i,x,y):finger(kind,i,*point(x,y))
  wait('fallCityState.grounded')
- # The clerk stays at the counter until the gloves are matched.
- contact('down',1,126,318);wait('fallCityState.tick>60');assert state()['x']==74
- contact('up',1,126,318)
+ # Land alone, then cross the upper gallery and walk back below it.
+ assert state()['y']==1352 and state()['x']==74 and not state()['dialogue'],state()
  assert p.evaluate('k=>localStorage.getItem(k)',KEY) is None
- # The house only comes down once the thumb has pulled the line all the way.
- wait('fallCityState.tick>290')
+ contact('down',1,126,318);wait('fallCityState.x>=320')
+ contact('down',2,683,335);wait('fallCityState.x>=430');contact('up',2,683,335)
+ wait('fallCityState.y===1632&&fallCityState.grounded');contact('up',1,126,318)
+ contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)
+ # Pass the guest, return, and hold up to talk. Walking by must not grab the line.
+ contact('down',1,126,318);wait('fallCityState.x>=362');contact('up',1,126,318)
+ wait('fallCityState.vx===0')
+ contact('down',1,42,318);wait('fallCityState.x<=219');contact('up',1,42,318)
+ wait('fallCityState.vx===0')
+ assert 110<state()['x']<275
+ contact('down',7,87,273);wait('fallCityState.x<=75');contact('up',7,87,273)
+ at_desk=state()['tick']
+ wait(f'fallCityState.tick>{at_desk}+290')
  contact('down',7,87,273);wait('fallCityState.look===-1')
  tap(783,218);p.wait_for_timeout(400)
  assert state()['room']==9 and not p.evaluate('fallCityHook.hanging')
@@ -123,10 +133,8 @@ with sync_playwright() as pw,picture():
  # A held thumb never swaps the city for the old hall.
  contact('down',7,87,273);wait('fallCityState.look===-1');assert state()['room']==9
  contact('up',7,87,273);wait('fallCityState.gaze===0')
- # With a report in hand, the street asks for one thing at a time. Pause can end the lessons, and they stay ended.
- wait('fallCityState.lesson===1')
- contact('down',1,126,318);wait('fallCityState.lesson===2');contact('up',1,126,318)
- tap(696,335);wait('fallCityState.lesson!==2&&fallCityState.grounded')
+ # Walking and jumping were already learned before filing.
+ assert state()['lesson'] not in (1,2),state()
  tap(792,43);menu(2);pick('안내 마치기');menu(0);wait('fallCityState.lesson===0')
  tap(792,43);menu(2);assert '안내 마치기' not in rows();pick('첫 화면');menu(1)
  p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.grounded&&fallCityState.tick>=2')
@@ -136,7 +144,11 @@ with sync_playwright() as pw,picture():
  contact('down',2,683,335);wait('fallCityState.x>=520');contact('up',2,683,335)
  # Now there is a reason to go: the brick is cut on the way out, not before.
  wait('fallCityState.x>=590&&fallCityState.grounded');tap(779,321)
- wait('fallCityState.x>=1430');checkpoint(3);assert state()['room']==9
+ wait('fallCityState.x>=1430');contact('up',1,126,318)
+ wait('fallCityState.vx===0')
+ assert 'chapter=2' in p.evaluate("k=>localStorage.getItem(k)",KEY)
+ contact('down',7,87,273);checkpoint(3);contact('up',7,87,273)
+ contact('down',1,126,318);assert state()['room']==9
  tap(709,260);wait('fallCityState.x>=1640')
  def reach_bell():
   contact('down',2,683,335);wait('fallCityState.x>=1750');contact('up',2,683,335)
@@ -155,21 +167,12 @@ with sync_playwright() as pw,picture():
  contact('down',1,126,318);wait('fallCityState.x>=1640')
  reach_bell()
  checkpoint(4)
- p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.x>1700&&fallCityState.ready')
- contact('down',1,126,318);wait('fallCityState.x>=2380');contact('up',1,126,318)
- tap(707,146);wait('fallCityState.uses===1')
- wait('fallCityState.flags&16')
- # Al lends the hook for one crossing. It lands past the gap, goes back, and the way stays whole.
- contact('down',1,126,318);wait('fallCityState.x>=2470');contact('up',1,126,318)
- wait('fallCityState.vx===0&&fallCityState.grounded')
- assert state()['x']<2560,state()
- p.screenshot(path='tests/loan.png')
- tap(783,218);wait(f"(localStorage.getItem('{KEY}')||'').includes('lent=1')")
- wait('fallCityState.grounded&&fallCityState.x>=2880');shots=p.evaluate('fallCityHook.hooks')
- tap(783,218);p.wait_for_timeout(300)
- assert p.evaluate('fallCityHook.hooks')==shots and not p.evaluate('fallCityHook.hanging')
- assert state()['room']==9 and state()['enemy_hp']>0,state()
- print('same scrolling city, steam, bell resume, echo relay, borrowed hook and gatekeeper OK',flush=True)
+ p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.x>1700&&fallCityState.grounded')
+ assert not state()['ready'] and not state()['uses']
+ contact('down',1,126,318);wait('fallCityState.flags&16')
+ wait('fallCityState.x>=2880');contact('up',1,126,318)
+ assert state()['room']==9 and state()['enemy_hp']>0 and not state()['uses'] and not p.evaluate('fallCityHook.hooks')
+ print('gallery, market, return ticket and gatekeeper without echo or borrowed hook OK',flush=True)
  start_over()
  # The hook flies where the stick points: straight up to the rail.
  contact('down',1,87,273);wait('fallCityState.look===-1')
@@ -252,7 +255,17 @@ with sync_playwright() as pw,picture():
   contact('up',3,x,y)
   start_over()
   wait('fallCityState.x===140')
- print('look, rising and downward cuts, dash slides OK',flush=True)
+ # Hold up from takeoff. Observe every presented airborne frame, including the descent.
+ p.evaluate('''() => {window.airLook=[];const poll=()=>{const s=fallCityState;
+ if(!s.grounded)airLook.push([s.tick,s.gaze,s.look]);else if(airLook.length)return;
+ requestAnimationFrame(poll)};poll()}''')
+ contact('down',1,87,273);contact('down',0,696,335)
+ wait('airLook.length>0&&fallCityState.grounded')
+ contact('up',0,696,335)
+ assert p.evaluate('airLook.every(a=>a[2]===0)&&airLook.some(a=>a[1]===-1)'),p.evaluate('airLook')
+ wait('fallCityState.look===-1')
+ contact('up',1,87,273);wait('fallCityState.gaze===0')
+ print('ground-only look, rising and downward cuts, dash slides OK',flush=True)
  contact('down',0,696,335);wait('fallCityState.y<425')
  contact('down',1,126,318);wait('fallCityState.vx>0&&!fallCityState.grounded')
  contact('down',2,50,318);contact('up',1,126,318)

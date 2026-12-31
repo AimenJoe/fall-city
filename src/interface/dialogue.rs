@@ -279,27 +279,44 @@ impl Panel {
         let sad = d.line > 1;
         let (who, post, line) = d.line(self.words());
         let wide = 24. + 34. * who.chars().count() as f32;
-        // 되묻는 동안 나루는 어두워져 듣는다.
-        let lit = if d.line == 1 { 0.5 } else { 1. };
-        thread_local! {static NARU:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/naru.png"),Some(ImageFormat::Png));}
-        NARU.with(|tex| {
-            draw_texture_ex(
-                tex,
-                x + 4.,
-                260.,
-                Color::new(lit, lit, lit, 1.),
-                DrawTextureParams {
-                    source: Some(Rect::new(
-                        if blink { 256. } else { 0. },
-                        if sad { 256. } else { 0. },
-                        256.,
-                        246.,
-                    )),
-                    dest_size: Some(vec2(246., 236.)),
-                    ..Default::default()
-                },
-            )
-        });
+        // 말하는 사람의 얼굴만 놓는다. 길잡이는 고개를 살짝 들어 되묻는다.
+        if d.line == 1 {
+            thread_local! {static CLERK:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/clerk.png"),Some(ImageFormat::Png));}
+            let ask = (d.age * 4.).min(1.);
+            CLERK.with(|tex| {
+                draw_texture_ex(
+                    tex,
+                    x + 19.,
+                    268.,
+                    WHITE,
+                    DrawTextureParams {
+                        dest_size: Some(Vec2::splat(222.)),
+                        rotation: -0.065 * ask,
+                        ..Default::default()
+                    },
+                )
+            });
+        } else {
+            thread_local! {static NARU:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/naru.png"),Some(ImageFormat::Png));}
+            NARU.with(|tex| {
+                draw_texture_ex(
+                    tex,
+                    x + 4.,
+                    260.,
+                    WHITE,
+                    DrawTextureParams {
+                        source: Some(Rect::new(
+                            if blink { 256. } else { 0. },
+                            if sad { 256. } else { 0. },
+                            256.,
+                            246.,
+                        )),
+                        dest_size: Some(vec2(246., 236.)),
+                        ..Default::default()
+                    },
+                )
+            });
+        }
         self.inscription(
             who,
             Rect::new(x + 253., 335., wide, 46.),

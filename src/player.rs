@@ -109,7 +109,7 @@ impl Player {
         }
     }
     pub fn look(&self) -> f32 {
-        if self.look_ticks.abs() >= LOOK_HOLD {
+        if self.grounded && self.look_ticks.abs() >= LOOK_HOLD {
             self.look_ticks.signum() as f32
         } else {
             0.
@@ -284,7 +284,14 @@ impl Player {
         if a.vertical != self.look_ticks.signum() {
             self.look_ticks = 0;
         }
-        if a.attack || a.jump || a.dodge || self.attack_age.is_some() || self.dash > 0 {
+        // 공중의 세로 입력은 검과 줄에만 쓴다. 착지 다음 틱부터 지상 시간을 잰다.
+        if !self.grounded
+            || a.attack
+            || a.jump
+            || a.dodge
+            || self.attack_age.is_some()
+            || self.dash > 0
+        {
             self.look_ticks = 0;
         } else {
             self.look_ticks = (self.look_ticks + a.vertical).clamp(-LOOK_HOLD, LOOK_HOLD);

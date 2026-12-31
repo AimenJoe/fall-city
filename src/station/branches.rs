@@ -1,0 +1,322 @@
+//! 시장 종의 양쪽에서 서로 다른 높이로 돌아오는 두 길. 좌표는 도시 원점 기준이다.
+use super::*;
+
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct Finds {
+    pub ticket: bool,
+    pub chart: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Press,
+    Attic,
+    Ledger,
+    Fold,
+    Trap,
+    Bridge,
+    Letters,
+}
+impl Route {
+    pub fn side_paths(&self) -> bool {
+        self.continuous && self.room.open() && self.slipped && self.bell.is_some()
+    }
+    pub(crate) fn paths(&self, map: &mut Map) {
+        if !self.side_paths() {
+            return;
+        }
+        let f = self.finds;
+        // 인쇄실의 입구는 동쪽 널판. 안에서 서쪽 철문을 열면 바로 신호소로 나온다.
+        for x in 26..34 {
+            let open = x >= 31 || x <= 27 && f.ticket;
+            map.set(Cell(x, 54), if open { Tile::Plank } else { Tile::Stone });
+            map.set(
+                Cell(x, 57),
+                if self.chapter == Hook {
+                    Tile::Plank
+                } else {
+                    Tile::Stone
+                },
+            );
+        }
+        // 신호소 발판에서 한 번 더 뛰면 다락. 동쪽 빗장을 풀면 시장에서도 바로 오른다.
+        for x in 23..34 {
+            map.set(Cell(x, 49), Tile::Plank);
+            map.set(Cell(x, 45), Tile::Stone);
+        }
+        if f.chart {
+            for x in 31..34 {
+                map.set(Cell(x, 52), Tile::Plank);
+            }
+        }
+        if self.chapter == Hook && self.boss {
+            // 화물칸이 떠나면 양 끝 턱만 남긴다. 위에 걸 곳, 아래에 다시 시도할 널을 남긴다.
+            for x in 64..74 {
+                map.set(
+                    Cell(x, 54),
+                    if x == 64 || x == 73 {
+                        Tile::Plank
+                    } else {
+                        Tile::Air
+                    },
+                );
+                map.set(Cell(x, 57), Tile::Plank);
+            }
+            for x in 67..71 {
+                map.set(Cell(x, 49), Tile::Stone);
+            }
+        }
+    }
+}
+impl World {
+    pub fn place(&self) -> Option<Place> {
+        use Place::*;
+        let r = &self.route;
+        if !r.side_paths() || !self.player.grounded {
+            return None;
+        }
+        let b = self.player.body;
+        let x = b.mid();
+        let foot = b.bottom();
+        if foot == 2280. && (1040. ..1360.).contains(&x) {
+            return Some(Press);
+        }
+        if foot == 1960. && (920. ..1360.).contains(&x) {
+            return Some(Attic);
+        }
+        if r.chapter == Hook
+            && r.boss
+            && r.news <= 115
+            && (2550. ..3070.).contains(&x)
+            && foot >= 2160.
+        {
+            return Some(Bridge);
+        }
+        if foot == 2160. && (1240. ..1360.).contains(&x) && !r.finds.ticket {
+            return Some(Trap);
+        }
+        if (foot == 2080. || foot == 2120.) && (1860. ..1980.).contains(&x) {
+            return Some(Ledger);
+        }
+        if foot == 2160. && (2040. ..2200.).contains(&x) {
+            return Some(Fold);
+        }
+        if r.finds.ticket && r.finds.chart && (1010. ..1170.).contains(&x) && foot == 2080. {
+            return Some(Letters);
+        }
+        None
+    }
+    pub fn press_lever(&self) -> bool {
+        self.place() == Some(Place::Press)
+            && self.player.body.mid() < 1150.
+            && !self.route.finds.ticket
+    }
+    pub(super) fn discover(&mut self, interact: bool) {
+        let print = interact && self.press_lever();
+        let attic = !self.route.finds.chart
+            && self.place() == Some(Place::Attic)
+            && self
+                .player
+                .strike(self.weapon.tune(Default::default()))
+                .is_some_and(|h| h.overlaps(Aabb::new(1270., 1895., 65., 65.)));
+        if !print && !attic {
+            return;
+        }
+        let r = &mut self.route;
+        r.finds.ticket |= print;
+        r.finds.chart |= attic;
+        // 어느 쪽의 단서든 검표구로 갈 근거가 된다. 원래 매듭 길도 남는다.
+        r.shortcut = true;
+        r.paths(&mut self.line.map);
+        for x in 11..13 {
+            for y in 52..54 {
+                self.line.map.set(Cell(x, y), Tile::Air);
+            }
+        }
+        self.events.push(Event::Lift);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::open_tests::{run, STILL};
+    use macroquad::math::vec2;
+    fn walk(w: &mut World, x: f32) {
+        let sign = (x - w.player.body.mid()).signum();
+        for _ in 0..160 {
+            if (x - w.player.body.mid()) * sign <= 0. {
+                break;
+            }
+            run(
+                w,
+                Actions {
+                    axis: sign,
+                    ..STILL
+                },
+                1,
+            );
+        }
+        run(w, STILL, 18);
+        assert!(
+            (w.player.body.mid() - x).abs() < 38.,
+            "{x} {:?}",
+            w.player.body
+        );
+    }
+    fn change_level(w: &mut World, down: bool, foot: f32) {
+        run(
+            w,
+            Actions {
+                jump: true,
+                jump_held: true,
+                drop: down,
+                ..STILL
+            },
+            1,
+        );
+        run(
+            w,
+            Actions {
+                jump_held: true,
+                ..STILL
+            },
+            59,
+        );
+        assert_eq!(w.player.body.bottom(), foot, "{:?}", w.player.body);
+    }
+    fn market() -> World {
+        let mut w = World::story();
+        w.route.chapter = Dodge;
+        w.route.slipped = true;
+        w.route.bell = Some(chime());
+        w.station();
+        w.stand(vec2(1530., 2160.));
+        run(&mut w, STILL, 5);
+        w
+    }
+    #[test]
+    fn market_clues_are_on_the_walkable_steps() {
+        let mut w = market();
+        w.stand(vec2(CHIME, 2080.));
+        run(&mut w, STILL, 4);
+        for (x, place) in [
+            (1870., Place::Ledger),
+            (1950., Place::Ledger),
+            (2130., Place::Fold),
+        ] {
+            walk(&mut w, x);
+            assert_eq!(w.place(), Some(place));
+        }
+        assert_eq!(w.route.finds, Finds::default());
+        assert!(!w.route.shortcut);
+    }
+
+    #[test]
+    fn hook_back_over_departed_car_without_echo() {
+        let mut w = market();
+        w.route.chapter = Hook;
+        w.route.boss = true;
+        w.route.news = 0;
+        w.route.gate = true;
+        w.route.shortcut = true;
+        w.station();
+        w.stand(vec2(2990., 2160.));
+        w.enemies.clear();
+        run(&mut w, STILL, 3);
+        assert_eq!(w.place(), Some(Place::Bridge));
+        let mut hung = false;
+        for i in 0..140 {
+            let jump = w.line.hanging() && w.player.body.mid() < 2790.
+                || w.player.grounded && w.player.body.bottom() == 2280.;
+            hung |= w.line.hanging();
+            run(
+                &mut w,
+                Actions {
+                    axis: -1.,
+                    hook: i == 0,
+                    hook_held: i < 10,
+                    lean: vec2(-0.8, -0.6),
+                    jump,
+                    jump_held: true,
+                    ..STILL
+                },
+                1,
+            );
+            if w.player.body.mid() < 2550. && w.player.grounded {
+                break;
+            }
+        }
+        assert!(
+            hung && !w.route.ability && w.player.body.mid() < 2550. && w.player.grounded,
+            "{hung} {:?}",
+            w.player.body
+        );
+    }
+
+    #[test]
+    fn either_way_around_the_signal_post() {
+        for lower in [true, false] {
+            let mut w = market();
+            for press in [lower, !lower] {
+                if press {
+                    walk(&mut w, 1310.);
+                    change_level(&mut w, true, 2280.);
+                    walk(&mut w, 1100.);
+                    assert!(w.press_lever());
+                    run(
+                        &mut w,
+                        Actions {
+                            vertical: -1,
+                            ..STILL
+                        },
+                        18,
+                    );
+                    assert!(w.route.finds.ticket);
+                    change_level(&mut w, false, 2160.);
+                } else {
+                    walk(&mut w, 1110.);
+                    change_level(&mut w, false, 2080.);
+                    change_level(&mut w, false, 1960.);
+                    walk(&mut w, 1240.);
+                    run(
+                        &mut w,
+                        Actions {
+                            attack: true,
+                            ..STILL
+                        },
+                        1,
+                    );
+                    run(&mut w, STILL, 35);
+                    assert!(w.route.finds.chart);
+                    walk(&mut w, 1290.);
+                    change_level(&mut w, true, 2080.);
+                    change_level(&mut w, true, 2160.);
+                }
+                assert!(w.route.shortcut && !w.route.ability && !w.route.permits(4));
+                walk(&mut w, 1530.);
+            }
+            walk(&mut w, 1640.);
+            run(
+                &mut w,
+                Actions {
+                    axis: 1.,
+                    jump: true,
+                    jump_held: true,
+                    ..STILL
+                },
+                1,
+            );
+            run(
+                &mut w,
+                Actions {
+                    axis: 1.,
+                    jump_held: true,
+                    ..STILL
+                },
+                23,
+            );
+            run(&mut w, STILL, 45);
+            assert_eq!(w.route.chapter, Echo);
+        }
+    }
+}
