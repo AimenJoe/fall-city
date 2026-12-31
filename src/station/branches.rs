@@ -28,10 +28,6 @@ impl Route {
             return;
         }
         let f = self.finds;
-        // 증기가 빠진 뒤에는 동쪽 관받침 아래로도 뛰어오를 수 있다.
-        for y in 50..52 {
-            map.set(Cell(37, y), Tile::Air);
-        }
         // 인쇄실의 입구는 동쪽 널판. 안에서 서쪽 철문을 열면 바로 신호소로 나온다.
         for x in 26..34 {
             let open = x >= 31 || x <= 27 && f.ticket;
@@ -48,9 +44,16 @@ impl Route {
         // 신호소 발판에서 한 번 더 뛰면 다락. 동쪽 빗장을 풀면 시장에서도 바로 오른다.
         for x in 23..34 {
             map.set(Cell(x, 49), Tile::Plank);
+        }
+        // 서쪽 환승벽(20열)에서 시장 쪽 처마까지 이어진 지붕. 빗장 상태에 따라 생기지 않는다.
+        for x in 21..42 {
             map.set(Cell(x, 45), Tile::Stone);
         }
         if f.chart {
+            // 빗장이 풀리면 운반대와 함께 관받침을 접는다.
+            for y in 50..52 {
+                map.set(Cell(37, y), Tile::Air);
+            }
             // 시장 쪽에서 뛰어올 때 다락 끝에 한 칸의 착지 여유를 둔다.
             map.set(Cell(34, 49), Tile::Plank);
             for (start, end, y) in GANTRY {
@@ -274,8 +277,11 @@ mod tests {
             for (a, b, y) in GANTRY {
                 for x in a..b {
                     assert_eq!(w.line.map.get(Cell(x, y)) == Tile::Plank, open);
-                    assert!(!w.line.map.get(Cell(x, y + 1)).blocks());
-                    assert!(!w.line.map.get(Cell(x, y - 1)).blocks());
+                    if open {
+                        assert!(!w.line.map.get(Cell(x, y + 1)).blocks());
+                        assert!(!w.line.map.get(Cell(x, y - 1)).blocks());
+                        assert_eq!(w.line.map.get(Cell(x, 45)), Tile::Stone);
+                    }
                 }
             }
         };
