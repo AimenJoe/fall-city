@@ -79,7 +79,44 @@ impl Opening {
             .unwrap_or(DONE)
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    Guest,
+    Mechanic,
+    Device,
+    Lever,
+    Door,
+}
 impl World {
+    /// 터치 표시와 틱에서 같은 거리·층·사건 조건을 검사한다.
+    pub fn nearby(&self) -> Option<Target> {
+        use Target::*;
+        let p = &self.player;
+        if !p.grounded
+            || p.hp == 0
+            || p.hurt != 0
+            || p.attack_age.is_some()
+            || p.dash != 0
+            || self.telling()
+            || self.route.hoist.is_some()
+        {
+            return None;
+        }
+        if self.at_guest() {
+            Some(Guest)
+        } else if self.by_mechanic() {
+            Some(Mechanic)
+        } else if self.at_device() {
+            Some(Device)
+        } else if self.press_lever() {
+            Some(Lever)
+        } else if self.route.gate_armed() && self.route.can_enter(&p.body, &self.line) {
+            Some(Door)
+        } else {
+            None
+        }
+    }
+
     /// 첫 장면이 아직 끝나지 않았는가.
     pub fn opening(&self) -> Option<Opening> {
         let r = &self.route;
@@ -110,15 +147,12 @@ impl World {
             && self.line.bell_near(self.player.body).is_some()
     }
     pub(crate) fn engage(&mut self, a: Actions) {
-        let p = &self.player;
-        let near = p.grounded
-            && p.hurt == 0
-            && p.attack_age.is_none()
-            && p.dash == 0
-            && (self.at_guest() || self.by_mechanic() || self.at_device() || self.press_lever());
+        let near = self.nearby().is_some_and(|target| target != Target::Door);
         let hand = &mut self.route.opening.engage;
         *hand = if !near || a.attack || a.jump || a.dodge {
             None
+        } else if a.use_near.is_some() {
+            Some(18)
         } else if a.vertical >= 0 {
             Some(0)
         } else if a.axis.abs() > 0.3 {

@@ -149,6 +149,34 @@ impl Panel {
             && self.report.since >= READ
             && self.report.shown as usize >= self.report.line(self.words()).2.chars().count()
     }
+    pub(super) fn draw_use(&self, target: crate::opening::Target) {
+        use crate::opening::Target::*;
+        let (p, r) = use_key(self.width, self.large);
+        let pressed = self.using.is_some();
+        let label = self.words().use_button[match target {
+            Guest | Mechanic => 0,
+            Door => 1,
+            Device => 2,
+            Lever => 3,
+        }];
+        draw_circle(
+            p.x,
+            p.y,
+            r,
+            if pressed {
+                color_u8!(22, 99, 99, 245)
+            } else {
+                color_u8!(8, 29, 43, 225)
+            },
+        );
+        draw_circle_lines(p.x, p.y, r - 2., 4., BRASS);
+        self.inscription(
+            label,
+            Rect::new(p.x - r, p.y - 24., r * 2., 48.),
+            Type::serif(30),
+            WHITE,
+        );
+    }
     fn inscription(&self, s: &str, r: Rect, ty: Type, c: Color) {
         if s.is_empty() {
             return;

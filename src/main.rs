@@ -100,6 +100,7 @@ async fn main() {
         panel.echo_open = world.route.permits(3);
         panel.empty_hands = world.unarmed();
         panel.teaching = panel.guide.teaching(&world);
+        panel.nearby = world.nearby();
         panel.poll(&mut a, &mut ui);
         if reading && !panel.report.open {
             world.finish_report();

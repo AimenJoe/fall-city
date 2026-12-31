@@ -234,6 +234,20 @@ impl World {
                 .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
             return;
         }
+        // 버튼을 떼는 순간 한 번만 처리한다. 정지시키는 동안에도 왼손 포인터는 유지한다.
+        if a.use_near.is_some()
+            && a.use_near == self.nearby()
+            && !(self.pending.jump
+                || self.pending.attack
+                || self.pending.dodge
+                || self.pending.hook
+                || self.pending.echo)
+        {
+            self.pending.use_near = a.use_near;
+            self.pending.axis = 0.;
+            self.pending.vertical = 0;
+            self.player.vx = 0.;
+        }
         self.engage(self.pending);
         if self.open_scene() {
             self.line.ticks = self.ticks;

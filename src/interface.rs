@@ -107,6 +107,8 @@ pub struct Panel {
     /// 저장 실패 알림이 남은 시간(초).
     pub warning: f32,
     pub gaze: f32,
+    pub nearby: Option<crate::opening::Target>,
+    using: Option<(u64, crate::opening::Target)>,
     stick: Option<(u64, Vec2, Vec2)>,
     held: Vec<(u64, usize)>,
     /// 위아래와 좌우를 이미 누르고 있었는지. 한쪽을 누른 채 다른 쪽을 새로 누를 수 있다.
@@ -166,7 +168,15 @@ pub fn below_corner(at: Vec2, r: f32, width: f32) -> Vec2 {
 /// 회피와 갈고리 버튼의 차례.
 const DODGE: usize = 2;
 const HOOK: usize = 4;
-/// 터치 버튼의 자리와 반지름. 차례는 공격, 점프, 회피, 잔상, 갈고리다.
+/// 메뉴 아래, 갈고리 위의 빈 자리.
+fn use_key(width: f32, large: bool) -> (Vec2, f32) {
+    if large {
+        (vec2(width - 60., 156.), 50.)
+    } else {
+        (vec2(width - 73., 160.), 48.)
+    }
+}
+/// 차례는 공격, 점프, 회피, 잔상, 갈고리다.
 fn button(width: f32, large: bool, i: usize) -> (Vec2, f32) {
     let s = if large { 1.12 } else { 1. };
     let (x, y, r) = [
@@ -254,6 +264,8 @@ impl Panel {
             cut: false,
             warning: 0.,
             gaze: 0.,
+            nearby: None,
+            using: None,
             stick: None,
             held: vec![],
             nav: [false; 2],
@@ -298,6 +310,7 @@ impl Panel {
     }
     pub fn clear(&mut self) {
         self.cut |= self.held.iter().any(|(_, i)| self.action(*i) == HOOK);
+        self.using = None;
         self.held.clear();
         self.stick = None;
         self.gaze = 0.;
@@ -427,6 +440,25 @@ impl Panel {
         if self.page == Map {
             self.town.touch(kind, id, p);
         }
+        if self.touch && self.page == Play {
+            let (c, r) = use_key(self.width, self.large);
+            if let Some((finger, target)) = self.using {
+                if finger == id {
+                    if kind == 3 && self.nearby == Some(target) && p.distance(c) <= r + 12. {
+                        a.use_near = Some(target);
+                    }
+                    if kind >= 3 || p.distance(c) > r + 12. {
+                        self.using = None
+                    }
+                    return;
+                }
+            } else if kind == 1 && p.distance(c) <= r {
+                if let Some(target) = self.nearby {
+                    self.using = Some((id, target));
+                    return;
+                }
+            }
+        }
         if kind > 2 {
             let hook = |(k, i): &(u64, usize)| *k == id && self.action(*i) == HOOK;
             self.cut |= kind == 4 && self.held.iter().any(hook);
@@ -515,6 +547,9 @@ impl Panel {
         let height = screen_height() * scale;
         let from_screen = |p: Vec2| p * scale - vec2(0., (height - 540.) / 2.);
         // 손에 쥔 것이 바뀌어 칸이 옮겨 갔으면 그 누름은 고르지 않는다.
+        if self.using.is_some_and(|(_, t)| Some(t) != self.nearby) {
+            self.using = None;
+        }
         let mut moved = false;
         if ui.pad || get_last_key_pressed().is_some() {
             moved |= self.hands(false, ui.pad);
@@ -691,6 +726,10 @@ impl Panel {
             a.jump_held |= self.held.iter().any(|(_, i)| self.action(*i) == 1);
             a.hook_held |= self.held.iter().any(|(_, i)| self.action(*i) == HOOK);
             a.lean = self.tilt(a);
+            if self.using.is_some() || a.use_near.is_some() {
+                a.axis = 0.;
+                a.vertical = 0;
+            }
         }
     }
     /// 지금 화면이 쓰는 말.
@@ -735,9 +774,20 @@ impl Panel {
             self.reader.clear();
             return;
         }
-        if let Some(hint) =
+        if let Some(mut hint) =
             tells::station_hint(w, &self.guide, self.words(), self.hand(), self.hide_tips)
         {
+            if self.touch {
+                use crate::opening::Target::*;
+                let t = self.words();
+                hint.0 = match w.nearby() {
+                    Some(Guest) if hint.0 == t.meet[0] => t.near_name[0],
+                    Some(Mechanic) if hint.0 == t.meet[1] => t.near_name[1],
+                    Some(Device) if hint.0 == t.meet[2] => t.near_name[2],
+                    Some(Lever) if hint.0 == t.paths[1] => t.near_name[3],
+                    _ => hint.0,
+                };
+            }
             if self.reader.hint != hint {
                 self.reader.clear();
                 self.reader.hint = hint;
@@ -857,6 +907,11 @@ impl Panel {
             self.turned(&self.loom());
         } else if self.page == Play {
             self.lay(sheet, |s| !s.item.wordy());
+            if self.touch && !self.report.open {
+                if let Some(target) = w.nearby() {
+                    self.draw_use(target);
+                }
+            }
         } else {
             self.menu(w);
         }
@@ -1269,6 +1324,19 @@ mod tests {
                 age: 0,
             };
             assert_eq!(told(&w, hand), off);
+        }
+    }
+    #[test]
+    fn nearby_key_clears_menu_and_all_five_controls() {
+        for width in [960., 1168., 1208.] {
+            for large in [false, true] {
+                let (p, r) = use_key(width, large);
+                assert!(p.y - r >= 105. && p.x + r < width);
+                for i in 0..5 {
+                    let (q, b) = button(width, large, i);
+                    assert!(p.distance(q) > r + b + 9., "{large} {i}");
+                }
+            }
         }
     }
     /// 겨눈 자리가 화면 안에 있는가. 엄지를 비켜 카메라가 옆으로 가도 걸릴 곳은 보여야 한다.

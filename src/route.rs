@@ -286,6 +286,12 @@ impl Route {
             && level
             && self.room.spec().exits.iter().any(near)
     }
+    pub fn can_enter(&self, b: &Aabb, line: &Stage) -> bool {
+        self.at_gate(b, line)
+            && self.room.spec().exits.iter().any(|e| {
+                matches!(e.side,Side::Gate(x) if (b.mid()-x).abs()<STEP) && self.meets(e.need)
+            })
+    }
     /// 문으로 들어온 뒤에는 위를 한 번 놓아야 되돌아간다.
     pub fn gate_armed(&self) -> bool {
         !self.risen
@@ -593,7 +599,8 @@ impl World {
         }
         let p = &self.player;
         let x = p.body.mid();
-        let raised = p.grounded && p.look() < 0.;
+        let raised =
+            p.grounded && (p.look() < 0. || a.use_near == Some(crate::opening::Target::Door));
         let gate = raised && self.route.at_gate(&p.body, &self.line);
         let r = &mut self.route;
         if !self.enemies.is_empty()
