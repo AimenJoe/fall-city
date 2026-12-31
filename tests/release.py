@@ -76,40 +76,32 @@ with sync_playwright() as pw,picture():
  # Only the development edition has the stand-in for a longer language.
  assert ('긴 이름 보기' in rows())==('dev' in sys.argv)
  pick('돌아가기');menu(1);pick('탐험 시작');menu(0)
- wait('fallCityState.room===9&&fallCityState.lesson===1')
+ wait('fallCityState.room===9&&fallCityState.lesson===0')
  canvas=p.locator('canvas')
  def finger(kind,i,x,y):
   canvas.dispatch_event('pointer'+kind,dict(pointerType='touch',pointerId=16777216+i,clientX=x,clientY=y))
  def contact(kind,i,x,y):finger(kind,i,*point(x,y))
  wait('fallCityState.grounded')
- # The first street asks for one thing at a time. Pause can end the lessons, and they stay ended.
- contact('down',1,126,318);wait('fallCityState.lesson===2');contact('up',1,126,318)
- tap(696,335);wait('fallCityState.lesson!==2&&fallCityState.grounded')
- tap(792,43);menu(2);pick('안내 마치기');menu(0);wait('fallCityState.lesson===0')
+ # The clerk stays at the counter until the gloves are matched.
+ contact('down',1,126,318);wait('fallCityState.tick>60');assert state()['x']==206
+ contact('up',1,126,318)
  assert p.evaluate('k=>localStorage.getItem(k)',KEY) is None
- tap(792,43);menu(2);assert '안내 마치기' not in rows();pick('첫 화면');menu(1)
- pick('탐험 시작');menu(0);wait('fallCityState.room===9&&fallCityState.lesson===0')
- print('a new run learns in the city, and skipping lasts OK',flush=True)
- # Skip only the street lessons. A closed doorway and locked actions remain locked.
- wait('fallCityState.grounded')
+ # The house only comes down once the thumb has pulled the line all the way.
+ wait('fallCityState.tick>290')
  contact('down',7,87,273);wait('fallCityState.look===-1')
  tap(783,218);p.wait_for_timeout(400)
  assert state()['room']==9 and not p.evaluate('fallCityHook.hanging')
  contact('up',7,87,273);wait('fallCityState.gaze===0')
- contact('down',1,126,318);wait('fallCityState.x>=360')
- contact('down',2,683,335);wait('fallCityState.x>=520')
- contact('up',2,683,335);wait('fallCityState.x>=580&&fallCityState.grounded')
- tap(779,321);wait('fallCityState.x>=760')
- contact('up',1,126,318)
+ contact('down',1,126,318);wait('fallCityState.x>=286');p.wait_for_timeout(300);contact('up',1,126,318)
+ here=state()['x'];contact('down',1,42,318);wait(f'fallCityState.x<{here}-40');contact('up',1,42,318)
+ p.wait_for_timeout(300);here=state()['x'];p.wait_for_timeout(300)
+ assert state()['x']==here and p.evaluate('k=>localStorage.getItem(k)',KEY) is None
+ contact('down',1,42,318)
  def checkpoint(n):wait(f"(localStorage.getItem('{KEY}')||'').includes('chapter={n}')")
- checkpoint(1)
- p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.x>730')
- contact('down',1,42,318);wait('fallCityState.x<=586')
- contact('down',2,683,335);wait('fallCityState.x<420')
- contact('up',2,683,335);checkpoint(2)
+ checkpoint(2)
  contact('up',1,42,318)
  p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.grounded&&fallCityState.tick>=2')
- print('first errand, locked skills, return and resume OK',flush=True)
+ print('gloves, the pulled line and resume OK',flush=True)
  # A report survives reload, stops time and consumes its own controls.
  wait('fallCityState.dialogue===1')
  stopped=state()['tick']
@@ -122,6 +114,8 @@ with sync_playwright() as pw,picture():
  wait('fallCityState.read')
  press(720,335);wait('fallCityState.dialogue===3')
  wait('fallCityState.read')
+ press(720,335);wait('fallCityState.dialogue===4')
+ wait('fallCityState.read')
  press(720,335);wait('fallCityState.dialogue===0&&fallCityState.tick>'+str(stopped))
  assert state()['attack']==255 and state()['grounded'] and not state()['dash']
  wait(f"(localStorage.getItem('{KEY}')||'').includes('report=0')")
@@ -129,8 +123,19 @@ with sync_playwright() as pw,picture():
  # A held thumb never swaps the city for the old hall.
  contact('down',7,87,273);wait('fallCityState.look===-1');assert state()['room']==9
  contact('up',7,87,273);wait('fallCityState.gaze===0')
+ # With a report in hand, the street asks for one thing at a time. Pause can end the lessons, and they stay ended.
+ wait('fallCityState.lesson===1')
+ contact('down',1,126,318);wait('fallCityState.lesson===2');contact('up',1,126,318)
+ tap(696,335);wait('fallCityState.lesson!==2&&fallCityState.grounded')
+ tap(792,43);menu(2);pick('안내 마치기');menu(0);wait('fallCityState.lesson===0')
+ tap(792,43);menu(2);assert '안내 마치기' not in rows();pick('첫 화면');menu(1)
+ p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.grounded&&fallCityState.tick>=2')
+ assert state()['lesson']==0 and state()['dialogue']==0,state()
+ print('lessons come after the report, and skipping lasts OK',flush=True)
  contact('down',1,126,318);wait('fallCityState.x>=360')
  contact('down',2,683,335);wait('fallCityState.x>=520');contact('up',2,683,335)
+ # Now there is a reason to go: the brick is cut on the way out, not before.
+ wait('fallCityState.x>=590&&fallCityState.grounded');tap(779,321)
  wait('fallCityState.x>=1430');checkpoint(3);assert state()['room']==9
  tap(709,260);wait('fallCityState.x>=1640')
  def reach_bell():

@@ -543,6 +543,30 @@ fn a_stuck_hand_is_told_again() {
         }
     }
 }
+/// 한참 서 있다가 시키는 대로 처음 뛴 손에, 내려서자마자 같은 말을 되풀이하지 않는다.
+#[test]
+fn a_late_first_jump_is_not_asked_for_again() {
+    use crate::guide::skill::MOVE;
+    let mut w = World::fresh();
+    let mut g = Guide::default();
+    g.learned = MOVE;
+    (w.player.body.x, w.player.body.y) = (10.2 * TILE - 14., 54. * TILE - 48.);
+    for i in 0..60 * 12 {
+        let jump = i == 60 * 9;
+        let a = Actions {
+            jump,
+            jump_held: jump,
+            ..STILL
+        };
+        w.step(a, Tuning::default());
+        g.observe(&w);
+        if i < 60 * 9 {
+            assert_eq!(g.step(&w), Step::Jump);
+        } else if w.player.grounded && i > 60 * 9 + 5 {
+            assert_ne!(g.step(&w), Step::Jump, "{i}");
+        }
+    }
+}
 /// 첫 거리의 안내 사이에는 다른 글이 끼어들지 않고, 넷을 배우면 종으로 가라고 한다.
 #[test]
 fn nothing_cuts_in_between_the_first_lessons() {
@@ -602,6 +626,7 @@ fn borrower(x: f32) -> World {
     r.news = 0;
     w.station();
     w.stand(vec2(x, 54.) * TILE);
+    w.player.face = 1.;
     w
 }
 /// 끊긴 자리에서 무엇을 했는가. 건넌 때(초)를 돌려준다.

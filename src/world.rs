@@ -230,6 +230,12 @@ impl World {
                 .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
             return;
         }
+        if self.open_scene() {
+            self.line.ticks = self.ticks;
+            self.line
+                .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
+            return;
+        }
         self.unbury();
         let mut a = self.pending;
         self.pending = Actions::default();

@@ -315,12 +315,7 @@ fn every_goal_has_its_moment() {
 #[test]
 fn a_held_thumb_hears_naru_out() {
     use crate::station::FILED;
-    let mut w = World::story();
-    w.route.chapter = Chapter::Carry;
-    w.enter(City, 0.);
-    w.stand(w.line.map.start);
-    w.step(STILL, Default::default());
-    assert_eq!(w.route.chapter, Chapter::Filed);
+    let mut w = crate::opening::dragged();
     let mut g = Guide::default();
     let mut shown = [0; 3];
     let up = Actions {
@@ -339,8 +334,11 @@ fn a_held_thumb_hears_naru_out() {
         assert!(!w.telling() || g.depth(1.) == 0.);
 
         let line = station_hint(&w, &g, &KO, 0, false).unwrap().0;
-        for (n, say) in shown.iter_mut().zip(&KO.station[2..5]) {
-            *n += i32::from(line == *say && g.passage(&w, 0.).is_none());
+        for (n, say) in shown
+            .iter_mut()
+            .zip([KO.opening[1], KO.station[3], KO.station[4]])
+        {
+            *n += i32::from(line == say && g.passage(&w, 0.).is_none());
         }
     }
     assert_eq!(w.route.room, City);
@@ -386,17 +384,28 @@ fn every_word_of_the_hints_is_said() {
         );
         said.insert(line);
     }
+    // 첫 장면. 보는 말이 차례로 나오고, 줄을 쥐면 당기는 법이 장치마다 나온다.
     let mut w = World::story();
-    for _ in 0..40 {
-        w.step(STILL, Default::default());
+    let guide = Guide::default();
+    for _ in 0..1200 {
+        let Some(o) = w.opening() else { break };
+        let axis = match o.beat {
+            crate::opening::Beat::Pull => -1.,
+            crate::opening::Beat::Scarf if o.age > 160 => 1.,
+            _ => 0.,
+        };
+        for h in 0..3 {
+            for hide in [false, true] {
+                said.extend(station_hint(&w, &guide, &KO, h, hide).map(|v| v.0));
+            }
+        }
+        said.insert(goal(&w, &KO));
+        w.step(Actions { axis, ..STILL }, Default::default());
     }
-    assert!(w.player.grounded);
+    assert!(w.opening().is_none() && w.player.grounded);
     let mut guide = Guide::default();
     guide.learned = skill::BASIC;
     for (i, (room, chapter, news)) in [
-        (City, Ch::Search, 0),
-        (City, Ch::Carry, 0),
-        (City, Ch::Filed, crate::station::FILED),
         (City, Ch::Filed, 140),
         (City, Ch::Filed, 70),
         (City, Ch::Filed, 0),
@@ -413,6 +422,7 @@ fn every_word_of_the_hints_is_said() {
         w.route.news = news;
         w.route.slipped = true;
         let (line, key) = station_hint(&w, &guide, &KO, 0, false).unwrap();
+        let i = i + 3;
         assert_eq!(line, KO.station[i]);
         assert!(key.is_none_or(|k| chapter.permits(k)));
         said.insert(line);
@@ -491,6 +501,8 @@ fn every_word_of_the_hints_is_said() {
             Some((say, Some(4)))
         );
     }
+    // 신고 창에서 길잡이가 하는 말은 안내 자리에 나오지 않는다.
+    said.extend(KO.asked);
     let all = super::super::signs::tests::hints(&KO);
     let left: Vec<_> = all.iter().filter(|s| !said.contains(*s)).collect();
     assert!(left.is_empty(), "{left:?}");

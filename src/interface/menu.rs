@@ -476,7 +476,9 @@ impl Panel {
             self.page = Title;
             self.menu.press = None;
             self.menu.fall = Some((how, 0.));
-            self.menu.notes.push(Note::Fall);
+            if how == Begin::Resume {
+                self.menu.notes.push(Note::Fall);
+            }
         } else {
             self.land(how, ui);
         }
@@ -485,7 +487,7 @@ impl Panel {
         ui.begin = Some(how);
         self.menu.fall = None;
         self.open(Play);
-        self.menu.clear = if how == Begin::Resume { CLEAR } else { 0.14 };
+        self.menu.clear = CLEAR;
         self.menu.fresh = false;
     }
     /// 연습은 떨어지지 않고 안개만 걷고 연다.
@@ -655,6 +657,8 @@ impl Panel {
     fn span(&self) -> f32 {
         if self.menu.calm {
             0.25
+        } else if self.menu.fall.is_some_and(|f| f.0 != Begin::Resume) {
+            0.6
         } else {
             super::title::FALL
         }
@@ -662,7 +666,8 @@ impl Panel {
     /// 첫 화면의 매달린 길잡이를 움직인다. 그리는 몸은 탐험과 하나를 나눠 쓴다.
     pub fn idle(&mut self, hook: &mut Hook, dt: f32) {
         if self.at_title() {
-            let fall = self.menu.fall.map(|f| f.1);
+            // 새 탐험은 창구에서 시작한다. 이어할 때만 줄을 놓고 도시로 떨어진다.
+            let fall = self.menu.fall.filter(|f| f.0 == Begin::Resume).map(|f| f.1);
             self.scene.advance(hook, dt, fall, self.menu.calm);
         }
         let notes = std::mem::take(&mut self.menu.notes);
@@ -683,11 +688,12 @@ impl Panel {
     }
     pub(super) fn backdrop(&self, show: &Show) {
         let fall = match self.menu.fall {
-            Some((_, t)) if !self.menu.calm => (t / self.span()).min(1.),
+            Some((Begin::Resume, t)) if !self.menu.calm => (t / self.span()).min(1.),
             _ => 0.,
         };
         self.scene.draw(self, show, fall);
-        if let (Some((_, t)), true) = (self.menu.fall, self.menu.calm) {
+        let calm = |how| self.menu.calm || how != Begin::Resume;
+        if let Some((_, t)) = self.menu.fall.filter(|f| calm(f.0)) {
             self.scene.clear(self.width, t / self.span());
         }
     }

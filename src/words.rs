@@ -227,6 +227,11 @@ words! {
     high: Hands,
     echo_now: Hands,
     station: [Say; 10],
+    /// 첫 장면의 나머지 말. 앞의 셋은 `station`에 있다.
+    opening: [Say; 2],
+    /// 나루의 신고에 길잡이가 되묻는 말. 이름, 하는 일, 말.
+    asked: [Say; 3],
+    learn_pull: Hands,
     thread: [Say; 14],
     learn_move: Hands,
     learn_jump: Hands,

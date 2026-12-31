@@ -588,7 +588,7 @@ impl Panel {
                     self.report.pointer(3, u64::MAX, p, self.width);
                 }
             }
-            let len = self.words().report[self.report.line + 2].chars().count();
+            let len = self.report.line(self.words()).2.chars().count();
             // 패드의 B는 건너뛰기라고 적혀 있지만, 싸우던 손이 연타하는 단추이기도 하다. 줄부터 다 보여 준다.
             if self.hand() == 1 && a.dodge {
                 if self.report.whole(len) {
