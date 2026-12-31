@@ -23,7 +23,7 @@ CELLS = [
 ROW = 16
 
 
-def pack():
+def pack(name="empty", cells=CELLS):
     import numpy as np
     from PIL import Image
     from outline import loose, silhouette
@@ -34,9 +34,10 @@ def pack():
     body = np.array(Image.open(out / "cels.png").convert("RGBA")).reshape(-1, 4)
     palette = np.unique(body, axis=0)
     assert len(palette) <= 256
-    sheet = Image.new("RGBA", (192 * ROW, 192 * -(-len(CELLS) // ROW)))
-    for k, i in enumerate(CELLS):
-        cell = Image.open(src / f"empty{i:03}.png").convert("RGBA")
+    sheet = Image.new("RGBA", (192 * ROW, 192 * -(-len(cells) // ROW)))
+    for k, i in enumerate(cells):
+        cell = Image.open(src / f"{name}{i:03}.png").convert("RGBA")
+        assert cell.size == (384, 384), (name, i, cell.size)
         cell = cell.resize((192, 192), Image.Resampling.LANCZOS)
         assert loose(cell) < 9, (i, loose(cell))
         sheet.paste(silhouette(cell), (k % ROW * 192, k // ROW * 192))
@@ -55,8 +56,12 @@ def pack():
     image = Image.fromarray(index.reshape(sheet.height, sheet.width), "P")
     image.putpalette([int(v) for c in palette for v in c[:3]])
     alpha = bytes(int(c[3]) for c in palette)
-    image.save(out / "empty.png", optimize=True, transparency=alpha)
+    image.save(out / f"{name}.png", optimize=True, transparency=alpha)
 
 
 if __name__ == "__main__":
-    pack()
+    import sys
+    if "--gait" in sys.argv:
+        pack("gait", range(64))
+    else:
+        pack()

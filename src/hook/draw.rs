@@ -47,6 +47,18 @@ fn heft(s: &Stage, now: f32) -> f32 {
     now + (goal - now).clamp(-2., 2.)
 }
 const STRIDE: f32 = 132.;
+/// 발이 둘 다 바닥을 지나는 걸음은 보폭이 절반이다. 주기 위상은 이어 간다.
+fn walking(s: &Stage) -> bool {
+    let h = &s.hero;
+    h.ground
+        && h.holding.is_none()
+        && h.swing.is_none()
+        && matches!(s.rope, Rope::Idle)
+        && h.v.x.abs() < 2.6
+}
+fn ground_distance(s: &Stage) -> f32 {
+    (s.hero.at.x - s.hero.was.x).abs() * if walking(s) { 2. } else { 1. }
+}
 /// 줄을 끌며 뛸 때의 짧은 한 바퀴.
 const HAUL: f32 = 88.;
 /// 가만히 서서 한 번 숨 쉬는 틱.
@@ -752,7 +764,7 @@ impl Show {
         // 던지고 나면 등의 검을 뽑아 앞으로 내린다.
         let threw = std::mem::replace(&mut self.threw, h.thrown > 0) && h.thrown == 0 && still;
         if h.ground {
-            self.travel = (self.travel + (h.at.x - h.was.x).abs()) % (HAUL * 3.);
+            self.travel = (self.travel + ground_distance(s)) % (HAUL * 3.);
         }
         let pace = if h.ground { h.v.x * h.face } else { 0. };
         // 앞에 든 검은 달리는 다리와 함께 세 틱에 걸쳐 뒤로 넘긴다. 내려앉는 틱에는 먼저

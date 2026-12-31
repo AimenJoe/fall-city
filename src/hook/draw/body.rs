@@ -53,7 +53,7 @@ impl Show {
             208 + 11_usize.saturating_sub(self.recoil.into()) * 15 / 11
         } else if !h.ground {
             self.air(s)
-        } else if h.v.x.abs() > 0.8 {
+        } else if h.v.x.abs() > 0.8 || (walking(s) && h.v.x.abs() > 0.08) {
             32 + self.stride_frame(s, alpha, STRIDE)
         } else if self.landing > 0 {
             // Compress into the last jump pose, then extend from the crouch.
@@ -69,7 +69,7 @@ impl Show {
         64 + (14. + k * 11.).clamp(3., 25.).round() as usize
     }
     pub(super) fn stride_frame(&self, s: &Stage, alpha: f32, cycle: f32) -> usize {
-        let distance = self.travel - (1. - alpha) * (s.hero.at.x - s.hero.was.x).abs();
+        let distance = self.travel - (1. - alpha) * ground_distance(s);
         (distance.rem_euclid(cycle) * 32. / cycle).round() as usize % 32
     }
     pub fn stairs(&self, s: &Stage, alpha: f32, foot: Vec2, phase: f32, depth: f32) {
