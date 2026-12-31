@@ -205,8 +205,8 @@ impl World {
     // A thrown body spends its momentum on the first impact. An ordinary launch
     // remains available for a follow-up without dealing passive contact damage.
     pub fn enemies_step(&mut self) {
-        // 증기 너머의 적은 아직 나를 보지 못한다.
-        if self.steamed() {
+        // 증기 너머의 적도, 끊긴 자리 건너의 문지기도 아직 나를 보지 못한다.
+        if self.steamed() || self.route.hushed() {
             return;
         }
         let p = self.player.body;

@@ -121,6 +121,10 @@ impl Pose {
     }
 }
 impl Echo {
+    /// 지나온 길이 메워졌을 때 그 길의 기록을 지운다. 잔상은 다시 찬 뒤에 쓴다.
+    pub(crate) fn forget(&mut self) {
+        self.history.clear();
+    }
     pub fn seen_anchor(&self, alpha: f32) -> Option<Pose> {
         Some(self.anchor()?.between(self.was[0], alpha))
     }

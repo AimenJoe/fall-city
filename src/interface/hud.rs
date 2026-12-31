@@ -29,6 +29,8 @@ pub struct Lead {
 #[derive(Clone, Debug)]
 pub(super) struct Gauge {
     pub chapter: crate::station::Chapter,
+    /// 올의 갈고리를 빌려 쓰는 동안. 아직 내 것이 아니어도 버튼이 나온다.
+    pub lent: bool,
     pub width: f32,
     /// 화면 양쪽에서 노치가 가리는 만큼.
     pub inset: [f32; 2],
@@ -176,7 +178,8 @@ pub(super) fn compose(g: &Gauge, signs: &Signs) -> Sheet {
     if g.touch {
         stick(g, key, pulse, &mut out);
         for i in 0..5 {
-            if g.chapter.permits(action(g.swapped, i)) {
+            let act = action(g.swapped, i);
+            if g.chapter.permits(act) || act == 4 && g.lent {
                 touch(g, key, pulse, i, &mut out);
             }
         }

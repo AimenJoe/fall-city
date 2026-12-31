@@ -74,6 +74,8 @@ type Kept<A, B> = RefCell<Option<(A, Rc<B>)>>;
 pub struct Panel {
     pub report: dialogue::Report,
     pub chapter: crate::station::Chapter,
+    /// 올의 갈고리를 빌려 쓰는 동안.
+    pub lent: bool,
     #[cfg(not(target_arch = "wasm32"))]
     fingers: std::collections::HashSet<u64>,
     pub page: Page,
@@ -226,6 +228,7 @@ impl Panel {
         let touch = cfg!(any(target_os = "android", target_os = "ios"));
         Self {
             chapter: Default::default(),
+            lent: false,
             #[cfg(not(target_arch = "wasm32"))]
             fingers: Default::default(),
             page: Title,
@@ -377,7 +380,7 @@ impl Panel {
         self.touch
             && self.page == Play
             && (0..5).any(|i| {
-                if !self.chapter.permits(self.action(i)) {
+                if !self.opens(self.action(i)) {
                     return false;
                 }
                 let (at, r) = button(self.width, self.large, i);
@@ -485,7 +488,7 @@ impl Panel {
             return;
         }
         for i in 0..self.keys() {
-            if !self.chapter.permits(self.action(i)) {
+            if !self.opens(self.action(i)) {
                 continue;
             }
             let (q, r) = self.key(i);
@@ -794,6 +797,10 @@ impl Panel {
         let hint = shown.as_ref().and_then(|(_, s)| s.hint.as_ref());
         hint.map_or(0., signs::foot).max(crate::hook::LINE)
     }
+    /// 그 조작의 터치 버튼이 나와 있고 눌리는가.
+    fn opens(&self, act: usize) -> bool {
+        self.chapter.permits(act) || act == 4 && self.lent
+    }
     /// 놀이 화면의 자리표. `aimed`는 버튼 밑에 드는 조준 표시, `lead`는 다음 종이 있는 쪽이다.
     pub fn sheet(&self, w: &World, aimed: Option<Vec2>, lead: Option<Lead>) -> Sheet {
         if self.report.open {
@@ -804,6 +811,7 @@ impl Panel {
         let pages = signs.hint.as_ref().map_or(1, |s| s.pages.len());
         let gauge = hud::Gauge {
             chapter: w.route.chapter,
+            lent: w.route.lending(),
             width: self.width,
             inset: self.inset(),
             touch: self.touch,

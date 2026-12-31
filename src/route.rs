@@ -70,6 +70,10 @@ impl Trail {
 #[derive(Default, Clone, Debug)]
 pub struct Route {
     pub continuous: bool,
+    /// 빌린 갈고리로 문지기 앞의 틈을 건너고 돌려주었다.
+    pub lent: bool,
+    /// 줄로 감아올리는 중이면 어느 쪽 끝인가.
+    pub hoist: Option<crate::station::Hoist>,
     pub chapter: crate::station::Chapter,
     pub news: u16,
     /// 시장의 증기를 회피로 지났다. 그 뒤로는 새지 않는다.

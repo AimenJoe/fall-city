@@ -227,7 +227,7 @@ words! {
     high: Hands,
     echo_now: Hands,
     station: [Say; 10],
-    thread: [Say; 12],
+    thread: [Say; 14],
     learn_move: Hands,
     learn_jump: Hands,
     learn_brick: Hands,

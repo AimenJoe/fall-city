@@ -454,11 +454,27 @@ fn every_word_of_the_hints_is_said() {
         w.route.bell = (i >= 9).then_some(11);
         w.route.shortcut = i == 11;
         w.route.gate = (6..9).contains(&i);
+        w.route.lent = true;
         w.player.body.x = x;
         w.route.news = news;
         let line = station_hint(&w, &guide, &KO, 0, true).map_or_else(|| goal(&w, &KO), |v| v.0);
         assert_eq!(line, KO.thread[i]);
         said.insert(line);
+    }
+    // 갈고리를 빌리는 자리. 기둥이 보이면 쏘는 법을, 안내를 껐으면 올의 말을 남긴다.
+    w.route.chapter = Ch::Echo;
+    w.route.gate = true;
+    for (lent, news, line) in [(false, 0, KO.thread[12]), (true, 100, KO.thread[13])] {
+        (w.route.lent, w.route.news, w.player.body.x) = (lent, news, 2450.);
+        assert_eq!(station_hint(&w, &guide, &KO, 0, true), Some((line, None)));
+        said.insert(line);
+    }
+    (w.route.lent, w.route.news) = (false, 0);
+    for (h, say) in KO.learn_hook.into_iter().enumerate() {
+        assert_eq!(
+            station_hint(&w, &guide, &KO, h, false),
+            Some((say, Some(4)))
+        );
     }
     let all = super::super::signs::tests::hints(&KO);
     let left: Vec<_> = all.iter().filter(|s| !said.contains(*s)).collect();

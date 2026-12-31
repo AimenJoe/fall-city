@@ -96,6 +96,7 @@ pub struct Progress {
     report: bool,
     continuous: bool,
     slipped: bool,
+    lent: bool,
     chapter: crate::station::Chapter,
     pub checkpoint: Room,
     bell: Option<u8>,
@@ -117,6 +118,7 @@ impl Progress {
             report: r.continuous && w.telling(),
             continuous: r.continuous,
             slipped: r.slipped && r.continuous,
+            lent: r.lent && r.continuous,
             chapter: r.chapter,
             checkpoint: r.checkpoint,
             bell: r.bell,
@@ -141,17 +143,24 @@ impl Progress {
             .iter()
             .find(|(c, _)| r.get("at") == c.to_string())
             .map(|(_, r)| *r);
-        if r.get("v").parse::<u32>().ok() != Some(FORMAT) {
-            return None;
-        }
-        let chapter = crate::station::Chapter::read(r.get("chapter"))?;
+        let read = crate::station::Chapter::read(r.get("chapter"));
+        let (chapter, rooms) = match r.get("v").parse::<u32>() {
+            Ok(FORMAT) => (read?, false),
+            Ok(2) => (read?, true),
+            // 접수가 없던 때의 탐험은 기술을 모두 가졌다. 하던 사람에게서 빼앗지 않는다.
+            Ok(1) => (Default::default(), true),
+            // 형식 번호 줄만 깨졌으면 나머지를 살린다. 더 새로운 형식은 뜻을 모르니 읽지 않는다.
+            Err(_) if at.is_some() => (read.unwrap_or_default(), !r.on("line")),
+            _ => return None,
+        };
         // 없어진 방이면 처음 방에서 다시 선다. 얻은 것은 그대로다.
         let checkpoint = at.unwrap_or(A);
         let bell: Option<u8> = r.get("bell").parse().ok();
-        Some(Self {
+        let kept = Self {
             report: r.on("report"),
             continuous: r.on("line"),
             slipped: r.on("slip"),
+            lent: r.on("lent"),
             chapter,
             checkpoint,
             bell,
@@ -168,7 +177,31 @@ impl Progress {
                 | u16::from(checkpoint != City) << A as u16,
             deaths: r.get("deaths").parse().unwrap_or(0),
             moves: r.get("moves").parse().unwrap_or(0),
-        })
+        };
+        Some(if rooms { kept.join_street() } else { kept })
+    }
+    /// 방을 오가며 배우던 때(형식 2까지)의 진행을 이어진 거리에 옮긴다. 배운 것은 그대로 두고, 그 다음을 배울
+    /// 자리에서 다시 선다. 갈고리까지 얻은 사람은 하던 방과 도시에서 그대로 잇는다.
+    fn join_street(self) -> Self {
+        use crate::station::{chime, Chapter::*};
+        let learned = self.chapter == Echo;
+        if self.chapter == Hook {
+            return self;
+        }
+        Self {
+            continuous: true,
+            checkpoint: City,
+            ability: learned,
+            slipped: learned,
+            shortcut: learned,
+            bell: learned.then(chime),
+            rang: if learned { 1 << chime() } else { 0 },
+            gate: false,
+            reward: false,
+            wins: 0,
+            visited: 1 << City as u16,
+            ..self
+        }
     }
     fn write(&self, r: &mut Record) {
         let at = ROOMS.iter().find(|(_, room)| *room == self.checkpoint);
@@ -178,6 +211,7 @@ impl Progress {
             r.set("line", 1);
             r.set("report", self.report as u8);
             r.set("slip", self.slipped as u8);
+            r.set("lent", self.lent as u8);
         }
         r.set("at", at.map_or('a', |(c, _)| *c));
         r.set("ability", self.ability as u8);
@@ -205,6 +239,7 @@ impl Progress {
         let r = &mut w.route;
         r.continuous = self.continuous;
         r.slipped = self.slipped;
+        r.lent = self.lent;
         r.chapter = self.chapter;
         r.ability = self.ability;
         r.shortcut = self.shortcut;
@@ -603,6 +638,8 @@ mod tests {
     fn a_defeated_keeper_leaves_the_gate_open() {
         for (text, axis) in [
             ("v=3\nchapter=5\nat=d\nability=1\nseen=abcd\nwon=bcd\n", -1.),
+            ("v=2\nchapter=5\nat=d\nability=1\nseen=abcd\nwon=bcd\n", -1.),
+            ("v=1\nat=d\nability=1\nseen=abcd\nwon=bcd\n", -1.),
             (
                 "v=3\nchapter=5\nat=a\nability=1\nshortcut=1\nseen=abcde\nwon=bcd\n",
                 -1.,
@@ -632,6 +669,7 @@ mod tests {
                 report: false,
                 continuous: false,
                 slipped: false,
+                lent: false,
                 chapter: Default::default(),
                 checkpoint,
                 bell: Some(3),
@@ -689,8 +727,10 @@ mod tests {
     #[test]
     fn runs_open_where_they_were_and_lessons_are_kept_apart() {
         for (text, room) in [("a", A), ("b", B), ("d", D), ("g", City)] {
-            let text = format!("v=3\nchapter=5\nat={text}\n");
-            assert_eq!(Shared::with(&text).open().resume_room(), Some(room));
+            for head in ["v=3\nchapter=5", "v=2\nchapter=5", "v=1", "v=?\nchapter=5"] {
+                let text = format!("{head}\nat={text}\n");
+                assert_eq!(Shared::with(&text).open().resume_room(), Some(room));
+            }
         }
         let disk = Shared::with("v=3\nchapter=5\nat=b\n");
         let mut s = disk.open();
@@ -699,6 +739,48 @@ mod tests {
         chosen.learned = 5;
         assert!(s.choose(chosen) && s.restart());
         assert_eq!(disk.open().settings().learned, 5);
+    }
+    /// 0.2에서 배우던 중의 저장은 이어진 거리에서, 다음에 배울 자리로 이어진다.
+    #[test]
+    fn a_run_from_the_rooms_goes_on_along_the_street() {
+        use crate::station::{Chapter::*, CHIME};
+        for (chapter, at, more) in [
+            (Carry, 'g', ""),
+            (Filed, 'g', ""),
+            (Filed, 'a', ""),
+            (Dodge, 'b', "seen=abg\n"),
+            (Dodge, 'c', "seen=abcg\nwon=b\n"),
+            (Echo, 'c', "ability=1\nseen=abcg\nwon=b\n"),
+            (Echo, 'd', "ability=1\ngate=1\nseen=abcdg\nwon=bc\n"),
+        ] {
+            let text = format!("v=2\nchapter={}\nat={at}\ndeaths=4\n{more}", chapter as u8);
+            let disk = Shared::with(&text);
+            let mut s = disk.open();
+            let w = s.resume().unwrap();
+            let r = &w.route;
+            assert!(
+                r.continuous && r.room == City && r.chapter == chapter,
+                "{text}"
+            );
+            assert_eq!(
+                (r.deaths, r.ability, r.slipped),
+                (4, chapter == Echo, chapter == Echo)
+            );
+            assert!(!r.gate && !r.boss && !w.telling() && !r.lent);
+            let home = if chapter == Echo {
+                CHIME
+            } else {
+                w.line.map.start.x
+            };
+            if chapter != Carry {
+                assert!((w.player.body.mid() - home).abs() < 60., "{text}");
+            }
+            // 다시 적으면 새 형식이고, 껐다 켜도 같은 자리다.
+            assert!(s.restart() && s.keep(&w));
+            let again = disk.open().resume().unwrap();
+            assert!(disk.progress().contains("v=3\n") && again.route.continuous);
+            assert_eq!(again.player.body.x, w.player.body.x);
+        }
     }
     /// 도시로 나가라는 안내는 문지기를 이기고 아직 첫 거리 밖을 못 본 사람에게 나온다. 어느 판에서 시작했든 같다.
     #[test]
@@ -836,8 +918,7 @@ mod tests {
             "",
             "\0\u{fffd}",
             "====\n=1\n",
-            "v=2\nat=g\nchapter=2",
-            "v=1\nat=g",
+            "v=2\nat=g\nchapter=99",
             "v=3\nat=g\nchapter=99",
             "v=9\nat=d\nability=1",
             "v=\nseen=abc",

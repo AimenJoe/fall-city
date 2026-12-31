@@ -251,6 +251,13 @@ impl Panel {
             sheet.street_hint(self.width, screen(1916., 1955.), true, false);
         } else if h == t.station[7] || h == t.thread[2] || t.learn_slip.contains(&h) {
             sheet.street_hint(self.width, screen(1310., 2044.), true, false);
+        } else if h == t.thread[12] || h == t.thread[13] {
+            sheet.street_hint(
+                self.width,
+                screen(crate::station::LENDER, 2044.),
+                true,
+                false,
+            );
         } else if h == t.station[5] {
             sheet.street_hint(self.width, screen(290., 2052.), true, false);
         } else if [

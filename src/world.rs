@@ -221,6 +221,15 @@ impl World {
             self.spare();
             return;
         }
+        // 감아올려지는 동안도 되짚는 동안과 같다.
+        if self.hoist() {
+            self.pending = Actions::default();
+            self.enemies_step();
+            self.line.ticks = self.ticks;
+            self.line
+                .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
+            return;
+        }
         self.unbury();
         let mut a = self.pending;
         self.pending = Actions::default();
@@ -282,6 +291,7 @@ impl World {
             .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
         self.line.rest(stood);
         self.touch_down();
+        self.give_back();
         self.crumble(t);
         self.spare();
         if self.route.active() {

@@ -406,7 +406,7 @@ fn laundry(f: &Frame, floor: f32) {
     }
 }
 pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
-    use crate::station::{PIPE, SENSOR};
+    use crate::station::{GAP, LENDER, PIPE, SENSOR};
     let w = f.world;
     let floor = w.line.map.start.y;
     let near = |x: f32| (left.x - 250. ..left.x + size.x + 250.).contains(&x);
@@ -442,7 +442,9 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         }
     }
     if near(PIPE.x) {
-        prop(10, 1310., floor - 45., 96., 1.);
+        if !w.route.gate {
+            prop(10, 1310., floor - 45., 96., 1.);
+        }
         prop(13, 1468., floor - 14., 88., 1.);
         jet(f, PIPE);
     }
@@ -452,6 +454,9 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         prop(7, 2108., floor - 100., 122., 1.);
         prop(6, 2035., floor - 71., 93., 1.);
         prop(3, 1961., floor - 60., 100., 1.);
+    }
+    if near(LENDER) || near(GAP.end as f32 * TILE) {
+        loan(f, floor);
     }
     if near(SENSOR.mid()) {
         let color = if w.route.gate {
@@ -474,6 +479,22 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
             );
             painted::kit::BELL.draw(vec2(2505., floor - 128.), 0., Vec2::splat(0.85), WHITE);
         }
+    }
+}
+/// 끊긴 자리에서 갈고리를 빌려주는 올과, 톡 쏘아 걸 기둥의 표시.
+fn loan(f: &Frame, floor: f32) {
+    use crate::station::{Chapter, GAP, LENDER};
+    let r = &f.world.route;
+    if !r.gate || r.chapter != Chapter::Echo {
+        return;
+    }
+    prop(10, LENDER, floor - 45., 96., 1.);
+    if r.lending() {
+        let push = 5. * (f.world.ticks as f32 * 0.09).sin();
+        let face = vec2(GAP.end as f32 * TILE, floor - 40.);
+        draw_circle_lines(face.x, face.y, 17. + push, 3., LIGHT);
+        dart(face - vec2(32. + push, 0.), Vec2::X, 1.);
+        dart(face - vec2(60. + push, 0.), Vec2::X, 0.6);
     }
 }
 /// 기둥을 지나는 동안 발과 목도리가 서로 다른 시각에 가려진다.

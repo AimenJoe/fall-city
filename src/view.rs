@@ -227,6 +227,8 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     if !world.route.chapter.permits(4) {
         left.y = home_camera(world.line.map.start.y, size.y, world.player.body.y, left.y);
     }
+    let x = world.seen_body(f.alpha).mid();
+    left.x += 170. * crate::station::lookout(&world.route, x);
     left.y += f.look * 52.;
     look_at((Vec2::ZERO, size));
     show.far(&world.line, &f.panel.sky, (left, size));

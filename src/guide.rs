@@ -382,11 +382,12 @@ impl Guide {
                 };
             }
             (Room::City, Ch::Dodge) if w.steamed() => return Dodge,
+            (Room::City, Ch::Echo) if r.lending() && w.player.body.x > 2360. => return Hook,
             (Room::City, Ch::Echo) if r.continuous && !r.gate && w.player.body.x > 2200. => {
                 return Echo
             }
             (Room::City, Ch::Hook) if r.continuous => {
-                return if !self.knows(HOOK) && w.player.body.x > 2600. {
+                return if !self.knows(AIM) && w.player.body.x > 2600. {
                     Aim
                 } else {
                     Route
