@@ -47,6 +47,22 @@ fn heft(s: &Stage, now: f32) -> f32 {
     now + (goal - now).clamp(-2., 2.)
 }
 const STRIDE: f32 = 132.;
+/// 발이 둘 다 바닥을 지나는 걸음은 보폭이 절반이다. 주기 위상은 이어 간다.
+fn keep_walk(speed: f32, was_walking: bool) -> bool {
+    // 스틱 한 픽셀의 흔들림으로 두 자세를 왕복하지 않는다.
+    speed < if was_walking { 2.9 } else { 2.3 }
+}
+fn walking(s: &Stage, was_walking: bool) -> bool {
+    let h = &s.hero;
+    h.ground
+        && h.holding.is_none()
+        && h.swing.is_none()
+        && matches!(s.rope, Rope::Idle)
+        && keep_walk(h.v.x.abs(), was_walking)
+}
+fn ground_distance(s: &Stage, walk: bool) -> f32 {
+    (s.hero.at.x - s.hero.was.x).abs() * if walk { 2. } else { 1. }
+}
 /// 줄을 끌며 뛸 때의 짧은 한 바퀴.
 const HAUL: f32 = 88.;
 /// 가만히 서서 한 번 숨 쉬는 틱.
@@ -177,6 +193,7 @@ pub struct Show {
     /// 줄을 탄 공격이 남긴 빛.
     blaze: Option<blaze::Blaze>,
     travel: f32,
+    walk: bool,
     legs: SwingLegs,
     footing: cel::Footing,
     cloth: cloth::Cloth,
@@ -453,6 +470,7 @@ impl Show {
             impact: None,
             blaze: None,
             travel: 0.,
+            walk: true,
             legs: SwingLegs::default(),
             footing: cel::Footing::default(),
             cloth: cloth::Cloth::new(),
@@ -565,6 +583,7 @@ impl Show {
         self.crushed.clear();
         self.broken.clear();
         self.wrecks.clear();
+        self.walk = true;
         self.travel = 0.;
         self.legs = SwingLegs::default();
         self.footing = cel::Footing::default();
@@ -751,8 +770,9 @@ impl Show {
         self.held = h.holding.is_some();
         // 던지고 나면 등의 검을 뽑아 앞으로 내린다.
         let threw = std::mem::replace(&mut self.threw, h.thrown > 0) && h.thrown == 0 && still;
+        self.walk = walking(s, self.walk);
         if h.ground {
-            self.travel = (self.travel + (h.at.x - h.was.x).abs()) % (HAUL * 3.);
+            self.travel = (self.travel + ground_distance(s, self.walk)) % (HAUL * 3.);
         }
         let pace = if h.ground { h.v.x * h.face } else { 0. };
         // 앞에 든 검은 달리는 다리와 함께 세 틱에 걸쳐 뒤로 넘긴다. 내려앉는 틱에는 먼저
@@ -1681,6 +1701,20 @@ impl Show {
 #[cfg(test)]
 mod touch_tests {
     use super::*;
+    #[test]
+    fn analog_jitter_keeps_the_last_gait_until_a_deliberate_change() {
+        let mut walk = true;
+        for v in [1.81, 2.77, 2.53, 2.77, 2.53] {
+            walk = keep_walk(v, walk);
+            assert!(walk);
+        }
+        for v in [4.5, 2.53, 2.77, 2.53] {
+            walk = keep_walk(v, walk);
+            assert!(!walk);
+        }
+        assert!(keep_walk(2.05, walk));
+    }
+
     /// 닿기 앞 세 틱만 지금의 자세로 선다. 그동안 몸은 천천히 움직여 미끄러져 보이지 않는다.
     #[test]
     fn the_body_stands_up_just_before_the_rewind_lands() {

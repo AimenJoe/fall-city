@@ -1111,6 +1111,7 @@ pub(super) struct Cel {
     palm: Texture2D,
     followups: Texture2D,
     /// 칼을 쥐기 전의 몸. `EMPTY`에 적힌 칸만 있다.
+    gait: Texture2D,
     empty: Texture2D,
 }
 
@@ -1122,12 +1123,14 @@ impl Cel {
             arc: load(include_bytes!("../../../assets/hook/arc.png")),
             palm: load(include_bytes!("../../../assets/hook/palm.png")),
             followups: load(include_bytes!("../../../assets/hook/followups.png")),
+            gait: load(include_bytes!("../../../assets/hook/gait.png")),
             empty: load(include_bytes!("../../../assets/hook/empty.png")),
         }
     }
 }
 
 pub(super) struct Pose {
+    pub walk: bool,
     pub index: usize,
     pub legs: u8,
     /// 공중에서 돌아서는 동안의 칸.
@@ -1171,6 +1174,7 @@ enum Sheet {
 /// 이 자세로 그릴 칸과 놓는 법.
 #[derive(Clone, Copy)]
 struct Frame {
+    gait: Option<usize>,
     sheet: Sheet,
     cell: usize,
     size: Vec2,
@@ -1254,7 +1258,9 @@ impl Imprint {
     fn anchors(self) -> (Vec2, Vec2) {
         let f = self.frame;
         let [x, y, u, v] = match f.sheet {
-            Sheet::Moves => cel_map::GRIP[f.cell],
+            Sheet::Moves => f
+                .gait
+                .map_or_else(|| cel_map::GRIP[f.cell], |i| cel_map::GAIT_GRIP[i]),
             Sheet::Arc => cel_map::CUTGRIP[f.cell],
             Sheet::Palm => cel_map::COMBOGRIP[f.cell],
             Sheet::Followups => cel_map::COMBOGRIP[17 + f.cell],
@@ -1273,7 +1279,9 @@ impl Imprint {
     fn brow(self) -> [Vec2; 3] {
         let f = self.frame;
         let [x, y, a, b, u, v] = match f.sheet {
-            Sheet::Moves => cel_map::BROW[f.cell],
+            Sheet::Moves => f
+                .gait
+                .map_or_else(|| cel_map::BROW[f.cell], |i| cel_map::GAIT_BROW[i]),
             Sheet::Arc => cel_map::CUTBROW[f.cell],
             Sheet::Palm => cel_map::COMBOBROW[f.cell],
             Sheet::Followups => cel_map::COMBOBROW[17 + f.cell],
@@ -1285,7 +1293,9 @@ impl Imprint {
     fn veil(self) -> u16 {
         let f = self.frame;
         match f.sheet {
-            Sheet::Moves => cel_map::VEIL[f.cell],
+            Sheet::Moves => f
+                .gait
+                .map_or_else(|| cel_map::VEIL[f.cell], |i| cel_map::GAIT_VEIL[i]),
             Sheet::Arc => cel_map::CUTVEIL[f.cell],
             Sheet::Palm => cel_map::COMBOVEIL[f.cell],
             Sheet::Followups => cel_map::COMBOVEIL[17 + f.cell],
@@ -1465,6 +1475,7 @@ impl Frame {
         let h = &s.hero;
         if let Some(cell) = trick_cell(s) {
             return Self {
+                gait: None,
                 sheet: Sheet::Followups,
                 cell,
                 size: vec2(288., 224.),
@@ -1501,6 +1512,7 @@ impl Frame {
             }));
         if let Some((sheet, cell, size, base)) = combo {
             return Self {
+                gait: None,
                 sheet,
                 cell,
                 size,
@@ -1528,6 +1540,20 @@ impl Frame {
             Hold::Hang => hang_cell(pose.legs, now, h.ground),
         };
         Self {
+            gait: if (8..24).contains(&cell)
+                && (32..64).contains(&index)
+                && !roped
+                && pass.is_none()
+                && pose.own.is_none()
+                && h.ground
+                && h.holding.is_none()
+                && h.swing.is_none()
+                && matches!(s.rope, Rope::Idle)
+            {
+                Some(cell - 8 + if pose.walk { 0 } else { 16 })
+            } else {
+                None
+            },
             sheet: Sheet::Moves,
             cell,
             size: Vec2::splat(192.),
@@ -1554,7 +1580,11 @@ impl Body {
         let f = Frame::of(s, pose);
         let (at, ..) = collar(s, pose);
         let (kind, spot) = match f.sheet {
-            Sheet::Moves => (kind(f.cell), cel_map::NECK[f.cell]),
+            Sheet::Moves => (
+                kind(f.cell),
+                f.gait
+                    .map_or_else(|| cel_map::NECK[f.cell], |i| cel_map::GAIT_NECK[i]),
+            ),
             Sheet::Arc => {
                 // 뒤에 덧붙은 열다섯 칸은 세 베기의 거두는 동작이다.
                 let cut = match f.cell {
@@ -1737,7 +1767,9 @@ pub(super) fn lead(s: &Stage, pose: &Pose) -> (Option<Vec2>, Vec2) {
 pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32) {
     let f = Frame::of(s, pose);
     let neck = match f.sheet {
-        Sheet::Moves => cel_map::NECK[f.cell],
+        Sheet::Moves => f
+            .gait
+            .map_or_else(|| cel_map::NECK[f.cell], |i| cel_map::GAIT_NECK[i]),
         Sheet::Arc => cel_map::CUTNECK[f.cell],
         Sheet::Palm => cel_map::COMBONECK[f.cell],
         Sheet::Followups => cel_map::COMBONECK[17 + f.cell],
@@ -1773,6 +1805,7 @@ impl Cel {
             ..
         } = imprint;
         let Frame {
+            gait,
             sheet,
             cell,
             size,
@@ -1782,8 +1815,13 @@ impl Cel {
             swing,
         } = frame;
         let bare = unarmed.then(|| empty_cell(sheet, cell)).flatten();
-        let (cell, cols) = bare.map_or((cell, cols), |k| (k, cel_map::EMPTY_ROW));
+        let (cell, cols) = if let Some(i) = gait {
+            (i + 32 * usize::from(unarmed), 16)
+        } else {
+            bare.map_or((cell, cols), |k| (k, cel_map::EMPTY_ROW))
+        };
         let sheet = match sheet {
+            Sheet::Moves if gait.is_some() => &self.gait,
             Sheet::Moves if bare.is_some() => &self.empty,
             Sheet::Moves => &self.moves,
             Sheet::Arc => &self.arc,
@@ -1912,6 +1950,7 @@ mod tests {
                     floor: None,
                     face: 1.,
                     frame: Frame {
+                        gait: None,
                         sheet,
                         cell,
                         size: Vec2::ZERO,
@@ -1978,6 +2017,7 @@ mod tests {
                     light: None,
                     scarf: None,
                     frame: Frame {
+                        gait: None,
                         sheet: Sheet::Moves,
                         cell,
                         size: vec2(160., 128.),
@@ -2020,6 +2060,7 @@ mod tests {
                 let mut i = Imprint {
                     scarf: None,
                     frame: Frame {
+                        gait: None,
                         sheet: Sheet::Moves,
                         cell,
                         size: vec2(192., 192.),

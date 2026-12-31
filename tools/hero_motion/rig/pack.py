@@ -104,6 +104,9 @@ for name in ("veil", "cutveil", "comboveil"):
 for name in ("grip", "cutgrip", "combogrip"):
     value = json.dumps(cloth[name])
     rs += f"#[rustfmt::skip]\npub(super) const {name.upper()}: [[i16; 4]; {len(cloth[name])}] = {value};\n"
+gait = json.loads(measured.with_name("gait.json").read_text())
+for name, ty in (("neck", "[f32; 3]"), ("brow", "[i16; 6]"), ("grip", "[i16; 4]"), ("veil", "u16")):
+    rs += f"#[rustfmt::skip]\npub(super) const GAIT_{name.upper()}: [{ty}; 32] = {json.dumps(gait[name])};\n"
 # The right glove of the cells that hold a hook out from the rope.
 rs += f"#[rustfmt::skip]\npub(super) const GLOVE: [[f32; 2]; {len(cloth['glove'])}] = {json.dumps(cloth['glove'])};\n"
 # The cells baked again without a sword, and how many to a row.

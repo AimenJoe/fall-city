@@ -171,7 +171,7 @@ def shoved(k):
     return B
 
 
-def move(i):
+def move(i, gait=None):
     if i > STAND + CUTS:
         i -= STAND + CUTS + 1
         if i < len(STRUCK):
@@ -453,6 +453,28 @@ def move(i):
             boot(-1, -0.27 - 0.27 * s, 0.24 + 0.1 * s, 40 + 25 * s),
             boot(1, 0.31 - 0.2 * s, 0.33 - 0.12 * u, 16 + 12 * s),
         ]
+    # Only the dedicated ground sheet changes. Other poses reference the original run.
+    if gait is not None:
+        walk, bare = gait
+        phase = (i - 8) * tau / 16
+        turn = -(10 if walk else 15) * cos(phase)
+        yaw = (11 if walk else 20) * cos(phase - 0.28)
+        if walk:
+            z = 0.857 - 0.024 * cos(2 * phase - 0.32)
+            lean = 6 + 1.5 * sin(2 * phase)
+            boots = []
+            for j in [-1, 1]:
+                f = (i - 8 + (8 if j < 0 else 0)) % 16
+                # Nine contacts, including double support as the weight changes feet.
+                xz = (0.39 - f * PACE / 2, 0, [-9, 0, 0, 0, 0, 0, 4, 12, 30][f]) if f <= 8 else [
+                    (-0.43, 0.04, 40), (-0.36, 0.09, 45), (-0.19, 0.13, 36),
+                    (0.02, 0.13, 18), (0.23, 0.1, 0), (0.37, 0.065, -10),
+                    (0.425, 0.03, -12),
+                ][f - 9]
+                boots.append(boot(j, *xz))
+        else:
+            lean = 17 + 3 * sin(2 * phase)
+            z = 0.84 - 0.061 * sin(2 * phase)
     root = V((x, 0, z))
     C = T(root + V((0, 0, 0.08))) @ Y(lean) @ Z(yaw)
     B = {
@@ -478,6 +500,16 @@ def move(i):
                     (-0.27 - 0.17 * sweep, -0.2, -0.43 + 0.1 * abs(sweep))
                 )
                 pitch = 147 + 13 * sweep
+        if gait is not None:
+            # Free hand counter-swings with the opposite thigh. The blade trails the wrist.
+            arm = -j * cos(phase - 0.32)
+            if j < 0 and not bare:
+                target = shoulder + V((-0.23 + 0.18 * arm, -0.19, -0.42 + 0.09 * arm))
+                pitch = 148 + 11 * cos(phase - 0.65)
+            elif walk:
+                target = shoulder + V((0.04 + 0.34 * arm, j * 0.11, -0.59 + 0.1 * arm * arm))
+            else:
+                target = shoulder + V((0.13 + 0.43 * arm, j * 0.13, -0.3 + 0.22 * arm))
         if fly:
             target = shoulder + V(
                 (key(0.30, 0.42, 0.40, 0.36, 0.30), 0.2, key(0.33, 0.12, -0.16, -0.02, 0.22))
