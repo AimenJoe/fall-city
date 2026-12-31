@@ -61,7 +61,7 @@ with sync_playwright() as pw,picture():
  def menu(i):wait('document.querySelector("#cover.done")&&fallCityState.menu==='+str(i))
  menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
- assert state()['version']=='0.2.0' and state()['dev']==int('dev' in sys.argv)
+ assert state()['version']=='0.3.0' and state()['dev']==int('dev' in sys.argv)
  # Neither edition offers a separate hook mode.
  tap(611,217);p.wait_for_timeout(500)
  assert state()['menu']==1 and p.evaluate('window.fallCityHook===undefined')
@@ -154,9 +154,17 @@ with sync_playwright() as pw,picture():
  contact('down',1,126,318);wait('fallCityState.x>=2380');contact('up',1,126,318)
  tap(707,146);wait('fallCityState.uses===1')
  wait('fallCityState.flags&16')
- contact('down',1,126,318);wait('fallCityState.x>=2600');contact('up',1,126,318)
+ # Al lends the hook for one crossing. It lands past the gap, goes back, and the way stays whole.
+ contact('down',1,126,318);wait('fallCityState.x>=2470');contact('up',1,126,318)
+ wait('fallCityState.vx===0&&fallCityState.grounded')
+ assert state()['x']<2560,state()
+ p.screenshot(path='tests/loan.png')
+ tap(783,218);wait(f"(localStorage.getItem('{KEY}')||'').includes('lent=1')")
+ wait('fallCityState.grounded&&fallCityState.x>=2880');shots=p.evaluate('fallCityHook.hooks')
+ tap(783,218);p.wait_for_timeout(300)
+ assert p.evaluate('fallCityHook.hooks')==shots and not p.evaluate('fallCityHook.hanging')
  assert state()['room']==9 and state()['enemy_hp']>0,state()
- print('same scrolling city, steam, bell resume, echo relay and gatekeeper OK',flush=True)
+ print('same scrolling city, steam, bell resume, echo relay, borrowed hook and gatekeeper OK',flush=True)
  start_over()
  # The hook flies where the stick points: straight up to the rail.
  contact('down',1,87,273);wait('fallCityState.look===-1')

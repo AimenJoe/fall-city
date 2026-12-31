@@ -728,9 +728,9 @@ impl Panel {
                 })
                 .collect(),
             build: if cfg!(feature = "dev") {
-                "0.2.0   DEV"
+                "0.3.0   DEV"
             } else {
-                "0.2.0"
+                "0.3.0"
             },
             news: self.news.clone(),
         }
