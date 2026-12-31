@@ -458,7 +458,7 @@ fn every_word_of_the_hints_is_said() {
         (Ch::Hook, 3000., 80),
         (Ch::Dodge, 1700., 0),
         (Ch::Dodge, 1100., 0),
-        (Ch::Dodge, 1250., 0),
+        (Ch::Dodge, 1410., 0),
     ]
     .into_iter()
     .enumerate()
@@ -547,6 +547,37 @@ fn every_word_of_the_hints_is_said() {
         (w.player.body.x, w.player.body.y) = (x, y);
         let line = station_hint(&w, &guide, &KO, 0, true).unwrap().0;
         assert_eq!(line, KO.meet[i]);
+        said.insert(line);
+    }
+    let mut w = World::story();
+    w.route.chapter = Ch::Dodge;
+    w.route.slipped = true;
+    w.route.bell = Some(11);
+    w.player.grounded = true;
+    for (i, (x, y)) in [
+        (1280., 2280.),
+        (1090., 2280.),
+        (1090., 2280.),
+        (1090., 2280.),
+        (1200., 1960.),
+        (1200., 1960.),
+        (1200., 1960.),
+        (1916., 2160.),
+        (2150., 2160.),
+        (1290., 2160.),
+        (3000., 2160.),
+        (1100., 2080.),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        w.route.finds.ticket = matches!(i, 2 | 3 | 6 | 11);
+        w.route.finds.chart = matches!(i, 3 | 5 | 6 | 11);
+        w.route.boss = i == 10;
+        w.route.chapter = if i == 10 { Ch::Hook } else { Ch::Dodge };
+        w.stand(macroquad::math::vec2(x, y));
+        let line = station_hint(&w, &guide, &KO, 0, false).unwrap().0;
+        assert_eq!(line, KO.paths[i]);
         said.insert(line);
     }
     // 신고 창에서 길잡이가 하는 말은 안내 자리에 나오지 않는다.

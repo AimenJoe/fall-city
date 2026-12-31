@@ -901,6 +901,27 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         laundry(f, floor);
     }
     let time = w.ticks as f32 + f.alpha;
+    if w.route.side_paths() {
+        if near(1160.) {
+            let finds = w.route.finds;
+            prop(19, 1190., 2225., 115., 0.85);
+            prop_to(18, 1090., 2245., 80., 1., finds.ticket, WHITE);
+            prop(17, 1180., 1900., 120., 1.);
+            if !finds.chart {
+                prop(18, 1300., 1927., 96., 1.);
+            }
+            if finds.ticket && finds.chart {
+                prop(17, 1110., 2052., 58., 0.9);
+            }
+        }
+        if near(2150.) {
+            prop(16, 2160., floor - 55., 118., 1.);
+            prop(17, 2200., floor - 52., 56., 1.);
+        }
+        if near(2760.) {
+            prop(15, 2760., 2025., 64., 1.);
+        }
+    }
     if near(1060.) {
         prop(14, 1100., floor - 141., 290., 0.88);
         let post = vec2(1040., floor - 216.);
@@ -922,6 +943,9 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         }
         prop(8, 1195., floor - 101., 74., 1.);
         for i in 0..5 {
+            if w.route.side_paths() && (i >= 3 || i == 0 && w.route.finds.ticket) {
+                continue;
+            }
             let x = 1040. + i as f32 * 64.;
             draw_rectangle(x, floor - 10., 61., 9., TEAL);
             draw_rectangle(x + 4., floor - 10., 53., 2., LIGHT);
@@ -929,7 +953,13 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
     }
     if near(PIPE.x) {
         if !w.route.gate {
-            prop(10, 1310., floor - 45., 96., 1.);
+            prop(
+                10,
+                if w.route.side_paths() { 1500. } else { 1310. },
+                floor - 45.,
+                96.,
+                1.,
+            );
         }
         prop(13, 1468., floor - 14., 88., 1.);
         jet(f, PIPE);

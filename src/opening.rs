@@ -115,7 +115,7 @@ impl World {
             && p.hurt == 0
             && p.attack_age.is_none()
             && p.dash == 0
-            && (self.at_guest() || self.by_mechanic() || self.at_device());
+            && (self.at_guest() || self.by_mechanic() || self.at_device() || self.press_lever());
         let hand = &mut self.route.opening.engage;
         *hand = if !near || a.attack || a.jump || a.dodge {
             None

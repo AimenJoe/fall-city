@@ -429,6 +429,21 @@ pub(super) fn station_hint(
         let x = w.player.body.mid();
         let cue = |s, k| (s, (!hide).then_some(k));
         let story = (goal(w, t), None);
+        if let Some(place) = w.place() {
+            use crate::station::Place::*;
+            let n = match place {
+                Press if r.finds.ticket => 2 + usize::from(r.finds.chart),
+                Press => usize::from(w.press_lever()),
+                Attic if r.finds.chart => 5 + usize::from(r.finds.ticket),
+                Attic => 4,
+                Ledger => 7,
+                Fold => 8,
+                Trap => 9,
+                Bridge => 10,
+                Letters => 11,
+            };
+            return Some((t.paths[n], None));
+        }
         return Some(match r.chapter {
             Search => match r.opening {
                 Opening {

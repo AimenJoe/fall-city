@@ -1,4 +1,5 @@
 //! 첫 접수에서 문지기까지. 안내를 읽었는지와 실제로 얻었는지는 별개다.
+mod branches;
 use crate::{
     collision::Aabb,
     hook::{Cell, Map, Rope, Tile, TILE},
@@ -7,6 +8,7 @@ use crate::{
     route::{Room, Route},
     world::{Event, World},
 };
+pub use branches::{Finds, Place};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
@@ -262,6 +264,7 @@ impl World {
                 map.set(Cell(x, 52), Tile::Plank);
             }
         }
+        r.paths(map);
         if r.shortcut {
             for x in 11..13 {
                 for y in 52..54 {
@@ -455,6 +458,7 @@ impl World {
     }
     pub(crate) fn milestone(&mut self) {
         let interact = self.route.opening.engage == Some(18);
+        self.discover(interact);
         let pump = interact && self.at_device();
         let learn = interact && self.by_mechanic();
         let r = &mut self.route;
@@ -736,7 +740,8 @@ mod tests {
         use crate::open_tests::Dice;
         let far = |w: &World| {
             let b = w.player.body;
-            b.bottom() > 54. * TILE + 1.
+            let in_press = w.route.side_paths() && b.x >= 26. * TILE && b.right() <= 34. * TILE;
+            b.bottom() > (if in_press { 57. } else { 54. }) * TILE + 1.
                 || b.y < 45. * TILE
                 || b.right()
                     > if w.route.chapter < Filed {

@@ -96,6 +96,7 @@ pub struct Progress {
     report: bool,
     continuous: bool,
     slipped: bool,
+    finds: crate::station::Finds,
     lent: bool,
     chapter: crate::station::Chapter,
     pub checkpoint: Room,
@@ -118,6 +119,7 @@ impl Progress {
             report: r.continuous && w.telling(),
             continuous: r.continuous,
             slipped: r.slipped && r.continuous,
+            finds: r.finds,
             lent: r.lent && r.continuous,
             chapter: r.chapter,
             checkpoint: r.checkpoint,
@@ -160,6 +162,10 @@ impl Progress {
             report: r.on("report"),
             continuous: r.on("line"),
             slipped: r.on("slip"),
+            finds: crate::station::Finds {
+                ticket: r.on("ticket"),
+                chart: r.on("chart"),
+            },
             lent: r.on("lent"),
             chapter,
             checkpoint,
@@ -211,6 +217,8 @@ impl Progress {
             r.set("line", 1);
             r.set("report", self.report as u8);
             r.set("slip", self.slipped as u8);
+            r.set("ticket", self.finds.ticket as u8);
+            r.set("chart", self.finds.chart as u8);
             r.set("lent", self.lent as u8);
         }
         r.set("at", at.map_or('a', |(c, _)| *c));
@@ -239,6 +247,7 @@ impl Progress {
         let r = &mut w.route;
         r.continuous = self.continuous;
         r.slipped = self.slipped;
+        r.finds = self.finds;
         r.lent = self.lent;
         r.chapter = self.chapter;
         r.ability = self.ability;
@@ -669,6 +678,7 @@ mod tests {
                 report: false,
                 continuous: false,
                 slipped: false,
+                finds: Default::default(),
                 lent: false,
                 chapter: Default::default(),
                 checkpoint,
@@ -846,6 +856,23 @@ mod tests {
         w.stand(vec2(46., 54.) * TILE);
         w.step(Actions::default(), Tuning::default());
         assert!(!again(&w));
+    }
+    #[test]
+    fn signal_post_shortcuts_survive_a_return_to_market() {
+        for (ticket, chart) in [(true, false), (false, true), (true, true)] {
+            let disk = Shared::with("v=3\nline=1\nchapter=3\nat=g\nslip=1\nbell=11\n");
+            let mut save = disk.open();
+            let mut w = save.resume().unwrap();
+            w.route.finds = crate::station::Finds { ticket, chart };
+            w.route.shortcut = true;
+            assert!(save.keep(&w));
+            let back = disk.open().resume().unwrap();
+            assert_eq!(back.route.finds, w.route.finds);
+            use crate::hook::{Cell, Tile};
+            assert_eq!(back.line.map.get(Cell(26, 54)) == Tile::Plank, ticket);
+            assert_eq!(back.line.map.get(Cell(32, 52)) == Tile::Plank, chart);
+            assert!(!back.route.ability && !back.route.permits(4));
+        }
     }
     #[test]
     fn the_pump_device_is_separate_from_the_gatekeeper() {
