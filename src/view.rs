@@ -1,4 +1,5 @@
 //! 월드를 읽어 한 프레임을 그린다. 여기서는 규칙의 값을 바꾸지 않는다.
+mod east;
 mod express;
 mod threshold;
 mod transfer;

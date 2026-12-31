@@ -81,6 +81,40 @@ with sync_playwright() as pw,picture():
  def finger(kind,i,x,y):
   canvas.dispatch_event('pointer'+kind,dict(pointerType='touch',pointerId=16777216+i,clientX=x,clientY=y))
  def contact(kind,i,x,y):finger(kind,i,*point(x,y))
+ # Optional pump checkpoint in this isolated browser. The two routes into the market
+ # have different clues. Neither is a condition for the east reflector.
+ if 'east' in sys.argv:
+  clue='chart' if 'attic' in sys.argv else 'ticket'
+  seed=f'v=3\nline=1\nchapter=5\nat=g\nbell=13\nslip=1\nshortcut=1\ngate=1\nwon=d\nlent=1\ndrained=1\nability=1\n{clue}=1\n'
+  p.evaluate("seed=>sessionStorage.setItem('seed',JSON.stringify(seed))",[KEY,seed])
+  def resume():
+   p.reload();menu(1);pick('이어하기');menu(0)
+   wait('fallCityState.ready&&fallCityState.y===2792')
+  def field(value):
+   wait(f"(localStorage.getItem('{KEY}')||'').split('\\n').includes('{value}')")
+  def right(to):
+   contact('down',1,126,318);wait(f'fallCityState.x>={to}')
+   contact('up',1,126,318);wait('fallCityState.vx===0&&fallCityState.grounded')
+  def elapse(count):
+   wait(f"fallCityState.tick>={state()['tick']+count}")
+  resume()
+  contact('down',1,126,318);wait('fallCityState.x>410')
+  contact('down',2,683,335);wait('fallCityState.x>553')
+  contact('up',1,126,318);contact('up',2,683,335)
+  wait('fallCityState.y===2752&&fallCityState.grounded&&fallCityState.vx===0')
+  elapse(96)
+  right(697)
+  tap(791,116);elapse(6);tap(707,146)
+  field('east=lit');elapse(40)
+  right(701);tap(791,116);field('east=bag')
+  resume();field('east=bag')
+  right(433);tap(791,116);field('east=sent')
+  resume();field('east=sent');field('drained=1');field(clue+'=1')
+  assert not errors,errors
+  print('east mirror, parcel, restore and',clue,'OK')
+  pages.clear()
+  b.close()
+  sys.exit(0)
  wait('fallCityState.grounded')
  # Land alone, then cross the upper gallery and walk back below it.
  assert state()['y']==1352 and state()['x']==74 and not state()['dialogue'],state()

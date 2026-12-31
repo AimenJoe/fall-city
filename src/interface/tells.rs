@@ -352,6 +352,9 @@ pub(super) fn use_label(target: crate::opening::Target, t: &Words) -> Say {
         Door => 1,
         Device => 2,
         Lever => 3,
+        Winch => 4,
+        Bag => 5,
+        Send => 6,
     }]
 }
 pub(super) fn touch_hint(target: crate::opening::Target, t: &Words, line: Say) -> Say {
@@ -360,6 +363,9 @@ pub(super) fn touch_hint(target: crate::opening::Target, t: &Words, line: Say) -
         Guest if line == t.meet[0] => t.near_name[0],
         Mechanic if line == t.meet[1] => t.near_name[1],
         Device if line == t.meet[2] => t.near_name[2],
+        Winch if line == t.east[1] => t.near_name[4],
+        Bag if line == t.east[4] => t.near_name[5],
+        Send if line == t.east[6] => t.near_name[6],
         Lever if line == t.paths[1] => t.near_name[3],
         _ => line,
     }
@@ -461,6 +467,11 @@ pub(super) fn station_hint(
                 {
                     return Some(tip(t.gleam, 2));
                 }
+            }
+        }
+        if !hide {
+            if let Some(i) = w.east_hint() {
+                return Some((t.east[i], None));
             }
         }
         if r.works_open() && !r.ability && w.player.grounded && !hide {

@@ -13,6 +13,7 @@ pub struct Pose {
     pub frame: Option<crate::hook::Imprint>,
     pub body: Aabb,
     pub hit: Option<Aabb>,
+    pub(crate) pulled: bool,
     pub(crate) id: u64,
     pub(crate) face: f32,
     grounded: bool,
@@ -187,6 +188,8 @@ impl World {
         false
     }
     pub fn record(&mut self, t: Tuning) {
+        let pulled = self.route.opening.engage == Some(18)
+            && self.nearby() == Some(crate::opening::Target::Winch);
         let p = &self.player;
         let e = &mut self.echo;
         e.was = [e.anchor(), e.ghost].map(|p| p.map(|p| p.body));
@@ -195,6 +198,7 @@ impl World {
             e.history.pop_front();
         }
         e.history.push_back(Pose {
+            pulled,
             frame: None,
             body: p.body,
             hit: p.strike(t),

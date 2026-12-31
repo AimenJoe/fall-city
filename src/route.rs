@@ -121,6 +121,7 @@ pub struct Route {
     pub beacon_tick: u64,
     /// 추와 수면을 움직이는 동안만 쓴다. 복원 시 배수가 끝난 모습이다.
     pub sluice_tick: Option<u64>,
+    pub service: crate::station::east::Service,
 }
 /// 방 하나의 내용. 새 방은 `Room`에 이름을 더하고 `Room::spec`에 한 갈래를 채운다.
 pub struct Spec {
@@ -339,6 +340,7 @@ fn runs_to_gate(mut p: Player, weapon: Weapon, ticks: usize) -> bool {
 }
 impl World {
     pub(crate) fn enter(&mut self, room: Room, x: f32) {
+        self.route.service = Default::default();
         self.line = if room.open() {
             Stage::city()
         } else {

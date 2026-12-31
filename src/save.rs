@@ -166,6 +166,7 @@ impl Progress {
                 ticket: r.on("ticket"),
                 chart: r.on("chart"),
                 drained: r.on("drained"),
+                east: crate::station::east::East::read(r.get("east")),
             },
             lent: r.on("lent"),
             chapter,
@@ -221,6 +222,7 @@ impl Progress {
             r.set("ticket", self.finds.ticket as u8);
             r.set("chart", self.finds.chart as u8);
             r.set("drained", self.finds.drained as u8);
+            r.set("east", self.finds.east.code());
             r.set("lent", self.lent as u8);
         }
         r.set("at", at.map_or('a', |(c, _)| *c));
@@ -952,6 +954,22 @@ mod tests {
         assert!(w.route.permits(3));
         save.keep(&w);
         assert!(disk.open().resume().unwrap().route.permits(3));
+    }
+    #[test]
+    fn east_checkpoint_preserves_only_completed_work() {
+        use crate::station::east::East;
+        for e in [East::Down, East::Lit, East::Bag, East::Sent] {
+            let disk=Shared::with("v=3\nline=1\nchapter=5\nat=g\ngate=1\nshortcut=1\nslip=1\nbell=11\nwon=d\ndrained=1\nability=1\n");
+            let mut save = disk.open();
+            let mut w = save.resume().unwrap();
+            w.route.finds.east = e;
+            w.route.service.latch = 35;
+            save.keep(&w);
+            let restored = disk.open().resume().unwrap();
+            assert_eq!(restored.route.finds.east, e);
+            assert!(restored.route.ability && restored.route.finds.drained);
+            assert_eq!(restored.route.service.latch, 0);
+        }
     }
     /// 울린 종을 적지 않던 저장도 마지막 종은 안다.
     #[test]
