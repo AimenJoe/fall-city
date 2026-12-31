@@ -1,6 +1,5 @@
 //! 중앙역 위층 창밖. 선로와 열차는 안개 뒤에 있고 월드에 몸을 만들지 않는다.
 use super::*;
-use crate::opening::Beat;
 
 const CAR: f32 = 230.;
 const SLOPE: f32 = -0.12;
@@ -15,7 +14,7 @@ fn nose(ticks: u64, alpha: f32) -> Option<f32> {
 }
 
 pub(super) fn draw(w: &World, left: Vec2, size: Vec2, alpha: f32) {
-    if left.y > 1430. || left.x > 880. || !w.opening().is_some_and(|o| o.beat == Beat::Walk) {
+    if left.y > 1430. || left.x > 880. || !w.route.continuous {
         return;
     }
     thread_local! {static TRAIN:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/express.png"),Some(ImageFormat::Png));}

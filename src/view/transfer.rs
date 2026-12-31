@@ -6,12 +6,7 @@ include!("parts.rs");
 
 pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
     let w = f.world;
-    if !w.route.continuous
-        || w.route.chapter >= crate::station::Chapter::Hook
-        || left.y > 2160.
-        || left.x > 1100.
-        || left.y + size.y < 1110.
-    {
+    if !w.route.continuous || left.y > 2160. || left.x > 1100. || left.y + size.y < 1110. {
         return;
     }
     thread_local! {static PARTS: Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/transfer.png"),Some(ImageFormat::Png));}

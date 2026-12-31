@@ -609,6 +609,46 @@ mod tests {
         assert_eq!(played(true), played(false));
     }
     #[test]
+    fn station_shell_survives_filing_hook_respawn_and_return() {
+        use crate::hook::{Cell, Tile};
+        let arrival = World::arrival();
+        let check = |w: &World| {
+            for x in 1..=26 {
+                for y in 27..50 {
+                    if (x <= 20 && y < 46) || (x > 20 && (36..=42).contains(&y)) || x == 4 {
+                        let c = Cell(x, y);
+                        assert_eq!(w.line.map.get(c), arrival.line.map.get(c), "{x},{y}");
+                    }
+                }
+            }
+            for (x, y) in [(10, 35), (20, 42), (22, 41), (24, 40)] {
+                assert_eq!(w.line.map.get(Cell(x, y)), Tile::Stone);
+                assert_eq!(w.line.map.get(Cell(x, y - 1)), Tile::Air);
+            }
+        };
+        for (record, expected) in [
+            ("chapter=2\nreport=1", crate::station::Chapter::Filed),
+            ("chapter=2", crate::station::Chapter::Filed),
+            (
+                "chapter=5\ngate=1\nshortcut=1\nlent=1\nwon=d",
+                crate::station::Chapter::Hook,
+            ),
+        ] {
+            let mut w = Shared::with(&format!("v=3\nline=1\nat=g\n{record}\n"))
+                .open()
+                .resume()
+                .unwrap();
+            assert_eq!(w.route.chapter, expected);
+            check(&w);
+            w.respawn();
+            assert_eq!(w.route.chapter, expected);
+            check(&w);
+            w.enter(crate::route::Room::City, 0.);
+            assert_eq!(w.route.chapter, expected);
+            check(&w);
+        }
+    }
+    #[test]
     fn walking_saves_at_milestones_and_resumes_like_a_revival() {
         let disk = Shared::default();
         let mut s = disk.open();
