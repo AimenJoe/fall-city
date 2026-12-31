@@ -28,6 +28,8 @@ pub struct Opening {
     pub pull: f32,
     /// 당기지 않고 줄만 쥐고 선 틱.
     pub still: u16,
+    // 대상 앞에서 손을 놓은 뒤 올려야 한다. 걸어오던 대각선은 대화로 이어지지 않는다.
+    pub(crate) engage: Option<u8>,
     /// 줄을 잡은 자리.
     from: f32,
 }
@@ -83,6 +85,46 @@ impl World {
         let r = &self.route;
         (r.continuous && r.room.open() && r.chapter == Chapter::Search).then_some(r.opening)
     }
+    pub fn at_guest(&self) -> bool {
+        self.opening().is_some_and(|o| o.beat == Beat::Walk)
+            && self.player.body.bottom() == self.line.map.start.y
+            && (self.player.body.mid() - GUEST).abs() < 108.
+    }
+    pub fn by_mechanic(&self) -> bool {
+        self.route.continuous
+            && self.route.room.open()
+            && self.route.chapter == Chapter::Filed
+            && !self.telling()
+            && (1230. ..1460.).contains(&self.player.body.mid())
+            && self.player.body.bottom() == self.line.map.start.y
+    }
+    pub fn at_device(&self) -> bool {
+        let r = &self.route;
+        r.continuous
+            && r.room.open()
+            && r.chapter == Chapter::Hook
+            && r.boss
+            && !r.ability
+            && self.player.body.bottom() > 2700.
+            && self.player.body.mid() < 440.
+            && self.line.bell_near(self.player.body).is_some()
+    }
+    pub(crate) fn engage(&mut self, a: Actions) {
+        let p = &self.player;
+        let near = p.grounded
+            && p.hurt == 0
+            && p.attack_age.is_none()
+            && p.dash == 0
+            && (self.at_guest() || self.by_mechanic() || self.at_device());
+        let hand = &mut self.route.opening.engage;
+        *hand = if !near || a.axis.abs() > 0.3 || a.attack || a.jump || a.dodge {
+            None
+        } else if a.vertical >= 0 {
+            Some(0)
+        } else {
+            hand.map(|n| n.saturating_add(1))
+        };
+    }
     /// 첫 장면의 한 틱. 줄을 쥔 동안에는 몸을 여기서 움직이고 참을 돌려준다.
     pub(crate) fn open_scene(&mut self) -> bool {
         let Some(mut o) = self.opening() else {
@@ -100,7 +142,7 @@ impl World {
                 } else {
                     0
                 };
-                if p.grounded && p.body.bottom() >= self.line.map.start.y {
+                if o.engage == Some(18) {
                     self.pending = Actions::default();
                     p.vx = 0.;
                     p.face = 1.;
@@ -109,6 +151,18 @@ impl World {
             }
             Beat::Match => {
                 self.pending = Actions::default();
+                // 말을 건 자리에서 창구 안으로 걸어간다.
+                let p = &mut self.player;
+                let left = INSIDE - p.body.mid();
+                if left.abs() > 1. {
+                    p.face = left.signum();
+                    p.vx = left.clamp(-4., 4.);
+                    p.body.x += p.vx;
+                    o.age = 0;
+                    self.route.opening = o;
+                    return true;
+                }
+                p.vx = 0.;
                 // 창구 너머 손님을 본다.
                 self.player.face = 1.;
                 let since = o.age
@@ -202,7 +256,6 @@ impl World {
     }
 }
 
-/// 장갑을 돌려주고 줄을 끝까지 당긴 세계. 집이 막 떨어지려 한다.
 #[cfg(test)]
 mod arrival_tests {
     use super::*;
@@ -237,19 +290,41 @@ mod arrival_tests {
             };
             w.step(a, Default::default());
             assert!(w.player.attack_age.is_none() && !w.line.hanging() && w.echo.uses == 0);
-            if w.route.opening.beat == Beat::Match {
+            if w.player.body.bottom() == 2160. && w.player.grounded {
                 break;
             }
         }
         assert!(
-            landed && turned && w.route.opening.beat == Beat::Match,
+            landed && turned && w.route.opening.beat == Beat::Walk,
             "{:?} {:?}",
             w.route.opening,
             w.player.body
         );
         assert!(w.player.grounded && w.player.body.mid() < DESK);
+        let mut go = |axis, vertical, n| {
+            for _ in 0..n {
+                w.step(
+                    Actions {
+                        axis,
+                        vertical,
+                        ..Default::default()
+                    },
+                    Default::default(),
+                );
+            }
+            (w.route.opening.beat, w.player.body.mid())
+        };
+        let (beat, x) = go(1., -1, 120);
+        assert!(beat == Beat::Walk && x > SCARF);
+        assert!((0..150).any(|_| go(-1., 0, 1).1 <= 230.));
+        assert_eq!(go(0., 0, 60).0, Beat::Walk);
+        assert_eq!(go(0., -1, 17).0, Beat::Walk);
+        assert_eq!(go(0., 0, 1).0, Beat::Walk);
+        assert_eq!(go(0., -1, 18).0, Beat::Match);
+        assert_eq!(go(0., 0, 340).0, Beat::Scarf);
     }
 }
+/// 장갑을 돌려주고 줄을 끝까지 당긴 세계. 집이 막 떨어지려 한다.
 #[cfg(test)]
 pub(crate) fn dragged() -> World {
     let mut w = World::story();

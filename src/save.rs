@@ -857,6 +857,17 @@ mod tests {
         w.stand(vec2(340., 2840.));
         w.player.grounded = true;
         w.milestone();
+        assert!(!w.route.permits(3));
+        w.step(Actions::default(), Tuning::default());
+        for _ in 0..18 {
+            w.step(
+                Actions {
+                    vertical: -1,
+                    ..Default::default()
+                },
+                Tuning::default(),
+            );
+        }
         assert!(w.route.permits(3));
         save.keep(&w);
         assert!(disk.open().resume().unwrap().route.permits(3));

@@ -454,17 +454,14 @@ impl World {
         self.milestone();
     }
     pub(crate) fn milestone(&mut self) {
+        let interact = self.route.opening.engage == Some(18);
+        let pump = interact && self.at_device();
+        let learn = interact && self.by_mechanic();
         let r = &mut self.route;
         let p = &self.player;
         let x = p.body.mid();
         if r.continuous && r.room.open() {
-            if r.chapter == Hook
-                && !r.ability
-                && p.body.bottom() > 2700.
-                && x < 440.
-                && p.grounded
-                && self.line.bell_near(p.body).is_some()
-            {
+            if pump {
                 r.ability = true;
                 r.news = 240;
                 self.events.push(Event::Unlock);
@@ -519,7 +516,7 @@ impl World {
             }
         }
         let next = match (r.room, r.chapter) {
-            (Room::City, Filed) if r.continuous && x >= 1280. && r.news <= HEARD => Dodge,
+            (Room::City, Filed) if learn => Dodge,
             (Room::City, Dodge)
                 if r.continuous
                     && r.slipped
@@ -670,11 +667,17 @@ mod tests {
         let mut saw_pipe = false;
         for i in 0..1100 {
             let x = w.player.body.x;
+            let learn = w.by_mechanic() && x > 1300.;
             let back = w.route.bell.is_some() && !w.route.shortcut;
             let loft = back && x <= 1080.;
             let jump = loft || (360. ..410.).contains(&x) || (1660. ..1720.).contains(&x);
             let a = Actions {
-                axis: if loft {
+                vertical: if learn && w.route.opening.engage.is_some() {
+                    -1
+                } else {
+                    0
+                },
+                axis: if loft || learn {
                     0.
                 } else if back {
                     -1.

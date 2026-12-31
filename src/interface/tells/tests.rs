@@ -529,6 +529,26 @@ fn every_word_of_the_hints_is_said() {
         assert_eq!(line, KO.return_device[i]);
         said.insert(line);
     }
+    w.route.ability = false;
+    w.route.boss = true;
+    w.route.news = 0;
+    for (i, (chapter, x, y)) in [
+        (Ch::Search, 180., 2112.),
+        (Ch::Filed, 1300., 2112.),
+        (Ch::Hook, 326., 2792.),
+        (Ch::Search, 390., 2112.),
+        (Ch::Search, 74., 2112.),
+        (Ch::Search, 580., 2112.),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        w.route.chapter = chapter;
+        (w.player.body.x, w.player.body.y) = (x, y);
+        let line = station_hint(&w, &guide, &KO, 0, true).unwrap().0;
+        assert_eq!(line, KO.meet[i]);
+        said.insert(line);
+    }
     // 신고 창에서 길잡이가 하는 말은 안내 자리에 나오지 않는다.
     said.extend(KO.asked);
     let all = super::super::signs::tests::hints(&KO);

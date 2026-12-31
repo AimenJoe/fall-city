@@ -230,6 +230,7 @@ impl World {
                 .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
             return;
         }
+        self.engage(self.pending);
         if self.open_scene() {
             self.line.ticks = self.ticks;
             self.line

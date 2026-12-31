@@ -436,6 +436,20 @@ pub(super) fn station_hint(
                     still,
                     ..
                 } => {
+                    if w.at_guest() {
+                        return Some((t.meet[0], None));
+                    }
+                    if w.player.body.bottom() > 1850. {
+                        return if still < 45 {
+                            None
+                        } else if x < 120. {
+                            Some((t.meet[4], None))
+                        } else if x < 500. {
+                            Some((t.meet[3], None))
+                        } else {
+                            Some((t.meet[5], None))
+                        };
+                    }
                     if hide || still < 150 {
                         return None;
                     }
@@ -471,6 +485,7 @@ pub(super) fn station_hint(
             Filed if r.news > 98 => tell(3),
             Filed if r.news > crate::station::HEARD => (lines[4], None),
             // 신고를 듣고 나서야 뛰고 벤다. 갈 까닭이 먼저다.
+            Filed if w.by_mechanic() => (t.meet[1], None),
             Filed if !hide && guide.lingering() => match guide.step(w) {
                 Step::Move => tip(t.learn_move[h], 5),
                 Step::Jump => tip(t.learn_jump[h], 1),
@@ -505,6 +520,7 @@ pub(super) fn station_hint(
             Echo if !r.gate && x > 2280. && w.echo.ready() && !hide => tip(t.learn_echo[h], 3),
             Echo if r.gate && x > 2640. => return None,
             Echo => story,
+            Hook if w.at_device() => (t.meet[2], None),
             Hook if r.ability && w.player.body.y > 2600. && x < 480. && r.news > 0 => {
                 if r.news > 115 || hide {
                     (t.return_device[2], None)

@@ -89,6 +89,13 @@ with sync_playwright() as pw,picture():
  contact('down',2,683,335);wait('fallCityState.x>=430');contact('up',2,683,335)
  wait('fallCityState.y===1632&&fallCityState.grounded');contact('up',1,126,318)
  contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)
+ # Pass the guest, return, and hold up to talk. Walking by must not grab the line.
+ contact('down',1,126,318);wait('fallCityState.x>=362');contact('up',1,126,318)
+ wait('fallCityState.vx===0')
+ contact('down',1,42,318);wait('fallCityState.x<=219');contact('up',1,42,318)
+ wait('fallCityState.vx===0')
+ assert 110<state()['x']<275
+ contact('down',7,87,273);wait('fallCityState.x<=75');contact('up',7,87,273)
  at_desk=state()['tick']
  wait(f'fallCityState.tick>{at_desk}+290')
  contact('down',7,87,273);wait('fallCityState.look===-1')
@@ -137,7 +144,11 @@ with sync_playwright() as pw,picture():
  contact('down',2,683,335);wait('fallCityState.x>=520');contact('up',2,683,335)
  # Now there is a reason to go: the brick is cut on the way out, not before.
  wait('fallCityState.x>=590&&fallCityState.grounded');tap(779,321)
- wait('fallCityState.x>=1430');checkpoint(3);assert state()['room']==9
+ wait('fallCityState.x>=1430');contact('up',1,126,318)
+ wait('fallCityState.vx===0')
+ assert 'chapter=2' in p.evaluate("k=>localStorage.getItem(k)",KEY)
+ contact('down',7,87,273);checkpoint(3);contact('up',7,87,273)
+ contact('down',1,126,318);assert state()['room']==9
  tap(709,260);wait('fallCityState.x>=1640')
  def reach_bell():
   contact('down',2,683,335);wait('fallCityState.x>=1750');contact('up',2,683,335)
