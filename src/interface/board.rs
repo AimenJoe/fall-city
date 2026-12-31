@@ -126,7 +126,8 @@ impl News {
         }
         Self {
             book: super::journal::Book::of(w),
-            station: r.continuous && r.chapter < crate::station::Chapter::Hook,
+            station: r.continuous
+                && (r.chapter < crate::station::Chapter::Hook || (me.x < 85. && me.y < 74.)),
             place: whereat(w, r.room, t),
             goal: tells::goal(w, t),
             open: r.room.open(),

@@ -1,5 +1,6 @@
 //! 첫 접수에서 문지기까지. 안내를 읽었는지와 실제로 얻었는지는 별개다.
 mod branches;
+pub(crate) mod pump;
 use crate::{
     collision::Aabb,
     hook::{Cell, Map, Rope, Tile, TILE},
@@ -313,6 +314,7 @@ impl World {
             }
         }
         r.paths(map);
+        r.waterway(map);
         if r.shortcut {
             for x in 11..13 {
                 for y in 52..54 {
@@ -338,6 +340,11 @@ impl World {
             }
         } else {
             self.enemies = self.line.dwellers();
+            if r.works_open() {
+                let mut watch = Enemy::at(Kind::Patrol, vec2(1140., 2400.));
+                watch.posted = true;
+                self.enemies.push(watch);
+            }
         }
     }
     /// 줄로 감아올리는 동안. 틈에 빠지면 올이 이쪽 끝에 다시 세우고, 건너편 턱에 걸리면 턱 위로 올라선다.
@@ -517,6 +524,7 @@ impl World {
     pub(crate) fn milestone(&mut self) {
         let interact = self.route.opening.engage == Some(18);
         self.discover(interact);
+        self.draw_weight();
         let pump = interact && self.at_device();
         let learn = interact && self.by_mechanic();
         let r = &mut self.route;

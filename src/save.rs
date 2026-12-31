@@ -165,6 +165,7 @@ impl Progress {
             finds: crate::station::Finds {
                 ticket: r.on("ticket"),
                 chart: r.on("chart"),
+                drained: r.on("drained"),
             },
             lent: r.on("lent"),
             chapter,
@@ -219,6 +220,7 @@ impl Progress {
             r.set("slip", self.slipped as u8);
             r.set("ticket", self.finds.ticket as u8);
             r.set("chart", self.finds.chart as u8);
+            r.set("drained", self.finds.drained as u8);
             r.set("lent", self.lent as u8);
         }
         r.set("at", at.map_or('a', |(c, _)| *c));
@@ -903,7 +905,11 @@ mod tests {
             let disk = Shared::with("v=3\nline=1\nchapter=3\nat=g\nslip=1\nbell=11\n");
             let mut save = disk.open();
             let mut w = save.resume().unwrap();
-            w.route.finds = crate::station::Finds { ticket, chart };
+            w.route.finds = crate::station::Finds {
+                ticket,
+                chart,
+                ..Default::default()
+            };
             w.route.shortcut = true;
             assert!(save.keep(&w));
             let back = disk.open().resume().unwrap();
@@ -916,11 +922,19 @@ mod tests {
     }
     #[test]
     fn the_pump_device_is_separate_from_the_gatekeeper() {
-        let disk =
-            Shared::with("v=3\nline=1\nchapter=5\nat=g\ngate=1\nshortcut=1\nlent=1\nwon=d\n");
+        let disk = Shared::with(
+            "v=3\nline=1\nchapter=5\nat=g\ngate=1\nshortcut=1\nlent=1\nslip=1\nbell=11\nwon=d\n",
+        );
         let mut save = disk.open();
         let mut w = save.resume().unwrap();
         assert!(w.route.permits(4) && !w.route.permits(3));
+        w.stand(vec2(340., 2840.));
+        w.player.grounded = true;
+        assert!(!w.at_device());
+        w.route.finds.drained = true;
+        assert!(save.keep(&w));
+        let mut w = disk.open().resume().unwrap();
+        assert!(w.route.finds.drained && !w.route.ability);
         w.stand(vec2(340., 2840.));
         w.player.grounded = true;
         w.milestone();
