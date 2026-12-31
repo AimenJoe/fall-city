@@ -19,8 +19,6 @@ const TURN: f32 = 0.3;
 const DWELL: f32 = 0.8;
 /// 줄이 나온 뒤 적어도 이만큼은 다음으로 넘기지 않는 초. 짧은 줄은 누르기도 전에 다 나온다.
 const READ: f32 = 1.1;
-/// 패드의 B를 이만큼 쉬었다 눌러야 건너뛰기로 듣는 초. 이보다 잦으면 싸우던 손의 연타다.
-const CALM: f32 = 0.8;
 #[derive(Default)]
 pub struct Report {
     pub open: bool,
@@ -28,8 +26,6 @@ pub struct Report {
     age: f32,
     /// 지금 줄이 나온 뒤 지난 초.
     since: f32,
-    /// 패드의 B를 누르지 않고 지난 초.
-    rest: f32,
     shown: f32,
     prior: bool,
     /// 누름을 받지 않고 남은 초.
@@ -79,7 +75,9 @@ impl Report {
             .find(|(r, _)| r.contains(p))
             .map_or(Turn::Next, |(_, k)| k);
         match kind {
-            1 if self.press.is_none() => self.press = Some((id, turn)),
+            1 if self.press.is_none() && self.age >= OPENING && self.since >= TURN => {
+                self.press = Some((id, turn))
+            }
             3 if self.press == Some((id, turn)) => {
                 self.press = None;
                 self.queued = turn;
@@ -92,10 +90,6 @@ impl Report {
             _ => (),
         }
     }
-    /// 패드의 B. 줄을 다 보이고 쉬었다 누른 것만 건너뛰기고, 연타는 다음 누름과 같다.
-    pub(super) fn cancel(&mut self, len: usize) -> bool {
-        std::mem::take(&mut self.rest) >= CALM && self.whole(len)
-    }
     /// 지금 줄이 끝까지 나왔는가.
     pub(super) fn whole(&self, len: usize) -> bool {
         self.shown as usize >= len
@@ -103,15 +97,17 @@ impl Report {
     pub(super) fn read(&mut self, a: &Actions, ui: &Ui, len: usize, dt: f32) {
         self.age += dt;
         self.since += dt;
-        self.rest += dt;
         self.shown += dt * 23.;
         let back = ui.up || a.axis < -0.65;
         let previous = back && !self.prior;
         self.prior = back;
         let mut turn = std::mem::take(&mut self.queued);
         self.hold -= dt;
-        // 건너뛰기는 창이 막 열린 때만 막는다. 줄을 보게 두는 동안에도 듣는다.
-        if (ui.back || turn == Turn::Skip) && self.age >= OPENING {
+        // 줄이 바뀌기 전에 누른 손이 다음 줄의 건너뛰기까지 누르지 않게 한다.
+        if self.age < OPENING || self.since < TURN {
+            return;
+        }
+        if ui.back || turn == Turn::Skip {
             self.open = false;
             return;
         }
@@ -130,7 +126,7 @@ impl Report {
                 self.shown = 1000.;
                 self.hold = TURN;
             }
-            Turn::Next if (self.shown as usize) < len => {
+            Turn::Next if !self.whole(len) => {
                 self.shown = len as f32;
                 self.hold = DWELL;
             }
@@ -346,7 +342,7 @@ impl Panel {
                 if i == d.line { BRASS } else { GRAY },
             );
         }
-        let hints = [["", "", ""], [t[10], "A", "B"], [t[10], "Enter", "Esc"]][self.hand()];
+        let hints = [["", "", ""], [t[10], "A", "Start"], [t[10], "Enter", "Esc"]][self.hand()];
         for (i, (r, k)) in buttons(self.width).into_iter().enumerate() {
             if k == Turn::Previous && d.line == 0 {
                 continue;
@@ -475,15 +471,11 @@ mod tests {
                     d.pointer(1, 1, p, 960.);
                     d.pointer(3, 1, p, 960.);
                 }
-                let mut ui = Ui {
+                let ui = Ui {
                     back: tick < 18,
+                    accept: on && pad,
                     ..Default::default()
                 };
-                if on && pad {
-                    let skip = d.cancel(len);
-                    ui.back |= skip;
-                    ui.accept = !skip;
-                }
                 d.read(&a, &ui, len, 1. / 60.);
                 if !d.open {
                     break;
@@ -496,7 +488,42 @@ mod tests {
             );
         }
     }
-    /// 줄을 막 완성한 때에도 건너뛰기는 듣고, 쉬었다 누른 패드의 B도 건너뛴다.
+    #[test]
+    fn a_press_started_under_the_guard_cannot_skip_on_release() {
+        let mut d = Report::default();
+        d.start();
+        let skip = buttons(960.)[2].0.center();
+        let back = Ui {
+            back: true,
+            ..Default::default()
+        };
+        d.read(&Actions::default(), &back, 8, OPENING - 0.01);
+        d.pointer(1, 1, skip, 960.);
+        wait(&mut d, READ);
+        d.pointer(3, 1, skip, 960.);
+        let roll = Actions {
+            dodge: true,
+            ..Default::default()
+        };
+        for _ in 0..90 {
+            d.read(&roll, &Ui::default(), 8, 1. / 60.);
+        }
+        assert!(d.open && d.line == 0);
+        d.read(
+            &Actions::default(),
+            &Ui {
+                accept: true,
+                ..Default::default()
+            },
+            8,
+            0.,
+        );
+        d.read(&Actions::default(), &back, 8, TURN - 0.01);
+        assert!(d.open && d.line == 1);
+        d.read(&Actions::default(), &back, 8, 0.02);
+        assert!(!d.open);
+    }
+    /// 명시적인 건너뛰기는 줄 완성 직후에도 듣는다.
     #[test]
     fn a_calm_skip_is_heard_at_once() {
         let mut d = Report::default();
@@ -513,8 +540,5 @@ mod tests {
         d.pointer(3, 1, r.center(), 960.);
         d.read(&Actions::default(), &Ui::default(), 40, 0.01);
         assert!(!d.open);
-        d.start();
-        wait(&mut d, CALM);
-        assert!(d.cancel(8) && !d.cancel(8));
     }
 }

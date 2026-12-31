@@ -273,7 +273,7 @@ fn jet(f: &Frame, area: Aabb) {
     // 지나고 나면 위로 걷히며 옅어진다.
     let left = if w.steamed() {
         1.
-    } else if w.route.chapter > crate::station::Chapter::Dodge {
+    } else if w.route.chapter != crate::station::Chapter::Dodge {
         // 그 뒤에 켜지는 알림을 증기가 걷히는 때로 읽지 않는다.
         0.
     } else {
