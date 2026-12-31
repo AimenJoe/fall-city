@@ -521,18 +521,20 @@ fn platform(f: &Frame, floor: f32) {
         }
     }
 }
-/// 창구 위에서 장갑의 짝을 맞춘다. 두 손이 함께 뒤집히고, 같은 꽃이 나오면 도장을 찍는다.
+/// 창구 위에서 장갑의 짝을 맞춘다. 손님 쪽을 먼저 뒤집고, 같은 꽃이 나오면 도장을 찍는다.
 fn pairing(o: crate::opening::Opening, alpha: f32, top: Vec2) {
     use crate::opening::{Beat, STAMP, TURN};
     if o.beat != Beat::Match {
         return;
     }
     let age = f32::from(o.age) + alpha;
-    let turn = ((age - f32::from(TURN)) / 22.).clamp(0., 1.);
+
     // 맞대 보려고 가까이 모은다.
     let near = ((age - f32::from(TURN) - 30.) / 20.).clamp(0., 1.);
     for (side, cloth) in [(-1., Piece::Red), (1., Piece::Blue)] {
-        let lift = 24. + 3. * (age * 0.06 + side).sin();
+        let start = f32::from(TURN) - if side > 0. { 38. } else { 0. };
+        let turn = ((age - start) / 22.).clamp(0., 1.);
+        let lift = 24. + 7. * (turn * std::f32::consts::PI).sin();
         mitten(
             top + vec2(side * (27. - 8. * near), -lift),
             side,
@@ -566,6 +568,10 @@ fn pairing(o: crate::opening::Opening, alpha: f32, top: Vec2) {
         line(p + vec2(-1., 3.5), p + vec2(5., -4.), 2.5, RED);
     }
     let p = top - vec2(0., 28. + high);
+    stamp(p);
+}
+
+pub(crate) fn stamp(p: Vec2) {
     draw_rectangle(p.x - 18., p.y + 18., 36., 4., RED);
     piece(Piece::Stamp, p, Vec2::splat(46.), 0., false);
 }
