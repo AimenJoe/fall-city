@@ -28,7 +28,7 @@ pub struct Opening {
     pub pull: f32,
     /// 당기지 않고 줄만 쥐고 선 틱.
     pub still: u16,
-    // 대상 앞에서 손을 놓은 뒤 올려야 한다. 걸어오던 대각선은 대화로 이어지지 않는다.
+    // 대상 앞에서 위 입력을 새로 시작한다. 수평 이동에서 바로 위로 돌려도 된다.
     pub(crate) engage: Option<u8>,
     /// 줄을 잡은 자리.
     from: f32,
@@ -117,10 +117,13 @@ impl World {
             && p.dash == 0
             && (self.at_guest() || self.by_mechanic() || self.at_device());
         let hand = &mut self.route.opening.engage;
-        *hand = if !near || a.axis.abs() > 0.3 || a.attack || a.jump || a.dodge {
+        *hand = if !near || a.attack || a.jump || a.dodge {
             None
         } else if a.vertical >= 0 {
             Some(0)
+        } else if a.axis.abs() > 0.3 {
+            // 대각선은 이동이다. 그 자리에서 위로 돌리면 처음부터 다시 센다.
+            hand.map(|_| 0)
         } else {
             hand.map(|n| n.saturating_add(1))
         };
@@ -259,6 +262,40 @@ impl World {
 #[cfg(test)]
 mod arrival_tests {
     use super::*;
+    #[test]
+    fn turn_from_running_into_the_pipe_to_up_without_a_neutral_tick() {
+        for diagonal in [false, true] {
+            let mut w = World::story();
+            w.route.chapter = Chapter::Filed;
+            w.stand(vec2(1300., 2160.));
+            w.player.grounded = true;
+            let mut step = |axis, vertical| {
+                w.step(
+                    Actions {
+                        axis,
+                        vertical,
+                        ..Default::default()
+                    },
+                    Default::default(),
+                );
+                (w.route.chapter, w.player.body.x)
+            };
+            for _ in 0..60 {
+                assert_eq!(step(1., 0).0, Chapter::Filed);
+            }
+            assert_eq!(step(1., 0).1, 1432.);
+            if diagonal {
+                for _ in 0..30 {
+                    assert_eq!(step(1., -1).0, Chapter::Filed);
+                }
+            }
+            for _ in 0..17 {
+                assert_eq!(step(0., -1).0, Chapter::Filed);
+            }
+            assert_eq!(step(0., -1).0, Chapter::Dodge);
+        }
+    }
+
     #[test]
     fn arrivals_cross_the_upper_gallery_on_foot() {
         let mut w = World::arrival();
