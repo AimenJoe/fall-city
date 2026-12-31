@@ -1,4 +1,5 @@
 //! 월드를 읽어 한 프레임을 그린다. 여기서는 규칙의 값을 바꾸지 않는다.
+mod express;
 mod threshold;
 use crate::{
     art,
@@ -232,7 +233,9 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     left.x += 290. * (1. - settled) * crate::station::lookout(&world.route, x);
     left.y += f.look * 52.;
     look_at((Vec2::ZERO, size));
-    show.far(&world.line, &f.panel.sky, (left, size));
+    show.far(&world.line, &f.panel.sky, (left, size), || {
+        express::draw(world, left, size, f.alpha)
+    });
     look_at((left, size));
     if world.route.continuous {
         threshold::district(f, left, size);

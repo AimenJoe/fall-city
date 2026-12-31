@@ -62,7 +62,13 @@ impl Show {
         self.aside = (self.aside.1, self.aside.1 + (goal - self.aside.1) * 0.06);
     }
     /// 먼 하늘. 지도를 다니는 동안 조금만 따라 움직인다.
-    pub fn far(&self, s: &Stage, sky: &Texture2D, (left, size): (Vec2, Vec2)) {
+    pub fn far(
+        &self,
+        s: &Stage,
+        sky: &Texture2D,
+        (left, size): (Vec2, Vec2),
+        middle: impl FnOnce(),
+    ) {
         let c = left + size * 0.5;
         let k = (c / s.map.size()).clamp(Vec2::ZERO, Vec2::ONE);
         // 왼쪽의 기운 탑은 가까운 물건이라 뺀다.
@@ -78,6 +84,7 @@ impl Show {
                 ..Default::default()
             },
         );
+        middle();
         air::veil(size, c.x, k.y, self.time as f32, color_u8!(8, 26, 48, 96));
     }
     /// 보이는 만큼의 땅과 종.
