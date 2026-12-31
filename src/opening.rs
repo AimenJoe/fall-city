@@ -142,6 +142,8 @@ impl World {
             && r.chapter == Chapter::Hook
             && r.boss
             && !r.ability
+            && r.finds.drained
+            && self.player.grounded
             && self.player.body.bottom() > 2700.
             && self.player.body.mid() < 440.
             && self.line.bell_near(self.player.body).is_some()

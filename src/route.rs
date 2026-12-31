@@ -119,6 +119,8 @@ pub struct Route {
     pub unlock_tick: u64,
     pub return_tick: u64,
     pub beacon_tick: u64,
+    /// 추와 수면을 움직이는 동안만 쓴다. 복원 시 배수가 끝난 모습이다.
+    pub sluice_tick: Option<u64>,
 }
 /// 방 하나의 내용. 새 방은 `Room`에 이름을 더하고 `Room::spec`에 한 갈래를 채운다.
 pub struct Spec {

@@ -6,7 +6,7 @@ include!("parts.rs");
 
 pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
     let w = f.world;
-    if !w.route.continuous || left.y > 2290. || left.x > 2580. || left.y + size.y < 1110. {
+    if !w.route.continuous || left.y > 2940. || left.x > 2580. || left.y + size.y < 1110. {
         return;
     }
     thread_local! {static PARTS: Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/transfer.png"),Some(ImageFormat::Png));}
@@ -40,6 +40,9 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         };
         if !edge && left.x + size.x > 900. && left.y + size.y > 1760. {
             district(w, left, size, &part);
+        }
+        if edge && left.x < 1390. && left.y + size.y > 2100. {
+            pump(w, left, size, &part);
         }
         if left.x > 1100. || left.y > 2160. {
             return;
@@ -196,6 +199,95 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
         part(SIGN, SENSOR.mid(), 1985., 91.);
         if w.route.gate {
             part(SIGNAL, 2500., 2060., 48.);
+        }
+    }
+}
+
+// 급기관 아래로 이어지는 점검 사다리와 문짝. 추는 충돌면 바로 앞에 단다.
+fn pump(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) {
+    use crate::station::pump::{DEVICE, WEIGHT};
+    let r = &w.route;
+    let face = WEIGHT.mid().x + 20.;
+    let iron = color_u8!(45, 54, 64, 255);
+    let brass = color_u8!(248, 183, 84, 255);
+    // 서쪽 뚜껑과 추에 같은 황동 고리를 단다. 열린 뚜껑은 왼쪽으로 접힌다.
+    let ring = |x, y| {
+        draw_circle(x, y, 11., iron);
+        draw_circle_lines(x, y, 9., 3., brass);
+        draw_line(x - 5., y, x + 5., y, 2., brass);
+    };
+    if left.x < 152. && left.y < 2800. {
+        let grip = if r.finds.drained { 42. } else { 80. };
+        for x in [47., 113.] {
+            draw_line(x, 2170., x, 2780., 5., iron);
+            draw_line(x, 2170., x, 2780., 1.5, color_u8!(177, 136, 71, 255));
+        }
+        if !r.finds.drained {
+            draw_rectangle(40., 2160., 80., 12., iron);
+        }
+        ring(grip, 2166.);
+        ring(113., 2768.);
+    }
+    if r.works_open() {
+        part(SIGNAL, 1321., 2160., 32.);
+    }
+    // 지하의 불투명한 뒷벽 위, 인물 아래에 그린다.
+    if left.y + size.y < 2300. {
+        return;
+    }
+    let travel = if r.finds.drained {
+        r.sluice_tick.map_or(1., |start| {
+            (w.ticks.saturating_sub(start) as f32 / 24.).min(1.)
+        })
+    } else {
+        0.
+    };
+    if left.x < 910. {
+        let sill = 2800. - 80. * (travel * 2.).min(1.);
+        part(CARGO, face - 20., sill, 40.);
+        if !r.finds.drained {
+            part(PULLEY, face - 18., 2718., 32.);
+            ring(face, 2688.);
+        }
+    }
+    part(MOTOR, 1298., 2400., 75.);
+    for x in [978., 1062.] {
+        draw_line(x, 2375., x, 2720., 7., iron);
+    }
+    for j in 0..14 {
+        let y = 2388. + j as f32 * 24.;
+        draw_line(978., y, 1062., y, 3., iron);
+    }
+    if left.y + size.y < 2510. || left.x > 1020. {
+        return;
+    }
+    part(PULLEY, face + 24., 2650., 50.);
+    part(BRACE, 961., 2786., 91.);
+    part(MOTOR, 721., 2800., 98.);
+    let water = color_u8!(72, 171, 177, 120);
+    if travel < 1. {
+        let surface = 2710. + 90. * travel * travel;
+        draw_rectangle(400., surface, 400., 2800. - surface, water);
+        draw_line(400., surface, 800., surface, 3., water);
+    } else {
+        for y in [2680., 2710., 2770., 2790.] {
+            draw_line(490., y, 595., 2720., 4., color_u8!(116, 145, 132, 255));
+        }
+        draw_circle(595., 2720., 5., brass);
+    }
+    if left.x > 460. {
+        return;
+    }
+    draw_line(172., 2732., 458., 2732., 8., iron);
+    for i in 0..7 {
+        let x = DEVICE.x + ((i - 4) * 40) as f32;
+        draw_rectangle(x - 11., 2724., 22., 12., brass);
+        draw_line(x, 2734., x, 2751., 4., iron);
+        draw_line(x, 2751., x + 5., 2746., 4., iron);
+    }
+    if !r.ability {
+        for radius in [7., 12., 17.] {
+            draw_circle_lines(DEVICE.x, 2766., radius, 2., brass);
         }
     }
 }

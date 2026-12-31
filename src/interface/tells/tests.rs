@@ -531,6 +531,8 @@ fn every_word_of_the_hints_is_said() {
     }
     w.route.ability = false;
     w.route.boss = true;
+    w.route.finds.drained = true;
+    w.player.grounded = true;
     w.route.news = 0;
     for (i, (chapter, x, y)) in [
         (Ch::Search, 180., 2112.),
@@ -589,6 +591,25 @@ fn every_word_of_the_hints_is_said() {
             said.insert(super::use_label(target, &KO));
             said.insert(super::touch_hint(target, &KO, line));
         }
+        said.insert(line);
+    }
+
+    w.route.boss = true;
+    w.route.chapter = Ch::Hook;
+    for (i, (x, y)) in [
+        (1400., 2160.),
+        (1290., 2280.),
+        (1000., 2720.),
+        (760., 2800.),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        w.route.finds.drained = i == 3;
+        w.stand(macroquad::math::vec2(x, y));
+        w.player.grounded = true;
+        let line = station_hint(&w, &guide, &KO, 0, false).unwrap().0;
+        assert_eq!(line, KO.sluice[i]);
         said.insert(line);
     }
     // 신고 창에서 길잡이가 하는 말은 안내 자리에 나오지 않는다.

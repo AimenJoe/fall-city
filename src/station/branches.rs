@@ -5,6 +5,7 @@ use super::*;
 pub struct Finds {
     pub ticket: bool,
     pub chart: bool,
+    pub drained: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
@@ -349,6 +350,81 @@ mod tests {
             "{hung} {:?}",
             w.player.body
         );
+    }
+
+    #[test]
+    fn pump_round_trip() {
+        let mut w = market();
+        w.route.chapter = Hook;
+        w.route.boss = true;
+        w.route.gate = true;
+        w.route.shortcut = true;
+        w.station();
+        w.stand(vec2(1290., 2160.));
+        run(&mut w, STILL, 4);
+        change_level(&mut w, true, 2280.);
+        change_level(&mut w, true, 2400.);
+        assert!(w.enemies.iter().any(|e| e.posted));
+        run(
+            &mut w,
+            Actions {
+                axis: -1.,
+                dodge: true,
+                ..STILL
+            },
+            1,
+        );
+        walk(&mut w, 1010.);
+        for y in [2520., 2640., 2720.] {
+            change_level(&mut w, true, y);
+        }
+        assert!(!w.route.finds.drained);
+        for i in 0..40 {
+            run(
+                &mut w,
+                Actions {
+                    axis: if i == 0 { -1. } else { 0. },
+                    lean: vec2(-1., 0.),
+                    hook: i == 0,
+                    hook_held: i < 10,
+                    ..STILL
+                },
+                1,
+            );
+            if w.route.finds.drained {
+                break;
+            }
+        }
+        assert!(w.route.finds.drained && !w.route.ability);
+        run(&mut w, STILL, 40);
+        walk(&mut w, 340.);
+        assert!(w.at_device(), "{:?}", w.player.body);
+        run(
+            &mut w,
+            Actions {
+                vertical: -1,
+                ..STILL
+            },
+            18,
+        );
+        assert!(w.route.ability);
+        run(&mut w, STILL, 100);
+        run(&mut w, Actions { axis: 1., ..STILL }, 12);
+        run(
+            &mut w,
+            Actions {
+                echo: true,
+                ..STILL
+            },
+            1,
+        );
+        assert!(w.echo.rewind().is_some());
+        run(&mut w, STILL, 60);
+        assert!(w.route.finds.drained && w.player.body.mid() < 360.);
+        walk(&mut w, 95.);
+        for y in [2760., 2640., 2520., 2400., 2280., 2160.] {
+            change_level(&mut w, false, y);
+        }
     }
 
     #[test]

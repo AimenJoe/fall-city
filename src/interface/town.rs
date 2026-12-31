@@ -398,7 +398,21 @@ impl Panel {
             (scale / s, entry.at().clamp(half, whole - half))
         } else if self.news.station && !near {
             let zoom = (whole.x / 91.).min(whole.y / 36.);
-            (zoom, within(vec2(0., 43.), whole, zoom))
+            (
+                zoom,
+                within(
+                    vec2(
+                        0.,
+                        if self.news.me.is_some_and(|m| m.y > 56.) {
+                            58.
+                        } else {
+                            43.
+                        },
+                    ),
+                    whole,
+                    zoom,
+                ),
+            )
         } else {
             (zoom, at)
         };

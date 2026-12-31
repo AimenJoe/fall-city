@@ -463,6 +463,19 @@ pub(super) fn station_hint(
                 }
             }
         }
+        if r.works_open() && !r.ability && w.player.grounded && !hide {
+            let foot = w.player.body.bottom();
+            let hint = match (foot, x) {
+                (2160., 1240. ..1600.) if !r.finds.drained => Some(0),
+                (2280., 1240. ..1360.) | (2400., 972. ..1068.) => Some(1),
+                (2720., 920. ..1120.) if !r.finds.drained => Some(2),
+                (2720. | 2800., 700. ..1120.) if r.finds.drained => Some(3),
+                _ => None,
+            };
+            if let Some(i) = hint {
+                return Some((t.sluice[i], None));
+            }
+        }
         if let Some(place) = w.place() {
             use crate::station::Place::*;
             let n = match place {
@@ -577,7 +590,11 @@ pub(super) fn station_hint(
                     tip(t.learn_echo[h], 3)
                 }
             }
-            Hook if !r.ability && x < 300. && w.player.body.bottom() == 2160. => {
+            Hook if !r.ability
+                && !r.finds.drained
+                && x < 300.
+                && w.player.body.bottom() == 2160. =>
+            {
                 (t.return_device[3], None)
             }
             Hook if r.news > 115 => tell(9),

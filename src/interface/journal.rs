@@ -14,6 +14,8 @@ pub(super) enum Entry {
     Ticket,
     Chart,
     Gate,
+    Drain,
+    Spring,
 }
 
 impl Entry {
@@ -23,6 +25,8 @@ impl Entry {
             Self::Home => vec2(SCARF, 2160.),
             Self::Ticket => vec2(1090., 2280.),
             Self::Chart => vec2(1300., 1960.),
+            Self::Drain => crate::station::pump::WEIGHT.mid(),
+            Self::Spring => crate::station::pump::DEVICE,
             Self::Gate => vec2(SENSOR.mid(), 2160.),
         };
         foot / TILE
@@ -35,7 +39,7 @@ impl Entry {
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub(super) struct Book {
     // 지도 화면의 읽기 전용 스냅샷. 미발견 사건은 페이지 자체가 없다.
-    entries: [Option<Entry>; 5],
+    entries: [Option<Entry>; 7],
     pub page: Option<usize>,
 }
 impl Book {
@@ -56,6 +60,8 @@ impl Book {
                 r.finds.ticket.then_some(Ticket),
                 r.finds.chart.then_some(Chart),
                 r.gate.then_some(Gate),
+                r.finds.drained.then_some(Drain),
+                (r.finds.drained && r.ability).then_some(Spring),
             ],
             page: None,
         }
