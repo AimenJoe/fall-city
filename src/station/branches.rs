@@ -149,6 +149,7 @@ impl World {
                 self.line.map.set(Cell(x, y), Tile::Air);
             }
         }
+        self.staff_gate();
         self.events.push(Event::Lift);
     }
 }
@@ -157,6 +158,68 @@ impl World {
 mod tests {
     use super::*;
     use crate::open_tests::{run, STILL};
+    #[test]
+    fn one_watch_at_the_gate_then_a_different_warning() {
+        use crate::{
+            cue,
+            enemy::{Pattern, Phase},
+        };
+        let mut w = market();
+        assert!(w.enemies.is_empty());
+        w.route.shortcut = true;
+        w.route.chapter = Echo;
+        w.station();
+        w.stand(vec2(2199., 2160.));
+        run(&mut w, STILL, 180);
+        assert_eq!(w.place(), Some(Place::Fold));
+        assert_eq!(w.enemies.len(), 1);
+        assert_eq!(w.enemies[0].body.mid(), 2320.);
+        assert_eq!(w.player.hp, 6);
+        w.stand(vec2(2240., 2160.));
+        run(&mut w, STILL, 6);
+        let e = &w.enemies[0];
+        assert_eq!(e.pattern, Pattern::Swipe);
+        assert!(cue::glint(e, w.player.body, w.route.ground(&w.line.map)).is_some());
+        assert_eq!(cue::dread(e), None);
+        run(&mut w, Actions { axis: -1., ..STILL }, 12);
+        run(&mut w, STILL, 24);
+        assert_eq!(w.enemies[0].phase, Phase::Recover);
+        assert_eq!(w.player.hp, 6);
+        let age = w.enemies[0].age;
+        w.stand(vec2(2380., 2160.));
+        run(&mut w, STILL, 1);
+        assert!(w.route.gate);
+        assert_eq!(w.enemies[1].age, age + 1);
+        w.stand(vec2(KEEPER - 100., 2160.));
+        w.route.news = 0;
+        run(&mut w, STILL, 4);
+        let e = &w.enemies[0];
+        assert_eq!(e.pattern, Pattern::Slam);
+        assert!(cue::dread(e).is_some() && !e.parries());
+        assert_eq!(w.enemies[1].phase, Phase::Recover);
+    }
+    #[test]
+    fn swipe_can_be_parried_or_taken() {
+        for parry in [false, true] {
+            let mut w = market();
+            w.route.shortcut = true;
+            w.route.chapter = Echo;
+            w.station();
+            w.stand(vec2(2240., 2160.));
+            w.player.face = 1.;
+            run(&mut w, STILL, 30);
+            assert_eq!(w.enemies[0].age, 29);
+            w.step(
+                Actions {
+                    attack: parry,
+                    ..STILL
+                },
+                crate::tuning::Tuning::default(),
+            );
+            assert_eq!(w.events.contains(&Event::Parry), parry);
+            assert_eq!(w.player.hp, if parry { 6 } else { 5 });
+        }
+    }
     use macroquad::math::vec2;
     fn walk(w: &mut World, x: f32) {
         let sign = (x - w.player.body.mid()).signum();

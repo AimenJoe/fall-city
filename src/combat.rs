@@ -206,14 +206,14 @@ impl World {
     // remains available for a follow-up without dealing passive contact damage.
     pub fn enemies_step(&mut self) {
         // 증기 너머의 적도, 끊긴 자리 건너의 문지기도 아직 나를 보지 못한다.
-        if self.steamed() || self.route.hushed() {
+        if self.steamed() {
             return;
         }
         let p = self.player.body;
         let ground = self.route.ground(&self.line.map);
         let (left, right) = ground.span();
         for e in &mut self.enemies {
-            if e.hp == 0 {
+            if e.hp == 0 || (self.route.hushed() && !e.posted) {
                 continue;
             }
             match e.motion {
