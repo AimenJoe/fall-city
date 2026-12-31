@@ -12,7 +12,7 @@ prefix=f'fall-city-{flavor}-v{version}'
 d=Path('dist')
 with ZipFile(out/(prefix+'.zip'),'w',ZIP_DEFLATED,strict_timestamps=False) as z:
  play='play/' if flavor=='production' else ''
- for f in ['boot.js','cover.js','game.wasm','gamepads.js','mq_js_bundle.js','save.js','sw.js','touch.js']:
+ for f in ['boot.js','cover.js','game.wasm','gamepads.js','mq_js_bundle.js','save.js','shell.js','sw.js','touch.js']:
   z.write(d/f,play+f)
  for f in sorted((d/'icons').iterdir()):
   z.write(f,play+'icons/'+f.name)
@@ -22,6 +22,11 @@ with ZipFile(out/(prefix+'.zip'),'w',ZIP_DEFLATED,strict_timestamps=False) as z:
   html=html.replace('<meta charset="utf-8">','<meta charset="utf-8"><base href="/play/">')
   headers=headers.replace('/game.wasm','/play/game.wasm').replace('/manifest','/play/manifest')
  else:
+  # Motion study uses the same atlas bytes as the playable dev build.
+  for name in ('index.html','viewer.js','clips.js','cel-map.js'):
+   z.write(Path('web/sprites')/name,'sprites/'+name)
+  for name in ('arc.png','clamp.png','palm.png','followups.png','cels.png'):
+   z.write(Path('assets/hook')/name,'sprites/'+name)
   # Both editions can sit on one home screen, so the development one says so.
   html=html.replace('content="Fall City"','content="Fall City dev"')
   manifest=manifest.replace('· Fall City"','· Fall City 개발판"').replace('"Fall City"','"Fall City dev"')
@@ -30,7 +35,7 @@ with ZipFile(out/(prefix+'.zip'),'w',ZIP_DEFLATED,strict_timestamps=False) as z:
  z.writestr(play+'manifest.webmanifest',manifest)
  z.writestr('_headers',headers)
  if flavor=='production':
-  for f in ['index.html','en/index.html','style.css','crossing.png']:
+  for f in ['index.html','en/index.html','style.css','crossing.webp']:
    z.write(Path('site')/f,f)
   z.write('assets/descent.png','descent.png')
   z.write('assets/type/serif.ttf','serif.ttf')

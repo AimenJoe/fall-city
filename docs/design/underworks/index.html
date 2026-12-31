@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>물길 아래 · 추락하는 도시</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1724;color:#ffeac3;font:16px system-ui}main{max-width:1050px;margin:auto}header,nav{display:flex;align-items:center;gap:6px;padding:8px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:20px;margin:0}small{color:#e8b561}button{font:inherit;font-size:14px;border:1px solid #af8953;color:inherit;background:#142637;border-radius:8px;min-height:44px;padding:0 12px;touch-action:manipulation}button[aria-pressed=true]{background:#ffde9b;color:#17212b}canvas{display:block;width:100%;max-height:calc(100dvh - 62px);object-fit:contain}p{line-height:1.7;padding:0 12px} @media(max-height:500px){header,p{display:none}nav{padding:5px}}
+</style>
+<style>nav{flex-wrap:nowrap;justify-content:center;padding:6px 2px;gap:4px}button{padding:0 clamp(5px,1.2vw,14px);font-size:clamp(12px,2vw,15px)}button[hidden]{display:none}body{margin:auto}canvas{touch-action:manipulation}#gray[aria-pressed=true]{background:#eee}</style>
+<main><header><h1>물길 아래</h1><small>추락하는 도시　/　미술 자료실 08</small></header>
+<nav><button>주민</button><button>잡몹</button><button>수호자</button><button>상점</button><button>집수장</button><button id="swap">다음</button><button id="gray">흑백</button></nav>
+<canvas width="1688" height="780" aria-label="물길 아래 미술 비교실"></canvas><p></p></main>
+<script>
+const c=document.querySelector('canvas').getContext('2d'),buttons=[...document.querySelectorAll('button')]
+const labels=['방울장수 모루　·　접지사 소요　·　줄장이 올','다리미귀뚜라미　·　골무바퀴　·　뜬 종','권양문지기　·　종루의 악사　·　돛아귀','진열한 물건을 누르면 확대됩니다. 이름과 쓰임은 검토용입니다.','벽을 눌러 온전한 돌, 금이 간 돌, 뚫린 돌을 비교하세요.']
+const goods=['potion','goggles','map','meter','spool','boot','glass','reel','gem']
+const names=['붉은 약병','비행 안경','접은 지도','고도계','수선용 실','날개 장화','유리 풍경','갈고리 감개','바람 보석']
+const cast=[['moru','soyo','ol'],['iron','thimble','chime'],['warden','maestro','maw']]
+const atlas=new Image(),city=new Image(),hero=new Image(),hall=new Image()
+atlas.src='atlas.webp';city.src='../sky-district/plates.png';hero.src='../../../assets/hook/cels.png';hall.src='original/cistern.webp'
+let scene=0,state=0,gray=false,defs
+function d(id,x,y,k=1,angle=0){
+ const {rect:r,pivot:[u,v]}=defs.sprites[id]
+ c.save();c.translate(x,y);c.rotate(angle);c.scale(k/2,k/2)
+ c.drawImage(atlas,...r,-u,-v,r[2],r[3]);c.restore()
+}
+function title(s,x,y,size=16,color='#fff1ce'){
+ c.fillStyle=color;c.textAlign='center';c.font='bold '+size+'px system-ui';c.fillText(s,x,y)
+}
+function panel(x,y,w,h,fill){
+ c.fillStyle=fill;c.beginPath();c.roundRect(x,y,w,h,10);c.fill()
+}
+function render(){
+ c.setTransform(2,0,0,2,0,0);c.canvas.style.filter=gray?'grayscale(1)':''
+ if(scene===0||scene===3)c.drawImage(city,12,534,1000,462,0,0,844,390)
+ else c.drawImage(hall,0,34,1774,820,0,0,844,390)
+ c.fillStyle=scene===3?'#051325bf':'#08163148';c.fillRect(0,0,844,390)
+ if(scene===3){
+  panel(66,30,380,330,'#0a192bdc')
+  goods.forEach((g,i)=>{
+   const x=146+i%3*110,y=90+Math.floor(i/3)*104
+   panel(x-46,y-46,92,92,i===state?'#a36937':'#203549')
+   d(g,x,y,1.36)
+  })
+  panel(471,30,300,330,'#102033e8')
+  d(goods[state],620,158,3.7);title(names[state],620,300,22)
+  title('모루의 진열대   /   0'+(state+1),620,330,13,'#e3ba77');return
+ }
+ for(let i=0;i<22;i++)d('solid',2+40*i,324,.985)
+ c.fillStyle='#051324b3';c.fillRect(0,305,844,85)
+ const h=scene===4?335:105
+ c.drawImage(hero,0,0,192,192,h-69,193,138,138)
+ if(scene===4){
+  for(let i=0;i<3;i++)d('pipe',40+i*74,275,1.1)
+  d('bend',247,279,.92);d('housing',141,275,1.27);d('wheel',141,275,1.03,state*1.1)
+  d('gauge',141,233,1.12)
+  for(let i=0;i<3;i++)for(let j=0;j<4;j++){
+   const mid=i===1&&j<2
+   if(mid&&state===2){
+    c.fillStyle='#061422';c.fillRect(559,250-j*54,54,54)
+    c.fillStyle='#5ae5de';c.fillRect(560,196,2,108)
+    if(j===0)d('breach',586,292,1.29,.08)
+    continue
+   }
+   d(mid?['solid','crack','breach'][state]:'solid',532+i*54,277-j*54,1.31)
+  }
+  if(state>0)d('debris',500,304-state*6,.65*state)
+  c.fillStyle='#39d4cd40';c.fillRect(0,348-state*24,844,50+state*24)
+  title(['닫힌 수로','갈라진 벽','열린 물길'][state],422,363)
+  return
+ }
+ title('길잡이',105,351,14,'#e4c69d')
+ const row=scene===0&&state?['mender','courier','keeper']:cast[scene]
+ const tags=(scene===0&&state?'줄 수선공　·　심부름꾼　·　물고기 상인':labels[scene]).split('　·　')
+ row.forEach((key,i)=>{
+  const x=scene===2?256+i*226:246+i*198, id=key+(scene&&state?'Ready':'')
+  const air=['maestro','maw','chime'].includes(key)
+  const k=[.9,1,1.34][scene]
+  if(scene<2){
+   const cy=air?195:266
+   const shade=c.createRadialGradient(x,cy,12,x,cy,76)
+   shade.addColorStop(0,'#031026b3');shade.addColorStop(1,'#03102600')
+   c.fillStyle=shade;c.fillRect(x-76,cy-76,152,152)
+  }
+  if(!air){c.fillStyle='#07112599';c.beginPath();c.ellipse(x,304,26,4,0,0,Math.PI*2);c.fill()}
+  d(id,x,air?195:304,k)
+  title(tags[i],x,351)
+ })
+ if(scene) {
+  panel(363,22,118,33,'#0a1529ed');title(state?'공격 예고':'평상시',422,44,15,state?'#ffbf78':'#fff1cf')
+ }
+}
+function update(){
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===scene||i===6&&gray)))
+ buttons[5].textContent=['교대',state?'평상시':'예고',state?'평상시':'예고','다음','벽 상태'][scene]
+ document.querySelector('p').textContent=scene===0&&state?'줄 수선공　·　심부름꾼　·　물고기 상인':labels[scene]
+ render()
+}
+function next(){state=(state+1)%[2,2,2,9,3][scene];update()}
+Promise.all([atlas.decode(),city.decode(),hero.decode(),hall.decode(),fetch('atlas.json').then(r=>r.json())]).then(([,,,,d])=>{
+ defs=d;buttons.forEach((b,i)=>b.onclick=()=>{if(i===5)return next();if(i===6)gray=!gray;else{scene=i;state=0}update()})
+ c.canvas.onclick=e=>{
+  if(scene!==3)return next()
+  const r=c.canvas.getBoundingClientRect(),k=Math.min(r.width/844,r.height/390)
+  const x=(e.clientX-r.left-r.width/2)/k+422,y=(e.clientY-r.top-r.height/2)/k+195
+  if(x>=91&&x<421&&y>=38&&y<350){state=Math.floor((x-91)/110)+3*Math.floor((y-38)/104);update()}
+ }
+ update()
+})
+</script></html>

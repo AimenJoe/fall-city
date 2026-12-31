@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cargo fmt --check
+python3 tools/hero_motion/rig/pack.py --check
 node tests/touch.cjs
 node tests/save.cjs
 node tests/sw.cjs
+node tests/shell.cjs
 python3 tests/test_glyphs.py
+python3 tests/test_layers.py
 for flags in '' '--no-default-features'; do
   cargo test --locked $flags
   cargo clippy --locked --all-targets $flags -- -D warnings

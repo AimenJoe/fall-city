@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>추락하는 도시 · 환승 안내</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f2ead7;background:#091721;font:15px/1.5 system-ui,sans-serif}main{max-width:780px;margin:auto;padding:14px}header,nav{display:flex;align-items:center;justify-content:space-between;gap:6px}h1{font-size:clamp(19px,4vw,28px);margin:4px 0}small{color:#eabb79;font:bold 12px monospace;letter-spacing:2px}button{font:inherit;cursor:pointer;color:inherit;border:1px solid #496171;background:#122b3a;border-radius:9px;min-height:44px;padding:5px 10px}button:focus-visible{outline:3px solid white}button[aria-pressed=true],#go{color:#071b28;background:#f6c786;font-weight:bold}#go:disabled{background:#31414b;color:#abbfc8}nav{justify-content:flex-start;flex-wrap:wrap;margin:9px 0}nav button{font-size:14px}p{margin:5px 0;color:#b7cdd4}#chart{width:100%;position:relative;aspect-ratio:720/906;background:radial-gradient(circle at 50% -8%,#595b53 0 11%,transparent 11.3%),linear-gradient(#16293f,#123539 51%,#172639 73%,#30272a);border-radius:14px;overflow:hidden}svg{position:absolute;overflow:hidden;inset:0;width:100%;height:100%}.stop{position:absolute;transform:translate(-50%,-50%);width:25%;height:7.6%;min-height:0;padding:0;line-height:1.25;font-size:clamp(11px,3.1vw,22px);border-radius:7px;color:#bed0dc;background:#11212f;border:1px dashed #688295}.stop span{display:block;font-size:.73em;color:#9caebb;margin-top:3px}.open{background:#164047;border:1px solid #58d5cd;color:#edfdf2}.open span{color:#8ae2d4}.here{background:#f7cb86;color:#0c2332}.here span{color:#2a3840}.pick{outline:2px solid #fff;outline-offset:2px}aside{position:sticky;bottom:0;background:#091721f7;padding:9px 0 calc(9px + env(safe-area-inset-bottom));border-top:1px solid #46606d}strong{font-size:17px}#details{font-size:14px}#pack{font-size:13px}#legend{font-size:13px;margin-bottom:10px}#mapOnly{display:none}body.poster nav,body.poster aside,body.poster #pack,body.poster #reset{display:none}body.poster #mapOnly{display:block}body.poster .stop{font-size:21px}body.poster main{width:780px}body.poster #legend{font-size:17px}@media(max-width:440px){main{padding:8px}nav{gap:4px}nav button{padding:4px 7px;font-size:13px}#chart{min-height:552px}.stop{height:44px}#details{font-size:13px}}
+</style>
+<main><header><div><small>FALL CITY　 /　 01</small><h1>중앙역에서 월면까지</h1></div><button id="reset">처음부터</button></header>
+<nav></nav>
+<p id="mapOnly">도시 철도국　·　월면 정비구 방면　 /　 도보 환승</p>
+<p id="legend">● 현재　━ 통행 가능　┄ 미개방　황동 지름길　◆ 보스　✦ 선택 탐험</p>
+<div id="chart"></div>
+<p id="pack"></p>
+<aside aria-live="polite"><header><strong id="place"></strong><button id="go">이동</button></header><p id="details"></p><p id="route"></p></aside></main>
+<script id="model">
+// 칸 순서가 곧 지도 좌표다. 보상은 해당 장소의 내부 과제를 마친 시점에 얻는다.
+const rows=[
+ ['signal','부유 신호소','', '부표를 공중에서 연달아 쳐 올리면 사라진 역의 호출부호가 들린다.','✦'],
+ ['moon','월면 정비구','','두 선로의 빛이 겹치는 순간 천장이 열린다. 도착 방송은 아직 환승역이라고 말한다.'],
+ ['cable','케이블 정비동','','팽팽한 심을 매달린 채 베면 역까지 내려가는 작업용 승강기가 보인다.','✦'],
+ ['eye','외벽 관측소','west','옆바람을 꺾어 들어가 서쪽 반사경을 돌린다. 달에서 도시의 그림자가 보인다.'],
+ ['tower','무인 종탑','bell','잔상이 종을 울리는 동안 승강대에 오른다. 종루의 악사와 마지막 환승을 치른다.','◆'],
+ ['yard','폐차 공장','','3타로 침목을 내려 폐차 안의 분실물 수첩을 찾는다.','✦'],
+ ['rail','끊긴 급행선','air heavy','고리 없는 낮은 천장 밑에서 도약한다. 객차 지붕에서 공중 대시, 선택 정비실에서 양손 3타를 배운다.'],
+ ['sky','공중 환승선','down strike','황동 고리를 타고 천막 위로 올라간다. 아래 유리 점검판에서 내려베기, 옆 정비선에서 갈고리 연계 베기를 익힌다.'],
+ ['shaft','평형추 갱도','echo east','격자 너머 추를 당겨 동쪽 반사경을 돌린다. 종을 따라 자신의 동작이 되풀이된다.'],
+ ['dye','염색장 건조대','combo','떨어지며 옆천을 베어 천막 위 연습장의 공중 연격을 배운다.','✦'],
+ ['market','비 시장','up slash','올려베기로 차양을 내린다. 선택 수련처에서는 공중 베기를 배운다.'],
+ ['scale','검량소','','돌아오는 쇳덩이를 저울에 던지면 짐 속에 숨은 상인을 만난다.','✦'],
+ ['bag','유실물 위층','','빨간 가방에 든 전구는 실제 크기의 십만 분의 일이다.','✦'],
+ ['hub','중앙역','','종을 지나 셔터가 열린다. 차양이 펄럭이는 비 시장과 기계 소리가 나는 수하물선이 보인다.'],
+ ['ticket','폐표 분류실','','두 겹 날개를 연달아 치면 미래 날짜의 승차권을 얻는다.','✦'],
+ ['loft','역무원 다락','l','매듭을 올려 벤다. 회피가 있으면 환풍구 너머 왼쪽 빗장을 푼다.'],
+ ['shop','권양기 정비구','hook','권양문지기를 지나 갈고리를 얻는다. 화물 다리를 건너 중앙역으로 복귀하면 대시 점프를 익힌다.','◆'],
+ ['press','인쇄실','r','낮은 철문 밑을 지난다. 올려베기가 있으면 작업대를 내려 오른쪽 빗장을 푼다. 검사대에서는 패링을 배운다.'],
+ ['guard','보안실','','검사구를 발사구로 쳐내면 철거 허가증의 발급자를 볼 수 있다.','✦'],
+ ['cargo','수하물선','dash double','짐칸 밑에서 회피를 익힌다. 선택 훈련대에서는 2연격을 배운다.'],
+ ['water','빗물 저장고','pull throw','점검판을 내려 벤다. 배수로에서 견인을 배우고 곁의 하역장에서 잡고 던지기를 익힌다.'],
+]
+const names={up:'올려베기',slash:'공중 베기',combo:'공중 연격',dash:'회피',double:'2연격',l:'왼쪽 빗장',r:'오른쪽 빗장',hook:'갈고리',jump:'대시 점프',down:'내려베기',strike:'갈고리 연계 베기',air:'공중 대시',heavy:'양손 3타',pull:'견인',throw:'잡고 던지기',echo:'잔상',west:'서쪽 반사경',east:'동쪽 반사경',bell:'종탑 승강대',parry:'패링'}
+const by=Object.fromEntries(rows.map(r=>[r[0],r]))
+const edges=[
+ ['hub','market'],['hub','cargo','','246,579 246,833'],['hub','loft','up','315,639 130,639'],['hub','press','dash','405,639 590,639'],
+ ['loft','cargo','@loft','20,706 20,887 360,887',1],['press','market','@press','688,706 688,510 410,510',1],
+ ['loft','shop','l r'],['press','shop','l r'],['shop','hub','hook','',1],
+ ['hub','bag','hook'],['press','ticket','double'],['market','dye','slash'],
+ ['market','sky','hook'],['sky','rail','jump'],['rail','eye','air'],['shaft','yard','heavy'],
+ ['cargo','water','down'],['water','shaft','pull','710,833 710,325'],
+ ['water','scale','throw','477,833 477,452'],['loft','guard','parry'],
+ ['shaft','sky','@shaft','',1],['eye','tower','echo west'],['shaft','tower','echo west','360,262'],
+ ['tower','moon','bell west east'],['sky','cable','strike','475,325 475,71'],['eye','signal','combo'],
+
+ ['cable','hub','@cable','590,12 12,12 12,520 360,520',1]
+]
+const words=s=>s?s.split(' '):[]
+const need=(e,state)=>words(e[2]).filter(k=>!state.has(k))
+function path(a,b,state){
+ const queue=[[a]],seen=new Set([a])
+ for(const route of queue){
+  const from=route.at(-1)
+  if(from===b)return route
+  for(const e of edges){
+   const to=e[0]===from?e[1]:e[1]===from?e[0]:null
+   if(to&&!seen.has(to)&&!need(e,state).length){seen.add(to);queue.push([...route,to])}
+  }
+ }
+ return null
+}
+function arrive(id,state,optional=true){
+ state.add('@'+id)
+ for(const k of words(by[id][2])){
+  if((k==='l'&&!state.has('dash'))||(k==='r'&&!state.has('up')))continue
+  if(!optional&&words('slash double heavy throw strike combo').includes(k))continue
+  state.add(k)
+ }
+ if(id==='hub'&&state.has('hook'))state.add('jump')
+ if(id==='press'&&optional)state.add('parry')
+}
+</script>
+<script>
+const $=id=>document.getElementById(id),chart=$('chart')
+const stages=[['출발',''],['회피','cargo'],['올려베기','market'],['갈고리','cargo press market loft press shop'],['월면','cargo market press loft shop hub market sky rail eye tower cargo water shaft tower moon']]
+const gates=['공중 연격','승강대 + 양쪽 빛','갈고리 연계 베기','공중 대시','잔상','양손 3타','대시 점프','갈고리','견인','공중 베기','올려베기 습득','잡고 던지기','갈고리','기본 이동','2연격','올려베기','양쪽 빗장','회피','패링','회피 습득','내려베기']
+let state,here,pick,stage
+const xy=id=>{const i=rows.indexOf(by[id]);return [130+230*(i%3),71+127*Math.floor(i/3)]}
+const poster=location.hash==='#poster'
+if(poster)document.body.classList.add('poster')
+function move(id){
+ const route=path(here,id,state)
+ if(!route)return
+ here=pick=id;arrive(id,state)
+}
+function preset(i){
+ here=pick='hub';state=new Set();arrive('hub',state)
+ for(const id of words(stages[i][1]))move(id)
+ stage=i;draw()
+}
+function draw(){
+ const lines=edges.map(e=>{
+  const active=poster||!need(e,state).length
+  const color=!active?'#66808e':e[4]?'#e5ad69':'#7ad6c8'
+  return '<polyline points="'+[xy(e[0]),e[3],xy(e[1])].filter(Boolean).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="4" stroke-linejoin="round" stroke-dasharray="'+(active?'none':'6 6')+'"/>'
+ })
+ chart.innerHTML='<svg viewBox="0 0 720 906" preserveAspectRatio="none">'+lines.join('')+'</svg>'
+ rows.forEach(([id,label,,,mark],i)=>{
+  const b=document.createElement('button'),[x,y]=xy(id)
+  b.style.left=x/7.2+'%';b.style.top=y/9.06+'%'
+  b.className='stop'+(poster||path(here,id,state)?' open':'')+(!poster&&here===id?' here':'')+(!poster&&pick===id?' pick':'')
+  b.id=id
+  b.innerHTML=(here===id&&!poster?'● ':mark||'')+label+'<span>'+(!poster&&state.has('@'+id)?'방문함':gates[i])+'</span>'
+  b.onclick=()=>{pick=id;draw();$(id).focus({preventScroll:true})}
+  chart.append(b)
+ })
+ const route=path(here,pick,state),same=pick===here
+ $('place').textContent=by[pick][1]
+ $('details').textContent=pick==='hub'&&state.has('hook')?'화물 다리에서 대시 점프를 익힌다. 위층의 빨간 가방과 시장의 고리를 돌아보자.':by[pick][3]
+ $('go').disabled=!route||same
+ $('go').textContent=same?'현재 위치':route?'이동':'미개방'
+ $('route').textContent=route?(same?'장소를 누르면 경로를 확인합니다.':route.map(id=>by[id][1]).join(' → ')):'진입 조건 · '+gates[rows.indexOf(by[pick])]+' 　접근로도 열려 있어야 합니다.'
+ $('pack').textContent='기록　'+([...state].filter(k=>names[k]).map(k=>names[k]).join(' · ')||'기본 이동과 가로베기')
+ document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',String(stage===i)))
+}
+stages.forEach(([s],i)=>{const b=document.createElement('button');b.textContent=s;b.onclick=()=>preset(i);document.querySelector('nav').append(b)})
+$('reset').onclick=()=>preset(0)
+$('go').onclick=()=>{move(pick);stage=-1;draw()}
+if(poster)$('legend').textContent='청록  일반 경로　 황동  안에서 여는 지름길　 ◆ 보스　 ✦ 선택 탐험　 교차점은 환승 불가'
+preset(0)
+</script></html>

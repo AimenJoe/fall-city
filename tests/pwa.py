@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import Thread
 from zipfile import ZipFile
 
+from picture import picture
 from playwright.sync_api import sync_playwright
 
 root = Path(tempfile.mkdtemp())
@@ -23,9 +24,15 @@ for line in (root / '_headers').read_text().splitlines():
 
 class Handler(SimpleHTTPRequestHandler):
     slow = True
+    broken = False
 
     def log_message(self, *_):
         pass
+
+    def do_GET(self):
+        if Handler.broken:
+            return self.send_error(500)
+        super().do_GET()
 
     def end_headers(self):
         for path in ('/*', self.path.split('?')[0]):
@@ -38,7 +45,7 @@ class Handler(SimpleHTTPRequestHandler):
         # A slow line, so the bar can be seen moving.
         if not (self.path.endswith('.wasm') and Handler.slow):
             return super().copyfile(source, target)
-        while part := source.read(65536):
+        while part := source.read(16384 if play == "/play/" else 65536):
             target.write(part)
             time.sleep(.02)
 
@@ -46,9 +53,9 @@ class Handler(SimpleHTTPRequestHandler):
 server = ThreadingHTTPServer(('127.0.0.1', 0), lambda *a: Handler(*a, directory=root))
 Thread(target=server.serve_forever, daemon=True).start()
 url = f'http://127.0.0.1:{server.server_port}{play}'
-with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path=shutil.which('chromium') or pw.chromium.executable_path,
-                                 args=['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+with sync_playwright() as pw, picture('pwa-' + (play.strip('/') or 'dev')) as watch:
+    browser = watch(pw.chromium.launch(executable_path=shutil.which('chromium') or pw.chromium.executable_path,
+                                       args=['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']))
     context = browser.new_context(viewport=dict(width=844, height=390), has_touch=True, is_mobile=True)
     page = context.new_page()
     errors = []
@@ -66,11 +73,11 @@ with sync_playwright() as pw:
     page.goto(url, wait_until='commit')
     page.wait_for_function('()=>window.seen?.at(-1)>=15')
     page.screenshot(path=f'tests/loading-{play.strip("/") or "dev"}.png')
-    assert page.evaluate("()=>document.querySelector('#stage img').naturalWidth") == 1380
-    # Same place as the title in src/interface.rs: 145 left of the middle, from 84 down.
+    assert page.evaluate("()=>document.querySelector('#stage img').naturalWidth") == 1410
+    # Same place as the title in src/interface/title.rs: 54 from the left, from 92 down.
     title, u = box('#stage img'), 390 / 540
-    assert abs(title['x'] + title['width'] / 2 - (422 - 145 * u)) < 1 and abs(title['y'] - 84 * u) < 1, title
-    assert abs(box('#bar')['y'] + 1 - 243 * u) < 2 and not page.locator('#turn').is_visible()
+    assert abs(title['x'] - 54 * u) < 1 and abs(title['y'] - 92 * u) < 1, title
+    assert abs(box('#bar')['y'] + 1 - 261 * u) < 2 and not page.locator('#turn').is_visible()
     ready()
     seen = page.evaluate('()=>seen')
     assert seen == sorted(seen) and len({v for v in seen if 0 < v < 60}) > 5, seen
@@ -107,8 +114,65 @@ with sync_playwright() as pw:
     ready()
     assert page.evaluate("()=>localStorage.getItem('kept')") == '1'
     context.set_offline(False)
+    # A broken server opens the kept game too, and the next good answer brings the new version at once.
+    Handler.broken = True
+    page.reload()
+    ready()
+    Handler.broken = False
+    html = root / play.strip('/') / 'index.html'
+    text = html.read_text()
+    html.write_text(text.replace('<title>', '<title>next '))
+    page.goto(url + '?from=home')
+    ready()
+    assert page.title().startswith('next '), page.title()
+    # An address with a query is the same page, so it leaves no older first page behind.
+    Handler.broken = True
+    page.goto(url)
+    ready()
+    assert page.title().startswith('next '), page.title()
+    copies = page.evaluate("p=>caches.open('fall-city').then(c=>c.keys()).then(k=>k.map(r=>r.url).filter(u=>new URL(u).pathname===p))", play)
+    assert copies == [url], copies
+    Handler.broken = False
+    html.write_text(text)
+    assert page.evaluate("()=>localStorage.getItem('kept')") == '1'
+    print('broken server OK')
     assert not errors, errors
     print('offline start OK')
+
+    if play == '/':
+        viewer = context.new_page()
+        viewer.on('pageerror', lambda error: errors.append(str(error)))
+        viewer.goto(url + 'sprites/')
+        viewer.locator('nav button').first.wait_for()
+        assert viewer.locator('nav button').count() == 25
+        assert viewer.locator('#duo').count() == 0
+        assert {f.name for f in (root / 'sprites').glob('*.png')} == {
+            'arc.png', 'palm.png', 'followups.png', 'cels.png', 'clamp.png'}
+        held = {'멈춰 서기': '27', '돌아서기': '24', '줄 끌며 뛰기': '16', '매달려 베기': '17',
+                '공중 던지기': '17', '검 다시 뽑기': '27', '맞고 뜨기': '26', '쓰러지기': '66',
+                '줄 놓고 날기': '33'}
+        for button in viewer.locator('nav button').all():
+            button.tap()
+            viewer.locator('#play').tap()
+            viewer.locator('#next').tap()
+            count = viewer.locator('output').inner_text().split()[-1]
+            if button.inner_text() == '3연격':
+                assert count == '67'
+            elif button.inner_text() in ('위 베기', '아래 베기', '공중 회전'):
+                assert count == '17'
+            elif button.inner_text() in held:
+                assert count == held[button.inner_text()]
+            else:
+                assert count in ('16', '32')
+        viewer.get_by_role('button',name='3연격',exact=True).tap()
+        for control in ('#flip', '#light'):
+            viewer.locator(control).tap()
+            assert viewer.locator(control).get_attribute('aria-pressed') == 'true'
+        assert not errors, errors
+        viewer.close()
+        print('CEL motion viewer OK')
+    else:
+        assert not (root / 'sprites').exists()
 
     # A browser without WebGL gets words instead of a bar that never ends.
     blind = context.new_page()

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""앱 아이콘과 로딩 화면 그림을 그려 web/icons에 쓴다. Pillow가 필요하다. 결과를 커밋하고 CI에서는 돌리지 않는다."""
+"""앱 아이콘과 로딩 화면의 하늘을 그려 web/icons에, 개발판 APK의 아이콘을 android/res에 쓴다. 제목 글자는 tools/menu_art/name.py가 굽는다. Pillow가 필요하다. 결과를 커밋하고 CI에서는 돌리지 않는다."""
 from pathlib import Path
 import math
 import random
+import sys
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "web/icons"
@@ -207,33 +208,26 @@ def rounded(im, size):
     return out
 
 
-def title():
-    """첫 화면의 제목(src/interface.rs의 Title). 로딩에서 메뉴로 넘어갈 때 글자가 움직이지 않게 자리까지 맞춘다."""
-    k = 3
-    w, h = 460, 140  # 게임 좌표. 가운데는 화면 가운데에서 왼쪽으로 145, 위는 84다.
-    im = Image.new("RGBA", (w * k, h * k), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    brass = (250, 211, 146, 255)
-    for text, y, size, color in (("F A L L    C I T Y", 105, 24, brass), ("추락하는 도시", 177, 73, (255, 255, 255, 255))):
-        font = ImageFont.truetype(str(ROOT / "assets/type/serif.ttf"), size * k)
-        _, top, _, bottom = d.textbbox((0, 0), text, font=font)
-        x = (w * k - d.textlength(text, font=font)) / 2
-        y = (y - 84) * k - (top + bottom) / 2
-        for drop, c in ((2 * k, (0, 0, 0, 140)), (0, color)):
-            over = Image.new("RGBA", im.size, (0, 0, 0, 0))
-            ImageDraw.Draw(over).text((x, y + drop), text, font=font, fill=c)
-            im.alpha_composite(over)
-    return im
+def android(art):
+    """적응형 아이콘 한 장. 108 가운데 72만 보이고 기기마다 다르게 깎인다. 보이는 곳을 그림이 조금 넘치게 덮고 바깥은 흐린 그림으로 채운다."""
+    cell, size = 432, 316
+    out = sized(art, cell).filter(ImageFilter.GaussianBlur(24))
+    out.paste(sized(art, size), ((cell - size) // 2,) * 2)
+    res = ROOT / "android/res"
+    (res / "mipmap-xxxhdpi").mkdir(parents=True, exist_ok=True)
+    out.save(res / "mipmap-xxxhdpi/ic_launcher_art.png", optimize=True)
 
 
 def main():
-    OUT.mkdir(exist_ok=True)
     art = icon()
+    if sys.argv[1:] == ["android"]:
+        return android(art)
+    android(art)
+    OUT.mkdir(exist_ok=True)
     rounded(art, 192).save(OUT / "icon-192.png", optimize=True)
     rounded(art, 512).save(OUT / "icon-512.png", optimize=True)
     sized(art, 512).save(OUT / "maskable-512.png", optimize=True)
     sized(art, 180).save(OUT / "apple-touch-icon.png", optimize=True)
-    title().quantize(96, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(OUT / "title.png", optimize=True)
     Image.open(ROOT / "assets/descent.png").convert("RGB").save(OUT / "sky.webp", quality=60, method=6)
 
 

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>구름길의 하루 · 추락하는 도시</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1724;color:#ffeac3;font:16px system-ui}main{max-width:1050px;margin:auto}header,nav{display:flex;align-items:center;gap:6px;padding:8px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:20px;margin:0}small{color:#e8b561}button{font:inherit;font-size:14px;border:1px solid #af8953;color:inherit;background:#142637;border-radius:8px;min-height:44px;padding:0 12px;touch-action:manipulation}button[aria-pressed=true]{background:#ffde9b;color:#17212b}canvas{display:block;width:100%;max-height:calc(100dvh - 62px);object-fit:contain}p{line-height:1.7;padding:0 12px} @media(max-height:500px){header,p{display:none}nav{padding:5px}}
+</style>
+<main><header><h1>구름길의 하루</h1><small>첫 도시 · 거리 배치 연구</small></header>
+<nav><button>하역장</button><button>비 시장</button><button>수선소</button><button>정지</button><button>확대</button></nav>
+<canvas width="1688" height="780" aria-label="첫 도시의 세 거리"></canvas><p></p></main>
+<script>
+const c=document.querySelector('canvas').getContext('2d'), buttons=[...document.querySelectorAll('button')]
+let scene=0,t=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,zoom=false,last=0,defs
+const atlas=new Image(),city=new Image(),hero=new Image()
+atlas.src='atlas.webp';city.src='../sky-district/plates.png';hero.src='../../../assets/hook/cels.png'
+const captions=['승강기가 올라오면 반대편 추가 내려갑니다. 붉은 바퀴의 감긴 천을 따라가 보세요.','비를 피해 들어간 좌판입니다. 황동 생선 간판 아래에 물고기 한 마리가 삽니다.','종탑 아래 수선소입니다. 빨랫줄을 따라가면 돛눈의 날개에 쓴 천이 보입니다.']
+function draw(id,x,y,k=1,a=0,flip=1){
+ const {rect:r,pivot:[u,v]}=defs.sprites[id]
+ c.save();c.translate(x,y);c.rotate(a);c.scale(flip*k/2,k/2)
+ c.drawImage(atlas,...r,-u,-v,r[2],r[3]);c.restore()
+}
+function rope(x,y,X,Y){
+ for(const [color,width] of [['#11182b',4],['#cf9852',1.5]]){
+ c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.strokeStyle=color;c.lineWidth=width;c.stroke()}
+}
+function render(){
+ const d=draw,w=Math.sin(t*Math.PI/2),s=zoom?1.55:1
+ c.setTransform(2,0,0,2,0,0)
+ c.drawImage(city,12,scene*512+22,1000,462,0,0,844,390)
+ c.fillStyle=['#162e5136','#10193232','#1d192c42'][scene];c.fillRect(0,0,844,390)
+ c.translate(422,304);c.scale(.722*s,.722*s);c.translate(zoom?-[789,294,800][scene]:-584,0)
+ c.fillStyle='#0b1b2be0';c.fillRect(-24,0,1230,180)
+ for(let x=40;x<1230;x+=110){for(const side of [-1,1])d('pillar',x+side*41,148,.62);d('span',x,0)}
+ c.fillStyle='#14223180';c.fillRect(-24,8,1230,180)
+ if(!scene){
+  for(let i=0;i<2;i++)d('rail',549+82*i,0)
+  d('pillar',69,0,1.6);d('brace',64,-204,1.6);d('plank',118,-232,1.64)
+  d('ladder',176,0,1.99);d('sock',77,-229,1.45)
+  d('motor',324,-52);d('wheel',324,-52,1,3*w)
+  d('lever',399,0,1.26);d('signal',932,0,1.28);d('sluice',1074,0,1.3)
+  d('rubble',34,0);d('grate',260,58)
+  const a=-242+82*w,b=-220-82*w
+  rope(683,-500,683,a);rope(807,-500,807,b)
+  d('weight',683,a);d('lift',807,b)
+  rope(527,-500,527,-348);d('pulley',527,-348)
+  rope(527,-289,527,-193+62*w);d('cargo',527,-193+62*w)
+  rope(988,-500,988,-337);d('hook',988,-337,1.45,.10*w)
+ }else if(scene===1){
+  for(let x of [165,380])rope(x,-231,x,0)
+  d('stall',272,0,1.55);d('scale',214,-85,1.35);d('oranges',337,-85,1.2)
+  d('bowls',269,-85,1.1);d('awning',272,-147,1.8)
+  d('seat',445,0,1.3);d('oranges',123,0,1.7)
+  d('tank',956,0,2.1);d('tank',1055,0,1.5)
+  d('stall',800,0,1.6);d('kettle',822,-86,1.7);d('bowls',758,-86,1.4)
+  rope(953,-500,953,-259);d('sign',953,-259,1.65,.05*w)
+  d('seat',674,0)
+ }else{
+  d('pillar',148,0,1.9);d('pillar',450,0,1.9);rope(150,-228,184,-226);rope(448,-228,414,-226);d('line',299,-226,1.55)
+  d('basket',222,0,1.5);d('iron',364,0,1.5);d('basket',437,0,1.2)
+  d('bolts',996,0,1.62);d('table',788,0,.95);d('machine',812,-61,1.0)
+  d('shears',776,-59,.85);d('peg',873,0,1.25);d('seat',636,0,1.35)
+ }
+ const x=[450,536,566][scene]
+ c.fillStyle='#0e132795';c.beginPath();c.ellipse(x,0,23,4,0,0,7);c.fill()
+ c.drawImage(hero,0,0,192,192,x-96,-154,192,192)
+}
+function update(){
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===scene||i===3&&paused||i===4&&zoom)))
+ buttons[3].textContent=paused?'재생':'정지';buttons[4].textContent=zoom?'전체':'확대'
+ document.querySelector('p').textContent=captions[scene];render()
+}
+function frame(now){if(!paused){t+=Math.min(.05,(now-last)/1000);render()}last=now;requestAnimationFrame(frame)}
+Promise.all([atlas.decode(),city.decode(),hero.decode(),fetch('atlas.json').then(r=>r.json())]).then(([,,,d])=>{
+ defs=d;buttons.forEach((b,i)=>b.onclick=()=>{if(i===3)paused=!paused;else if(i===4)zoom=!zoom;else scene=i;update()})
+ update();requestAnimationFrame(frame)
+})
+</script></html>

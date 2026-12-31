@@ -2,27 +2,54 @@ use crate::{
     input::{Actions, Begin, Ui},
     route::Room,
     save::Settings as Choices,
+    text::{scatter, Node, Pad, Pane, Place, Scroll, Side, Type},
+    words::{self, Say, Words},
     world::World,
 };
+use board::{numbered, Board};
+use letters::Letters;
 use macroquad::prelude::*;
+use std::{cell::RefCell, rc::Rc};
+mod board;
+mod chime;
+mod hud;
+mod letters;
+mod menu;
+mod paint;
+mod pen;
+mod seats;
+mod signs;
+mod tells;
+mod title;
+pub mod town;
+pub use chime::Chime;
+pub use hud::Lead;
+pub use seats::Sheet;
 const INK: Color = color_u8!(7, 20, 34, 224);
 const BRASS: Color = color_u8!(250, 211, 146, 255);
 const ICE: Color = color_u8!(127, 250, 223, 255);
 const LILAC: Color = color_u8!(207, 175, 255, 255);
-/// 지도에 놓는 차례. 마지막 전망대만 윗줄이다.
-const PLACES: [(Room, &str); 6] = [
-    (Room::A, "회랑"),
-    (Room::B, "시장"),
-    (Room::C, "동력실"),
-    (Room::F, "종탑"),
-    (Room::D, "수직로"),
-    (Room::E, "전망대"),
+/// 지도에 놓는 차례. 전망대와 도시는 윗줄이다. 이름은 `Words::places`에 같은 차례로 있다.
+const PLACES: [Room; 7] = [
+    Room::A,
+    Room::B,
+    Room::C,
+    Room::F,
+    Room::D,
+    Room::E,
+    Room::City,
 ];
-fn place_name(room: Room) -> &'static str {
-    PLACES
-        .iter()
-        .find(|p| p.0 == room)
-        .map_or("연습실", |p| p.1)
+fn place_name(room: Room, t: &Words) -> Say {
+    let at = PLACES.iter().position(|p| *p == room);
+    at.map_or(t.lab, |i| t.places[i])
+}
+/// 큰 도시에서는 도시 대신 지금 있는 동네를 부른다.
+fn whereat(w: &World, room: Room, t: &Words) -> Say {
+    if room.open() && w.route.room.open() {
+        let b = &w.player.body;
+        return t.towns[town::quarter(vec2(b.mid(), b.y))];
+    }
+    place_name(room, t)
 }
 #[derive(Copy, Clone, PartialEq, Debug)]
 #[repr(u32)]
@@ -32,123 +59,213 @@ pub enum Page {
     Pause,
     Map,
     Settings,
+    /// 운영판에는 여기로 가는 칸이 없다. 번호가 밀리지 않게 둔다.
+    #[cfg_attr(not(feature = "dev"), allow(dead_code))]
     Lab,
     Confirm,
     End,
+    Armory,
+    /// 조작 안내. 번호는 시험이 읽으므로 끝에만 더한다.
+    Guide,
 }
 use Page::*;
+type Kept<A, B> = RefCell<Option<(A, Rc<B>)>>;
 pub struct Panel {
+    pub chapter: crate::station::Chapter,
     #[cfg(not(target_arch = "wasm32"))]
     fingers: std::collections::HashSet<u64>,
     pub page: Page,
     parent: Page,
     focus: usize,
+    parent_focus: usize,
+    pub town: town::Town,
+    /// 첫 거리에서 배우는 중인가. 멈춤 메뉴에 안내를 마치는 칸이 선다.
+    pub teaching: bool,
     pub touch: bool,
     pad: bool,
     pub swapped: bool,
     pub large: bool,
+    /// 개발판에서 글을 늘려 본다. 저장하지 않는다.
+    #[cfg(feature = "dev")]
+    pub longer: bool,
     pub quiet: bool,
     pub hide_tips: bool,
+    pub weapon: crate::combat::Weapon,
     pub guide: crate::guide::Guide,
     /// 이어 할 탐험이 다시 서는 방. 없으면 첫 화면에 이어하기가 없다.
     pub resume: Option<Room>,
     /// 저장하지 않는 연습 중인가.
     pub practice: bool,
+    /// 갈고리를 누르던 손가락이 떼지 않고 끊겼는가. main이 읽고 지운다.
+    pub cut: bool,
     /// 저장 실패 알림이 남은 시간(초).
     pub warning: f32,
     pub gaze: f32,
     stick: Option<(u64, Vec2, Vec2)>,
     held: Vec<(u64, usize)>,
-    nav: bool,
+    /// 위아래와 좌우를 이미 누르고 있었는지. 한쪽을 누른 채 다른 쪽을 새로 누를 수 있다.
+    nav: [bool; 2],
     pub sky: Texture2D,
-    serif: Font,
-    body: Font,
+    pub courier: Texture2D,
+    district: crate::district::Scene,
+    letters: Letters,
+    /// 마지막으로 놓은 메뉴와 놀이 중의 글. 놓을 것이 그대로면 다시 쓴다.
+    kept: Kept<board::Facts, Board>,
+    shown: Kept<signs::Cues, signs::Signs>,
+    /// 메뉴가 읽는 월드의 모습.
+    news: board::News,
+    reader: signs::Reader,
+    /// 켜진 뒤로 흐른 시간. 안내가 아닌 글이 여러 장일 때 이것으로 넘긴다.
+    clock: f32,
     pub width: f32,
+    menu: menu::Menu,
+    scene: title::Scene,
+    pub chime: Chime,
 }
 #[cfg(target_arch = "wasm32")]
 extern "C" {
     fn pointer_sample(k: u32) -> f32;
     fn has_touch() -> u32;
 }
-fn diamond(x: f32, y: f32, r: f32, c: Color) {
-    draw_poly(x, y, 4, r, 0., c)
-}
-fn line(a: Vec2, b: Vec2, w: f32, c: Color) {
-    draw_line(a.x, a.y, b.x, b.y, w, c)
-}
-fn circle(p: Vec2, r: f32, c: Color) {
-    draw_circle(p.x, p.y, r, c)
-}
-fn ring(p: Vec2, r: f32, w: f32, c: Color) {
-    draw_circle_lines(p.x, p.y, r, w, c)
-}
-fn axis(dx: f32) -> f32 {
+pub(crate) fn axis(dx: f32) -> f32 {
     dx.signum() * ((dx.abs() - 8.) / 26.).clamp(0., 1.)
 }
-fn gaze(dy: f32) -> f32 {
+/// 패드 스틱의 방향은 그대로 두고, 가운데의 헐거운 자리와 끝까지 안 밀리는 자리만 걷어 낸다.
+fn lean(v: Vec2) -> Vec2 {
+    v.normalize_or_zero() * ((v.length() - 0.15) / 0.7).clamp(0., 1.)
+}
+pub(crate) fn gaze(dy: f32) -> f32 {
     if dy.abs() >= 26. {
         dy.signum()
     } else {
         0.
     }
 }
-/// 터치 버튼의 자리와 반지름. 차례는 공격, 점프, 회피, 잔상이다.
+/// 오른쪽 위의 멈춤(0)과 지도(1) 버튼의 자리와 반지름.
+fn corner(width: f32, i: usize) -> (Vec2, f32) {
+    (vec2(width - 72. - i as f32 * 78., 60.), 31.)
+}
+/// 반지름 `r`인 고리가 오른쪽 위 버튼에 걸리면 닿지 않을 만큼만 내린다.
+pub fn below_corner(at: Vec2, r: f32, width: f32) -> Vec2 {
+    (0..2).fold(at, |at, i| {
+        let (p, own) = corner(width, i);
+        let (reach, dx) = (r + own + 3., at.x - p.x);
+        if dx.abs() < reach {
+            vec2(at.x, at.y.max(p.y + (reach * reach - dx * dx).sqrt()))
+        } else {
+            at
+        }
+    })
+}
+/// 회피와 갈고리 버튼의 차례.
+const DODGE: usize = 2;
+const HOOK: usize = 4;
+/// 터치 버튼의 자리와 반지름. 차례는 공격, 점프, 회피, 잔상, 갈고리다.
 fn button(width: f32, large: bool, i: usize) -> (Vec2, f32) {
     let s = if large { 1.12 } else { 1. };
     let (x, y, r) = [
         (90., 96., 65.),
         (223., 76., 57.),
         (207., 204., 53.),
-        (80., 233., 50.),
+        (190., 338., 50.),
+        (84., 238., 54.),
     ][i];
     (vec2(width - 32. - (x - 32.) * s, 540. - y * s), r * s)
 }
-/// 오른쪽 끝으로 갈수록 카메라가 더 따라가는 거리. 주인공이 회피 버튼 밑에 들어가지 않게 한다.
-fn thumb_shift(x: f32, width: f32, large: bool) -> f32 {
-    const EASE: f32 = 200.;
-    let (dodge, r) = button(width, large, 2);
-    // 몸의 반폭 14에 여유 20을 둔다.
-    let limit = dodge.x - r - 34.;
-    let over = (x - 480. + width * 0.5 - limit + EASE).max(0.);
-    if over < 2. * EASE {
-        over * over / (4. * EASE)
-    } else {
-        over - EASE
+/// 화면 좌표에서 조작부에 닿기 전에 서서히 카메라를 따라 보낸다.
+/// 원점은 스틱 중심 120, 바깥 고리 96. 움직임과 충돌은 월드 좌표 그대로다.
+fn touch_shift(screen_x: f32, right: f32, margin: f32) -> f32 {
+    fn ease(distance: f32) -> f32 {
+        const RAMP: f32 = 94.;
+        if distance >= RAMP {
+            distance
+        } else {
+            (distance + RAMP).max(0.).powi(2) / (4. * RAMP)
+        }
     }
+    ease(screen_x - right + margin) - ease(216. + margin - screen_x)
+}
+/// 오른쪽 버튼들이 시작하는 자리. 몸 높이에 놓인 회피 버튼의 왼쪽 끝이다.
+pub(crate) fn thumb_edge(width: f32) -> f32 {
+    let (at, r) = button(width, true, DODGE);
+    at.x - r
+}
+/// 도시처럼 카메라가 따라가는 곳에서, 화면의 `x`에 있는 몸이 엄지를 비키는 만큼.
+pub(crate) fn hook_shift(x: f32, width: f32) -> f32 {
+    thumb_shift(x + 480. - width * 0.5, width, true)
+}
+fn thumb_shift(x: f32, width: f32, large: bool) -> f32 {
+    let (jump, r) = button(width, large, 1);
+    touch_shift(x - 480. + width * 0.5, jump.x - r, 72.)
+}
+/// 이번에 새로 누른 쪽.
+fn pressed(was: [bool; 2], now: [bool; 2]) -> [bool; 2] {
+    [now[0] && !was[0], now[1] && !was[1]]
+}
+/// 화면을 빈틈없이 덮는 그림의 자리. 남는 만큼은 좌우로 고르게, 위에서 34%를 자른다.
+/// 로딩 화면(web/index.html의 #cover)과 같은 셈이라 넘어갈 때 그림이 튀지 않는다.
+/// 화면의 세로 가운데는 태블릿에서도 270이다.
+fn cover(view: Vec2, art: Vec2) -> Rect {
+    let size = art * (view.x / art.x).max(view.y / art.y);
+    let spare = view - size;
+    let top = (540. - view.y) * 0.5;
+    Rect::new(spare.x * 0.5, top + spare.y * 0.34, size.x, size.y)
 }
 impl Panel {
     pub fn new() -> Self {
+        let sky = Image::from_file_with_format(
+            include_bytes!("../assets/descent.png"),
+            Some(ImageFormat::Png),
+        )
+        .unwrap();
         #[cfg(target_arch = "wasm32")]
         let touch = unsafe { has_touch() != 0 };
         #[cfg(not(target_arch = "wasm32"))]
         let touch = cfg!(any(target_os = "android", target_os = "ios"));
         Self {
+            chapter: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
             fingers: Default::default(),
             page: Title,
             parent: Title,
             focus: 0,
+            parent_focus: 0,
             touch,
             pad: false,
             swapped: false,
             large: false,
+            #[cfg(feature = "dev")]
+            longer: false,
             quiet: false,
             hide_tips: false,
+            weapon: Default::default(),
             guide: Default::default(),
             resume: None,
             practice: false,
+            cut: false,
             warning: 0.,
             gaze: 0.,
             stick: None,
             held: vec![],
-            nav: false,
+            nav: [false; 2],
             width: 960.,
-            sky: Texture2D::from_file_with_format(
-                include_bytes!("../assets/descent.png"),
+            district: crate::district::Scene::new(),
+            sky: Texture2D::from_image(&sky),
+            courier: Texture2D::from_file_with_format(
+                include_bytes!("../assets/courier.png"),
                 Some(ImageFormat::Png),
             ),
-            serif: load_ttf_font_from_bytes(include_bytes!("../assets/type/serif.ttf")).unwrap(),
-            body: load_ttf_font_from_bytes(include_bytes!("../assets/type/body.ttf")).unwrap(),
+            letters: Letters::new(),
+            kept: Default::default(),
+            shown: Default::default(),
+            news: Default::default(),
+            reader: Default::default(),
+            clock: 0.,
+            menu: Default::default(),
+            scene: title::Scene::new(),
+            town: town::Town::new(&sky),
+            teaching: false,
+            chime: Default::default(),
         }
     }
     pub fn settings(&self) -> Choices {
@@ -157,6 +274,8 @@ impl Panel {
             large: self.large,
             quiet: self.quiet,
             hide_tips: self.hide_tips,
+            learned: self.guide.learned,
+            weapon: self.weapon,
         }
     }
     pub fn apply(&mut self, s: Choices) {
@@ -164,149 +283,111 @@ impl Panel {
         self.large = s.large;
         self.quiet = s.quiet;
         self.hide_tips = s.hide_tips;
+        self.guide.learned = s.learned;
+        self.weapon = s.weapon;
     }
     pub fn clear(&mut self) {
+        self.cut |= self.held.iter().any(|(_, i)| self.action(*i) == HOOK);
         self.held.clear();
         self.stick = None;
         self.gaze = 0.;
     }
     pub fn open(&mut self, page: Page) {
         self.clear();
-        self.focus = 0;
+        let from = self.page;
+        let returning = matches!(from, Settings | Lab | Map | Armory | Guide | Confirm)
+            && page == self.parent
+            && page != Play;
         self.page = page;
-    }
-    fn choices(&self) -> &'static [&'static str] {
-        match self.page {
-            // 연습실은 늘 맨 뒤이고 개발판에만 있다.
-            Title | Pause => {
-                let all: &[&str] = match (self.page, self.resume) {
-                    (Pause, _) => &["계속하기", "지도", "설정", "처음부터", "첫 화면", "연습실"],
-                    (_, Some(_)) => &["이어하기", "처음부터", "설정", "연습실"],
-                    _ => &["탐험 시작", "설정", "연습실"],
-                };
-                &all[..all.len() - !cfg!(feature = "dev") as usize]
-            }
-            Settings => &[
-                "공격과 점프 위치",
-                "터치 버튼 크기",
-                "효과음",
-                "플레이 안내",
-                "돌아가기",
-            ],
-            Lab => &[
-                "훈련 인형",
-                "순찰자",
-                "도약수",
-                "감시자",
-                "문지기",
-                "혼합 전투",
-                "탄성 바닥",
-                "탐험",
-                "이동 연습",
-                "종탑",
-                "이동 비교",
-                "전투 비교",
-                "돌아가기",
-            ],
-            Confirm => &["취소", "처음부터 시작"],
-            Map if self.parent == Pause => &["메뉴로 돌아가기"],
-            Map => &["계속하기"],
-            End => &["다시 시작", "첫 화면"],
-            Play => &[],
-        }
-    }
-    fn place(&self, i: usize) -> (Vec2, f32) {
-        let cx = self.width * 0.5;
-        match self.page {
-            Title if self.choices().len() > 3 => (vec2(cx - 145., 288. + i as f32 * 57.), 270.),
-            Title => (vec2(cx - 145., 304. + i as f32 * 66.), 270.),
-            Pause => {
-                let top = if cfg!(feature = "dev") { 140. } else { 152. };
-                (vec2(cx - 202., top + i as f32 * 60.), 301.)
-            }
-            Lab => (
-                vec2(
-                    cx + (i % 3) as f32 * 210. - 210.,
-                    161. + (i / 3) as f32 * 69.,
-                ),
-                194.,
-            ),
-            Map => (vec2(cx, 463.), 245.),
-            End | Confirm => (vec2(cx, 310. + i as f32 * 68.), 300.),
-            _ => (vec2(cx, 165. + i as f32 * 66.), 470.),
-        }
+        self.town.settle();
+        self.focus = if returning {
+            self.parent_focus.min(self.items().len().saturating_sub(1))
+        } else {
+            0
+        };
+        self.opened(from);
     }
     fn activate(&mut self, i: usize, ui: &mut Ui) {
-        self.parent = if matches!(self.page, Settings | Lab | Confirm | Map) {
-            self.parent
-        } else {
-            self.page
+        if !matches!(self.page, Settings | Lab | Confirm | Map | Armory | Guide) {
+            self.parent = self.page;
+            self.parent_focus = i;
+        }
+        use menu::Go::*;
+        let Some((go, ..)) = self.items().get(i).copied() else {
+            return;
         };
-        match self.page {
-            Title => match (i, self.resume) {
-                (0, None) => {
-                    ui.begin = Some(Begin::Fresh);
-                    self.open(Play)
+        match go {
+            On if self.page == Pause => self.open(Play),
+            On if self.resume.is_some() => self.embark(Begin::Resume, ui),
+            On => self.embark(Begin::Fresh, ui),
+            To(page) => self.open(page),
+            Back => self.open(self.parent),
+            Sound => self.quiet = !self.quiet,
+            Near => self.town.turn(),
+            Tips => {
+                self.hide_tips = !self.hide_tips;
+                if !self.hide_tips {
+                    // 다시 켠 사람은 다시 보고 싶은 사람이다.
+                    self.guide.learned = 0;
                 }
-                (0, _) => {
-                    ui.begin = Some(Begin::Resume);
-                    self.open(Play)
-                }
-                (1, Some(_)) => self.open(Confirm),
-                (1, None) | (2, Some(_)) => self.open(Settings),
-                _ => self.open(Lab),
-            },
-            Pause => self.open([Play, Map, Settings, Confirm, Title, Lab][i]),
-            Settings => match i {
-                0 => self.swapped = !self.swapped,
-                1 => self.large = !self.large,
-                2 => self.quiet = !self.quiet,
-                3 => self.hide_tips = !self.hide_tips,
-                _ => self.open(self.parent),
-            },
-            Confirm => {
-                if i == 0 {
-                    self.open(self.parent)
+            }
+            Skip => {
+                self.guide.learned |= if self.chapter.permits(4) {
+                    crate::guide::skill::ALL
                 } else {
-                    ui.begin = Some(if self.parent == Title {
-                        Begin::Fresh
-                    } else {
-                        Begin::Again
-                    });
-                    self.open(Play)
-                }
+                    crate::guide::skill::BASIC
+                };
+                self.open(Play);
             }
-            End => self.open(if i == 0 { Confirm } else { Title }),
-            Lab =>
-            {
-                #[cfg(feature = "dev")]
-                match i {
-                    0..=9 => {
-                        ui.scenario = Some(i);
-                        ui.reset = true;
-                        self.open(Play)
-                    }
-                    10 => ui.motion = true,
-                    11 => ui.toggle = true,
-                    _ => self.open(self.parent),
-                }
+            Side => self.swapped = !self.swapped,
+            Size => self.large = !self.large,
+            #[cfg(feature = "dev")]
+            Longer => self.longer = !self.longer,
+            Arm(weapon) => self.weapon = weapon,
+            Wipe if self.parent == Title => self.embark(Begin::Fresh, ui),
+            Wipe => self.embark(Begin::Again, ui),
+            #[cfg(feature = "dev")]
+            Scene(i) => {
+                ui.scenario = Some(crate::scene::Scene::pick(i));
+                ui.reset = true;
+                self.open(Play)
             }
-            Map => self.open(self.parent),
-            Play => {}
+            #[cfg(feature = "dev")]
+            Train => {
+                ui.train = true;
+                self.train()
+            }
         }
     }
     fn key(&self, i: usize) -> (Vec2, f32) {
         button(self.width, self.large, i)
     }
+    /// 화면에 놓인 터치 버튼의 수.
+    fn keys(&self) -> usize {
+        5
+    }
     pub fn thumb_shift(&self, x: f32) -> f32 {
         thumb_shift(x, self.width, self.large)
     }
+    /// 화면의 `p`에 그린 표시가 터치 버튼 밑에 드는가.
+    pub fn covers(&self, p: Vec2) -> bool {
+        self.touch
+            && self.page == Play
+            && (0..5).any(|i| {
+                if !self.chapter.permits(self.action(i)) {
+                    return false;
+                }
+                let (at, r) = button(self.width, self.large, i);
+                (p - at).length() < r + 14.
+            })
+    }
     /// 진짜 마우스를 누르면 터치 화면을 거둔다. 다시 손가락을 대면 돌아온다.
-    fn use_mouse(&mut self) {
-        if self.touch {
-            self.touch = false;
-            self.clear();
+    fn use_mouse(&mut self) -> bool {
+        if !self.touch {
+            return false;
         }
+        self.clear();
+        self.hands(false, self.pad)
     }
     fn action(&self, i: usize) -> usize {
         if self.swapped && i < 2 {
@@ -315,12 +396,26 @@ impl Panel {
             i
         }
     }
+    fn menu_hit(&self, p: Vec2) -> bool {
+        p.y < 105. && p.x > self.width - 193.
+    }
     fn pointer(&mut self, kind: u32, id: u64, p: Vec2, a: &mut Actions, ui: &mut Ui) {
         if kind == 5 {
             self.clear();
+            self.quit_press();
+            // 창을 벗어나면 누르고 있던 글쇠의 뗌도 오지 않는다.
+            self.cut = true;
             return;
         }
+        if self.page != Play {
+            self.touch_menu(kind, id, p, ui);
+        }
+        if self.page == Map {
+            self.town.touch(kind, id, p);
+        }
         if kind > 2 {
+            let hook = |(k, i): &(u64, usize)| *k == id && self.action(*i) == HOOK;
+            self.cut |= kind == 4 && self.held.iter().any(hook);
             self.held.retain(|(k, _)| *k != id);
             if self.stick.is_some_and(|s| s.0 == id) {
                 // A fast chord may end within one render frame. Keep its
@@ -367,17 +462,9 @@ impl Panel {
             return;
         }
         if self.page != Play {
-            for i in 0..self.choices().len() {
-                let (q, w) = self.place(i);
-                if (p.x - q.x).abs() <= w * 0.5 && (p.y - q.y).abs() < 31. {
-                    self.focus = i;
-                    self.activate(i, ui);
-                    break;
-                }
-            }
             return;
         }
-        if p.y < 105. && p.x > self.width - 193. {
+        if self.menu_hit(p) {
             self.parent = Play;
             self.open(if p.x > self.width - 100. { Pause } else { Map });
             return;
@@ -390,7 +477,10 @@ impl Panel {
             self.stick = Some((id, o, p - o));
             return;
         }
-        for i in 0..4 {
+        for i in 0..self.keys() {
+            if !self.chapter.permits(self.action(i)) {
+                continue;
+            }
             let (q, r) = self.key(i);
             if p.distance(q) <= r + 9. {
                 self.held.push((id, i));
@@ -398,7 +488,8 @@ impl Panel {
                     0 => a.attack = true,
                     1 => a.jump = true,
                     2 => a.dodge = true,
-                    _ => a.echo = true,
+                    3 => a.echo = true,
+                    _ => a.hook = true,
                 }
                 break;
             }
@@ -409,9 +500,10 @@ impl Panel {
         let scale = self.width / screen_width().max(1.);
         let height = screen_height() * scale;
         let from_screen = |p: Vec2| p * scale - vec2(0., (height - 540.) / 2.);
+        // 손에 쥔 것이 바뀌어 칸이 옮겨 갔으면 그 누름은 고르지 않는다.
+        let mut moved = false;
         if ui.pad || get_last_key_pressed().is_some() {
-            self.touch = false;
-            self.pad = ui.pad;
+            moved |= self.hands(false, ui.pad);
             self.clear();
         }
         if screen_height() > screen_width() {
@@ -442,12 +534,11 @@ impl Panel {
                 pointer_sample(4);
                 // 손가락 뒤에 따라오는 가짜 마우스는 touch.js가 거르므로 6은 진짜 마우스다.
                 if kind == 6 {
-                    self.use_mouse();
+                    moved |= self.use_mouse();
                     continue;
                 }
-                if kind == 1 {
-                    self.touch = true;
-                    self.pad = false
+                if kind == 1 && self.hands(true, false) {
+                    continue;
                 }
                 self.pointer(kind, id, from_screen(pos), a, ui)
             }
@@ -457,65 +548,94 @@ impl Panel {
             let k = match t.phase {
                 TouchPhase::Ended | TouchPhase::Cancelled => {
                     self.fingers.remove(&t.id);
-                    4
+                    if t.phase == TouchPhase::Ended {
+                        3
+                    } else {
+                        4
+                    }
                 }
                 _ if self.fingers.insert(t.id) => 1,
                 _ => 2,
             };
-            if k == 1 {
-                self.touch = true;
-                self.pad = false
+            if k == 1 && self.hands(true, false) {
+                continue;
             }
             self.pointer(k, t.id, from_screen(t.position / screen_dpi_scale()), a, ui);
         }
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         if is_mouse_button_pressed(MouseButton::Left) || is_mouse_button_pressed(MouseButton::Right)
         {
-            self.use_mouse();
+            moved |= self.use_mouse();
         }
-        if is_mouse_button_pressed(MouseButton::Left) && !self.touch {
+        if !self.touch && self.page != Play {
             let p = from_screen(mouse_position().into());
-            if self.page != Play || (p.y < 105. && p.x > self.width - 193.) {
+            self.wheel(p, mouse_wheel().1);
+        }
+        if is_mouse_button_pressed(MouseButton::Left) && !self.touch && !moved {
+            let p = from_screen(mouse_position().into());
+            if self.page != Play || self.menu_hit(p) {
                 self.pointer(1, u64::MAX, p, a, ui)
             } else {
                 a.attack = true;
             }
         }
-        if !self.touch {
-            a.dodge |= is_mouse_button_pressed(MouseButton::Right);
+        if !self.touch && self.page != Play {
+            let p = from_screen(mouse_position().into());
+            if self.holds(u64::MAX) || self.town.holds(u64::MAX) {
+                let up = is_mouse_button_released(MouseButton::Left);
+                self.pointer(if up { 3 } else { 2 }, u64::MAX, p, a, ui);
+            } else {
+                self.hover(p);
+            }
         }
-        let n = self.choices().len();
+        if !self.touch {
+            a.hook_held |= is_mouse_button_down(MouseButton::Right);
+            a.hook |= is_mouse_button_pressed(MouseButton::Right);
+        }
         let vertical = ui.up || ui.down;
-        if initial == self.page {
-            if ui.back || ui.map {
-                if self.page == Play {
-                    self.parent = Play;
+        let horizontal = a.axis.abs() > 0.65;
+        if initial == self.page && self.page != Play {
+            let accept = !moved && (ui.accept || a.jump || a.attack);
+            let [turn, slide] = pressed(self.nav, [vertical, horizontal]);
+            let looks = self.page == Map && self.town.here && self.town.near;
+            if self.falling() {
+                if accept || ui.back {
+                    self.skip(ui);
                 }
-                self.open(match self.page {
+            } else if ui.back || ui.map || (a.dodge && !accept) {
+                self.leave(match self.page {
                     End => End,
-                    Play if ui.map => Map,
-                    Play => Pause,
-                    Settings | Lab | Confirm | Map => self.parent,
+                    Settings | Lab | Confirm | Map | Armory | Guide => self.parent,
                     Title => Title,
                     _ => Play,
                 });
-            } else if n > 0 {
-                if vertical && !self.nav {
-                    self.focus = (self.focus + if ui.up { n - 1 } else { 1 }) % n;
+            } else if accept {
+                // 시작을 누르는 프레임에 미리 잡은 이동 방향으로 다른 칸을 고르지 않는다.
+                self.choose(self.focus, ui);
+            } else if looks {
+                if turn {
+                    self.town.shift(ui.up, ui.down);
                 }
-                if ui.accept || a.jump || a.attack {
-                    self.activate(self.focus, ui)
-                } else if a.dodge {
-                    self.open(match self.page {
-                        Settings | Lab | Confirm | Map => self.parent,
-                        Title => Title,
-                        End => End,
-                        _ => Play,
-                    });
+                if !self.town.below {
+                    self.town
+                        .pan(vec2(a.axis, ui.gaze), get_frame_time().min(0.1));
+                } else if slide {
+                    self.steer(a.axis.signum() as i32, 0);
                 }
+            } else if turn {
+                self.steer(0, if ui.up { -1 } else { 1 });
+            } else if slide {
+                self.steer(a.axis.signum() as i32, 0);
             }
+        } else if initial == self.page && (ui.back || ui.map) {
+            self.parent = Play;
+            self.leave(if ui.map { Map } else { Pause });
         }
-        self.nav = vertical;
+        if initial == self.page && self.page != Play && !(self.page == Map && self.town.near) {
+            self.glide(vec2(a.axis, ui.gaze), get_frame_time().min(0.1));
+        }
+        self.animate(get_frame_time(), ui);
+        self.nav = [vertical, horizontal];
         if initial != Play || self.page != Play {
             *a = Actions::default();
             ui.up = false;
@@ -537,733 +657,234 @@ impl Panel {
             }
             a.drop |= a.vertical > 0;
             a.jump_held |= self.held.iter().any(|(_, i)| self.action(*i) == 1);
+            a.hook_held |= self.held.iter().any(|(_, i)| self.action(*i) == HOOK);
+            a.lean = self.tilt(a);
         }
     }
-    fn label(&self, s: &str, p: Vec2, size: u16, c: Color, ornate: bool) {
-        let font = if ornate { &self.serif } else { &self.body };
-        let m = measure_text(s, Some(font), size, 1.);
-        let x = p.x - m.width * 0.5;
-        let y = p.y + m.offset_y - m.height * 0.5;
-        for (dy, col) in [(2., Color::new(0., 0., 0., 0.55)), (0., c)] {
-            draw_text_ex(
-                s,
-                x,
-                y + dy,
-                TextParams {
-                    font: Some(font),
-                    font_size: size,
-                    color: col,
-                    ..Default::default()
-                },
-            );
+    /// 지금 화면이 쓰는 말.
+    pub(super) fn words(&self) -> &'static Words {
+        #[cfg(feature = "dev")]
+        if self.longer {
+            return words::long();
         }
+        &words::KO
     }
-    pub fn background(&self, w: &World) {
-        let width = self.width;
-        let h = width * 9. / 16.;
-        draw_texture_ex(
-            &self.sky,
-            0.,
-            (540. - h) * 0.34,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(vec2(width, h)),
-                ..Default::default()
-            },
-        );
-        if self.page == Title {
-            return;
-        }
-        let shade = [
-            (5, 22, 35),
-            (57, 18, 43),
-            (7, 52, 45),
-            (63, 21, 11),
-            (37, 17, 68),
-        ][(w.route.room as usize).saturating_sub(2) % 5];
-        draw_rectangle(
-            0.,
-            0.,
-            width,
-            540.,
-            Color::from_rgba(shade.0, shade.1, shade.2, 88),
-        );
-        for i in 0..62 {
-            let t = w.ticks as f32 * 0.01 + i as f32;
-            let x = ((i * 173) as f32 + 14. * t.sin()) % width;
-            let y = 500. - ((i * 97) as f32 + t * 9.) % 435.;
-            draw_circle(x, y, 1. + t.cos() * 0.6, Color::new(1., 0.85, 0.54, 0.62));
-        }
-    }
-    fn device<'a>(&self, touch: &'a str, pad: &'a str, keys: &'a str) -> &'a str {
+    /// 손에 쥔 것. 차례는 터치, 패드, 자판이다.
+    fn hand(&self) -> usize {
         if self.touch {
-            touch
+            0
         } else if self.pad {
-            pad
+            1
         } else {
-            keys
+            2
         }
     }
-    fn goal(w: &World) -> &'static str {
-        use Room::*;
-        let r = &w.route;
-        match r.room {
-            A if r.shortcut && w.player.body.y < 260. => "윗길을 따라 왼쪽 전망대로",
-            A if r.shortcut => "금빛 바닥에 착지해 왼쪽 윗길로",
-            A if w.player.body.x < 56. => "잠긴 지름길입니다. 오른쪽 시장으로",
-            A if r.ability => "오른쪽 시장을 지나 종탑으로",
-            A => "오른쪽 문을 지나 시장으로",
-            B if r.ability => "동력실 너머 종탑으로",
-            B => "오른쪽 동력실까지 이동하세요",
-            C if !r.ability => "금빛 마름모를 지나 장치를 켜세요",
-            C if r.notice > 0 => "금빛 빗금에 착지하면 솟아올라요",
-            C => "오른쪽 문 너머 종탑으로",
-            F if r.gate => "문이 열렸습니다. 오른쪽 수직로로",
-            F if w.echo_opens() => "오른쪽 문을 향해 달리세요",
-            F if r.chime > 0 && !w.echo.ready() => "고리가 찰 때까지 기다렸다 다시 치세요",
-            F if r.chime > 0 => "지금 잔상을 쓰고 오른쪽으로!",
-            F if w.player.body.x > 300. => "왼쪽 종으로 돌아가 검으로 치세요",
-            F if !w.echo.ready() => "보라색 고리가 찰 때까지 기다리세요",
-            F => "왼쪽 종을 베고 바로 잔상을 쓰세요",
-            D if w.player.body.y < 260. => "왼쪽 윗길로 나가 지름길을 여세요",
-            D if w.player.body.x > 560. => "왼쪽 금빛 바닥으로 돌아가세요",
-            D => "금빛 바닥에 착지해 왼쪽 윗길로",
-            E if r.reward => "관측등을 켰습니다. 오른쪽 출구로",
-            E => "왼쪽 관측등은 선택, 출구는 오른쪽",
-            Lab => "금빛 빗금 위에 착지하세요",
-            Drill => "길게 누를수록 높이 뜹니다",
-            Arena => "",
-        }
-    }
-    fn hint(&self, w: &World) -> (&'static str, Option<usize>) {
-        use crate::guide::Step::*;
-        if w.route.room == Room::F && !w.route.gate && w.echo.ready() && !w.echo_opens() {
-            if w.route.chime > 0 {
-                return (
-                    self.device(
-                        "겹친 고리를 누르고 오른쪽으로!",
-                        "RT를 누르고 오른쪽으로!",
-                        "L을 누르고 오른쪽으로!",
-                    ),
-                    Some(3),
-                );
+    pub fn tilt(&self, a: &Actions) -> Vec2 {
+        match self.stick {
+            Some((_, _, d)) if self.touch => {
+                let n = d.length();
+                d.normalize_or_zero() * ((n - 9.) / 24.).clamp(0., 1.)
             }
-            if w.player.body.x <= 300. {
-                return (Self::goal(w), Some(0));
-            }
-        }
-        match self.guide.step(w) {
-            Move => (
-                self.device(
-                    "왼쪽 원을 오른쪽으로 미세요",
-                    "왼쪽 스틱을 오른쪽으로",
-                    "D 또는 오른쪽 방향키로 이동",
-                ),
-                Some(4),
-            ),
-            Jump => (
-                self.device(
-                    "위쪽 화살표를 길게 눌러 점프",
-                    "A를 길게 눌러 높이 점프",
-                    "Space를 길게 눌러 높이 점프",
-                ),
-                Some(1),
-            ),
-            Attack => (
-                self.device(
-                    "검을 눌러 앞을 베세요",
-                    "X를 눌러 앞을 베세요",
-                    "J를 눌러 앞을 베세요",
-                ),
-                Some(0),
-            ),
-            Dodge => (
-                self.device(
-                    "겹친 꺾쇠를 눌러 회피",
-                    "B로 공격을 피하세요",
-                    "K로 공격을 피하세요",
-                ),
-                Some(2),
-            ),
-            Echo => (
-                self.device(
-                    "겹친 고리를 눌러 잔상으로 복귀",
-                    "RT로 잔상 위치로 돌아가세요",
-                    "L로 잔상 위치로 돌아가세요",
-                ),
-                Some(3),
-            ),
-            Return => ("마지막 거점에서 다시 시작합니다", None),
-            Route => (Self::goal(w), None),
+            _ if a.lean != Vec2::ZERO => lean(a.lean),
+            _ => vec2(a.axis, self.gaze).clamp_length_max(1.),
         }
     }
-    fn guidebook(&self, w: &World) {
-        let x = self.width / 2. + 173.;
-        let entries = [
-            (
-                "이동",
-                self.device("왼쪽 원을 밀기", "왼쪽 스틱", "A / D 또는 방향키"),
-            ),
-            (
-                "높은 점프",
-                self.device("위쪽 화살표 길게", "A 길게", "Space 길게"),
-            ),
-            ("공격", self.device("검", "X", "J")),
-            ("회피", self.device("겹친 꺾쇠", "B", "K")),
-            ("잔상", self.device("겹친 고리", "RT", "L")),
-        ];
-        self.label("조작 안내", vec2(x, 133.), 25, BRASS, true);
-        for (i, (a, b)) in entries.iter().enumerate() {
-            let y = 175. + i as f32 * 36.;
-            self.label(a, vec2(x - 118., y), 20, ICE, false);
-            self.label(b, vec2(x + 53., y), 20, WHITE, false);
+    /// 월드가 움직인 뒤 한 번 읽어 둔다. 메뉴와 안내의 글은 이때의 모습을 말한다.
+    pub fn heed(&mut self, w: &World, dt: f32) {
+        self.clock += dt;
+        if self.page == Map && w.route.room.open() {
+            self.town.drift(&w.route.trail);
         }
-        line(vec2(x - 174., 342.), vec2(x + 174., 342.), 1., BRASS);
-        for (i, s) in [
-            "위 + 공격   /   공중에서 아래 + 공격",
-            "얇은 발판에서 아래 + 점프로 내려가기",
-            self.device(
-                "회피에서 검이나 점프로 밀어 연계",
-                "회피 중 공격 또는 점프로 연계",
-                "회피 중 공격 또는 점프로 연계",
-            ),
-            "잔상은 이전 위치로 돌아가 공격을 반복합니다",
-        ]
-        .iter()
-        .enumerate()
+        self.news = board::News::of(w, &self.town, self.words());
+        if self.page != Play || screen_height() > screen_width() {
+            return;
+        }
+        if self.guide.passage(w, 0.).is_some() {
+            self.reader.clear();
+            return;
+        }
+        if let Some(hint) =
+            tells::station_hint(w, &self.guide, self.words(), self.hand(), self.hide_tips)
         {
-            self.label(
-                s,
-                vec2(x, 367. + i as f32 * 30.),
-                18,
-                if i == 3 { LILAC } else { WHITE },
-                false,
-            );
-        }
-        if !self.practice {
-            self.label(Self::goal(w), vec2(self.width * 0.5, 505.), 21, ICE, false);
-        }
-    }
-    fn chart(&self, w: &World) {
-        let x = self.width / 2.;
-        if !matches!(
-            w.route.room,
-            Room::A | Room::B | Room::C | Room::D | Room::E | Room::F
-        ) {
-            self.label(
-                "연습 장면에서는 지도를 사용할 수 없습니다",
-                vec2(x, 249.),
-                23,
-                WHITE,
-                false,
-            );
+            if self.reader.hint != hint {
+                self.reader.clear();
+                self.reader.hint = hint;
+            }
+            self.reader.age += dt;
             return;
         }
-        let r = &w.route;
-        let seen = |i: usize| w.visited & (1 << PLACES[i].0 as u16) != 0;
-        let cur = PLACES.iter().position(|p| p.0 == r.room).unwrap();
-        let count = (0..PLACES.len()).filter(|&i| seen(i)).count();
-        let node = |i: usize| {
-            vec2(
-                x - 340. + (i % 5) as f32 * 170.,
-                if i == 5 { 150. } else { 255. },
-            )
+        if self.hide_tips {
+            self.reader.clear();
+            return;
+        }
+        let many = self.signs(w).hint.as_ref().map_or(1, |c| c.pages.len());
+        let (words, hand) = (self.words(), self.hand());
+        let sit = tells::Sit::new(w, &self.guide);
+        self.reader.hear(&sit, words, hand, many, dt);
+    }
+    /// 놀이 화면 위쪽의 글. 메뉴에서는 저장하지 못했다는 알림만 나온다.
+    fn signs(&self, w: &World) -> Rc<signs::Signs> {
+        let t = self.words();
+        let skill = match w.fight.last {
+            crate::combat::Move::None => "",
+            last => t.skills[last as usize - 1],
         };
-        for i in 0..4 {
-            if seen(i) && seen(i + 1) {
-                line(node(i), node(i + 1), 3., BRASS);
-            } else if seen(i) {
-                for j in 0..4 {
-                    let a = node(i) + vec2(68. + j as f32 * 10., 0.);
-                    line(a, a + vec2(5., 0.), 2., GRAY);
-                }
-            }
-        }
-        if r.shortcut {
-            let a = node(0);
-            let d = node(4);
-            line(node(5), a, 3., BRASS);
-            line(a, a + vec2(0., 76.), 2., BRASS);
-            line(d, d + vec2(0., 76.), 2., BRASS);
-            line(a + vec2(0., 76.), d + vec2(0., 76.), 2., BRASS);
-            draw_rectangle(x - 75., 311., 150., 40., INK);
-            self.label("지름길 열림", vec2(x, 331.), 19, BRASS, false);
-        }
-        for (i, (_, name)) in PLACES.iter().enumerate() {
-            if i == 5 && !r.shortcut {
-                continue;
-            }
-            let p = node(i);
-            let col = if i == cur {
-                ICE
-            } else if seen(i) {
-                BRASS
+        // 거점 알림은 처마에 거는 조준점과 같은 자리다. 겨누는 동안에는 비켜 준다.
+        let arrived =
+            !self.hide_tips && !self.practice && Self::arrived(w) && !w.line.focus.steady();
+        let cues = signs::Cues {
+            width: self.width,
+            grain: self.letters.grain(),
+            touch: self.touch,
+            pad: self.pad,
+            large: self.large,
+            play: self.page == Play,
+            hint: self.reader.hint.0,
+            key: self.reader.hint.1,
+            skill: if w.fight.timer > 0 { skill } else { "" },
+            arrived: arrived.then(|| whereat(w, w.route.checkpoint, t)),
+            warning: self.warning > 0.,
+            taken: if self.warning > 0. && self.page != Play {
+                self.taken()
             } else {
-                GRAY
-            };
-            draw_rectangle(
-                p.x - 65.,
-                p.y - 25.,
-                130.,
-                50.,
-                if i == cur {
-                    color_u8!(18, 78, 82, 255)
-                } else {
-                    INK
-                },
-            );
-            draw_rectangle_lines(
-                p.x - 65.,
-                p.y - 25.,
-                130.,
-                50.,
-                if i == cur { 4. } else { 2. },
-                col,
-            );
-            self.label(
-                if seen(i) { name } else { "?" },
-                p,
-                22,
-                if seen(i) { WHITE } else { LIGHTGRAY },
-                false,
-            );
-            if i == cur {
-                diamond(p.x, p.y - 26., 7., ICE);
+                vec![]
+            },
+        };
+        if let Some((old, signs)) = &*self.shown.borrow() {
+            if *old == cues {
+                return signs.clone();
             }
         }
-        self.label(
-            &format!(
-                "현재  {}     /     거점  {}     /     발견  {count} / 6",
-                PLACES[cur].1,
-                place_name(r.checkpoint)
-            ),
-            vec2(if r.shortcut { x + 92. } else { x }, 151.),
-            20,
-            ICE,
-            false,
-        );
-        self.label(Self::goal(w), vec2(x, 394.), 24, WHITE, false);
+        let signs = Rc::new(signs::compose(&cues, &self.loom()));
+        *self.shown.borrow_mut() = Some((cues, signs.clone()));
+        signs
     }
-    fn hud(&self, w: &World) {
-        let width = self.width;
-        let x = width * 0.5;
-        let v = vec2(80., 61.);
-        circle(v, 36., INK);
-        ring(v, 33., 2., BRASS);
-        for i in 0..12 {
-            let dir = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 12.);
-            line(v + dir * 25., v + dir * 30., 2., BRASS);
-        }
-        line(v, v + vec2(0., -21.), 3., WHITE);
-        line(
-            v,
-            v + Vec2::from_angle(
-                w.echo.charge() * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2,
-            ) * 17.,
-            3.,
-            LILAC,
-        );
-        diamond(v.x, v.y, 5., BRASS);
-        for j in 0..6 {
-            let x = 130. + j as f32 * 24.;
-            diamond(x, 51., 14., INK);
-            diamond(x, 51., 10., if j < w.player.hp { ICE } else { DARKGRAY });
-        }
-        draw_rectangle(118., 73., 145., 8., INK);
-        draw_rectangle(120., 75., 141. * w.echo.charge(), 4., LILAC);
-        for i in 0..2 {
-            let p = vec2(width - 72. - i as f32 * 78., 60.);
-            circle(p, 31., INK);
-            ring(p, 30., 1.6, BRASS);
-            if i == 0 {
-                for a in [-5., 5.] {
-                    draw_rectangle(p.x + a - 2., p.y - 9., 4., 18., BRASS);
-                }
-            } else {
-                for k in 0..3 {
-                    let a = p + vec2(-15. + k as f32 * 10., if k == 1 { -7. } else { -13. });
-                    let b = a + vec2(10., if k == 1 { -6. } else { 6. });
-                    line(a, b, 2., BRASS);
-                    line(a, a + vec2(0., 20.), 2., BRASS);
-                    line(a + vec2(0., 20.), b + vec2(0., 20.), 2., BRASS);
-                }
-                line(p + vec2(15., -7.), p + vec2(15., 13.), 2., BRASS);
-            }
-        }
-        let (hint, key) = self.hint(w);
-        let show = !self.hide_tips && !hint.is_empty();
-        if show {
-            let room = place_name(w.route.room);
-            let header =
-                if w.route.notice > 0 && w.route.room == w.route.checkpoint && !self.practice {
-                    format!("{room}    /    거점 도착")
-                } else if key.is_some() {
-                    format!("{room}    /    조작 연습")
-                } else {
-                    room.to_owned()
-                };
-            draw_rectangle(x - 198., 16., 396., 80., INK);
-            line(vec2(x - 160., 39.), vec2(x - 100., 39.), 1., BRASS);
-            line(vec2(x + 100., 39.), vec2(x + 160., 39.), 1., BRASS);
-            self.label(&header, vec2(x, 38.), 18, BRASS, true);
-            self.label(hint, vec2(x, 71.), 22, WHITE, false);
-        }
-        let pulse = 0.5 + 0.5 * (w.ticks as f32 * 0.1).sin();
-        if w.echo.ready() {
-            ring(v, 37., 2., LILAC);
-        }
-        if !self.touch {
-            return;
-        }
-        let (o, delta) = self
-            .stick
-            .map_or((vec2(120., 441.), Vec2::ZERO), |(_, o, x)| (o, x));
-        if show && key == Some(4) {
-            ring(o, 96., 3. + pulse * 4., ICE);
-        }
-        circle(o, 94., Color::new(0.02, 0.06, 0.1, 0.47));
-        ring(o, 91., 2., Color::new(0.9, 0.88, 0.72, 0.67));
-        for d in [-1., 1.] {
-            let p = o + vec2(d * 62., 0.);
-            for h in [-1., 1.] {
-                line(p, p + vec2(-10. * d, h * 11.), 3., WHITE)
-            }
-        }
-        for d in [-1., 1.] {
-            let q = o + vec2(0., d * 62.);
-            for x in [-11., 11.] {
-                line(q, q + vec2(x, -10. * d), 3., ICE);
-            }
-        }
-        let thumb = o + delta.clamp_length_max(44.);
-        circle(thumb, 37., INK);
-        ring(thumb, 35., 3., ICE);
-        diamond(thumb.x, thumb.y, 8., ICE);
-        for i in 0..4 {
-            let (p, r) = self.key(i);
-            let act = self.action(i);
-            let c = match act {
-                0 => BRASS,
-                1 => ICE,
-                2 if w.player.cooldown > 0 => GRAY,
-                3 if w.echo.ready() => LILAC,
-                3 => GRAY,
-                _ => WHITE,
-            };
-            circle(
-                p,
-                r,
-                if self.held.iter().any(|(_, k)| *k == i) {
-                    color_u8!(41, 103, 117, 240)
-                } else {
-                    Color::new(0.02, 0.07, 0.12, 0.69)
-                },
-            );
-            if show && key == Some(act) {
-                ring(p, r + 5., 3. + pulse * 4., WHITE);
-            }
-            if act == 2 && w.player.cooldown > 0 {
-                let h = 30. * (1. - w.player.cooldown as f32 / 30.).clamp(0., 1.);
-                line(p + vec2(-15., 29.), p + vec2(h - 15., 29.), 4., ICE);
-            }
-            ring(p, r - 1., 3., c);
-            ring(p, r - 6., 1., c);
-            match act {
-                0 => {
-                    let d = vec2(1., -1.);
-                    let a = p - d * 9.;
-                    draw_triangle(a + vec2(-5., -5.), a + vec2(5., 5.), p + d * 25., c);
-                    line(a, p - d * 21., 5., c);
-                    line(a - vec2(10., 10.), a + vec2(10., 10.), 4., c);
-                    diamond(p.x - 22., p.y + 22., 4., c);
-                }
-                1 => {
-                    for dy in [-7., 6.] {
-                        let a = p + vec2(0., dy - 9.);
-                        for d in [-1., 1.] {
-                            line(a, a + vec2(d * 15., 15.), 4., c)
-                        }
-                    }
-                }
-                2 => {
-                    for dx in [-10., 4.] {
-                        let a = p + vec2(dx + 9., 0.);
-                        for d in [-1., 1.] {
-                            line(a, a + vec2(-12., d * 15.), 4., c)
-                        }
-                    }
-                }
-                _ => {
-                    for dx in [-7., 7.] {
-                        ring(p + vec2(dx, 0.), 13., 4., c)
-                    }
-                    diamond(p.x, p.y, 5., c);
-                }
-            }
-        }
+    /// 거점에 닿았거나 거점에서 다시 선 직후인가.
+    fn arrived(w: &World) -> bool {
+        w.route.notice > 0 && w.route.room == w.route.checkpoint
     }
-    pub fn draw(&self, w: &World, modern: bool) {
-        if screen_height() > screen_width() {
-            let p = vec2(self.width / 2., 270.);
-            draw_rectangle(0., -3000., self.width, 6540., color_u8!(5, 18, 29, 243));
-            draw_rectangle_lines(p.x - 110., p.y - 180., 220., 120., 7., BRASS);
-            diamond(p.x + 87., p.y - 120., 7., ICE);
-            self.label("가로로 돌려 주세요", p, 50, WHITE, true);
-            self.label(
-                "돌아오면 이어서 플레이합니다",
-                p + vec2(0., 80.),
-                31,
-                ICE,
-                false,
-            );
-            return;
-        }
-        self.screen(w, modern);
-        if self.warning > 0. {
-            let p = vec2(self.width / 2., if self.page == Play { 130. } else { 30. });
-            draw_rectangle(p.x - 185., p.y - 20., 370., 40., INK);
-            draw_rectangle_lines(p.x - 185., p.y - 20., 370., 40., 2., LILAC);
-            self.label("이 기기에 저장하지 못했습니다", p, 20, WHITE, false);
-        }
+    /// 위쪽의 안내 글이 끝나는 높이. 조준점과 집중 고리, 화면이 이 밑에 선다.
+    pub fn brow(&self) -> f32 {
+        let shown = self.shown.borrow();
+        let hint = shown.as_ref().and_then(|(_, s)| s.hint.as_ref());
+        hint.map_or(0., signs::foot).max(crate::hook::LINE)
     }
-    fn screen(&self, w: &World, modern: bool) {
-        let x = self.width / 2.;
+    /// 놀이 화면의 자리표. `aimed`는 버튼 밑에 드는 조준 표시, `lead`는 다음 종이 있는 쪽이다.
+    pub fn sheet(&self, w: &World, aimed: Option<Vec2>, lead: Option<Lead>) -> Sheet {
+        let signs = self.signs(w);
+        let push = self.stick.map_or(0., |(_, _, d)| axis(d.x));
+        let pages = signs.hint.as_ref().map_or(1, |s| s.pages.len());
+        let gauge = hud::Gauge {
+            chapter: w.route.chapter,
+            width: self.width,
+            inset: self.inset(),
+            touch: self.touch,
+            large: self.large,
+            swapped: self.swapped,
+            ticks: w.ticks,
+            hp: w.player.hp,
+            charge: w.echo.charge(),
+            ready: w.echo.ready(),
+            marks: w.echo.shade.marks(),
+            cooldown: w.player.cooldown,
+            slip: w.player.way(push, Default::default()).1,
+            held: std::array::from_fn(|i| self.held.iter().any(|(_, k)| *k == i)),
+            stick: self.stick.map(|(_, o, x)| (o, x)),
+            key: self.reader.hint.1,
+            first_aims: tells::first_aims(w),
+            first_move: self.guide.step(w) == crate::guide::Step::Move,
+            aimed,
+            lead,
+            page: self.reader.page(pages),
+            clock: self.clock,
+        };
         if self.page == Play {
-            self.hud(w);
-            return;
+            return hud::compose(&gauge, &signs);
         }
-        if self.page == Title {
-            for i in 0..90 {
-                draw_rectangle(
-                    self.width * i as f32 / 90.,
-                    0.,
-                    self.width / 90.,
-                    540.,
-                    Color::new(0.01, 0.055, 0.10, 0.81 * (1. - i as f32 / 94.).powf(1.25)),
-                );
-            }
-            let c = x - 145.;
-            self.label("F A L L    C I T Y", vec2(c, 83.), 22, BRASS, true);
-            self.label("추락하는 도시", vec2(c, 151.), 72, WHITE, true);
-            for d in [-1., 1.] {
-                draw_line(c + d * 20., 219., c + d * 156., 219., 1.4, BRASS);
-                diamond(c + d * 156., 219., 3., BRASS);
-            }
-            diamond(c, 219., 9., BRASS);
-            diamond(c, 219., 6., INK);
-            self.label(
-                if cfg!(feature = "dev") {
-                    "0.1.8   /   LAB"
-                } else {
-                    "0.1.8"
-                },
-                vec2(self.width - 109., 501.),
-                18,
-                WHITE,
-                false,
-            );
+        let mut sheet = Sheet::default();
+        hud::words(&gauge, &signs, &mut sheet);
+        sheet
+    }
+    /// 메뉴나, 놀이 화면의 버튼과 표시.
+    pub fn draw(&self, w: &World, sheet: &Sheet) {
+        if screen_height() > screen_width() {
+            self.turned(&self.loom());
+        } else if self.page == Play {
+            self.lay(sheet, |s| !s.item.wordy());
         } else {
-            draw_rectangle(
-                0.,
-                0.,
-                self.width,
-                540.,
-                Color::new(0.01, 0.043, 0.08, 0.88),
-            );
-            let title = match self.page {
-                Map => "도시 지도",
-                Settings => "설정",
-                Lab => "연습실",
-                Confirm => "다시 시작할까요?",
-                End if w.cleared => "첫 하강 완료",
-                End => "쓰러졌습니다",
-                _ => "잠시 멈춤",
-            };
-            let ty = if self.page == Pause { 66. } else { 74. };
-            self.label(title, vec2(x, ty), 40, BRASS, true);
-            let edge = if self.page == Confirm { 195. } else { 166. };
-            for d in [-1., 1.] {
-                line(vec2(x + d * edge, ty), vec2(x + d * 279., ty), 1., BRASS);
-                diamond(x + d * edge, ty, 4., BRASS);
-            }
-            match self.page {
-                Map => self.chart(w),
-                Pause => self.guidebook(w),
-                Confirm => {
-                    self.label(
-                        if self.practice && self.parent != Title {
-                            "이 연습 장면만 다시 시작합니다"
-                        } else {
-                            "이 기기의 탐험 기록이 지워집니다"
-                        },
-                        vec2(x, 187.),
-                        25,
-                        WHITE,
-                        false,
-                    );
-                    self.label(
-                        "조작과 소리 설정은 유지됩니다",
-                        vec2(x, 232.),
-                        20,
-                        ICE,
-                        false,
-                    );
-                }
-                End => {
-                    self.label(
-                        if !w.cleared {
-                            "공격 예고를 보고 회피해 보세요"
-                        } else if w.route.reward {
-                            "관측등을 밝혔습니다"
-                        } else {
-                            "전망대 왼쪽에 관측등이 남아 있습니다"
-                        },
-                        vec2(x, 180.),
-                        24,
-                        WHITE,
-                        false,
-                    );
-                    if !self.practice {
-                        self.label(
-                            &format!(
-                                "발견한 방  {} / 6     ·     쓰러진 횟수  {}",
-                                w.visited.count_ones(),
-                                w.route.deaths
-                            ),
-                            vec2(x, 229.),
-                            21,
-                            ICE,
-                            false,
-                        );
-                    }
-                }
-                _ => {}
-            }
+            self.menu(w);
         }
-        for (i, name) in self.choices().iter().enumerate() {
-            let (p, width) = self.place(i);
-            let active = i == self.focus;
-            let c = if active {
-                BRASS
-            } else {
-                Color::from_rgba(207, 224, 226, 255)
-            };
-            draw_rectangle(
-                p.x - width / 2.,
-                p.y - 26.,
-                width,
-                52.,
-                if active {
-                    color_u8!(19, 54, 65, 241)
-                } else {
-                    INK
-                },
-            );
-            draw_rectangle_lines(
-                p.x - width / 2.,
-                p.y - 26.,
-                width,
-                52.,
-                if active { 3. } else { 1. },
-                c,
-            );
-            if active {
-                for d in [-1., 1.] {
-                    diamond(p.x + d * width / 2., p.y, 6., c);
-                }
-            }
-            let suffix = match (self.page, i) {
-                (Title, 0) => self.resume.map_or("", place_name),
-                (Settings, 0) => {
-                    if self.swapped {
-                        "   전환"
-                    } else {
-                        "   기본"
-                    }
-                }
-                (Settings, 1) => {
-                    if self.large {
-                        "   크게"
-                    } else {
-                        "   보통"
-                    }
-                }
-                (Settings, 2) => {
-                    if self.quiet {
-                        "   끔"
-                    } else {
-                        "   켬"
-                    }
-                }
-                (Settings, 3) => {
-                    if self.hide_tips {
-                        "   끔"
-                    } else {
-                        "   켬"
-                    }
-                }
-                (Lab, 10) => {
-                    if modern {
-                        " NEW"
-                    } else {
-                        " OLD"
-                    }
-                }
-                _ => "",
-            };
-            let gap = if self.page == Title && !suffix.is_empty() {
-                "   "
-            } else {
-                ""
-            };
-            if self.page == Settings && i < 4 {
-                self.label(name, p - vec2(86., 0.), 23, WHITE, false);
-                self.label(suffix.trim(), p + vec2(135., 0.), 22, ICE, false);
-            } else {
-                self.label(&format!("{name}{gap}{suffix}"), p, 24, c, true);
-            }
-        }
-        if self.practice && !matches!(self.page, Title | Lab | Settings | Confirm) {
-            self.label(
-                "연습 중에는 저장하지 않습니다",
-                vec2(x, 30.),
-                18,
-                LILAC,
-                false,
-            );
-        }
-        if self.page == Pause {
+    }
+    /// 글. 화면에서 무엇보다 나중에 그려 아무것도 글을 덮지 못한다.
+    pub fn tell(&self, sheet: &Sheet) {
+        if screen_height() > screen_width() {
             return;
         }
-        let hint = match self.page {
-            Title if self.resume.is_some() => "이어하기는 마지막 거점에서 시작합니다",
-            Title if self.hide_tips => "설정에서 플레이 안내를 켤 수 있습니다",
-            Title => self.device(
-                "멈춤 메뉴에서 조작법을 다시 볼 수 있습니다",
-                "A로 선택   /   Start로 조작 안내 열기",
-                "Enter로 선택   /   Esc로 조작 안내 열기",
-            ),
-            Settings => "설정은 이 기기에 자동으로 저장됩니다",
-            Lab => "연습실에서 바꾼 진행은 탐험에 저장되지 않습니다",
-            Confirm | End | Map => "",
-            _ => "",
-        };
-        if !hint.is_empty() {
-            draw_rectangle(x - 239., 486., 478., 42., INK);
-            self.label(hint, vec2(x, 507.), 19, WHITE, false);
+        self.lay(sheet, |s| s.item.wordy());
+        #[cfg(feature = "dev")]
+        for (a, b) in sheet.clashes() {
+            paint::flag(true, a.shape.bounds());
+            paint::flag(true, b.shape.bounds());
+        }
+        if self.page == Play {
+            self.after();
         }
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::words::KO;
+    /// 막 켠 사람에게 나올 안내와 빛날 버튼.
+    fn said(w: &World) -> (Say, Option<usize>) {
+        tells::tests::told(w, &Default::default(), &KO, 0)
+    }
+    #[cfg(feature = "dev")]
+    #[test]
+    fn the_backdrop_covers_phones_and_tablets_alike() {
+        // 21:9, 19.5:9, 16:9, 1180x820, 4:3. 위아래와 양옆 어디에도 빈 띠가 없다.
+        for view in [
+            vec2(1260., 540.),
+            vec2(1170., 540.),
+            vec2(960., 540.),
+            vec2(960., 667.),
+            vec2(960., 720.),
+        ] {
+            let r = cover(view, vec2(1672., 941.));
+            let top = (540. - view.y) * 0.5;
+            assert!(r.x <= 0.01 && r.right() >= view.x - 0.01, "{view}");
+            assert!(
+                r.y <= top + 0.01 && r.bottom() >= top + view.y - 0.01,
+                "{view}"
+            );
+            assert!((r.w / r.h - 1672. / 941.).abs() < 1e-3);
+        }
+    }
+    #[test]
+    fn a_held_direction_does_not_swallow_the_other() {
+        assert_eq!(pressed([false, true], [true, true]), [true, false]);
+        assert_eq!(pressed([true, false], [true, true]), [false, true]);
+        assert_eq!(pressed([true, true], [true, true]), [false, false]);
+        assert_eq!(pressed([false, false], [true, false]), [true, false]);
+    }
+    #[cfg(feature = "dev")]
+    #[test]
+    fn a_pad_stick_keeps_its_direction() {
+        for deg in [0f32, 20., 50., 80., 170., 260., 340.] {
+            let v = Vec2::from_angle(deg.to_radians());
+            assert!((lean(v * 0.9) - v).length() < 1e-3);
+            assert!(lean(v * 0.5).normalize().distance(v) < 1e-3);
+        }
+        assert_eq!(lean(vec2(0.1, 0.05)), Vec2::ZERO);
+    }
+    use crate::{combat::Weapon, route::BELL, scene::Scene};
     /// 종탑에서 `act`가 고른 대로 움직이며 안내가 바뀔 때마다 모은다.
     fn belfry(ticks: usize, act: impl Fn(&World, usize) -> Actions) -> (World, Vec<&'static str>) {
-        let mut w = World::new(9);
-        let mut told = vec![Panel::goal(&w)];
+        let mut w = World::new(Scene::EchoGate);
+        let mut told = vec![tells::goal(&w, &KO)];
         for i in 0..ticks {
             w.step(act(&w, i), Default::default());
-            let now = Panel::goal(&w);
+            let now = tells::goal(&w, &KO);
             if told.last() != Some(&now) {
                 told.push(now);
             }
@@ -1271,6 +892,7 @@ mod tests {
         (w, told)
     }
     const RUN: &str = "오른쪽 문을 향해 달리세요";
+    const NOW: &str = "지금 잔상을 쓰고 오른쪽으로!";
     const AGAIN: &str = "고리가 찰 때까지 기다렸다 다시 치세요";
     #[test]
     fn belfry_says_run_only_when_the_echo_rings() {
@@ -1303,14 +925,357 @@ mod tests {
     }
     #[test]
     fn belfry_keeps_saying_run_until_the_gate() {
-        let mut w = World::new(9);
+        let mut w = World::new(Scene::EchoGate);
         crate::route::cross(&mut w, |w| {
             if w.route.room == Room::F && !w.route.gate && w.echo.uses > 0 {
-                assert_eq!(Panel::goal(w), RUN);
+                assert_eq!(tells::goal(w, &KO), RUN);
             }
         });
     }
+    /// 종을 친 뒤 언제 잔상을 써도, 안내가 달리라고 하면 걸어서 닿고 닿지 못하면 말하지 않는다.
+    #[test]
+    fn belfry_never_says_run_when_the_gate_will_shut_first() {
+        for weapon in Weapon::ALL {
+            for from_gate in [false, true] {
+                let mut seen = [false; 2];
+                for wait in 1..90 {
+                    let mut w = World::new(Scene::EchoGate);
+                    w.weapon = weapon;
+                    let (mut since, mut asked, mut told) = (None, false, false);
+                    for i in 0..700 {
+                        let x = w.player.body.x;
+                        let mut a = Actions::default();
+                        if let Some(n) = since {
+                            a.echo = n == wait;
+                            a.axis = if n > wait { 1. } else { 0. };
+                            since = Some(n + 1);
+                        } else if i < 150 {
+                            a.axis = if from_gate { 1. } else { 0. };
+                        } else if x > BELL.right() + 30. || w.player.face > 0. {
+                            a.axis = -1.;
+                        } else if w.player.attack_age.is_none() {
+                            a.attack = true;
+                        }
+                        let now = tells::goal(&w, &KO) == NOW;
+                        asked |= a.echo && now;
+                        w.step(a, Default::default());
+                        if since.is_none() && w.route.chime > 0 {
+                            since = Some(0);
+                        }
+                        if w.route.gate {
+                            break;
+                        }
+                        if w.echo.uses > 0 && w.echo_opens() {
+                            told = true;
+                            // 걸쇠 안내가 달리라는 말을 덮지 않는다.
+                            assert_eq!((tells::goal(&w, &KO), said(&w).0), (RUN, RUN));
+                        }
+                    }
+                    let at = format!("{weapon:?} {from_gate} {wait}");
+                    assert_eq!(told, w.route.gate, "{at}");
+                    assert!(!asked || w.route.gate, "{at}");
+                    seen[told as usize] = true;
+                }
+                assert!(seen[1] && (from_gate || seen[0]));
+            }
+        }
+    }
+    /// 새 거점에 닿은 직후에만 알리고 곧 거둔다. 거기서 다시 설 때도 알린다.
+    #[test]
+    fn checkpoint_arrival_shows_briefly() {
+        let mut w = World::new(Scene::Explore);
+        assert!(!Panel::arrived(&w));
+        let right = Actions {
+            axis: 1.,
+            ..Default::default()
+        };
+        for _ in 0..1000 {
+            if w.route.room == Room::B {
+                break;
+            }
+            w.step(right, Default::default());
+        }
+        assert!(w.route.room == Room::B && Panel::arrived(&w));
+        for _ in 0..120 {
+            w.step(Actions::default(), Default::default());
+        }
+        assert!(!Panel::arrived(&w));
+        w.wake();
+        assert!(Panel::arrived(&w));
+    }
+    /// 땅에서는 안 되는 쳐내기를 시키지 않는다.
+    #[test]
+    fn shot_tip_asks_for_a_jump_first() {
+        let mut w = World::new(Scene::Flyer);
+        w.training = true;
+        assert_eq!(said(&w), (KO.shot, Some(1)));
+        assert!(KO.shot.contains("점프"));
+        w.player.grounded = false;
+        assert_eq!(said(&w), (KO.shot, Some(0)));
+    }
     /// 오른쪽 문으로 들어오는 자리(x 850)를 포함해 어디에 서도 회피 버튼과 떨어져 있다.
+    #[test]
+    fn the_hook_sits_by_the_thumb_and_hides_no_foe() {
+        let width = 844. * 540. / 390.;
+        for large in [false, true] {
+            let s = if large { 1.12 } else { 1. };
+            let all: Vec<_> = (0..5).map(|i| button(width, large, i)).collect();
+            for (i, (a, ra)) in all.iter().enumerate() {
+                for (b, rb) in &all[..i] {
+                    assert!(a.distance(*b) > ra + rb, "{i} {large}");
+                }
+            }
+            // 누른 채 겨누는 버튼이라, 검에서 엄지를 굽혀 닿는 거리다.
+            assert!(all[4].0.distance(all[0].0) < 150. * s);
+            // 잔상은 연습장의 나는 적보다 위에 있다. 터치에서는 카메라가 84 내려간다.
+            assert!(all[3].0.y + all[3].1 + 12. < 350. - 84.);
+            // 시장의 적 둘과 연습장의 나는 적은 처음 선 자리와 다가오는 길에서 갈고리에 가리지 않는다.
+            for (x, y, half) in (80..=780).step_by(10).flat_map(|x| {
+                let x = x as f32;
+                [
+                    (x + 19., 456., vec2(19., 24.)),
+                    (x + 21., 367., vec2(21., 17.)),
+                ]
+            }) {
+                let foe = vec2(x, y - 84.);
+                for me in [94., 200., 480.] {
+                    let at = vec2(
+                        foe.x - 480. - thumb_shift(me, width, large) + width * 0.5,
+                        foe.y,
+                    );
+                    let gap = (at - all[4].0).abs() - half;
+                    let near = gap.max(Vec2::ZERO).length();
+                    assert!(near > all[4].1, "{large} {x} {me}");
+                }
+            }
+        }
+    }
+    /// 처음 겨누는 동안에는 땅에서도 줄에서도 거두는 법을 알릴 때다.
+    #[test]
+    fn the_first_aims_say_how_to_cancel() {
+        use crate::{input::Actions, tuning::Tuning, world::World};
+        let go = |w: &mut World, hook: bool, held: bool| {
+            let a = Actions {
+                hook,
+                hook_held: held,
+                lean: vec2(0.34, -0.94),
+                ..Default::default()
+            };
+            w.heed(&a, 1. / 60., false);
+            w.step(a, Tuning::default());
+        };
+        // 회랑과, 새 탐험이 시작하는 도시.
+        for (mut w, x) in [
+            (World::new(crate::scene::Scene::Explore), 440.),
+            (World::fresh(), 24.5 * 40.),
+        ] {
+            w.player.body.x = x;
+            let room = w.route.room;
+            for hang in [false, true] {
+                assert_eq!(w.line.hanging(), hang, "{room:?}");
+                go(&mut w, true, true);
+                for _ in 0..20 {
+                    go(&mut w, false, true);
+                }
+                assert!(tells::first_aims(&w), "{room:?} {hang}");
+                for _ in 0..60 {
+                    go(&mut w, false, false);
+                }
+                assert!(!tells::first_aims(&w), "{room:?} {hang}");
+            }
+        }
+    }
+    /// 갈고리로 끌어온 나는 적 앞에서는 바로 베라고 하고, 그대로 하면 맞는다. 위 베기로 띄운 적은 따라 뛰라고 한다.
+    #[test]
+    fn a_reeled_foe_asks_for_the_blade_at_once() {
+        use crate::{combat::Motion, input::Actions, scene::Scene, tuning::Tuning, world::World};
+        const CUT: (&str, Option<usize>) = ("지금 공격하세요", Some(0));
+        const LEAP: (&str, Option<usize>) = ("점프로 따라가 공중에서 공격하세요", Some(1));
+        let go = |w: &mut World, n: usize, a: Actions| {
+            for i in 0..n {
+                w.step(
+                    if i == 0 { a } else { Actions::default() },
+                    Tuning::default(),
+                );
+                w.line.freeze = w.freeze;
+            }
+        };
+        let cut = |aim: i8| Actions {
+            attack: true,
+            aim,
+            ..Default::default()
+        };
+        for weapon in crate::combat::Weapon::ALL {
+            for side in [-1., 1.] {
+                for far in [90., 180., 300.] {
+                    let mut w = World::new(Scene::Flyer);
+                    w.weapon = weapon;
+                    w.player.body.x = 480.;
+                    w.enemies[0].body.x = 480. + side * far;
+                    go(&mut w, 1, Actions::default());
+                    let b = w.enemies[0].body;
+                    let to = vec2(b.mid(), b.y + b.h * 0.5) - w.line.hero.chest();
+                    let hook = Actions {
+                        hook: true,
+                        lean: to.normalize(),
+                        ..Default::default()
+                    };
+                    go(&mut w, 1, hook);
+                    let tag = format!("{weapon:?} {side} {far}");
+                    let come = (0..60).any(|_| {
+                        go(&mut w, 1, Actions::default());
+                        w.enemies[0].motion == Motion::Air
+                    });
+                    assert!(come && w.player.grounded, "{tag}");
+                    // 안내를 본 뒤 0.3초쯤에 누른 손도 맞힌다.
+                    for _ in 0..18 {
+                        assert_eq!(said(&w), CUT, "{tag}");
+                        go(&mut w, 1, Actions::default());
+                    }
+                    let full = w.enemies[0].hp;
+                    go(&mut w, 14, cut(0));
+                    assert!(w.enemies[0].hp < full, "{tag}");
+                }
+            }
+        }
+        let mut w = World::new(Scene::Patrol);
+        w.enemies.truncate(1);
+        w.enemies[0].body.x = w.player.body.x + 50.;
+        w.player.face = 1.;
+        let up = (0..40).any(|i| {
+            go(&mut w, 1, if i == 0 { cut(-1) } else { Actions::default() });
+            w.enemies[0].motion == Motion::Air
+        });
+        assert!(up && w.player.grounded);
+        assert_eq!(said(&w), LEAP);
+    }
+    /// 줄을 탄 공격의 안내는 다른 안내에 가리지 않고 화면까지 나온다. 해 보면 거두고, 벽에 건 줄은 늘 놓는 법을 알린다.
+    #[test]
+    fn the_blade_on_a_rope_is_told_on_the_screen() {
+        use crate::{combat::Move, enemy::Enemy, enemy::Kind, guide::Guide, hook::Rope};
+        use crate::{input::Actions, scene::Scene, tuning::Tuning, world::World};
+        let fire = |lean| Actions {
+            hook: true,
+            lean,
+            ..Default::default()
+        };
+        let go = |w: &mut World, a| {
+            w.step(a, Tuning::default());
+            w.line.freeze = w.freeze;
+        };
+        let told = |w: &World, hand| tells::tests::told(w, &Guide::default(), &KO, hand);
+        let towed = |w: &World| matches!(w.line.rope, Rope::Stuck { foe: Some(_), .. });
+        let yanked = |w: &World| matches!(w.line.rope, Rope::Yank { .. });
+        // 톡 쏜 뒤 줄이 걸려 있는 동안 화면에 나온 안내를 모두 모은다.
+        let seen = |mut w: World, lean, on: &dyn Fn(&World) -> bool, hand| {
+            go(&mut w, fire(lean));
+            let mut all = vec![];
+            for _ in 0..90 {
+                go(&mut w, Actions::default());
+                if on(&w) {
+                    all.push(told(&w, hand));
+                }
+            }
+            assert!(!all.is_empty());
+            all.dedup();
+            all
+        };
+        let facing = |kind, skills: &[Move]| {
+            let mut w = World::new(Scene::Patrol);
+            w.enemies = vec![Enemy::new(kind, 560.)];
+            w.player.body.x = 300.;
+            w.fight.seen = skills.iter().map(|&m| 1 << m as u32).sum();
+            w
+        };
+        for (hand, &let_go) in KO.let_go.iter().enumerate() {
+            let off = (let_go, Some(1));
+            // 큰 적에게 끌려간다.
+            let w = facing(Kind::Boss, &[]);
+            // 맞는다는 신호가 뜨면 비켜나고, 줄을 놓으라고도 하지 않는다.
+            let all = seen(w, Vec2::ZERO, &towed, hand);
+            assert_eq!(all[0], (KO.try_tow, Some(0)));
+            assert!(all[1..].iter().all(|h| h.0.is_empty()), "{all:?}");
+            let w = facing(Kind::Boss, &[Move::Pierce]);
+            assert_eq!(seen(w, Vec2::ZERO, &towed, hand), [off]);
+            // 벽에 건 줄.
+            let up = vec2(0.6, -0.8);
+            let wall = |w: &World| w.line.hanging() && !towed(w);
+            assert_eq!(seen(facing(Kind::Dummy, &[]), up, &wall, hand), [off]);
+            // 작은 적이 끌려온다.
+            let w = facing(Kind::Patrol, &[]);
+            assert_eq!(seen(w, Vec2::ZERO, &yanked, hand), [(KO.try_tow, Some(0))]);
+            let w = facing(Kind::Patrol, &[Move::Swat]);
+            let after = seen(w, Vec2::ZERO, &yanked, hand);
+            assert!(after.iter().all(|h| h.0 != KO.try_tow), "{after:?}");
+            // 띄우고 들고 던져 본 뒤에는 거는 것부터 권한다.
+            let mut w = facing(Kind::Patrol, &[Move::Launch, Move::Grip, Move::Crash]);
+            w.training = true;
+            assert_eq!(told(&w, hand), (KO.try_tow, Some(4)));
+            w.fight.seen |= 1 << Move::Swat as u32;
+            assert_ne!(told(&w, hand).0, KO.try_tow);
+            // 첫 거리에서 배우는 동안에는 새 공격이 끼어들지 않는다.
+            let mut w = World::new(Scene::City);
+            w.line.rope = Rope::Stuck {
+                at: w.line.hero.at,
+                len: 100.,
+                foe: Some(0),
+                crack: false,
+                age: 0,
+            };
+            assert_eq!(told(&w, hand), off);
+        }
+    }
+    /// 겨눈 자리가 화면 안에 있는가. 엄지를 비켜 카메라가 옆으로 가도 걸릴 곳은 보여야 한다.
+    #[test]
+    fn the_focus_ring_stays_clear_of_the_corner_buttons() {
+        for width in [960., 1168.6, 1300.] {
+            for x in 0..=(width as i32 - 39) {
+                let from = vec2(x as f32, 111.);
+                let at = below_corner(from, 37., width);
+                assert!(at.x == from.x && at.y >= from.y && at.y < 135.);
+                for i in 0..2 {
+                    let (p, r) = corner(width, i);
+                    assert!(at.distance(p) > r + 37., "{width} {x} {i}");
+                }
+            }
+        }
+    }
+    #[test]
+    fn what_the_hook_aims_at_stays_on_screen() {
+        use crate::{tuning::Tuning, world::World};
+        let (mut out, mut all) = (0, 0);
+        for large in [false, true] {
+            for width in (960..=1300).step_by(20) {
+                let width = width as f32;
+                for x in (20..940).step_by(23) {
+                    for y in [432., 330., 250.] {
+                        let mut w = World::new(crate::scene::Scene::Explore);
+                        w.player.body.x = x as f32;
+                        w.player.body.y = y;
+                        w.player.grounded = y == 432.;
+                        let t = Tuning::default();
+                        w.line.sync(&w.player, &w.enemies, &w.route, w.weapon, t);
+                        for deg in (0..180).step_by(15) {
+                            let v = Vec2::from_angle(-(deg as f32).to_radians());
+                            w.line.stick = v;
+                            let aim = w.line.aim();
+                            if aim.mark == crate::hook::Mark::Empty {
+                                continue;
+                            }
+                            let shift = thumb_shift(w.player.body.mid(), width, large);
+                            let sx = aim.at.x - 480. - shift + width * 0.5;
+                            let sy = aim.at.y - 84.;
+                            all += 1;
+                            out += u32::from(
+                                !(0. ..=width).contains(&sx) || !(0. ..=540.).contains(&sy),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert!(all > 5000 && out * 100 < all, "{out}/{all}");
+    }
     #[test]
     fn runner_stays_clear_of_the_dodge_button() {
         for width in (960..=1500).step_by(10) {
@@ -1321,6 +1286,7 @@ mod tests {
                 for x in 14..=946 {
                     let x = x as f32;
                     let screen = x - 480. - thumb_shift(x, width, large) + width * 0.5;
+                    assert!(screen >= 254. - 0.01);
                     assert!(screen + 14. <= dodge.x - r - 19.9, "{width} {large} {x}");
                     // 오른쪽으로 걷는데 화면에서 왼쪽으로 밀리지 않는다.
                     assert!(screen >= last, "{width} {large} {x}");
@@ -1330,6 +1296,26 @@ mod tests {
         }
         // 852×393에서는 방 가운데까지 화면이 움직이지 않는다.
         assert_eq!(thumb_shift(480., 1170., false), 0.);
+    }
+    #[cfg(feature = "dev")]
+    #[test]
+    fn cel_touch_clearance_survives_zoom_and_shake() {
+        for (w, h) in [(568., 320.), (1024., 768.), (844., 390.)] {
+            let width = (540_f32 * w / h).max(960.);
+            let (jump, r) = button(width, true, 1);
+            for zoom in [0.87, 1.] {
+                let mut last = 0.;
+                for x in -200..width as i32 + 200 {
+                    let x = x as f32;
+                    let projected = x - hook_shift(x, width);
+                    assert!(projected >= last - 0.001);
+                    last = projected;
+                    // 손과 발 반경 56, 최대 흔들림 15.
+                    assert!(projected - 71. * zoom > 216.);
+                    assert!(projected + 71. * zoom < jump.x - r);
+                }
+            }
+        }
     }
     #[test]
     fn vertical_gaze_has_neutral_zone() {

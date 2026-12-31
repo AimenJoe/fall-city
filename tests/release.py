@@ -1,11 +1,22 @@
 """Test a built canvas through the public touch entry point."""
 import sys,shutil,time
+from contextlib import contextmanager
 from playwright.sync_api import sync_playwright
-with sync_playwright() as pw:
+KEY='fallcity.dev.save' if 'dev' in sys.argv else 'fallcity.save'
+pages=[]
+# A failure leaves the screen it stopped on, so a run on another machine can still be read.
+@contextmanager
+def picture():
+ try:yield
+ except BaseException:
+  path='tests/failed-'+('dev' if 'dev' in sys.argv else 'production')+'.png'
+  if pages:pages[-1].screenshot(path=path);print('stopped here:',path,flush=True)
+  raise
+with sync_playwright() as pw,picture():
  wk='webkit' in sys.argv
  b=pw.webkit.launch() if wk else pw.chromium.launch(executable_path=shutil.which("chromium") or pw.chromium.executable_path,args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
  p=b.new_page(viewport=dict(width=844,height=390),has_touch=True,is_mobile=True,device_scale_factor=2 if wk else 1)
- errors=[]
+ pages.append(p);errors=[]
  p.on("pageerror",lambda e:errors.append(str(e)))
  p.goto(sys.argv[1])
  if p.locator('a.play').count():
@@ -18,26 +29,113 @@ with sync_playwright() as pw:
    p.wait_for_timeout(12)
  def state():return p.evaluate('fallCityState')
  def point(x,y):
-  a=0 if x<160 else (844 if x>620 else 422)
+  a=0 if x<320 else (844 if x>620 else 422)
   return a+(x-a)*scale,y*scale
- def tap(x,y):p.touchscreen.tap(*point(x,y))
+ last=[0,0]
+ def press(x,y):last[:]=x,y;p.touchscreen.tap(x,y)
+ def tap(x,y):press(*point(x,y))
+ # The game reports where each menu row is, so rows can move without breaking this test.
+ # A label that is gone fails here and says which rows are on screen instead.
+ def rows():return p.evaluate('fallCityRows')
+ def row(name):
+  found=rows();assert name in found,(name,sorted(found),state()['menu'])
+  r=found[name];c=p.locator('canvas').bounding_box()
+  return [c['x']+r['x']*c['width'],c['y']+r['y']*c['height'],r['w']*c['width'],r['h']*c['height']]
+ # A second tap near the first, right after the screen changed, is dropped as a double tap.
+ # Presses that follow a change of screen therefore land well away from the last one.
+ def pick(name):
+  x,y,w,h=row(name)
+  press(max((x+w*k for k in (.15,.5,.85)),key=lambda at:abs(at-last[0])),y+h/2)
+ # A new run starts in the city. The rooms are tested from a run saved in the hall, as a late-game
+ # save would open, on a device that has learned nothing yet. The next page writes that itself
+ # before the game starts: the old page still runs until the reload, and a skill it learns in
+ # its last frames would put back the lessons erased here.
+ p.add_init_script('''(()=>{const seed=sessionStorage.getItem('seed');if(!seed)return;
+  sessionStorage.removeItem('seed');const [run,text]=JSON.parse(seed),kept=run.replace('save','settings');
+  localStorage.setItem(run,text);
+  localStorage.setItem(kept,(localStorage.getItem(kept)||'v=1\\n').replace(/^learned=.*\\n?/m,''))})()''')
+ def start_over():
+  p.evaluate("seed=>sessionStorage.setItem('seed',JSON.stringify(seed))",[KEY,'v=2\nchapter=5\nat=a\n'])
+  p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===2&&fallCityState.x===140')
  # The loading cover takes taps until the first frame is on screen.
  def menu(i):wait('document.querySelector("#cover.done")&&fallCityState.menu==='+str(i))
  menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
- assert state()['version']=='0.1.8' and state()['dev']==int('dev' in sys.argv)
- tap(318,267);menu(4)
- tap(422,119);wait('fallCityState.swap===1')
- tap(422,167);wait('fallCityState.size===1')
- tap(422,262);wait('fallCityState.tips===0')
+ assert state()['version']=='0.2.0' and state()['dev']==int('dev' in sys.argv)
+ # Neither edition offers a separate hook mode.
+ tap(611,217);p.wait_for_timeout(500)
+ assert state()['menu']==1 and p.evaluate('window.fallCityHook===undefined')
+ pick('설정');menu(4)
+ pick('공격과 점프 위치');wait('fallCityState.swap===1')
+ pick('터치 버튼 크기');wait('fallCityState.size===1')
+ pick('플레이 안내');wait('fallCityState.tips===0')
  # Settings must survive a reload. The title menu has no saved run yet.
- p.reload();menu(1);wait('fallCityState.swap===1&&fallCityState.size===1&&fallCityState.tips===0');tap(318,267);menu(4)
- tap(422,119);tap(422,167);wait('fallCityState.swap===0&&fallCityState.size===0')
- tap(422,262);wait('fallCityState.tips===1')
- tap(422,310);menu(1);tap(318,219);menu(0)
+ p.reload();menu(1);wait('fallCityState.swap===1&&fallCityState.size===1&&fallCityState.tips===0');pick('설정');menu(4)
+ pick('공격과 점프 위치');pick('터치 버튼 크기');wait('fallCityState.swap===0&&fallCityState.size===0')
+ pick('플레이 안내');wait('fallCityState.tips===1')
+ # Only the development edition has the stand-in for a longer language.
+ assert ('긴 이름 보기' in rows())==('dev' in sys.argv)
+ pick('돌아가기');menu(1);pick('탐험 시작');menu(0)
+ wait('fallCityState.room===9&&fallCityState.lesson===1')
+ canvas=p.locator('canvas')
+ def finger(kind,i,x,y):
+  canvas.dispatch_event('pointer'+kind,dict(pointerType='touch',pointerId=16777216+i,clientX=x,clientY=y))
+ def contact(kind,i,x,y):finger(kind,i,*point(x,y))
+ wait('fallCityState.grounded')
+ # The first street asks for one thing at a time. Pause can end the lessons, and they stay ended.
+ contact('down',1,126,318);wait('fallCityState.lesson===2');contact('up',1,126,318)
+ tap(696,335);wait('fallCityState.lesson!==2&&fallCityState.grounded')
+ tap(792,43);menu(2);pick('안내 마치기');menu(0);wait('fallCityState.lesson===0')
+ assert p.evaluate('k=>localStorage.getItem(k)',KEY) is None
+ tap(792,43);menu(2);assert '안내 마치기' not in rows();pick('첫 화면');menu(1)
+ pick('탐험 시작');menu(0);wait('fallCityState.room===9&&fallCityState.lesson===0')
+ print('a new run learns in the city, and skipping lasts OK',flush=True)
+ # Skip only the street lessons. A closed doorway and locked actions remain locked.
+ wait('fallCityState.grounded')
+ contact('down',7,87,273);wait('fallCityState.look===-1')
+ tap(783,218);p.wait_for_timeout(400)
+ assert state()['room']==9 and not p.evaluate('fallCityHook.hanging')
+ contact('up',7,87,273);wait('fallCityState.gaze===0')
+ contact('down',1,126,318);wait('fallCityState.x>=360')
+ contact('down',2,683,335);wait('fallCityState.x>=520')
+ contact('up',2,683,335);wait('fallCityState.x>=580&&fallCityState.grounded')
+ tap(779,321);wait('fallCityState.x>=760')
+ contact('up',1,126,318)
+ def checkpoint(n):wait(f"(localStorage.getItem('{KEY}')||'').includes('chapter={n}')")
+ checkpoint(1)
+ p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.x>730')
+ contact('down',1,42,318);wait('fallCityState.x<=586')
+ contact('down',2,683,335);wait('fallCityState.x<420')
+ contact('up',2,683,335);wait('fallCityState.x<=227')
+ contact('up',1,42,318);checkpoint(2)
+ p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.grounded&&fallCityState.tick>=2')
+ print('first errand, locked skills, return and resume OK',flush=True)
+ # Skipping hints never disables the building. A held thumb must not bounce through again.
+ contact('down',7,87,273)
+ wait('fallCityState.room===2')
+ wait('fallCityState.look===-1')
+ assert state()['room']==2
+ contact('up',7,87,273);wait('fallCityState.gaze===0')
+ # A thumb leaning 12 degrees to the right still opens it.
+ contact('down',8,97,274);wait('fallCityState.room===9')
+ contact('up',8,97,274);wait('fallCityState.gaze===0')
+ assert state()['lesson']==0
+ print('street and hall, hold, release and return OK',flush=True)
+ start_over()
+ # The hook flies where the stick points: straight up to the rail.
+ contact('down',1,87,273);wait('fallCityState.look===-1')
+ tap(783,218);wait('fallCityHook.hanging===1&&!fallCityHook.ground')
+ contact('up',1,87,273)
+ assert state()['uses']==0 and state()['dash']==0
+ tap(683,335);wait('!fallCityHook.hanging')
+ wait('fallCityHook.ground')
+ for n in (1,2,3):
+  tap(779,321);wait(f'fallCityHook.chain==={n}')
+  wait('fallCityState.attack>=6')
+ print('exploration grapple and CEL combo OK',flush=True)
+ start_over()
  wait('fallCityState.lesson===1')
  wait("fallCityState.ready")
- canvas=p.locator('canvas')
  def frames():
   p.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(1)))))')
  def sizes():
@@ -60,28 +158,37 @@ with sync_playwright() as pw:
  assert not state()['paused'] and state()['vx']==0
  tap(122,282);frames();assert state()['grounded'] and state()['gaze']==0
  tap(736,43);menu(3);tick=state()['tick'];tap(30,200);assert state()['tick']==tick
- tap(422,334);menu(0);tap(783,232);wait("fallCityState.uses===1")
+ pick('돌아가기');menu(0);tap(707,146);wait("fallCityState.uses===1")
  tap(696,335);wait('fallCityState.y<425');wait('fallCityState.grounded===1')
  for _ in range(6):tap(778,319)
  wait('fallCityState.attack!==255')
  assert p.evaluate('visualViewport.scale')==1
  wait('fallCityState.attack===255')
- tap(709,260);wait('fallCityState.x>180')
- tap(792,43);menu(2)
- tap(276,235);menu(6);tap(422,274);menu(0)
+ tap(709,260);wait('fallCityState.x<80')
+ start_over()
  wait('fallCityState.x===140')
  print('title, settings, map, echo, jump, attack, dodge, confirm OK',flush=True)
  # Keep jump down while steering changes hands. Use large IDs to exercise the
  # f32 bridge and release the old stick only after the new one is pressed.
- def contact(kind,i,x,y):
-  px,py=point(x,y)
-  canvas.dispatch_event('pointer'+kind,dict(pointerType='touch',pointerId=16777216+i,clientX=px,clientY=py))
  contact('down',1,126,318);wait('fallCityState.lesson===2')
  contact('up',1,126,318);tap(696,335);wait('fallCityState.lesson===3')
  tap(778,319);wait('fallCityState.lesson===0')
  wait('fallCityState.attack===255&&fallCityState.grounded')
- tap(792,43);menu(2);tap(276,150);menu(3);tap(422,334);menu(2)
- tap(276,235);menu(6);tap(422,274);menu(0);wait('fallCityState.lesson===1')
+ tap(792,43);menu(2);pick('지도');menu(3);pick('돌아가기');menu(2)
+ # Pause holds nothing that erases the run, and a finger that slides off a row picks nothing.
+ assert not {'처음부터','처음부터 시작','다시 시작'}&set(rows()),rows()
+ x,y,w,h=row('첫 화면');low=[row(n) for n in rows()];low=max(a+c for a,b,c,d in low if abs(b-y)<1)
+ finger('down',4,x+w/2,y+h/2)
+ for kind in ('move','up'):finger(kind,4,low+150*scale,y+h/2)
+ press(low+53*scale,y+h/2);p.wait_for_timeout(300);assert state()['menu']==2
+ # A double tap on the way back is one press. The second must not leave through the title row beneath it.
+ pick('조작 안내');menu(9)
+ X,Y,W,H=row('돌아가기');top,end=max(y,Y),min(y+h,Y+H);left,right=max(x,X),min(x+w,X+W)
+ assert top<end and left<right,'the way back no longer covers the title row'
+ for kind in ('down','up','down','up'):finger(kind,5,(left+right)/2,(top+end)/2)
+ menu(2);p.wait_for_timeout(700);assert state()['menu']==2,state()
+ pick('계속하기');menu(0)
+ start_over();wait('fallCityState.lesson===1')
  print('interactive guide, settings persistence and pause map return OK',flush=True)
  contact('down',1,87,273);wait('fallCityState.look===-1')
  tap(778,319);wait('fallCityState.attack!==255&&fallCityState.aim===-1&&fallCityState.look===0')
@@ -94,7 +201,7 @@ with sync_playwright() as pw:
  for x,y,expr in [(778,319,'fallCityState.dashCut&&fallCityState.attack!==255'),(684,335,'!fallCityState.grounded&&fallCityState.vy<0')]:
   contact('down',3,695,244);contact('move',3,x,y);wait(expr)
   contact('up',3,x,y)
-  tap(792,43);menu(2);tap(276,235);menu(6);tap(422,274);menu(0)
+  start_over()
   wait('fallCityState.x===140')
  print('look, rising and downward cuts, dash slides OK',flush=True)
  contact('down',0,696,335);wait('fallCityState.y<425')
@@ -111,7 +218,17 @@ with sync_playwright() as pw:
  wait('fallCityState.vx<0')
  contact('up',1,50,318);wait('fallCityState.grounded&&fallCityState.vx===0')
  print('jump-first, overlapping thumbs, independent release and cancel OK',flush=True)
- tap(792,43);menu(2);tap(276,235);menu(6);tap(422,274);menu(0)
+ # Look left long enough to fill the echo, turn right, let go of the stick and recall.
+ # The body returns, but the way the player is looking must not flip. An evade without
+ # the stick shows it: the body backs away from where it looks.
+ contact('down',1,50,318);wait('fallCityState.vx<0');contact('up',1,50,318)
+ tick=state()['tick'];wait(f'fallCityState.ready&&fallCityState.tick>{tick+100}')
+ contact('down',1,126,318);wait('fallCityState.vx>0');contact('up',1,126,318)
+ tap(707,146);wait('fallCityState.uses===1')
+ tap(709,260);wait('fallCityState.dash>0')
+ assert state()['vx']<0,state()
+ print('echo keeps the facing after the stick is released OK',flush=True)
+ start_over()
  for w,h in [(390,844),(568,320),(844,390)]:
   p.set_viewport_size(dict(width=w,height=h));wait('innerWidth==='+str(w))
   # Let the canvas resize and discard the old orientation's pointer IDs
@@ -152,35 +269,93 @@ with sync_playwright() as pw:
   def hold(x):contact('down',4,x,318)
   def up():contact('up',4,126,318)
  hold(126)
- for room in (3,4,8):wait('fallCityState.room==='+str(room))
- # The belfry gate stops a plain run. Ring the bell, recall to the gate, and let the echo ring it again.
- wait('fallCityState.x===646&&fallCityState.ready');up()
- assert state()['flags']==1
- hold(50);wait('fallCityState.x<198');up()
- tap(778,319);wait('fallCityState.attack>=5&&fallCityState.attack!==255');tap(783,232);wait('fallCityState.uses===1')
- hold(126);wait('fallCityState.flags===17');wait('fallCityState.room===5')
- up()
- print('belfry opens for the echo OK',flush=True)
+ wait('fallCityState.room===3')
+ # Exercise an actual run, not the isolated training scene. Use the optional
+ # route to verify that learned skills follow a checkpoint across reloads.
+ skills=(1<<6)|(1<<7)|(1<<8)  # Grip, Throw, Crash
+ if 'latch' in sys.argv:
+  wait('fallCityState.x>=305');up();wait('fallCityState.vx===0')
+  contact('down',1,87,356);wait('fallCityState.gaze===1')
+  tap(778,319);wait('fallCityState.holding===1')
+  contact('up',1,87,356);wait('fallCityState.gaze===0')
+  tap(778,319);wait(f'(fallCityState.moves&{skills})==={skills}')
+  assert state()['enemy_hp']==6
+  p.reload();menu(1);pick('이어하기');menu(0)
+  wait('fallCityState.room===3')
+  assert state()['moves']&skills==skills and not state()['holding']
+  hold(126)
+ for room in (4,8):wait('fallCityState.room==='+str(room))
+ if 'latch' in sys.argv:
+  wait('fallCityState.x>=559');up();wait('fallCityState.vx===0')
+  contact('down',0,696,335);wait('fallCityState.y<344')
+  contact('down',1,87,356);tap(778,319);wait('fallCityState.flags===17')
+  contact('up',0,696,335);contact('up',1,87,356)
+  assert state()['uses']==0
+  hold(126);wait('fallCityState.room===5');up()
+  print('belfry opens without echo OK',flush=True)
+ else:
+  # The belfry gate stops a plain run. Ring the bell, recall to the gate, and let the echo ring it again.
+  wait('fallCityState.x===646&&fallCityState.ready');up()
+  assert state()['flags']==1
+  hold(50);wait('fallCityState.x<198');up()
+  tap(778,319);wait('fallCityState.attack>=5&&fallCityState.attack!==255');tap(707,146);wait('fallCityState.uses===1')
+  hold(126);wait('fallCityState.flags===17');wait('fallCityState.room===5')
+  up()
+  print('belfry opens for the echo OK',flush=True)
  for room,n in [(2,1),(6,2)]:
-  hold(126);wait('fallCityState.x>320');up();tap(696,335);wait('fallCityState.lifts==='+str(n)+'&&fallCityState.y===242')
+  # Stop inside the near edge of the pad. A delayed release farther right
+  # can draw the gatekeeper's rush before the jump reaches the upper ledge.
+  hold(126);wait('fallCityState.x>=298');up();wait('fallCityState.vx===0')
+  assert 300<=state()['x']+14<=480,state()
+  tap(696,335)
+  wait(f'fallCityState.lifts==={n}&&fallCityState.grounded&&fallCityState.y===242')
   hold(50);wait('fallCityState.room==='+str(room))
-  if room==6:wait('fallCityState.flags===23')
+  if room==6:
+   # Lighting the beacon must not walk on through the door beside it.
+   wait('fallCityState.flags===23');tick=state()['tick'];wait(f'fallCityState.tick>{tick+60}')
+   assert state()['room']==6,state()
   up()
  hold(126);wait('fallCityState.flags===31');up();menu(7)
- key='fallcity.dev.save' if 'dev' in sys.argv else 'fallcity.save'
- def saved():return p.evaluate('k=>localStorage.getItem(k)',key)
+ def saved():return p.evaluate('k=>localStorage.getItem(k)',KEY)
  assert 'at=e' in saved() and 'beacon=1' in saved(),saved()
- tap(422,224);menu(6);tap(422,224);menu(7);assert 'at=e' in saved()
+ pick('다시 시작');menu(6);pick('취소');menu(7);assert 'at=e' in saved()
  # Finish, reload the page and continue: the run reopens where it last revived.
- tap(422,273);menu(1);p.reload();menu(1)
+ pick('첫 화면');menu(1);p.reload();menu(1)
  p.screenshot(path='tests/continue-smoke.png')
- tap(318,213);menu(0);wait('fallCityState.room===6&&fallCityState.flags===23')
+ pick('이어하기');menu(0);wait('fallCityState.room===6&&fallCityState.flags===23')
+ # The lit beacon opens a way back. Resume at the new checkpoint before
+ # entering the market again and keep both the shortcut and the reward.
+ hold(50);wait('fallCityState.room===2');up()
+ assert 'at=a' in saved(),saved()
+ p.reload();menu(1);pick('이어하기');menu(0)
+ wait('fallCityState.room===2&&fallCityState.flags===23')
+ hold(126);wait('fallCityState.room===3');up()
+ assert 'at=b' in saved() and state()['flags']==23,saved()
+ if 'latch' in sys.argv:
+  assert state()['moves']&skills==skills and f'moves={skills}' in saved(),saved()
+ print('beacon return, checkpoint change and revisit OK',flush=True)
  # Starting over asks first, and then the old run must not come back.
- tap(792,43);menu(2);tap(276,278);menu(1)
- tap(318,258);menu(6);tap(422,224);menu(1);assert 'at=e' in saved()
- tap(318,258);menu(6);tap(422,274);menu(0);wait('fallCityState.room===2&&fallCityState.flags===0')
- assert saved() is None,saved()
- p.reload();menu(1);tap(318,219);menu(0);wait('fallCityState.room===2&&fallCityState.flags===0')
+ tap(792,43);menu(2);pick('첫 화면');menu(1)
+ pick('처음부터');menu(6);pick('취소');menu(1);assert 'at=b' in saved()
+ pick('처음부터');menu(6);pick('처음부터 시작');menu(0);wait('fallCityState.room===9&&fallCityState.flags===0')
+ assert saved() is None and state()['moves']==0,saved()
+ p.reload();menu(1);pick('탐험 시작');menu(0);wait('fallCityState.room===9&&fallCityState.flags===0')
  print('settings and run survive reload, start over clears it OK',flush=True)
+ start_over()
+ # Weapons change from pause, stay on the device and leave the run alone.
+ def armory():
+  tap(792,43);menu(2);pick('무기와 기술');menu(8)
+ armory()
+ pick('창');wait('fallCityState.weapon===1')
+ pick('망치');wait('fallCityState.weapon===2')
+ p.reload();menu(1);wait('fallCityState.weapon===2')
+ pick('이어하기');menu(0);armory()
+ pick('검');wait('fallCityState.weapon===0')
+ pick('창');wait('fallCityState.weapon===1')
+ pick('돌아가기');menu(2);pick('계속하기');menu(0)
+ wait('fallCityState.windup===7')
+ tap(792,43);menu(2);pick('첫 화면');menu(1)
+ assert 'at=a' in saved()
+ print('armory from pause OK',flush=True)
  assert not errors,errors
  print('OK',state());b.close()

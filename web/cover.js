@@ -22,7 +22,7 @@
   if(!/\.wasm$/.test(String(input))||!res.ok||!res.body||!window.TransformStream)return res;
   let got=0;
   const count=new TransformStream({
-   transform(chunk,out){got+=chunk.byteLength;go(.6*Math.min(1,got/Math.max(wasmBytes,got)),200);out.enqueue(chunk)},
+   transform(chunk,out){got+=chunk.byteLength;go(.03+.57*Math.min(1,got/Math.max(wasmBytes,got)),200);out.enqueue(chunk)},
    flush(){go(.96,6000)},
   });
   return new Response(res.body.pipeThrough(count),{status:res.status,headers:res.headers});
@@ -74,17 +74,32 @@
  function splash(){
   if(navigator.standalone!==false)return;
   const title=cover.querySelector('img'),dpr=window.devicePixelRatio||1;
+  // 가로로 들었을 때 노치가 가리는 폭. 세로에서는 위에서 가리는 만큼이 그 값이다.
+  const notch=Math.max(...sides());
   const long=Math.max(screen.width,screen.height),short=Math.min(screen.width,screen.height);
   for(const [side,w,h] of [['portrait',short,long],['landscape',long,short]]){
    const c=document.createElement('canvas'),g=c.getContext('2d'),tall=h>w;
    c.width=w*dpr;c.height=h*dpr;g.scale(dpr,dpr);
    g.fillStyle='#071621';g.fillRect(0,0,w,h);
-   const u=tall?Math.min(w*.9/460,1.2):Math.min(w/960,h/540);
-   g.drawImage(title,w/2-(tall?230:375)*u,tall?h*.55:h/2-186*u,460*u,140*u);
+   const u=tall?Math.min(w*.9/470,1.2):Math.min(w/960,h/540);
+   g.drawImage(title,tall?w/2-235*u:Math.max(54*u,notch+26*u),tall?h*.55:h/2-178*u,470*u,150*u);
    const link=document.createElement('link');
    link.rel='apple-touch-startup-image';link.media=`(orientation: ${side})`;link.href=c.toDataURL();
    document.head.append(link);
   }
  }
+ // 메뉴가 묻는 것: 움직임을 줄일지, 왼쪽과 오른쪽이 화면 너비의 얼마만큼 가려지는지.
+ const probe=document.createElement('i'),still=matchMedia('(prefers-reduced-motion:reduce)');
+ probe.style.cssText='position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)';
+ document.body.append(probe);
+ function sides(){const s=getComputedStyle(probe);return [s.paddingLeft,s.paddingRight,s.paddingTop].map(v=>parseFloat(v)||0)}
+ function look(){
+  const [left,right]=sides(),wide=Math.max(1,window.innerWidth);
+  window.fallCityAround=[+still.matches,left/wide,right/wide];
+ }
+ look();
+ still.addEventListener?.('change',look);
+ window.addEventListener('resize',look);
+ window.addEventListener('orientationchange',()=>setTimeout(look,300));
  window.fallCityCover={start};
 })();
