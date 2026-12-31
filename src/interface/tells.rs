@@ -345,6 +345,25 @@ fn opened(w: &World) -> bool {
 fn rings(w: &World) -> bool {
     w.route.room == F && w.route.chime > 0
 }
+pub(super) fn use_label(target: crate::opening::Target, t: &Words) -> Say {
+    use crate::opening::Target::*;
+    t.use_button[match target {
+        Guest | Mechanic => 0,
+        Door => 1,
+        Device => 2,
+        Lever => 3,
+    }]
+}
+pub(super) fn touch_hint(target: crate::opening::Target, t: &Words, line: Say) -> Say {
+    use crate::opening::Target::*;
+    match target {
+        Guest if line == t.meet[0] => t.near_name[0],
+        Mechanic if line == t.meet[1] => t.near_name[1],
+        Device if line == t.meet[2] => t.near_name[2],
+        Lever if line == t.paths[1] => t.near_name[3],
+        _ => line,
+    }
+}
 /// 첫 장면에서 지금 들리는 말. 멈춤과 지도에서도 같은 말을 쓴다.
 fn opening(w: &World, t: &Words) -> Say {
     use crate::opening::{STAMP, TURN};

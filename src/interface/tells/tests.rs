@@ -547,6 +547,12 @@ fn every_word_of_the_hints_is_said() {
         (w.player.body.x, w.player.body.y) = (x, y);
         let line = station_hint(&w, &guide, &KO, 0, true).unwrap().0;
         assert_eq!(line, KO.meet[i]);
+        if i < 3 {
+            w.player.grounded = true;
+            let target = w.nearby().expect("guest, mechanic or device");
+            said.insert(super::use_label(target, &KO));
+            said.insert(super::touch_hint(target, &KO, line));
+        }
         said.insert(line);
     }
     let mut w = World::story();
@@ -578,10 +584,19 @@ fn every_word_of_the_hints_is_said() {
         w.stand(macroquad::math::vec2(x, y));
         let line = station_hint(&w, &guide, &KO, 0, false).unwrap().0;
         assert_eq!(line, KO.paths[i]);
+        if i == 1 {
+            let target = w.nearby().expect("press");
+            said.insert(super::use_label(target, &KO));
+            said.insert(super::touch_hint(target, &KO, line));
+        }
         said.insert(line);
     }
     // 신고 창에서 길잡이가 하는 말은 안내 자리에 나오지 않는다.
     said.extend(KO.asked);
+    let mut door = World::new(crate::scene::Scene::Explore);
+    door.player.body.x = crate::route::TO_CITY - 14.;
+    crate::open_tests::run(&mut door, crate::open_tests::STILL, 3);
+    said.insert(super::use_label(door.nearby().expect("door"), &KO));
     let all = super::super::signs::tests::hints(&KO);
     let left: Vec<_> = all.iter().filter(|s| !said.contains(*s)).collect();
     assert!(left.is_empty(), "{left:?}");

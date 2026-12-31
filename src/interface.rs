@@ -778,15 +778,9 @@ impl Panel {
             tells::station_hint(w, &self.guide, self.words(), self.hand(), self.hide_tips)
         {
             if self.touch {
-                use crate::opening::Target::*;
-                let t = self.words();
-                hint.0 = match w.nearby() {
-                    Some(Guest) if hint.0 == t.meet[0] => t.near_name[0],
-                    Some(Mechanic) if hint.0 == t.meet[1] => t.near_name[1],
-                    Some(Device) if hint.0 == t.meet[2] => t.near_name[2],
-                    Some(Lever) if hint.0 == t.paths[1] => t.near_name[3],
-                    _ => hint.0,
-                };
+                if let Some(target) = w.nearby() {
+                    hint.0 = tells::touch_hint(target, self.words(), hint.0);
+                }
             }
             if self.reader.hint != hint {
                 self.reader.clear();

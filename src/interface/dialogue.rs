@@ -150,15 +150,9 @@ impl Panel {
             && self.report.shown as usize >= self.report.line(self.words()).2.chars().count()
     }
     pub(super) fn place_use(&self, target: crate::opening::Target, sheet: &mut Sheet) {
-        use crate::opening::Target::*;
         let (p, r) = use_key(self.width, self.large);
         let pressed = self.using.is_some();
-        let label = self.words().use_button[match target {
-            Guest | Mechanic => 0,
-            Door => 1,
-            Device => 2,
-            Lever => 3,
-        }];
+        let label = super::tells::use_label(target, self.words());
         use super::seats::{Item, Shape, Stroke};
         let mut brush = sheet.take(Item::Nearby, Shape::Disc(p, r + 2.));
         brush.disc(
