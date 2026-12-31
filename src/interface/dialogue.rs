@@ -73,6 +73,10 @@ impl Report {
             _ => (),
         }
     }
+    /// 지금 줄이 끝까지 나왔는가.
+    pub(super) fn whole(&self, len: usize) -> bool {
+        self.shown as usize >= len
+    }
     pub(super) fn read(&mut self, a: &Actions, ui: &Ui, len: usize, dt: f32) {
         self.age += dt;
         self.shown += dt * 23.;
