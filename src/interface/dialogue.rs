@@ -274,8 +274,13 @@ impl Report {
     }
 }
 impl Panel {
-    pub fn start_report(&mut self) {
-        self.begin(Script::Report);
+    pub(super) fn replay(&mut self, record: super::journal::Record) {
+        use super::journal::Record::*;
+        self.begin(match record {
+            Report => Script::Report,
+            Ledger => Script::Ledger,
+            Fold => Script::Map,
+        });
     }
     fn begin(&mut self, script: Script) {
         self.report.start();
@@ -300,6 +305,10 @@ impl Panel {
     }
     pub fn finish_conversation(&mut self, w: &mut World, filing: bool) -> Option<Target> {
         let script = std::mem::take(&mut self.report.script);
+        // 일기에서 꺼낸 증언은 실제 상호작용을 다시 일으키지 않는다.
+        if self.page == Page::Map {
+            return None;
+        }
         if script == Script::Report && filing {
             w.finish_report();
         }

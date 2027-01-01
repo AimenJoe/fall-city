@@ -693,7 +693,21 @@ fn every_leaf_fits_beside_its_map() {
                 (Go::Leaf(0), KO.city_map, false),
                 (Go::Leaf(-1), KO.leaf[0], false),
                 (Go::Leaf(1), KO.leaf[1], false),
-                (Go::Replay, KO.replay_report, false),
+                (
+                    Go::Replay(super::super::journal::Record::Report),
+                    KO.replay_report,
+                    false,
+                ),
+                (
+                    Go::Replay(super::super::journal::Record::Ledger),
+                    KO.inspect[0],
+                    false,
+                ),
+                (
+                    Go::Replay(super::super::journal::Record::Fold),
+                    KO.inspect[1],
+                    false,
+                ),
             ];
             let mut f = facts(Page::Map, rows, screen, &KO);
             f.touch = touch;
@@ -703,12 +717,12 @@ fn every_leaf_fits_beside_its_map() {
                 f.news.book = book;
                 let board = bench.with(|m| compose(&f, m));
                 check_board(&f, &board, "journal");
-                let replay = f.items.pop().unwrap();
+                let replay = f.items.split_off(3);
                 let plain = bench.with(|m| compose(&f, m));
                 check_board(&f, &plain, "journal without replay");
                 let top = [Scroll::default(); 2];
                 assert_eq!(plain.rows(top), board.rows(top)[..3]);
-                f.items.push(replay);
+                f.items.extend(replay);
                 assert!(!clash(board.map, board.side.as_ref().unwrap().window()));
                 assert_eq!(
                     board.side.as_ref().unwrap().more(Scroll::default()),
