@@ -1,4 +1,5 @@
 //! 중앙역 위층 창. tools/nano_banana/placement.json의 원화 좌표와 월드 좌표를 분리한다.
+mod section;
 use super::*;
 use std::cell::RefCell;
 
@@ -92,28 +93,6 @@ thread_local! {
     });
 }
 
-const BRACKET: Rect = Rect::new(244., 1206., 32., 32. * 87. / 84.);
-/// 불투명한 승강장 옆면만 사용한다. y1200~1206의 황동선은 이 위에 덧그린다.
-pub(super) fn bracket(left: Vec2, size: Vec2) {
-    if !BRACKET.overlaps(&Rect::new(left.x, left.y, size.x, size.y)) {
-        return;
-    }
-    WINDOW.with(|cache| {
-        let m = cache.borrow();
-        draw_texture_ex(
-            m.texture.as_ref().unwrap(),
-            BRACKET.x,
-            BRACKET.y,
-            WHITE,
-            DrawTextureParams {
-                source: Some(Rect::new(612., 766., 84., 87.)),
-                dest_size: Some(BRACKET.size()),
-                ..Default::default()
-            },
-        );
-    });
-}
-
 // Passenger glazing and the two inhabited courts are recessed behind the rail.
 // Preserve the open sky over the sorting plant. Camera movement shifts the
 // source within the overscan, never the actual end of a wall.
@@ -155,9 +134,9 @@ pub(super) fn glass(view: Rect) {
             backdrop(
                 view.point(),
                 view,
-                Rect::new(40., 920., 202., 280.),
+                Rect::new(40., 920., 78., 280.),
                 t,
-                Rect::new(319. - pan(view, 150.) * 0.1, 154., 150., 224.),
+                Rect::new(319. - pan(view, 150.) * 0.1, 154., 64., 224.),
                 color_u8!(226, 225, 220, 255),
             )
         });
@@ -220,19 +199,24 @@ fn arcade(view: Rect) {
             )
         });
     }
-    // 수거대와 창구는 같은 골목의 지붕과 골목길을 각각 내려다본다.
-    let homes = Rect::new(40., 1240., 800., 920.);
-    if view.overlaps(&homes) {
-        COURT.with(|t| {
-            backdrop(
-                view.point(),
-                view,
-                homes,
-                t,
-                Rect::new(255. - pan(440.), 0., 474., 536.),
-                color_u8!(158, 175, 192, 242),
-            )
-        });
+    // Roof level and street level meet behind the continuous deck.
+    // Keep the doors and laundry level with the street instead of cropping
+    // out the inhabited floors below a single oversized roof.
+    for (plane, source, tint) in [
+        (
+            Rect::new(40., 1240., 800., 454.),
+            Rect::new(120. - pan(440.), 0., 760., 402.),
+            color_u8!(205, 209, 221, 255),
+        ),
+        (
+            Rect::new(40., 1694., 1000., 466.),
+            Rect::new(62. - pan(540.), 28., 890., 404.),
+            color_u8!(184, 186, 200, 255),
+        ),
+    ] {
+        if view.overlaps(&plane) {
+            COURT.with(|t| backdrop(view.point(), view, plane, t, source, tint));
+        }
     }
     let market = Rect::new(1680., 1760., 1000., 400.);
     if view.overlaps(&market) {
@@ -268,21 +252,32 @@ pub(super) fn facing(f: &Frame, left: Vec2, size: Vec2) {
             112.,
         );
         if visible(rect) {
-            MARKET.with(|tex| {
+            let finish = if start == 3 { &COURT } else { &MARKET };
+            finish.with(|tex| {
                 let mut a = start;
                 for x in start..=end {
                     if x == end || !(row..row + 3).all(|y| map.get(Cell(x, y)) == Tile::Stone) {
                         if a < x {
                             let part =
                                 Rect::new(a as f32 * 40., rect.y, (x - a) as f32 * 40., rect.h);
-                            let span = if row == 54 { 560. } else { 1004. };
+                            let span = if start == 3 {
+                                986.
+                            } else if row == 54 {
+                                560.
+                            } else {
+                                1004.
+                            };
                             let u = (part.x - rect.x) / rect.w * span;
                             backdrop(
                                 Vec2::ZERO,
                                 view,
                                 part,
                                 tex,
-                                Rect::new(2. + u, 325., part.w / rect.w * span, 149.),
+                                if start == 3 {
+                                    Rect::new(5. + u, 432., part.w / rect.w * span, 95.)
+                                } else {
+                                    Rect::new(2. + u, 325., part.w / rect.w * span, 149.)
+                                },
                                 color_u8!(108, 127, 152, 255),
                             );
                         }
@@ -331,17 +326,11 @@ pub(super) fn facing(f: &Frame, left: Vec2, size: Vec2) {
             }
         }
         for (a, b, y) in [
-            (1, 16, 30),
-            (4, 22, 42),
             (24, 44, 40),
             (26, 42, 30),
             (42, 61, 30),
             (42, 61, 37),
             (21, 42, 45),
-            (12, 21, 48),
-            (14, 20, 47),
-            (8, 10, 46),
-            (17, 26, 52),
             (28, 36, 57),
         ] {
             let top = y as f32 * 40. + 9.;
@@ -371,6 +360,7 @@ pub(super) fn facing(f: &Frame, left: Vec2, size: Vec2) {
             }
         }
     });
+    section::dress(f, view);
 }
 pub(super) fn layer(left: Vec2, size: Vec2, near: bool) {
     let view = Rect::new(left.x, left.y, size.x, size.y);
@@ -400,9 +390,9 @@ pub(super) fn layer(left: Vec2, size: Vec2, near: bool) {
             if near {
                 let stone = color_u8!(137, 155, 176, 255);
                 if hall {
-                    layer(ARCH, 435., 1690., 838., 1., color_u8!(146, 162, 173, 255));
+                    layer(ARCH, 441., 1680., 832., 1., color_u8!(152, 160, 178, 100));
                 } else {
-                    layer(ARCH, 1190., 2175., 812., 1., stone);
+                    layer(ARCH, 1356., 2175., 730., 1., stone);
                 }
             } else if hall {
                 layer(
@@ -504,9 +494,6 @@ mod tests {
     }
     #[test]
     fn window_clips_uv_and_fades_before_the_lower_floor() {
-        let side = Rect::new(40., 1206., 600., 34.);
-        assert!(side.contains(BRACKET.point()));
-        assert!(side.contains(BRACKET.point() + BRACKET.size()));
         let mut m = Mesh {
             vertices: vec![],
             indices: vec![],

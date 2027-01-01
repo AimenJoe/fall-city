@@ -1,0 +1,103 @@
+//! Material cutouts from the station study. All destinations are world units.
+//! The through arches only fill the fascia below a continuous collision run.
+use super::*;
+use crate::hook::{Cell, Tile};
+use crate::opening::{GALLERY, PLATFORM};
+
+thread_local! {
+    static MASON: Texture2D = Texture2D::from_file_with_format(
+        include_bytes!("../../../assets/painted/section.png"),Some(ImageFormat::Png));
+}
+const PORCH: Rect = Rect::new(3., 3., 408., 453.);
+const STONE: Rect = Rect::new(419., 3., 598., 90.);
+const BEAM: Rect = Rect::new(419., 99., 528., 94.);
+const PIER: Rect = Rect::new(419., 215., 100., 203.);
+const ARCH: Rect = Rect::new(714., 215., 165., 164.);
+const LEDGE: Rect = Rect::new(420., 4., 595., 36.);
+
+pub(super) fn dress(f: &Frame, view: Rect) {
+    if !view.overlaps(&Rect::new(-480., 880., 1520., 1400.)) {
+        return;
+    }
+    let map = &f.world.line.map;
+    MASON.with(|tex| {
+        let put = |src, dst, tint| backdrop(Vec2::ZERO, view, dst, tex, src, tint);
+        let sun = color_u8!(255, 249, 236, 255);
+        let shade = color_u8!(184, 196, 212, 255);
+        let deep = color_u8!(121, 137, 161, 255);
+        if view.y < PLATFORM + 100. {
+            // The west wall catches the morning light. Leave the train and
+            // crane visible between the hanging flag and the eastern spring.
+            put(LEDGE, Rect::new(0., 880., 840., 40.), shade);
+            put(PORCH, Rect::new(-86., 884., 285., PLATFORM - 884.), sun);
+            put(ARCH, Rect::new(685., 890., 155., 154.), sun);
+            put(PIER, Rect::new(800., 1034., 40., 166.), shade);
+            put(STONE, Rect::new(40., PLATFORM, 600., 90.), sun);
+        }
+        // The lower gallery is a narrower working deck. Both lift and
+        // broken lip keep their exposed moving parts in front of the beam.
+        if view.bottom() > 1600. && view.y < GALLERY + 120. {
+            put(BEAM, Rect::new(160., GALLERY, 720., 94.), shade);
+            for (x, y) in [(880., 1640.), (960., 1600.)] {
+                put(LEDGE, Rect::new(x, y, 80., 40.), shade);
+            }
+        }
+        if view.bottom() < 1800. {
+            return;
+        }
+        // The lintel stops above the destructible three-cell jamb.
+        put(PIER, Rect::new(640., 1920., 40., 120.), shade);
+        // Cut the masonry at every real opening, including the breakable wall.
+        for (row, start, end) in [
+            (46, 8, 10),
+            (47, 14, 21),
+            (48, 12, 21),
+            (52, 17, 26),
+            (54, 3, 26),
+        ] {
+            let y = row as f32 * 40.;
+            if view.bottom() < y || view.y > y + 40. {
+                continue;
+            }
+            let mut run = start;
+            for x in start..=end {
+                if x == end || map.get(Cell(x, row)) != Tile::Stone || (row == 48 && x == 16) {
+                    if x > run {
+                        let width = (x - run) as f32 * 40.;
+                        let src = if row == 48 && run > 16 {
+                            Rect::new(435., 358., 68., 52.)
+                        } else {
+                            Rect::new(LEDGE.x, LEDGE.y, width.min(LEDGE.w), LEDGE.h)
+                        };
+                        let tint = if row == 54 { shade } else { deep };
+                        put(src, Rect::new(run as f32 * 40., y, width, 40.), tint);
+                    }
+                    run = x + 1;
+                }
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn masonry_ends_at_the_drop_lift_and_fracture() {
+        let world = World::arrival();
+        let map = &world.line.map;
+        for (x, end, y) in [(1, 16, 30), (4, 22, 42), (22, 24, 41), (24, 26, 40)] {
+            for i in x..end {
+                assert_eq!(map.get(Cell(i, y)), Tile::Stone);
+            }
+        }
+        for x in 16..20 {
+            assert_eq!(map.get(Cell(x, 30)), Tile::Air);
+        }
+        assert_eq!(map.get(Cell(3, 42)), Tile::Air);
+        for y in 48..51 {
+            assert_eq!(map.get(Cell(16, y)), Tile::Stone);
+        }
+        assert_ne!(map.get(Cell(16, 51)), Tile::Stone);
+    }
+}
