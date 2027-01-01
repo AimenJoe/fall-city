@@ -196,15 +196,20 @@ with sync_playwright() as pw,picture():
  checkpoint(2)
  contact('up',1,42,318)
  # Let the whole accident play. No modal appears until we reach Naru and ask.
- end=state()['tick'];wait(f'fallCityState.tick>{end}+340')
- # Sample position and dialogue atomically. The last fall frame may still
- # be in flight. Require a settled gallery landing within one second.
- post=state()
- assert not post['dialogue'],post
- if not post['grounded']:
-  wait(f"fallCityState.grounded||fallCityState.dialogue||fallCityState.tick>={post['tick']}+60")
- settled=state()
- assert settled['grounded'] and settled['y']==1632 and not settled['dialogue'],(post,settled)
+ # Catch a full idle bounce even if the hero has landed again at the end.
+ p.evaluate("""() => {
+   window.drift=null;
+   window.watchFloor=true;
+   requestAnimationFrame(function check() {
+     if (!window.watchFloor) return;
+     const s=fallCityState;
+     if (s.y!==1632 || !s.grounded || s.dialogue) window.drift ??= {...s};
+     requestAnimationFrame(check);
+   })
+ }""")
+ end=state()['tick'];wait(f'fallCityState.tick>{end}+400')
+ drift=p.evaluate('()=>{window.watchFloor=false;return window.drift}')
+ assert not drift and state()['y']==1632 and not state()['dialogue'],(drift,state())
  contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)
  stop_at(195)
  assert not state()['dialogue']

@@ -210,6 +210,44 @@ mod tests {
         }
     }
     #[test]
+    fn no_idle_toss_while_waiting_for_the_scarf_or_watching_the_cut() {
+        for wait in [0, 48, 150, crate::hook::crumble::REST + 1] {
+            let mut w = World::arrival();
+            w.stand(vec2(GRIP, GALLERY));
+            w.player.grounded = true;
+            w.route.opening.claim = Claim::Returned;
+            w.route.opening.beat = Beat::Scarf;
+            for _ in 0..wait {
+                tick(&mut w, Actions::default());
+                assert_eq!(w.player.body.bottom(), GALLERY);
+            }
+            press(&mut w, Target::Grab);
+            for _ in 0..150 {
+                tick(
+                    &mut w,
+                    Actions {
+                        axis: -1.,
+                        ..Default::default()
+                    },
+                );
+                if w.telling() {
+                    break;
+                }
+            }
+            assert!(w.telling());
+            for elapsed in 1..=420 {
+                tick(&mut w, Actions::default());
+                assert_eq!(
+                    (w.player.body.bottom(), w.player.grounded, w.player.vy),
+                    (GALLERY, true, 0.),
+                    "wait={wait} elapsed={elapsed}"
+                );
+            }
+            assert!(w.awaiting_report());
+        }
+    }
+
+    #[test]
     fn loading_dock_has_a_walkable_return_and_an_optional_upper_crossing() {
         let mut w = World::arrival();
         w.stand(vec2(1140., DOCK));
