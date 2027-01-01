@@ -53,7 +53,8 @@ pub(super) fn dress(f: &Frame, view: Rect) {
             (47, 14, 21),
             (48, 12, 21),
             (52, 17, 26),
-            (54, 3, 26),
+            (54, 3, 34),
+            (57, 19, 34),
         ] {
             let y = row as f32 * 40.;
             if view.bottom() < y || view.y > y + 40. {

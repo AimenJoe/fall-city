@@ -170,7 +170,10 @@ impl World {
             return;
         }
         let r = &mut self.route;
-        r.finds.ticket |= print;
+        if print {
+            r.press_tick = Some(self.ticks);
+            r.finds.ticket = true;
+        }
         r.finds.chart |= attic;
         // 어느 쪽의 단서든 검표구로 갈 근거가 된다. 원래 매듭 길도 남는다.
         r.shortcut = true;

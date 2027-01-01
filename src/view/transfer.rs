@@ -18,9 +18,13 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         window::facing(f, left, size);
     }
     let view = Rect::new(left.x, left.y, size.x, size.y);
+    if !edge {
+        window::print_hall(view);
+    }
     iron::frame(view, edge);
     if edge {
         threshold::runoff(f, view);
+        threshold::press::draw(f, view);
     }
     PARTS.with(|tex| {
         // 원화의 하단 중앙을 접지점으로 쓴다.
@@ -132,8 +136,6 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             return;
         }
         // 창턱은 뒤쪽 아치와 분리하고 승강기 쪽 문설주는 승강장에 접지한다.
-
-        part(SEAT, 1020., 2160., 48.);
 
         // 동편 점검단은 승강기 윗보 위에 얹고, 맨 위 발판을 양쪽에서 받친다.
         part(SPAN, 940., 1382., 200.);
@@ -267,14 +269,14 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
         }
         part(MOTOR, 1528., 2160., 100.);
         // 1층 통로와 아래 인쇄실은 같은 운반대의 양 끝이다.
-        part(BRACE, 989., 2019., 75.);
+        crate::painted::kit::LAMP.draw(vec2(1173., 1964.), 0., Vec2::splat(1.42), WHITE);
         part(BRACE, 1312., 2019., 75.);
         part(PULLEY, 1285., 1884., 36.);
         // 반출구 양옆의 사슬을 따라 인쇄실 손잡이가 거리로 연결된다.
         let outlet = crate::station::PRESS;
         part(SEAT, outlet.x - 20., outlet.y, 38.);
-        part(MOTOR, 1152., outlet.y, 51.);
-        part(SEAT, 1190., outlet.y, 41.);
+        part(MOTOR, 1176., outlet.y, 81.);
+        part(MOTOR, 957., outlet.y, 69.);
         for x in [outlet.x - 58., outlet.x + 58.] {
             part(PILLAR, x, outlet.y, 28.);
             part(BRACE, x, 2214., 48.);
