@@ -345,7 +345,7 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
         shade(bin.x, floor, 30., 0.8);
         if let Some(o) = w.opening().filter(|o| o.beat == crate::opening::Beat::Walk) {
             if !o.claim.has_blue() {
-                mitten(bin - vec2(0., 18.), 1., Piece::Blue, 0.);
+                mitten(bin - vec2(18., 29.), 1., Piece::Blue, 0.);
             } else if !o.speaking && o.age < 180 && (w.player.body.mid() - bin.x).abs() < 80. {
                 mitten(
                     bin - vec2(32., 78.),
