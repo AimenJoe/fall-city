@@ -405,22 +405,7 @@ impl Panel {
             Color { a: 0.55, ..ink },
         );
         let at = |x: f32, y: f32| c + vec2(x, y);
-        let house = [
-            (at(-46., 36.), at(-46., -10.)),
-            (at(-46., -10.), at(0., -40.)),
-            (at(0., -40.), at(46., -10.)),
-            (at(46., -10.), at(46., 36.)),
-            (at(46., 36.), at(-46., 36.)),
-            (at(24., -26.), at(24., -64.)),
-            (at(24., -64.), at(38., -64.)),
-            (at(38., -64.), at(38., -16.)),
-        ];
-        let window = [
-            (at(-30., 2.), at(-4., 2.)),
-            (at(-4., 2.), at(-4., 26.)),
-            (at(-4., 26.), at(-30., 26.)),
-            (at(-30., 26.), at(-30., 2.)),
-        ];
+        let (house, window) = crate::view::report_sketch(c, 1.);
         let pen = |strokes: &[(Vec2, Vec2)], drawn: f32| {
             for (i, (a, b)) in strokes.iter().enumerate() {
                 let k = (drawn - i as f32).clamp(0., 1.);

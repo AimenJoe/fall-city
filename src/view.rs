@@ -19,7 +19,7 @@ use crate::{
 #[cfg(feature = "dev")]
 use crate::{lab::Lab, scene::Scene};
 use macroquad::prelude::*;
-pub(crate) use threshold::{compare_pair, prop as station_portrait, stamp};
+pub(crate) use threshold::{compare_pair, prop as station_portrait, report_sketch, stamp};
 
 pub struct Frame<'a> {
     pub world: &'a World,
