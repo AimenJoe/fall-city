@@ -1,0 +1,19 @@
+{
+  "baseline": "fa437edaf3a88ca16aa0293f7acf3aa051317181",
+  "reviewOnly": true,
+  "alpha": "straight",
+  "gutterPx": 0,
+  "originalOrigin": "top-left",
+  "collision": false,
+  "interaction": false,
+  "station": [
+    {"file":"proof/tower.png","sourceXYWH":[590,0,400,410],"worldTopCenter":[414,1120],"width":256,"parallaxX":0.90,"clip":"window","replace":"tower"},
+    {"file":"proof/corbel.png","sourceXYWH":[530,459,84,87],"worldTopCenter":[260,1406],"width":32,"parallaxX":1.0,"clip":"opaque platform fascia"}
+  ],
+  "costume": "armed with scarf and reel",
+  "scaleWorldPerPx": "72/556",
+  "stillPoses": [
+    {"file":"proof/run.png","sourceXYWH":[744,161,329,495],"approxRightGripPx":[43,205],"use":"airborne study"},
+    {"file":"proof/cut.png","sourceXYWH":[995,172,318,500],"approxRightGripPx":[268,102],"use":"recovery study"}
+  ]
+}
