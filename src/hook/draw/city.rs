@@ -89,10 +89,10 @@ impl Show {
         air::veil(size, c.x, k.y, self.time as f32, color_u8!(8, 26, 48, 96));
     }
     /// 보이는 만큼의 땅과 종.
-    pub fn land(&self, s: &Stage, (left, size): (Vec2, Vec2), alpha: f32) {
+    pub fn land(&self, s: &Stage, (left, size): (Vec2, Vec2), alpha: f32, station: bool) {
         let a = Cell::at(left - vec2(0., 20.));
         self.under(s, a, Cell::at(left + size));
-        self.tiles(s, a, Cell::at(left + size), alpha);
+        self.tiles(s, a, Cell::at(left + size), alpha, station);
         let end = left.y + size.y;
         let deep = s.map.size().y;
         if end > deep {

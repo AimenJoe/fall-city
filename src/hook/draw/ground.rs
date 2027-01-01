@@ -1,7 +1,7 @@
 //! 칸, 떠 있는 덩어리, 종, 적과 그 그림자.
 use super::*;
 impl Show {
-    pub(super) fn tiles(&self, s: &Stage, a: Cell, b: Cell, alpha: f32) {
+    pub(super) fn tiles(&self, s: &Stage, a: Cell, b: Cell, alpha: f32, station: bool) {
         let m = &s.map;
         let mut grass = air::Grass::default();
         for y in a.1..=b.1 {
@@ -10,24 +10,45 @@ impl Show {
                 let still = vec2(x as f32, y as f32) * TILE;
                 let at = still + self.tremor(s, c);
                 let t = m.get(c);
+                if t == Tile::Air {
+                    continue;
+                }
+                let local = station && masonry::covers(c);
+                let surface = self.surface(local);
+                let kit = surface.kit;
                 if at != still && matches!(t, Tile::Stone | Tile::Brick) {
                     // 떨리는 칸 사이로 하늘이 비치지 않게 제자리에도 한 장 깐다.
                     let p = if t == Tile::Brick {
-                        sheet::BRICK
+                        kit.brick
                     } else {
-                        sheet::STONE
+                        kit.stone
                     };
-                    self.cell(p, c, still, color_u8!(150, 160, 170, 255));
+                    surface.cell(p, c, still, color_u8!(150, 160, 170, 255));
                 }
                 let near = |dx: i32, dy: i32| m.get(Cell(x + dx, y + dy));
                 match t {
                     Tile::Air => {}
                     Tile::Plank => {
-                        let mut p = sheet::PLANK;
+                        let mut p = kit.plank;
                         p.x += x.rem_euclid(2) as f32 * 96.;
                         p.w = 96.;
+                        let board = |part: Part, pos: Vec2| {
+                            surface.strip(part, pos);
+                            if local {
+                                // 얇은 황동 윗선만 휨을 따라간다. 아래는 비워 둔다.
+                                let width = part.w / DENSE;
+                                draw_rectangle(pos.x, pos.y, width, 5., INK);
+                                draw_rectangle(
+                                    pos.x,
+                                    pos.y,
+                                    width,
+                                    2.8,
+                                    color_u8!(255, 211, 125, 255),
+                                );
+                            }
+                        };
                         if !self.props.bent() {
-                            self.part(p, at, 0., false, vec2(1., 1.), WHITE);
+                            board(p, at);
                             continue;
                         }
                         // 밟힌 자리가 휜다. 네 쪽으로 나눠 조금씩 내려 그린다.
@@ -35,30 +56,33 @@ impl Show {
                         for i in 0..4 {
                             let q = at + vec2(i as f32 * 10., 0.);
                             let sag = self.props.sag(q + vec2(5., 0.), alpha);
-                            self.part(p, q + vec2(0., sag), 0., false, Vec2::ONE, WHITE);
+                            board(p, q + vec2(0., sag));
                             p.x += 24.;
                         }
                     }
                     Tile::Crack => {
-                        let mut p = sheet::PILLAR;
+                        let mut p = kit.pillar;
                         p.x += (x + y).rem_euclid(2) as f32 * 96.;
                         p.w = 96.;
                         // 걸려서 뜯기는 동안 바늘이 박힌 곳부터 떨고 금이 벌어진다.
                         let k = self.crumble(s, c);
                         let off = k.as_ref().map_or(Vec2::ZERO, |k| k.off);
-                        self.part(p, at + off, 0., false, Vec2::ONE, WHITE);
+                        surface.strip(p, at + off);
                         if let Some(k) = k.filter(|k| k.open > 0.) {
                             split(at + off, c, k.open);
                         }
                     }
                     Tile::Slab => {
-                        self.cell(sheet::STONE, c, at, color_u8!(255, 244, 214, 255));
+                        surface.cell(kit.stone, c, at, color_u8!(255, 244, 214, 255));
                     }
                     Tile::Stone => {
                         let (off, tone) = self.worn(s, c);
-                        self.cell(sheet::STONE, c, at + off, tone);
+                        surface.cell(kit.stone, c, at + off, tone);
                     }
-                    Tile::Brick => self.cell(sheet::BRICK, c, at, color_u8!(214, 206, 206, 255)),
+                    Tile::Brick => surface.cell(kit.brick, c, at, color_u8!(214, 206, 206, 255)),
+                }
+                if local && t == Tile::Brick {
+                    masonry::fracture(at, c);
                 }
                 if !t.blocks() {
                     continue;
@@ -78,9 +102,9 @@ impl Show {
                 }
                 if open(near(0, -1)) {
                     let cap = if t == Tile::Brick {
-                        sheet::CAP_BRICK
+                        kit.cap_brick
                     } else {
-                        sheet::CAP_STONE
+                        kit.cap_stone
                     };
                     // 땅 밑의 윗면은 풀이 없고 차갑다. 그래도 벽보다는 훨씬 밝아 딛는 자리가 보인다.
                     let low = city::buried(s, c);
@@ -89,8 +113,23 @@ impl Show {
                     } else {
                         WHITE
                     };
-                    self.cap(cap, c, at, tint);
-                    if air::LIVELY && t == Tile::Stone && !low {
+                    surface.cap(cap, c, at, tint);
+                    if local {
+                        draw_rectangle(at.x, at.y, TILE, 2.5, color_u8!(255, 227, 166, 255));
+                        draw_rectangle(at.x, at.y + 2.5, TILE, 2., INK);
+                    }
+                    // 황동 모서리 마개는 딛는 면이 실제로 끊길 때만 보인다.
+                    if local && t == Tile::Stone {
+                        for (dx, offset) in [(-1, 0.), (1, TILE - 6.)] {
+                            if open(near(dx, 0)) {
+                                let mut end = kit.cap_stone;
+                                end.x += 32.;
+                                end.w = 14.;
+                                surface.strip(end, at + vec2(offset, -4.));
+                            }
+                        }
+                    }
+                    if !local && air::LIVELY && t == Tile::Stone && !low {
                         grass.add(c, self.time as f32 + alpha);
                     }
                 }
