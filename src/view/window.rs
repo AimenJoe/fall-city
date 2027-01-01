@@ -144,8 +144,12 @@ fn backdrop(origin: Vec2, view: Rect, plane: Rect, tex: &Texture2D, src: Rect, t
     );
 }
 
-fn arcade(view: Rect) {
-    let pan = |center: f32| ((view.center().x - center) * 0.09).clamp(-54., 54.);
+fn pan(view: Rect, center: f32) -> f32 {
+    ((view.center().x - center) * 0.09).clamp(-54., 54.)
+}
+
+// 유리 회랑 안쪽은 바깥 도시의 안개보다 가깝고, 열차와 창틀보다 멀다.
+pub(super) fn glass(view: Rect) {
     if view.overlaps(&OPENING) {
         GLASS.with(|t| {
             backdrop(
@@ -153,11 +157,14 @@ fn arcade(view: Rect) {
                 view,
                 Rect::new(40., 920., 760., 280.),
                 t,
-                Rect::new(60. - pan(420.), 8., 888., 370.),
-                color_u8!(253, 249, 240, 246),
+                Rect::new(60. - pan(view, 420.), 8., 888., 370.),
+                color_u8!(226, 225, 220, 242),
             )
         });
     }
+}
+fn arcade(view: Rect) {
+    let pan = |center| pan(view, center);
     // 같은 역사 동편 채광창. 승강로 벽 너머의 점검단을 맨 하늘과 분리한다.
     if view.overlaps(&TRANSOM) {
         GLASS.with(|t| {
@@ -181,6 +188,21 @@ fn arcade(view: Rect) {
                 t,
                 Rect::new(120. - pan(2120.), 0., 680., 528.),
                 color_u8!(160, 179, 202, 255),
+            )
+        });
+    }
+    // 하역장 아래의 긴 채광 틈은 신호소 위층으로 열린다.
+    // 교각 사이에서 기존 시장 아치가 중간에 잘려 보이지 않게 같은 안뜰 색을 쓴다.
+    let slots = Rect::new(960., 1720., 720., 80.);
+    if view.overlaps(&slots) {
+        COURT.with(|t| {
+            backdrop(
+                view.point(),
+                view,
+                slots,
+                t,
+                Rect::new(94. - pan(1320.), 357., 760., 84.),
+                color_u8!(126, 146, 168, 255),
             )
         });
     }
@@ -278,6 +300,9 @@ pub(super) fn facing(f: &Frame, left: Vec2, size: Vec2) {
             (24, 44, 40),
             (26, 44, 30),
             (21, 42, 45),
+            (12, 21, 48),
+            (14, 20, 47),
+            (8, 10, 46),
             (17, 26, 52),
             (28, 36, 57),
         ] {
@@ -296,7 +321,11 @@ pub(super) fn facing(f: &Frame, left: Vec2, size: Vec2) {
                             Rect::new(first as f32 * 40. + 2., top, w - 4., 28.),
                             t,
                             Rect::new(3., 379., w * 0.84, 104.),
-                            enamel,
+                            if (46..=48).contains(&y) {
+                                color_u8!(213, 213, 219, 255)
+                            } else {
+                                enamel
+                            },
                         );
                     }
                     first = x + 1;
@@ -331,7 +360,7 @@ pub(super) fn layer(left: Vec2, size: Vec2, near: bool) {
                 }
             };
             if near {
-                let stone = color_u8!(174, 183, 195, 255);
+                let stone = color_u8!(137, 155, 176, 255);
                 if hall {
                     layer(ARCH, 445., 1690., 838., 1., stone);
                 } else {

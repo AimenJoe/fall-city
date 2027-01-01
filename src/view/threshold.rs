@@ -858,48 +858,29 @@ fn laundry(f: &Frame, floor: f32) {
     }
     if y < floor + 56. {
         if fall == 0. {
-            shade(x, floor, 96., 0.7);
+            shade(x, floor, 75., 0.58);
         }
-        // 굴뚝은 차양 뒤의 벽에서 솟는다.
-        draw_rectangle(x + 47., y - 196., 21., 90., EDGE);
-        draw_rectangle(x + 50., y - 188., 15., 80., color_u8!(74, 60, 62, 255));
-        draw_rectangle(x + 50., y - 188., 4., 80., color_u8!(116, 88, 78, 255));
-        for i in 0..4 {
-            draw_rectangle(x + 50., y - 176. + 11. * i as f32, 15., 2., EDGE);
-        }
-        draw_rectangle(x + 43., y - 199., 29., 9., EDGE);
-        draw_rectangle(x + 45., y - 197., 25., 5., WOOD);
-        for dx in [-81., 81.] {
-            let anchor = vec2(x + dx, y - 119.);
-            // 위는 역의 기둥에 묶여 그대로라, 집이 끌려오면 줄이 기운다.
-            let wire = if age < CUT {
-                vec2(crate::opening::OFFSET + 455. + dx * 0.35, floor - 275.)
-            } else {
-                anchor + vec2(-dx * 0.65 + 20., -54.)
-            };
-            line(wire, anchor, 6., EDGE);
-            line(wire, anchor, 2., WOOD);
-        }
-        draw_rectangle(x - 92., y - 119., 184., 187., EDGE);
-        draw_rectangle(x - 92., y + 62., 184., 13., EDGE);
-        for dx in [-42., 42.] {
-            draw_rectangle(x + dx - 37., y - 108., 74., 120., TEAL);
-            for i in 0..3 {
-                let left = x + dx - 30. + i as f32 * 21.;
-                draw_rectangle(left, y - 93., 17., 47., LIGHT);
-                draw_rectangle(left, y - 65., 17., 4., WOOD);
-            }
-            draw_rectangle(x + dx - 37., y - 38., 74., 5., EDGE);
-        }
-        for dy in [-120., -20.] {
-            // 벽 안쪽의 어두운 띠. 밖으로 내밀거나 윗면이 밝으면 디딜 발판으로 보인다.
-            draw_rectangle(x - 92., y + dy, 184., 12., EDGE);
-        }
-        prop(5, x, y - 96., 234., 1.);
-        prop(2, x - 61., y + 31., 76., 1.);
-        prop(6, x + 23., y + 34., 103., 1.);
-        prop(1, x + 23., y - 12., 102., 1.);
-        prop(0, x - 49., y - 47., 90., 1.);
+        // 왼쪽 빨랫줄과 오른쪽 하중선 사이에 작은 수선집 한 칸만 매단다.
+        // 고정점과 사람 크기는 그대로 두고 진열대와 큰 시장 차양은 걷어낸다.
+        draw_rectangle(x + 34., y - 149., 19., 72., EDGE);
+        draw_rectangle(x + 37., y - 141., 13., 64., WOOD);
+        draw_rectangle(x + 30., y - 151., 27., 8., EDGE);
+        // 매달린 무게는 오른쪽 고정쇠로만 전해진다. 차양 위로 별도 줄을 내지 않는다.
+        draw_rectangle(x - 70., y - 90., 144., 138., EDGE);
+        draw_rectangle(x - 65., y - 79., 134., 119., TEAL);
+        // 하중선이 끊어지면 벽의 보강재도 함께 떨어진다.
+        line(vec2(x + 64., y - 44.), vec2(x + 82., y - 44.), 13., EDGE);
+        prop_to(
+            5,
+            x,
+            y - 78.,
+            163.,
+            1.,
+            false,
+            color_u8!(175, 148, 126, 255),
+        );
+        prop(2, x - 43., y + 22., 55., 1.);
+        prop(6, x + 26., y + 25., 70., 1.);
         // 차양 뒤에서 얼굴이 사라지지 않게 창을 연 뒤 사람과 창틀을 그린다.
         let here = !open.is_some_and(|o| matches!(o.beat, Beat::Walk | Beat::Match));
         keeper(vec2(x - 4., y + 14.), time, pull, fall, here);
@@ -1312,16 +1293,16 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
             line(vec2(post, 1900.), vec2(post, stall.y), 4., EDGE);
         }
         prop(5, x, stall.y - 148., 190., 1.);
-        prop(6, x + 42., stall.y - 39., 90., 1.);
+        prop(6, x - 42., stall.y - 30., 90., 1.);
         if w.route.side_paths() {
-            prop(16, x - 51., stall.y - 50., 110., 1.);
-            prop(17, x + 40., stall.y - 78., 52., 1.);
+            prop_to(16, x + 36., stall.y - 50., 106., 1., true, WHITE);
+            prop(17, x - 42., stall.y - 68., 52., 1.);
         }
     }
     let shop = crate::station::FABRIC;
     if near(shop.x) {
-        prop(2, shop.x - 55., shop.y - 45., 92., 1.);
-        prop(11, shop.x + 62., shop.y - 57., 122., 1.);
+        prop(2, shop.x - 48., shop.y - 36., 92., 1.);
+        prop(11, shop.x + 44., shop.y - 47., 112., 1.);
         prop(3, shop.x - 21., shop.y - 20., 80., 1.);
         if w.route.side_paths() {
             let page = shop + vec2(-21., -44.);
