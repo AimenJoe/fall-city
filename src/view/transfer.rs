@@ -113,22 +113,11 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             return;
         }
         if edge {
-            window::bracket(left, size);
-            // 실제 걸을 수 있는 모서리에만 밝은 띠를 둔다.
-            for (a, b, y) in [
-                (40., 640., 1200.),
-                (160., 880., 1680.),
-                (880., 960., 1640.),
-                (960., 1040., 1600.),
-            ] {
-                draw_rectangle(a, y, b - a, 7., color_u8!(115, 81, 58, 255));
-                draw_rectangle(a, y, b - a, 2., color_u8!(252, 203, 119, 255));
-            }
             if w.bricked() {
                 part(RUBBLE, 655., 2160., 66.);
                 part(BRACE, 660., 2080., 42.);
             }
-            part(BRACE, 592., 1310., 95.);
+
             part(BRACE, 844., 1770., 70.);
             return;
         }
@@ -138,19 +127,6 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
 
         // 동편 점검단은 승강기 윗보 위에 얹고, 맨 위 발판을 양쪽에서 받친다.
         part(SPAN, 940., 1382., 200.);
-        // 끊긴 계단 위쪽의 경사 난간. 하단은 내려가는 방향으로 휘었다.
-        for i in 0..4 {
-            let a = vec2(640. + 32. * i as f32, 1210. + 33. * i as f32);
-            draw_line(
-                a.x,
-                a.y,
-                a.x + 32.,
-                a.y + 33.,
-                7.,
-                color_u8!(41, 50, 64, 255),
-            );
-            draw_line(a.x, a.y, a.x, a.y - 35., 4., color_u8!(65, 56, 50, 255));
-        }
         let wire = |x, y, u, v| draw_line(x, y, u, v, 4., color_u8!(59, 50, 53, 255));
         for x in [928., 1000.] {
             wire(x, 1390., x, 1750.)

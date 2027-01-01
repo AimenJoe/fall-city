@@ -7,7 +7,6 @@ struct Fitting(Rect, Vec2);
 const COLUMN: Fitting = Fitting(Rect::new(4., 4., 134., 355.), vec2(67., 352.));
 const BRACKET: Fitting = Fitting(Rect::new(140., 4., 346., 353.), vec2(2., 350.));
 const RAIL: Fitting = Fitting(Rect::new(608., 4., 349., 146.), vec2(174., 143.));
-const LAMP: Fitting = Fitting(Rect::new(492., 4., 106., 286.), vec2(53., 2.));
 
 impl Fitting {
     fn bounds(self, at: Vec2, scale: f32, flip: bool) -> Rect {
@@ -39,7 +38,7 @@ pub(super) fn frame(view: Rect, edge: bool) {
                 tex,
                 area.x,
                 area.y,
-                if y > 1700. {
+                if y > 1700. || (y == 1680. && x < 640.) {
                     color_u8!(171, 188, 194, 255)
                 } else {
                     WHITE
@@ -70,19 +69,18 @@ pub(super) fn frame(view: Rect, edge: bool) {
         ] {
             place(COLUMN, x, bottom, height / 352., false);
         }
-        place(COLUMN, 660., 2040., 80. / 352., false);
+
         return;
     }
-    place(BRACKET, 36., 1042., 0.35, false);
-    place(COLUMN, 36., 1200., 280. / 352., false);
-    // 회랑의 마지막 보와 승강장 끝 사이로 권양탑과 급행선이 보인다.
-    place(COLUMN, 242., 1200., 280. / 352., false);
-    for (x, mirror) in [(242., false), (813., true)] {
-        place(BRACKET, x, 1102., 0.52, mirror);
+    // The rail terminates before the broken lip. Its gaps frame the train.
+    for x in [182., 519.] {
+        place(RAIL, x, 1200., 0.30, false);
     }
-    place(LAMP, 174., 921., 0.22, false);
     // 위층의 이음은 채광창 끝에, 아래층 지주는 세탁소가 빠진 빈자리 밖에 둔다.
     for (x, y, h) in [
+        // 석교의 녹청 받침 아래에서 수거대까지 이어지는 두 기둥.
+        (178., 1680., 400.),
+        (608., 1680., 400.),
         (799., 1680., 240.),
         (1080., 1600., 340.),
         (180., 2160., 160.),
@@ -159,7 +157,7 @@ mod tests {
         let b = BRACKET.bounds(vec2(0., 0.), 0.35, true);
         assert!((a.x + b.right()).abs() < 0.001);
         assert_eq!(a.y, b.y);
-        let column = COLUMN.bounds(vec2(36., 1200.), 280. / 352., false);
+        let column = COLUMN.bounds(vec2(820., 1200.), 280. / 352., false);
         assert_eq!(column.y, 920.);
         assert!(column.bottom() < 1203.);
     }
