@@ -444,6 +444,7 @@ fn dock(f: &Frame, part: &impl Fn(Part, f32, f32, f32), edge: bool) {
     draw_line(load.x, beam, load.x, load.y - 55., 3., dark);
     part(MOTOR, load.x, beam + 15., 32.);
     part(CARGO, load.x, load.y, 49.);
+    super::threshold::baggage_tag(load - vec2(4., 18.), 0.60);
 }
 
 fn carriage(tick: f32) -> Vec2 {

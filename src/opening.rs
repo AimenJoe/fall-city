@@ -206,7 +206,7 @@ impl World {
             .opening()
             .is_some_and(|o| o.beat == Beat::Walk && !o.claim.has_blue())
             && p.body.bottom() == DOCK
-            && (BASKET - 15.0..=BASKET + 51.).contains(&p.body.mid())
+            && (BASKET - 65.0..=BASKET + 51.).contains(&p.body.mid())
         {
             Some(Basket)
         } else if self.by_mechanic() || self.by_lender() {
