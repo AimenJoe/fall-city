@@ -512,6 +512,53 @@ fn every_word_of_the_hints_is_said() {
             Some((say, Some(4)))
         );
     }
+    {
+        use crate::opening::{Claim, Target};
+        let mut w = World::arrival();
+        w.stand(vec2(228., 2160.));
+        w.player.grounded = true;
+        w.step(
+            Actions {
+                use_near: Some(Target::Guest),
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        for (i, expected) in KO.glove[..4].iter().enumerate() {
+            w.route.opening.age = i as u16 * 120;
+            let line = station_hint(&w, &guide, &KO, 0, true).unwrap().0;
+            assert_eq!(&line, expected);
+            said.insert(line);
+        }
+        w.route.opening.claim = Claim::Found;
+        w.route.opening.age = crate::opening::RESPONSE;
+        said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);
+        w.route.opening.claim = Claim::Asked;
+        w.stand(vec2(360., 2160.));
+        w.route.opening.still = 60;
+        said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);
+        w.stand(vec2(570., 2160.));
+        w.player.grounded = true;
+        let line = station_hint(&w, &guide, &KO, 0, true).unwrap().0;
+        said.insert(line);
+        said.insert(super::touch_hint(Target::Basket, &KO, line));
+        w.step(
+            Actions {
+                use_near: Some(Target::Basket),
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        assert_eq!(w.route.opening.claim, Claim::Paired);
+        said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);
+        w.stand(vec2(228., 2160.));
+        w.player.grounded = true;
+        said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);
+        said.insert(super::use_label(Target::Return, &KO));
+        said.insert(
+            super::super::journal::Book::of(&w).note(super::super::journal::Entry::Pair, &KO),
+        );
+    }
     // 빈 승강장의 안내는 멈춰 선 뒤에만 보인다.
     let mut w = World::arrival();
     assert!(station_hint(&w, &guide, &KO, 0, false).is_none());
@@ -547,7 +594,7 @@ fn every_word_of_the_hints_is_said() {
         (Ch::Hook, 326., 2792.),
         (Ch::Search, 390., 2112.),
         (Ch::Search, 74., 2112.),
-        (Ch::Search, 580., 2112.),
+        (Ch::Search, 490., 2112.),
     ]
     .into_iter()
     .enumerate()

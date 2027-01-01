@@ -340,6 +340,36 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
             false,
         );
         guest(f, home);
+        // 돌턱 너머의 수하물. 집이 떨어진 뒤에도 같은 자리에 남는다.
+        let bin = vec2(crate::opening::BASKET, floor);
+        shade(bin.x, floor, 30., 0.8);
+        if let Some(o) = w.opening().filter(|o| o.beat == crate::opening::Beat::Walk) {
+            if !o.claim.has_blue() {
+                mitten(bin - vec2(18., 29.), 1., Piece::Blue, 0.);
+            } else if !o.speaking && o.age < 180 && (w.player.body.mid() - bin.x).abs() < 80. {
+                mitten(
+                    bin - vec2(32., 78.),
+                    1.,
+                    Piece::Blue,
+                    (o.age as f32 / 22.).min(1.),
+                );
+            }
+        }
+        for (y, width) in [(8., 48.), (17., 52.), (26., 56.)] {
+            line(
+                bin + vec2(-width / 2., -y),
+                bin + vec2(width / 2., -y),
+                10.,
+                EDGE,
+            );
+            line(
+                bin + vec2(-width / 2., -y),
+                bin + vec2(width / 2., -y),
+                7.,
+                WOOD,
+            );
+        }
+        tag(bin - vec2(0., 15.));
         if r.chapter == Filed && !w.telling() && w.bricked() {
             let time = w.ticks as f32 + f.alpha;
             let tear = vec2(333., floor - 8.);
@@ -416,7 +446,7 @@ fn guest(f: &Frame, home: Vec2) {
     let walk = (gone / 0.35).min(1.);
     let up = ((gone - 0.35) / 0.65).max(0.);
     let at = vec2(
-        GUEST + (home.x - GUEST) * walk,
+        GUEST + o.aside + (home.x - GUEST) * walk,
         home.y - 26. * up - 3. * (gone * 28.).sin().abs(),
     );
     let size = 89. * (1. - 0.3 * up);
@@ -432,6 +462,17 @@ fn guest(f: &Frame, home: Vec2) {
         true,
         WHITE,
     );
+    if o.claim == crate::opening::Claim::Returned {
+        for (side, cloth) in [(-1., Piece::Red), (1., Piece::Blue)] {
+            piece(
+                cloth,
+                at + vec2(side * 17., -31.) * (size / 89.),
+                Vec2::splat(19. * size / 89.),
+                side * 0.3,
+                side < 0.,
+            );
+        }
+    }
 }
 /// 승강장 끝. 노란 선이 있고, 집이 지나간 자리는 부서져 있다.
 fn platform(f: &Frame, floor: f32) {
@@ -533,6 +574,20 @@ fn platform(f: &Frame, floor: f32) {
 /// 창구 위에서 장갑의 짝을 맞춘다. 손님 쪽을 먼저 뒤집고, 같은 꽃이 나오면 도장을 찍는다.
 fn pairing(o: crate::opening::Opening, alpha: f32, top: Vec2) {
     use crate::opening::{Beat, STAMP, TURN};
+    if o.beat == Beat::Walk
+        && (o.speaking
+            || matches!(
+                o.claim,
+                crate::opening::Claim::Asked | crate::opening::Claim::Paired
+            ))
+    {
+        mitten(
+            top + vec2(12., -24.),
+            -1.,
+            Piece::Red,
+            ((f32::from(o.age) - 60.) / 24.).clamp(0., 1.),
+        );
+    }
     if o.beat != Beat::Match {
         return;
     }

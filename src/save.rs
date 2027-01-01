@@ -93,6 +93,7 @@ impl Record {
 /// 탐험을 다시 세우는 데 필요한 것만. 체력·위치·적은 되살아날 때와 같은 규칙으로 다시 정해진다.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Progress {
+    claim: crate::opening::Claim,
     report: bool,
     continuous: bool,
     slipped: bool,
@@ -116,6 +117,11 @@ impl Progress {
     fn of(w: &World) -> Self {
         let r = &w.route;
         Self {
+            claim: if r.chapter == crate::station::Chapter::Search {
+                r.opening.claim
+            } else {
+                Default::default()
+            },
             report: r.continuous && w.telling(),
             continuous: r.continuous,
             slipped: r.slipped && r.continuous,
@@ -159,6 +165,16 @@ impl Progress {
         let checkpoint = at.unwrap_or(A);
         let bell: Option<u8> = r.get("bell").parse().ok();
         let kept = Self {
+            claim: {
+                use crate::opening::Claim::*;
+                match r.get("glove") {
+                    "1" => Asked,
+                    "2" => Found,
+                    "3" => Paired,
+                    "4" => Returned,
+                    _ => None,
+                }
+            },
             report: r.on("report"),
             continuous: r.on("line"),
             slipped: r.on("slip"),
@@ -219,6 +235,9 @@ impl Progress {
         r.set("chapter", self.chapter as u8);
         if self.continuous {
             r.set("line", 1);
+            if self.claim != crate::opening::Claim::None {
+                r.set("glove", self.claim as u8);
+            }
             r.set("report", self.report as u8);
             r.set("slip", self.slipped as u8);
             r.set("ledger", self.finds.ledger as u8);
@@ -270,6 +289,17 @@ impl Progress {
         r.rang = self.rang;
         r.trail = self.trail;
         w.wake();
+        if self.continuous && self.chapter == crate::station::Chapter::Search {
+            use crate::opening::{Beat, Claim, INSIDE};
+            w.route.opening.claim = self.claim;
+            w.route.opening.beat = if self.claim == Claim::Returned {
+                Beat::Scarf
+            } else {
+                Beat::Walk
+            };
+            w.stand(macroquad::math::vec2(INSIDE, w.line.map.start.y));
+            w.line.start(&w.player);
+        }
         if self.report && self.continuous && self.chapter == crate::station::Chapter::Filed {
             w.route.news = crate::station::FILED;
             w.station();
@@ -378,7 +408,9 @@ impl<T: Disk> Saves<T> {
     }
     /// 달라진 것이 있을 때만 쓴다. 저장에 실패하기 시작한 순간에만 거짓을 돌려준다.
     pub fn keep(&mut self, w: &World) -> bool {
-        if w.route.chapter == crate::station::Chapter::Search {
+        if w.route.chapter == crate::station::Chapter::Search
+            && w.route.opening.claim == crate::opening::Claim::None
+        {
             return true;
         }
         let mut now = Progress::of(w);
@@ -720,9 +752,82 @@ mod tests {
         assert_eq!(w.route.room, C);
     }
     #[test]
+    fn glove_orders_resume_once_and_require_return() {
+        use crate::opening::{Beat, Claim, Target};
+        let visit = |w: &mut World, x, target| {
+            w.stand(macroquad::math::vec2(x, 2160.));
+            w.player.grounded = true;
+            assert_eq!(w.nearby(), Some(target));
+            w.step(
+                Actions {
+                    use_near: Some(target),
+                    ..Default::default()
+                },
+                Tuning::default(),
+            );
+        };
+        for first in [true, false] {
+            let disk = Shared::with("");
+            let mut save = disk.open();
+            let mut w = World::arrival();
+            for basket in [first, !first] {
+                if basket {
+                    visit(&mut w, 569.5, Target::Basket);
+                    assert!(w.nearby().is_none());
+                } else {
+                    visit(&mut w, 228., Target::Guest);
+                    if first {
+                        for _ in 0..600 {
+                            assert_eq!(w.nearby(), None);
+                            w.step(
+                                Actions {
+                                    use_near: Some(Target::Return),
+                                    vertical: -1,
+                                    ..Default::default()
+                                },
+                                Tuning::default(),
+                            );
+                        }
+                        for _ in 0..30 {
+                            w.step(
+                                Actions {
+                                    vertical: -1,
+                                    ..Default::default()
+                                },
+                                Tuning::default(),
+                            );
+                        }
+                        assert_eq!(w.route.opening.beat, Beat::Walk);
+                        assert_eq!(w.nearby(), Some(Target::Return));
+                    }
+                }
+                let claim = w.route.opening.claim;
+                assert!(save.keep(&w));
+                w = disk.open().resume().unwrap();
+                assert_eq!(w.route.opening.claim, claim);
+                for _ in 0..320 {
+                    w.step(Actions::default(), Tuning::default());
+                }
+                assert_eq!(w.route.opening.beat, Beat::Walk);
+            }
+            assert_eq!(w.route.opening.claim, Claim::Paired);
+            visit(&mut w, 228., Target::Return);
+            assert_eq!(w.route.opening.beat, Beat::Match);
+            for _ in 0..340 {
+                w.step(Actions::default(), Tuning::default());
+            }
+            assert_eq!(w.route.opening.claim, Claim::Returned);
+            assert!(save.keep(&w));
+            w = disk.open().resume().unwrap();
+            assert_eq!(w.route.opening.beat, Beat::Scarf);
+            assert_eq!(w.nearby(), None);
+        }
+    }
+    #[test]
     fn every_field_round_trips() {
         for (_, checkpoint) in ROOMS {
             let p = Progress {
+                claim: Default::default(),
                 report: false,
                 continuous: false,
                 slipped: false,
