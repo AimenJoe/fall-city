@@ -1123,7 +1123,9 @@ impl Cel {
             arc: load(include_bytes!("../../../assets/hook/arc.png")),
             palm: load(include_bytes!("../../../assets/hook/palm.png")),
             followups: load(include_bytes!("../../../assets/hook/followups.png")),
-            gait: load(include_bytes!("../../../assets/hook/gait.png")),
+            gait: load(include_bytes!(
+                "../../../tools/nano_banana/gait-runtime.png"
+            )),
             empty: load(include_bytes!("../../../assets/hook/empty.png")),
         }
     }
@@ -1854,7 +1856,10 @@ impl Cel {
                 ..Default::default()
             },
         );
-        imprint.helmet(tint);
+        // 빈손 보행 셀에는 투구와 얼굴이 이미 그려져 있다.
+        if !(unarmed && gait.is_some()) {
+            imprint.helmet(tint);
+        }
         if weapon != Weapon::Sword {
             imprint.equipment(tint);
         }
@@ -1932,6 +1937,24 @@ fn heft(cell: usize) -> f32 {
 mod tests {
     use super::*;
     use crate::hook::{draw::SwingLegs, T};
+    #[test]
+    fn gait_preserves_armed_rows_and_replaces_only_empty_hands() {
+        let decode =
+            |png: &[u8]| Image::from_file_with_format(png, Some(ImageFormat::Png)).unwrap();
+        let game = decode(include_bytes!(
+            "../../../tools/nano_banana/gait-runtime.png"
+        ));
+        let old = decode(include_bytes!("../../../assets/hook/gait.png"));
+        let bare = decode(include_bytes!(
+            "../../../tools/nano_banana/gait_pack/gait-bare.png"
+        ));
+        assert_eq!((game.width, game.height), (192 * 16, 192 * 4));
+        assert_eq!((old.width, old.height), (game.width, game.height));
+        assert_eq!((bare.width, bare.height), (game.width, game.height / 2));
+        let (armed, empty) = game.bytes.split_at(bare.bytes.len());
+        assert!(armed == &old.bytes[..armed.len()]);
+        assert!(empty == bare.bytes);
+    }
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
