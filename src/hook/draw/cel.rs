@@ -1130,6 +1130,13 @@ fn jump_slot(index: usize) -> Option<usize> {
     AIR.get(index.checked_sub(67)?)
         .map(|cell| JUMP_FIRST + cell)
 }
+// 빈손 공중 반전의 197→198→197은 방향만 결정한다. 매달린 회전(199/200)은 제외.
+fn bare_air(index: usize, turn: Option<usize>) -> Option<usize> {
+    match turn {
+        None | Some(197 | 198) => jump_slot(index),
+        _ => None,
+    }
+}
 fn empty_sheet() -> Image {
     let decode = |png: &[u8]| Image::from_file_with_format(png, Some(ImageFormat::Png)).unwrap();
     let mut sheet = decode(include_bytes!("../../../assets/hook/empty.png"));
@@ -1157,7 +1164,7 @@ fn empty_sheet() -> Image {
         }
     }
     let jump = decode(include_bytes!(
-        "../../../tools/nano_banana/jump_pack/jump.png"
+        "../../../tools/nano_banana/jump_standing_v3/jump.png"
     ));
     assert_eq!((jump.width(), jump.height()), (4 * 192, 3 * 192));
     for i in 0..12 {
@@ -1968,10 +1975,9 @@ impl Cel {
             && h.hurt == 0
             && !h.rolls()
             && matches!(s.rope, Rope::Idle)
-            && pose.turn.is_none()
             && matches!(pose.own,None | Some(24..=31|187..=191|232|233|239|286|290))
         {
-            jump_slot(pose.index)
+            bare_air(pose.index, pose.turn)
         } else {
             None
         };
@@ -2052,6 +2058,21 @@ fn heft(cell: usize) -> f32 {
 mod tests {
     use super::*;
     use crate::hook::{draw::SwingLegs, T};
+    #[test]
+    fn both_halves_of_an_air_turn_keep_the_flight_sheet() {
+        for index in 67..=89 {
+            let flight = jump_slot(index).unwrap();
+            for cell in [197, 198, 197] {
+                assert_eq!(
+                    bare_slot(Sheet::Moves, cell, 0, bare_air(index, Some(cell))),
+                    Some(flight)
+                );
+            }
+            assert_eq!(bare_air(index, Some(199)), None);
+            assert_eq!(bare_air(index, Some(200)), None);
+        }
+        assert_eq!(bare_air(32, Some(197)), None);
+    }
     #[test]
     fn bare_flight_separates_descent_and_lands_for_three_then_five_ticks() {
         assert_eq!(jump_slot(66), None);
