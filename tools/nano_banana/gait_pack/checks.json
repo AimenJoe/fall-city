@@ -1,0 +1,220 @@
+{
+  "walk": {
+    "duration": 3000,
+    "cellCount": 30,
+    "identicalSheetPixels": true,
+    "sourceCrownMidX": [
+      301,
+      306
+    ],
+    "helmetWidth": [
+      65,
+      66
+    ],
+    "brightPixels": [
+      672,
+      764
+    ],
+    "height128": [
+      71,
+      73
+    ],
+    "detachedMaxAt8_128_full128": [
+      0,
+      0,
+      0
+    ],
+    "detachedFrames": [],
+    "supportBottom": [
+      [
+        0,
+        "both",
+        150
+      ],
+      [
+        1,
+        "far",
+        150
+      ],
+      [
+        2,
+        "far",
+        150
+      ],
+      [
+        3,
+        "far",
+        150
+      ],
+      [
+        5,
+        "far",
+        150
+      ],
+      [
+        6,
+        "far",
+        150
+      ],
+      [
+        7,
+        "far",
+        150
+      ],
+      [
+        8,
+        "both",
+        150
+      ],
+      [
+        9,
+        "both",
+        150
+      ],
+      [
+        10,
+        "near",
+        150
+      ],
+      [
+        11,
+        "near",
+        150
+      ],
+      [
+        12,
+        "near",
+        150
+      ],
+      [
+        13,
+        "near",
+        150
+      ],
+      [
+        14,
+        "near",
+        150
+      ],
+      [
+        15,
+        "near",
+        150
+      ],
+      [
+        16,
+        "near",
+        150
+      ]
+    ]
+  },
+  "run": {
+    "duration": 3000,
+    "cellCount": 30,
+    "identicalSheetPixels": true,
+    "sourceCrownMidX": [
+      317,
+      322.5
+    ],
+    "helmetWidth": [
+      64,
+      66
+    ],
+    "brightPixels": [
+      704,
+      772
+    ],
+    "height128": [
+      68,
+      71
+    ],
+    "detachedMaxAt8_128_full128": [
+      0,
+      0,
+      0
+    ],
+    "detachedFrames": [],
+    "supportBottom": [
+      [
+        10,
+        "far",
+        149
+      ],
+      [
+        11,
+        "far",
+        150
+      ],
+      [
+        12,
+        "far",
+        150
+      ],
+      [
+        13,
+        "far",
+        150
+      ],
+      [
+        14,
+        "far",
+        149
+      ],
+      [
+        1,
+        "air",
+        148
+      ],
+      [
+        2,
+        "air",
+        148
+      ],
+      [
+        2,
+        "air",
+        148
+      ],
+      [
+        3,
+        "near",
+        150
+      ],
+      [
+        4,
+        "near",
+        150
+      ],
+      [
+        5,
+        "near",
+        150
+      ],
+      [
+        6,
+        "near",
+        150
+      ],
+      [
+        7,
+        "near",
+        150
+      ],
+      [
+        8,
+        "air",
+        147
+      ],
+      [
+        9,
+        "air",
+        148
+      ],
+      [
+        9,
+        "air",
+        148
+      ]
+    ]
+  }
+}
