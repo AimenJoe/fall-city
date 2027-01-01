@@ -82,13 +82,6 @@ async fn main() {
     loop {
         let (mut a, mut ui) = input.poll();
         let filing = panel.page == Page::Play && world.route.continuous && world.telling();
-        if filing && world.route.news <= 175 && !panel.report.open {
-            panel.start_report();
-            panel.clear();
-            latch = Latch::default();
-            world.pending = Default::default();
-            acc = 0.;
-        }
         let reading = panel.report.open;
         let steer = a.axis;
         let old = panel.page;
@@ -102,10 +95,12 @@ async fn main() {
         panel.teaching = panel.guide.teaching(&world);
         panel.nearby = world.nearby();
         panel.poll(&mut a, &mut ui);
-        if reading && filing && !panel.report.open {
-            world.finish_report();
-        }
-        if filing {
+        let mut reply = if reading && !panel.report.open {
+            panel.finish_conversation(&mut world, filing)
+        } else {
+            None
+        };
+        if filing && !world.awaiting_report() {
             a = Default::default();
             panel.clear();
             latch = Default::default();
@@ -219,9 +214,27 @@ async fn main() {
             acc += world.heed(&a, get_frame_time().min(0.1), cut);
         }
         rotated = portrait;
+        // 닫은 프레임 안에서 한 틱만 소비해야 다음 메뉴 입력보다 저장이 앞선다.
+        // 신고와 일기 재열람은 상호작용 결과가 없으므로 시간을 진행하지 않는다.
+        if reply.is_some() {
+            acc = 1. / 60.;
+        }
         while acc >= 1. / 60. {
             let tick = world.ticks;
-            world.step(latch.take(), t);
+            // 대화가 끝나야 원래 상호작용을 한 번 실행한다. 닫은 입력은 물리로 넘기지 않는다.
+            let mut action = latch.take();
+            if let Some(target) = reply.take() {
+                action = input::Actions {
+                    use_near: Some(target),
+                    ..Default::default()
+                };
+            } else if panel.converse(&world, action) {
+                world.pending = Default::default();
+                latch = Default::default();
+                acc = 0.;
+                break;
+            }
+            world.step(action, t);
             if tick != world.ticks {
                 let seen = hook.tick(&world, panel.quiet);
                 world.echo.paint(seen);

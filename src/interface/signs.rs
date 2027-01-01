@@ -236,16 +236,8 @@ impl Reader {
     pub fn station(&mut self, hint: (Say, Option<usize>), t: &Words, dt: f32) {
         let old = self.hint.0;
         let spoken = [
-            t.glove[0],
-            t.glove[1],
-            t.glove[2],
-            t.glove[3],
-            t.glove[11],
-            t.station[0],
-            t.station[1],
             t.station[7],
             t.thread[9],
-            t.thread[12],
             t.thread[13],
             t.opening[0],
             t.opening[2],
@@ -258,7 +250,8 @@ impl Reader {
             || hint.0 == t.thread[0]
             || t.learn_pull.contains(&hint.0)
             || t.near_name.contains(&hint.0)
-            || t.meet[..3].contains(&hint.0);
+            || t.meet[..3].contains(&hint.0)
+            || t.landing[3..7].contains(&hint.0);
         if spoken.contains(&old) && self.age < 1.25 && !urgent {
             return;
         }

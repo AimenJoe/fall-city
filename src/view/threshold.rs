@@ -255,6 +255,18 @@ fn shade(x: f32, floor: f32, half: f32, a: f32) {
     }
 }
 /// 장갑 한 짝. `turn`이 0이면 겉, 1이면 뒤집은 안감이다. 꽃은 안감에만 있고, 짝끼리 똑같다.
+/// 대화에서 확인하는 실물. 인도 동작과 같은 안감을 쓰고 도장은 실제 창구에서만 찍는다.
+pub(crate) fn compare_pair(at: Vec2, open: bool) {
+    for (side, cloth) in [(-1., Piece::Red), (1., Piece::Blue)] {
+        piece(
+            if open { Piece::Lining } else { cloth },
+            at + vec2(side * 56., 0.),
+            Vec2::splat(116.),
+            0.,
+            side < 0.,
+        );
+    }
+}
 fn mitten(p: Vec2, side: f32, cloth: Piece, turn: f32) {
     let wide = (turn * std::f32::consts::PI).cos().abs().max(0.12);
     let cloth = if turn > 0.5 { Piece::Lining } else { cloth };
@@ -331,48 +343,18 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
     }
     let floor = home.y;
     if r.continuous {
-        platform(f, floor);
+        platform(f, crate::opening::GALLERY);
         piece(
             Piece::Shelf,
-            vec2(84., floor - 56.),
+            vec2(193., floor - 56.),
             Vec2::splat(112.),
             0.,
             false,
         );
         guest(f, home);
-        // 돌턱 너머의 수하물. 집이 떨어진 뒤에도 같은 자리에 남는다.
-        let bin = vec2(crate::opening::BASKET, floor);
-        shade(bin.x, floor, 30., 0.8);
-        if let Some(o) = w.opening().filter(|o| o.beat == crate::opening::Beat::Walk) {
-            if !o.claim.has_blue() {
-                mitten(bin - vec2(18., 29.), 1., Piece::Blue, 0.);
-            } else if !o.speaking && o.age < 180 && (w.player.body.mid() - bin.x).abs() < 80. {
-                mitten(
-                    bin - vec2(32., 78.),
-                    1.,
-                    Piece::Blue,
-                    (o.age as f32 / 22.).min(1.),
-                );
-            }
-        }
-        for (y, width) in [(8., 48.), (17., 52.), (26., 56.)] {
-            line(
-                bin + vec2(-width / 2., -y),
-                bin + vec2(width / 2., -y),
-                10.,
-                EDGE,
-            );
-            line(
-                bin + vec2(-width / 2., -y),
-                bin + vec2(width / 2., -y),
-                7.,
-                WOOD,
-            );
-        }
-        tag(bin - vec2(0., 15.));
         if r.chapter == Filed && !w.telling() && w.bricked() {
             let time = w.ticks as f32 + f.alpha;
-            let tear = vec2(333., floor - 8.);
+            let tear = vec2(333. + crate::opening::OFFSET, crate::opening::GALLERY - 8.);
             let pin = tear + vec2(13., -28.);
             line(tear, pin, 4., EDGE);
             line(tear, pin, 1.8, LIGHT);
@@ -405,7 +387,7 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
 fn behind(f: &Frame) -> bool {
     let w = f.world;
     w.opening()
-        .is_some_and(|o| o.beat != crate::opening::Beat::Pull)
+        .is_some_and(|o| o.beat == crate::opening::Beat::Match)
         && w.player.body.mid() < crate::opening::OUT
 }
 /// 몸 앞에 놓이는 창구.
@@ -413,6 +395,29 @@ pub(super) fn before(f: &Frame, home: Vec2) {
     if behind(f) {
         desk(f, vec2(crate::opening::DESK, home.y));
     }
+}
+/// 나루가 신고서에 그리는 집과 창구에 남겨 둔 그림은 같은 선이다.
+type Strokes<const N: usize> = [(Vec2, Vec2); N];
+pub(crate) fn report_sketch(c: Vec2, scale: f32) -> (Strokes<8>, Strokes<4>) {
+    let at = |x: f32, y: f32| c + vec2(x, y) * scale;
+    let house = [
+        (at(-46., 36.), at(-46., -10.)),
+        (at(-46., -10.), at(0., -40.)),
+        (at(0., -40.), at(46., -10.)),
+        (at(46., -10.), at(46., 36.)),
+        (at(46., 36.), at(-46., 36.)),
+        (at(24., -26.), at(24., -64.)),
+        (at(24., -64.), at(38., -64.)),
+        (at(38., -64.), at(38., -16.)),
+    ];
+    let window = [
+        (at(-30., 2.), at(-4., 2.)),
+        (at(-4., 2.), at(-4., 26.)),
+        (at(-4., 26.), at(-30., 26.)),
+        (at(-30., 26.), at(-30., 2.)),
+    ];
+
+    (house, window)
 }
 fn desk(f: &Frame, foot: Vec2) {
     shade(foot.x, foot.y, 54., 1.);
@@ -424,6 +429,27 @@ fn desk(f: &Frame, foot: Vec2) {
         false,
     );
     tag(foot - vec2(22., 21.));
+    if f.world.report_filed() {
+        // 선반 쪽 서류꽂이에 올려 둔다. 창의 점은 길잡이가 바로 앞에 서도 투구 위에 남는다.
+        let c = foot + vec2(16., -88.);
+        for (width, color) in [(8., EDGE), (4., WOOD)] {
+            line(c + vec2(0., 14.), foot + vec2(16., -32.), width, color);
+        }
+        draw_rectangle(c.x - 21., c.y - 28., 42., 48., EDGE);
+        draw_rectangle(
+            c.x - 19.,
+            c.y - 26.,
+            38.,
+            44.,
+            color_u8!(243, 229, 198, 255),
+        );
+        line(c + vec2(-20., 19.), c + vec2(20., 19.), 3., WOOD);
+        let (house, window) = report_sketch(c, 0.34);
+        for (a, b) in house.into_iter().chain(window) {
+            line(a, b, 2.3, EDGE);
+        }
+        draw_circle(c.x - 5.8, c.y + 5.4, 2.6, RED);
+    }
     if let Some(o) = f.world.opening() {
         pairing(o, f.alpha, foot - vec2(0., 44.));
     }
@@ -478,9 +504,10 @@ fn guest(f: &Frame, home: Vec2) {
 fn platform(f: &Frame, floor: f32) {
     use crate::opening::{CUT, DOWN};
     use crate::station::{Chapter::*, FILED};
-    const FROM: f32 = 232.;
-    const HOLE: std::ops::Range<f32> = 322. ..440.;
-    const TO: f32 = 626.;
+    const FROM: f32 = 232. + crate::opening::OFFSET;
+    const HOLE: std::ops::Range<f32> =
+        (322. + crate::opening::OFFSET)..(440. + crate::opening::OFFSET);
+    const TO: f32 = 626. + crate::opening::OFFSET;
     let r = &f.world.route;
     let broken = match r.chapter {
         Search => false,
@@ -500,11 +527,11 @@ fn platform(f: &Frame, floor: f32) {
     // 계단이 놓인 자리는 비운다.
     if !broken {
         paint(FROM, HOLE.end);
-        paint(562., TO);
+        paint(562. + crate::opening::OFFSET, TO);
         return;
     }
     paint(FROM, HOLE.start - 6.);
-    paint(562., TO);
+    paint(562. + crate::opening::OFFSET, TO);
     // 끊긴 끝은 꺾여 매달린다.
     let end = vec2(HOLE.start - 6., floor + 3.);
     line(end, end + vec2(13., 11.), 8., EDGE);
@@ -536,6 +563,7 @@ fn platform(f: &Frame, floor: f32) {
         (383., [(-7., 27.), (4., 46.), (-3., 71.)]),
         (418., [(5., 22.), (12., 38.), (6., 52.)]),
     ] {
+        let x = x + crate::opening::OFFSET;
         let mut a = vec2(x, floor + 8.);
         for (i, (dx, dy)) in path.into_iter().enumerate() {
             let b = vec2(x + dx, floor + dy);
@@ -545,14 +573,14 @@ fn platform(f: &Frame, floor: f32) {
     }
     piece(
         Piece::Bricks,
-        vec2(337., floor - 17.),
+        vec2(337. + crate::opening::OFFSET, floor - 17.),
         Vec2::splat(40.),
         0.,
         false,
     );
     piece(
         Piece::Bricks,
-        vec2(424., floor - 13.),
+        vec2(424. + crate::opening::OFFSET, floor - 13.),
         Vec2::splat(31.),
         0.,
         true,
@@ -655,7 +683,7 @@ fn sleeve(at: Vec2, sway: f32) {
     }
 }
 // 디자인 자료실 원화를 한 장으로 묶어, 보이는 거리만 그린다.
-fn prop(i: u8, x: f32, y: f32, size: f32, alpha: f32) {
+pub(crate) fn prop(i: u8, x: f32, y: f32, size: f32, alpha: f32) {
     prop_to(i, x, y, size, alpha, false, WHITE);
 }
 fn prop_to(i: u8, x: f32, y: f32, size: f32, alpha: f32, flip: bool, dye: Color) {
@@ -697,8 +725,11 @@ fn haul(o: crate::opening::Opening, floor: f32) -> [Vec2; 3] {
 }
 /// 고정된 벽의 도르래와 집의 연결점. 당김을 멈춰도 줄과 집은 같은 위치에 남는다.
 fn load_points(floor: f32, pull: f32) -> [Vec2; 3] {
-    let wall = vec2(576., floor - 190.);
-    let hook = vec2(455. - crate::opening::DRAG * pull + 82., floor - 149.);
+    let wall = vec2(crate::opening::OFFSET + 576., floor - 190.);
+    let hook = vec2(
+        crate::opening::OFFSET + 455. - crate::opening::DRAG * pull + 82.,
+        floor - 149.,
+    );
     let bend = wall.lerp(hook, 0.52) + vec2(0., 26. * (1. - pull).powi(2));
     [wall, bend, hook]
 }
@@ -813,19 +844,19 @@ fn laundry(f: &Frame, floor: f32) {
     let time = f.world.ticks as f32 + f.alpha;
     let pull = open.map_or(1., |o| o.pull);
     let fall = ((age - CUT) / f32::from(crate::opening::DOWN - crate::opening::CUT)).clamp(0., 1.);
-    let start = vec2(138., floor - 133.);
+    let start = vec2(crate::opening::OFFSET + 138., floor - 133.);
     let rub = if open.is_some_and(|o| o.beat == Beat::Pull) && f.world.player.vx != 0. {
         1.5 * (time * 1.9).sin()
     } else {
         0.
     };
-    let x = 455. - DRAG * pull + 48. * fall;
+    let x = crate::opening::OFFSET + 455. - DRAG * pull + 48. * fall;
     let y = floor - 105. + fall * fall * 420. + rub;
     line(start, start + vec2(0., 133.), 6., EDGE);
-    let board = vec2(240., floor - 178.);
+    let board = vec2(crate::opening::OFFSET + 240., floor - 178.);
     line(board, board + vec2(0., 70.), 5., EDGE);
     delay(board, if age < 60. { 1 } else { 2 });
-    if y < floor + 175. {
+    if y < floor + 56. {
         if fall == 0. {
             shade(x, floor, 96., 0.7);
         }
@@ -842,7 +873,7 @@ fn laundry(f: &Frame, floor: f32) {
             let anchor = vec2(x + dx, y - 119.);
             // 위는 역의 기둥에 묶여 그대로라, 집이 끌려오면 줄이 기운다.
             let wire = if age < CUT {
-                vec2(455. + dx * 0.35, floor - 539.)
+                vec2(crate::opening::OFFSET + 455. + dx * 0.35, floor - 275.)
             } else {
                 anchor + vec2(-dx * 0.65 + 20., -54.)
             };
@@ -913,9 +944,6 @@ fn laundry(f: &Frame, floor: f32) {
                     (SCARF + (window.x - 20. - SCARF) * (1. - k) - start.x) / (window.x - start.x);
                 let p = start.lerp(window, at) + vec2(0., 36. * at.min(1. - at));
                 scarf(p, sway);
-                if k >= 1. {
-                    dart(p - vec2(0., 30. + 4. * (time * 0.09).sin()), Vec2::Y, 1.);
-                }
             }
         }
         None if age < 65. => {
@@ -1093,11 +1121,66 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
             draw_circle(x, lamp.y, 7., LIGHT);
         }
     }
-    if near(440.) {
-        laundry(f, floor);
+    if near(975.) && w.route.continuous {
+        // 동쪽 짐칸의 수하물. 집이 떨어진 뒤에도 같은 자리에 남는다.
+        let floor = crate::opening::DOCK;
+        let bin = vec2(crate::opening::BASKET, floor);
+        shade(bin.x, floor, 30., 0.8);
+        if let Some(o) = w.opening().filter(|o| o.beat == crate::opening::Beat::Walk) {
+            if !o.claim.has_blue() {
+                mitten(bin - vec2(43., 63.), 1., Piece::Blue, 0.);
+            } else if !o.speaking && o.age < 180 && (w.player.body.mid() - bin.x).abs() < 80. {
+                mitten(
+                    bin - vec2(42., 86.),
+                    1.,
+                    Piece::Blue,
+                    (o.age as f32 / 22.).min(1.),
+                );
+            }
+        }
+        for (y, width) in [(8., 48.), (17., 52.), (26., 56.)] {
+            line(
+                bin + vec2(-width / 2., -y),
+                bin + vec2(width / 2., -y),
+                10.,
+                EDGE,
+            );
+            line(
+                bin + vec2(-width / 2., -y),
+                bin + vec2(width / 2., -y),
+                7.,
+                WOOD,
+            );
+        }
+        tag(bin - vec2(0., 15.));
+    }
+    if near(650.) && left.y < 1850. {
+        laundry(f, crate::opening::GALLERY);
     }
     let time = w.ticks as f32 + f.alpha;
     if w.route.side_paths() {
+        // 종이 운반대를 올린 뒤 남은 빨래집게와 천. 재진입해도 줄의 끝은 권양기에 남는다.
+        if near(1550.) {
+            let pulley = vec2(1396., 1920.);
+            let peg = vec2(crate::station::CHIME - 48., 1960.);
+            let bend = pulley.lerp(peg, 0.5) + vec2(0., 24.);
+            for (width, c) in [(4., EDGE), (1.6, WOOD)] {
+                line(pulley, bend, width, c);
+                line(bend, peg, width, c);
+            }
+            for (i, point) in [bend.lerp(peg, 0.86), bend, pulley.lerp(bend, 0.13)]
+                .into_iter()
+                .enumerate()
+            {
+                let tip = point + vec2(-4., 10.);
+                if i != 1 {
+                    caught(tip, -34., time + i as f32 * 7.);
+                }
+                for (width, c) in [(8., EDGE), (4., LIGHT)] {
+                    line(point + vec2(3., -6.), tip, width, c);
+                }
+            }
+        }
         if near(1160.) {
             let finds = w.route.finds;
             prop(19, 1190., 2225., 115., 0.85);
@@ -1105,9 +1188,6 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
             prop(17, 1180., 1900., 120., 1.);
             if !finds.chart {
                 prop(18, 1300., 1927., 96., 1.);
-            }
-            if finds.ticket && finds.chart {
-                prop(17, 1110., 2052., 58., 0.9);
             }
         }
         if near(2150.) {
@@ -1120,17 +1200,54 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
     }
     if near(1060.) {
         prop(14, 1100., floor - 141., 290., 0.88);
+    }
+    if near(850.)
+        && !w.route.finds.transfer
+        && ((w.route.chapter == crate::station::Chapter::Filed && !w.telling() && !w.bricked())
+            || w.route.chapter >= crate::station::Chapter::Dodge)
+    {
+        // 덧문에 물려 있던 줄의 풀린 끝이 먼저 보이고, 다음 아치에 같은 두 땀이 걸려 있다.
+        let k = if w.route.chapter >= crate::station::Chapter::Dodge {
+            1.
+        } else {
+            ((w.route.unspool as f32 + f.alpha) / 36.).min(1.)
+        };
+        let slack: f32 = if w.route.shortcut {
+            15.
+        } else if w.route.side_paths() {
+            -14.
+        } else {
+            0.
+        };
+        let arch = vec2(1072., floor - 181. + slack.max(0.));
+        let loose = vec2(637. + k * 180., floor - 64. - k * 60.);
+        let bend = vec2(900., floor - 90. - k * 19. + slack);
+        for (width, c) in [(5., EDGE), (2., LIGHT)] {
+            line(loose, bend, width, c);
+            line(bend, arch, width, c);
+        }
+        caught(loose, 42., time);
+    }
+    if near(1060.) {
+        if w.route.side_paths() && w.route.finds.ticket && w.route.finds.chart {
+            prop(17, 1135., 2043., 70., 1.);
+        }
         let post = vec2(1040., floor - 216.);
-        if !w.route.shortcut {
-            sleeve(post + vec2(12., 41.), 6. * (time * 0.05).sin());
-            tag(post + vec2(52., 52.));
-            for dx in [12., 52.] {
-                line(post + vec2(dx, 0.), post + vec2(dx, 45.), 2., LIGHT);
+        if w.route.finds.transfer {
+            tag(vec2(1090., floor - 94.));
+            for dx in [30., 35.] {
+                line(post + vec2(dx, 0.), post + vec2(dx - 3., 24.), 2., WHITE);
             }
+        } else {
+            let knot = post + vec2(32., if w.route.shortcut { 50. } else { 35. });
+            line(post + vec2(32., 0.), knot, 3., LIGHT);
+            line(knot, knot + vec2(20., 16.), 2., LIGHT);
+            sleeve(knot + vec2(-12., 6.), 6. * (time * 0.05).sin());
+            tag(knot + vec2(20., 16.));
             if w.route.bell.is_some() {
                 draw_circle_lines(
                     1092.,
-                    floor - 164.,
+                    knot.y + 16.,
                     16. + (time * 0.12).sin() * 3.,
                     2.,
                     LIGHT,
@@ -1166,6 +1283,23 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         prop(7, 2108., floor - 100., 122., 1.);
         prop(6, 2035., floor - 71., 93., 1.);
         prop(3, 1961., floor - 60., 100., 1.);
+        if w.route.side_paths() {
+            // 차양 끝 빗물은 짐 위 장부 쪽으로 떨어진다. 조사 뒤에도 제자리에 남는다.
+            let page = vec2(1952., floor - 85.);
+            draw_rectangle(page.x - 19., page.y - 14., 38., 18., EDGE);
+            draw_rectangle(page.x - 16., page.y - 11., 32., 12., LINEN);
+            draw_circle(page.x + 7., page.y - 6., 4.5, RED);
+            line(page - vec2(1., 4.), page + vec2(16., -5.), 2., WHITE);
+            let drop = (time / 96.).fract();
+            draw_ellipse(
+                page.x - 9.,
+                page.y - 75. + drop * drop * 62.,
+                2.3,
+                4.,
+                0.,
+                SKYBLUE,
+            );
+        }
     }
     if near(LENDER) || near(GAP.end as f32 * TILE) {
         loan(f, floor);
@@ -1250,7 +1384,7 @@ fn loan(f: &Frame, floor: f32) {
 pub(super) fn foreground(f: &Frame) {
     // 절단 뒤 완충기만 되돌아오고 역 바닥은 마지막 위치에서 멎는다.
     if f.world.route.chapter <= crate::station::Chapter::Filed {
-        let floor = f.world.line.map.start.y;
+        let floor = crate::opening::GALLERY;
         let pull = f.world.opening().map_or(1., |o| o.pull);
         let x = load_points(floor, pull)[0].x + 44.;
         let at = vec2(x - brake_shift(pull, 0.), floor + 15.);
@@ -1268,7 +1402,7 @@ pub(super) fn foreground(f: &Frame) {
         .opening()
         .filter(|o| o.beat == crate::opening::Beat::Pull)
     {
-        let [shoulder, elbow, hand] = haul(o, f.world.line.map.start.y);
+        let [shoulder, elbow, hand] = haul(o, crate::opening::GALLERY);
         for (width, dye) in [(11., EDGE), (7., color_u8!(43, 53, 80, 255))] {
             line(shoulder, elbow, width, dye);
             line(elbow, hand, width, dye);
@@ -1314,8 +1448,8 @@ mod load_tests {
         let sample = |w: &World| {
             let o = w.opening().unwrap();
             (
-                haul(o, 2160.),
-                load_points(2160., o.pull),
+                haul(o, crate::opening::GALLERY),
+                load_points(crate::opening::GALLERY, o.pull),
                 w.player.body.mid(),
             )
         };
@@ -1324,10 +1458,14 @@ mod load_tests {
             if o.pull > 0.4 {
                 break;
             }
-            let axis = if o.beat == Beat::Pull { -1. } else { 1. };
+            if o.beat == Beat::Scarf {
+                w.stand(vec2(514., crate::opening::GALLERY));
+            }
+            let axis = if o.beat == Beat::Pull { -1. } else { 0. };
             w.step(
                 Actions {
                     axis,
+                    use_near: w.nearby(),
                     ..Default::default()
                 },
                 Default::default(),

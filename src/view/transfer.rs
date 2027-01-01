@@ -100,8 +100,26 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             part(PULLEY, x, 1410., 19.);
         }
         part(BRACE, 851., 1460., 90.);
+        if let Some(o) = w.opening() {
+            let y = o.ride.height(w.seen_body(f.alpha).bottom());
+            for x in [58., 142.] {
+                wire(x, 1530., x, 2160.);
+                part(PULLEY, x, 1545., 24.);
+            }
+            part(LIFT, 100., y, 96.);
+            draw_rectangle(52., y, 96., 8., color_u8!(124, 85, 50, 255));
+            draw_rectangle(52., y, 96., 2., color_u8!(255, 215, 135, 255));
+        }
         part(LIFT, 966., 1600., 142.);
-        part(CARGO, 975., 1594., 48.);
+        let unloading = w
+            .opening()
+            .is_some_and(|o| o.beat == crate::opening::Beat::Walk && !o.claim.has_blue());
+        let sway = if unloading {
+            2.5 * ((w.ticks as f32 + f.alpha) * 0.065).sin()
+        } else {
+            0.
+        };
+        part(CARGO, 949. + sway, 1570., 42.);
         part(PULLEY, 921., 1510., 25.);
         part(MOTOR, 455., 1680., 121.);
         part(SIGN, 288., 1584., 70.);
@@ -129,7 +147,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
 fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) {
     use crate::{
         hook::TILE,
-        station::{GANTRY, PIPE, SENSOR},
+        station::{PIPE, SENSOR},
     };
     let near = |a, b| left.x < b && left.x + size.x > a;
     if near(900., 1720.) {
@@ -161,19 +179,32 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
             if w.route.finds.ticket {
                 part(SIGNAL, 1054., 2160., 32.);
             }
-            if w.route.finds.chart {
-                for (a, b, y) in GANTRY {
-                    let (x, end, floor) = (a as f32 * TILE, b as f32 * TILE, y as f32 * TILE);
-                    part(BRACE, x + 32., floor + 61., 62.);
-                    part(BRACE, end - 30., floor + 61., 62.);
-                    let width = (end - x) * 0.5;
-                    for fraction in [0.25, 0.75] {
-                        part(RAIL, x + (end - x) * fraction, floor, width);
-                    }
+            let decks = w.route.gantry();
+            if !w.route.finds.chart {
+                // 판이 걸리면 고리가 감겨 올라간다. 착지한 길잡이의 챙 위를 비운다.
+                let (hook, top) = if let Some(&(_, _, row)) = decks.first() {
+                    let t = (crate::station::TRANSFER_TICKS.saturating_sub(w.route.transfer_left)
+                        as f32
+                        / 18.)
+                        .min(1.);
+                    (1984. - 44. * t, row as f32 * TILE)
+                } else {
+                    (1984., 2000.)
+                };
+                draw_line(1396., hook - 10., 1396., top, 3., iron);
+                part(PULLEY, 1396., hook, 49.);
+                if decks.is_empty() {
+                    part(CARGO, 1399., 2052., 52.);
                 }
-            } else {
-                part(PULLEY, 1396., 1984., 49.);
-                part(CARGO, 1399., 2052., 52.);
+            }
+            for &(a, b, y) in decks {
+                let (x, end, floor) = (a as f32 * TILE, b as f32 * TILE, y as f32 * TILE);
+                part(BRACE, x + 32., floor + 61., 62.);
+                part(BRACE, end - 30., floor + 61., 62.);
+                let width = (end - x) * 0.5;
+                for fraction in [0.25, 0.75] {
+                    part(RAIL, x + (end - x) * fraction, floor, width);
+                }
             }
         }
     }

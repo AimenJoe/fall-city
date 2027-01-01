@@ -94,6 +94,7 @@ impl Record {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Progress {
     claim: crate::opening::Claim,
+    handing: bool,
     report: bool,
     continuous: bool,
     slipped: bool,
@@ -122,6 +123,9 @@ impl Progress {
             } else {
                 Default::default()
             },
+            handing: r.chapter == crate::station::Chapter::Search
+                && r.opening.beat == crate::opening::Beat::Match
+                && r.opening.claim == crate::opening::Claim::Paired,
             report: r.continuous && w.telling(),
             continuous: r.continuous,
             slipped: r.slipped && r.continuous,
@@ -175,11 +179,13 @@ impl Progress {
                     _ => None,
                 }
             },
+            handing: r.on("handing"),
             report: r.on("report"),
             continuous: r.on("line"),
             slipped: r.on("slip"),
             finds: crate::station::Finds {
                 ledger: r.on("ledger"),
+                transfer: r.on("transfer"),
                 fold: r.on("fold"),
                 ticket: r.on("ticket"),
                 chart: r.on("chart"),
@@ -238,10 +244,14 @@ impl Progress {
             if self.claim != crate::opening::Claim::None {
                 r.set("glove", self.claim as u8);
             }
+            if self.handing || r.on("handing") {
+                r.set("handing", self.handing as u8);
+            }
             r.set("report", self.report as u8);
             r.set("slip", self.slipped as u8);
             r.set("ledger", self.finds.ledger as u8);
             r.set("fold", self.finds.fold as u8);
+            r.set("transfer", self.finds.transfer as u8);
             r.set("ticket", self.finds.ticket as u8);
             r.set("chart", self.finds.chart as u8);
             r.set("drained", self.finds.drained as u8);
@@ -297,6 +307,8 @@ impl Progress {
             }
             w.route.opening.beat = if self.claim == Claim::Returned {
                 Beat::Scarf
+            } else if self.claim == Claim::Paired && self.handing {
+                Beat::Match
             } else {
                 Beat::Walk
             };
@@ -304,7 +316,7 @@ impl Progress {
             w.line.start(&w.player);
         }
         if self.report && self.continuous && self.chapter == crate::station::Chapter::Filed {
-            w.route.news = crate::station::FILED;
+            w.route.news = crate::station::HEARD + 1;
             w.station();
         }
         w
@@ -629,6 +641,19 @@ mod tests {
     }
     /// 저장에는 시간이 없다. 느려진 채 오래 겨눠도 적히는 것은 그대로다.
     #[test]
+    fn the_sketch_survives_an_immediate_reload_without_drain_or_witnesses() {
+        let disk = Shared::with("v=3\nline=1\nat=g\nchapter=2\nreport=1\n");
+        let mut save = disk.open();
+        let mut w = save.resume().unwrap();
+        assert!(w.awaiting_report() && !w.report_filed());
+        w.finish_report();
+        assert!(save.keep(&w));
+        let back = disk.open().resume().unwrap();
+        assert!(back.report_filed());
+        assert!(!back.route.finds.drained && !back.route.finds.ledger && !back.route.finds.fold);
+        assert_eq!(back.route.chapter, crate::station::Chapter::Filed);
+    }
+    #[test]
     fn aiming_in_slow_time_writes_the_same_save() {
         let played = |aim: bool| {
             let disk = Shared::default();
@@ -758,7 +783,14 @@ mod tests {
     fn glove_orders_resume_once_and_require_return() {
         use crate::opening::{Beat, Claim, Target};
         let visit = |w: &mut World, x, target| {
-            w.stand(macroquad::math::vec2(x, 2160.));
+            w.stand(macroquad::math::vec2(
+                x,
+                if target == Target::Basket {
+                    1600.
+                } else {
+                    2160.
+                },
+            ));
             w.player.grounded = true;
             assert_eq!(w.nearby(), Some(target));
             w.step(
@@ -775,12 +807,13 @@ mod tests {
             let mut w = World::arrival();
             for basket in [first, !first] {
                 if basket {
-                    visit(&mut w, 569.5, Target::Basket);
+                    visit(&mut w, 975., Target::Basket);
                     assert!(w.nearby().is_none());
                 } else {
                     visit(&mut w, 228., Target::Guest);
                     if first {
-                        for _ in 0..600 {
+                        // 명시적 확인 완료 후에도 같은 손이 곧바로 인도하지 않는다.
+                        for _ in 0..crate::opening::RESPONSE {
                             assert_eq!(w.nearby(), None);
                             w.step(
                                 Actions {
@@ -816,6 +849,9 @@ mod tests {
             assert_eq!(w.route.opening.claim, Claim::Paired);
             visit(&mut w, 228., Target::Return);
             assert_eq!(w.route.opening.beat, Beat::Match);
+            assert!(save.keep(&w));
+            w = disk.open().resume().unwrap();
+            assert_eq!(w.route.opening.beat, Beat::Match);
             for _ in 0..340 {
                 w.step(Actions::default(), Tuning::default());
             }
@@ -823,7 +859,7 @@ mod tests {
             assert!(save.keep(&w));
             w = disk.open().resume().unwrap();
             assert_eq!(w.route.opening.beat, Beat::Scarf);
-            assert_eq!(w.nearby(), None);
+            assert_eq!(w.nearby(), Some(Target::Lift));
         }
     }
     #[test]
@@ -831,6 +867,7 @@ mod tests {
         for (_, checkpoint) in ROOMS {
             let p = Progress {
                 claim: Default::default(),
+                handing: false,
                 report: false,
                 continuous: false,
                 slipped: false,
@@ -1061,6 +1098,23 @@ mod tests {
                 assert_eq!(w.route.finds, f);
                 assert!(!w.route.returning);
             }
+        }
+    }
+    #[test]
+    fn arch_stub_is_separate_from_the_evacuation_ticket() {
+        for (ticket, transfer) in [(true, false), (false, true), (true, true)] {
+            let disk = Shared::with("v=3\nline=1\nchapter=3\nat=g\nslip=1\nbell=11\n");
+            let mut save = disk.open();
+            let mut w = save.resume().unwrap();
+            w.route.shortcut = true;
+            w.route.finds.ticket = ticket;
+            w.route.finds.transfer = transfer;
+            assert!(save.keep(&w));
+            let back = disk.open().resume().unwrap();
+            assert_eq!(back.route.finds, w.route.finds);
+            use crate::hook::{Cell, Tile};
+            assert_eq!(back.line.map.get(Cell(35, 51)) == Tile::Plank, transfer);
+            assert_ne!(back.line.map.get(Cell(39, 52)), Tile::Plank);
         }
     }
     #[test]

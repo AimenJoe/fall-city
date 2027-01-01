@@ -63,6 +63,12 @@ fn recover(left: u8, unarmed: bool, vx: f32, walk: bool) -> u8 {
         left
     }
 }
+// 빈손 점프는 상승할 때 시작해 착지까지 같은 시트를 쓴다.
+// 타이틀 낙하와 발판에서 그대로 떨어질 때는 상승이 없어 기존 낙하 자세가 남는다.
+fn jump_flight(s: &Stage, unarmed: bool, started: bool) -> bool {
+    let h = &s.hero;
+    unarmed && !h.ground && (started || (h.v.y < 0. && h.hurt == 0 && h.down == 0))
+}
 fn walking(s: &Stage, was_walking: bool) -> bool {
     let h = &s.hero;
     h.ground
@@ -790,12 +796,7 @@ impl Show {
         self.held = h.holding.is_some();
         // 던지고 나면 등의 검을 뽑아 앞으로 내린다.
         let threw = std::mem::replace(&mut self.threw, h.thrown > 0) && h.thrown == 0 && still;
-        // 이륙할 때만 직전 달리기와 진행 방향을 읽는다. 공중 반전은 좌우만 뒤집는다.
-        if h.ground || !self.unarmed {
-            self.forward_jump = false;
-        } else if self.pace > 0. {
-            self.forward_jump = !self.walk && self.pace >= 2.3 && h.v.y < 0. && h.v.x * h.face > 0.;
-        }
+        self.forward_jump = jump_flight(s, self.unarmed, self.forward_jump);
         self.walk = walking(s, self.walk);
         self.landing = recover(self.landing, self.unarmed, h.v.x, self.walk);
         if h.ground {
@@ -1703,6 +1704,32 @@ impl Show {
 #[cfg(test)]
 mod touch_tests {
     use super::*;
+    #[test]
+    fn jump_flight_ignores_sideways_speed_and_does_not_replace_an_entry_fall() {
+        let mut s = Stage::with("######\n#.P..#\n######");
+        s.hero.ground = false;
+        s.hero.v = vec2(0., 6.);
+        assert!(!jump_flight(&s, true, false));
+        for vx in [0., 0.5, -4.5, 4.5] {
+            s.hero.v = vec2(vx, -12.);
+            let mut started = jump_flight(&s, true, false);
+            assert!(started);
+            assert!(!jump_flight(&s, false, started));
+            for vy in [-2., 0., 4., 11.] {
+                s.hero.face = -s.hero.face;
+                s.hero.v = vec2(-vx, vy);
+                started = jump_flight(&s, true, started);
+                assert!(started);
+            }
+            s.hero.ground = true;
+            assert!(!jump_flight(&s, true, started));
+            s.hero.ground = false;
+        }
+        s.hero.hurt = 50;
+        s.hero.v.y = -5.;
+        assert!(!jump_flight(&s, true, false));
+    }
+
     #[test]
     fn a_running_landing_cannot_crouch_again_after_stopping() {
         for vx in [-4.5, 4.5, 0.3] {

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://fallcity.beardworks.io/sitemap.xml

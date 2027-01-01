@@ -5,6 +5,7 @@ use super::*;
 pub struct Finds {
     pub ledger: bool,
     pub fold: bool,
+    pub transfer: bool,
     pub ticket: bool,
     pub chart: bool,
     pub drained: bool,
@@ -22,8 +23,20 @@ pub enum Place {
 }
 /// 다락에서 빗장을 벗기면 종이 운반대가 배관 위 두 단을 잇는다.
 /// (첫 열, 끝 열 제외, 높이). 충돌과 받침대 그림이 공유한다.
-pub const GANTRY: [(i32, i32, i32); 2] = [(34, 39, 51), (39, 42, 52)];
+const GANTRY: [(i32, i32, i32); 2] = [(34, 39, 51), (39, 42, 52)];
 impl Route {
+    // 매듭을 풀면 권양기에 매달린 한 장만 걸린다. 다락 빗장은 전체 운반대를 연다.
+    pub fn gantry(&self) -> &'static [(i32, i32, i32)] {
+        if !self.side_paths() {
+            &[]
+        } else if self.finds.chart {
+            &GANTRY
+        } else if self.finds.transfer {
+            &[(34, 37, 51)]
+        } else {
+            &[]
+        }
+    }
     pub fn side_paths(&self) -> bool {
         self.continuous && self.room.open() && self.slipped && self.bell.is_some()
     }
@@ -44,13 +57,13 @@ impl Route {
             }
             // 시장 쪽에서 뛰어올 때 다락 끝에 한 칸의 착지 여유를 둔다.
             map.set(Cell(34, 49), Tile::Plank);
-            for (start, end, y) in GANTRY {
-                for x in start..end {
-                    map.set(Cell(x, y), Tile::Plank);
-                }
-            }
             for x in 31..34 {
                 map.set(Cell(x, 52), Tile::Plank);
+            }
+        }
+        for &(start, end, y) in self.gantry() {
+            for x in start..end {
+                map.set(Cell(x, y), Tile::Plank);
             }
         }
         if self.chapter == Hook && self.boss {
@@ -316,6 +329,80 @@ mod tests {
         w
     }
     #[test]
+    fn returning_from_the_press_can_still_recover_the_transfer_without_resetting_the_gate() {
+        let mut w = market();
+        w.route.finds.ticket = true;
+        w.route.shortcut = true;
+        w.route.chapter = Echo;
+        w.station();
+        w.stand(vec2(1090., 2080.));
+        run(&mut w, STILL, 3);
+        assert!(!w.route.finds.transfer);
+        let age = w.enemies[0].age;
+        w.step(
+            Actions {
+                vertical: -1,
+                aim: -1,
+                attack: true,
+                ..STILL
+            },
+            Default::default(),
+        );
+        run(&mut w, STILL, 16);
+        assert!(w.route.finds.transfer && w.route.finds.ticket && !w.route.finds.chart);
+        assert_eq!(w.line.map.get(Cell(35, 51)), Tile::Plank);
+        assert_eq!(w.route.chapter, Echo);
+        assert!(!w.route.gate);
+        assert!(w.enemies[0].age >= age + 16);
+    }
+    #[test]
+    fn landing_east_of_the_market_bell_counts_only_after_a_return_route() {
+        for (bell, solved, slip, expected) in [
+            (false, true, true, Dodge),
+            (true, false, true, Dodge),
+            (true, true, false, Dodge),
+            (true, true, true, Echo),
+        ] {
+            let mut w = market();
+            w.route.shortcut = solved;
+            w.route.finds.chart = solved;
+            w.route.slipped = slip;
+            if !bell {
+                w.route.bell = None;
+            }
+            w.stand(vec2(1891., 2080.));
+            w.player.hp = 4;
+            assert_eq!(w.line.bell_near(w.player.body), None);
+            w.player.grounded = false;
+            w.milestone();
+            assert_eq!(w.route.chapter, Dodge);
+            w.player.grounded = true;
+            w.milestone();
+            assert_eq!(w.route.chapter, expected);
+            w.route.news = 12;
+            w.milestone();
+            assert_eq!(w.route.news, 12);
+            assert_eq!(w.player.hp, 4);
+            assert!(!w.route.gate && !w.route.ability);
+        }
+    }
+    #[test]
+    fn a_dash_over_the_bell_can_land_on_either_lower_step() {
+        for (x, y) in [(1982.5, 2120.), (2018.5, 2120.), (2110., 2160.)] {
+            let mut w = market();
+            w.route.finds.chart = true;
+            w.route.shortcut = true;
+            assert_eq!(
+                w.line.map.get(Cell((x / TILE) as i32, (y / TILE) as i32)),
+                Tile::Stone
+            );
+            w.stand(vec2(x, y));
+            w.milestone();
+            assert_eq!(w.route.chapter, Echo);
+            assert!(!w.route.gate && !w.route.ability);
+        }
+    }
+    #[test]
     fn roof_is_fixed_before_steam_bell_and_reentry() {
         let mut w = World::arrival();
         let check = |w: &World| {
@@ -481,6 +568,66 @@ mod tests {
         for y in [2760., 2640., 2520., 2400., 2280., 2160.] {
             change_level(&mut w, false, y);
         }
+    }
+
+    #[test]
+    fn sleeve_releases_only_the_hoist_board_before_the_attic() {
+        let mut w = market();
+        w.stand(vec2(1090., 2080.));
+        run(&mut w, STILL, 4);
+        assert_eq!(w.line.map.get(Cell(35, 51)), Tile::Air);
+        run(
+            &mut w,
+            Actions {
+                vertical: -1,
+                aim: -1,
+                attack: true,
+                ..STILL
+            },
+            1,
+        );
+        run(&mut w, STILL, 30);
+        assert!(w.route.finds.transfer && !w.route.finds.chart && !w.route.finds.ticket);
+        for x in 34..37 {
+            assert_eq!(w.line.map.get(Cell(x, 51)), Tile::Plank);
+        }
+        assert_ne!(w.line.map.get(Cell(39, 52)), Tile::Plank);
+        walk(&mut w, 1189.);
+        let jump = Actions {
+            axis: 1.,
+            jump: true,
+            jump_held: true,
+            ..STILL
+        };
+        run(&mut w, jump, 1);
+        run(
+            &mut w,
+            Actions {
+                jump: false,
+                ..jump
+            },
+            43,
+        );
+        run(&mut w, STILL, 20);
+        assert_eq!(w.player.body.bottom(), 2040., "{:?}", w.player.body);
+        walk(&mut w, 1440.);
+        run(&mut w, jump, 1);
+        run(
+            &mut w,
+            Actions {
+                jump: false,
+                ..jump
+            },
+            43,
+        );
+        run(&mut w, STILL, 24);
+        assert!(
+            w.player.body.mid() > 1580. && w.player.grounded,
+            "{:?}",
+            w.player.body
+        );
+        w.respawn();
+        assert_eq!(w.line.map.get(Cell(35, 51)), Tile::Plank);
     }
 
     #[test]

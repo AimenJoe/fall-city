@@ -146,25 +146,46 @@ with sync_playwright() as pw,picture():
  contact('down',1,96,318)
  contact('down',8,791,116);contact('move',1,101,318);contact('up',8,791,116)
  def glove(n):wait(f"(localStorage.getItem('{KEY}')||'').includes('glove={n}')")
- contact('up',1,101,318);glove(1)
- contact('down',1,126,318);wait('fallCityState.x>=365')
- contact('down',2,683,335);wait('fallCityState.x>=510');contact('up',2,683,335)
- wait('fallCityState.x>=555&&fallCityState.grounded');contact('up',1,126,318)
- wait('fallCityState.vx===0')
+ def conversation(outcome):
+  wait('fallCityState.dialogue===1')
+  tick=state()['tick']
+  wait('fallCityState.read')
+  assert state()['tick']==tick
+  # Capture the very first closed frame, before another input or physics tick.
+  p.evaluate("""key=>{window.closedRecord=null;function sample(){
+   if(fallCityState.dialogue)requestAnimationFrame(sample);
+   else window.closedRecord=[fallCityState.tick,localStorage.getItem(key)];
+  }requestAnimationFrame(sample)}""",KEY)
+  press(666,256)
+  wait('window.closedRecord!==null')
+  first,record=p.evaluate("closedRecord")
+  assert first==tick+1 and outcome in record,(first,tick,outcome,record)
+ contact('up',1,101,318);conversation('glove=1');glove(1)
+ def ride():
+  tap(791,116)
+  wait('fallCityState.y===1632&&fallCityState.grounded')
+ def stop_at(x):
+  left=state()['x']>x
+  key=42 if left else 126
+  contact('down',1,key,318);wait('fallCityState.x'+('<=' if left else '>=')+str(x))
+  contact('up',1,key,318);wait('fallCityState.vx===0&&fallCityState.grounded')
+ stop_at(89);ride()
+ contact('down',1,126,318);wait('fallCityState.x>=820')
+ contact('down',2,683,335);wait('fallCityState.x>=951');contact('up',2,683,335)
+ contact('up',1,126,318);wait('fallCityState.y===1552&&fallCityState.grounded&&fallCityState.vx===0')
  tap(791,116);glove(3)
- contact('down',1,42,318);contact('down',2,683,335)
- wait('fallCityState.x<=400');contact('up',2,683,335)
- wait('fallCityState.x<=236&&fallCityState.grounded');contact('up',1,42,318)
- wait('fallCityState.vx===0')
- tap(791,116);glove(4)
+ contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)
+ stop_at(195)
+ tap(791,116);conversation('handing=1');glove(4)
  wait('fallCityState.x<=75')
  at_desk=state()['tick']
  wait(f'fallCityState.tick>{at_desk}+290')
- contact('down',7,87,273);wait('fallCityState.look===-1')
- tap(783,218);p.wait_for_timeout(400)
- assert state()['room']==9 and not p.evaluate('fallCityHook.hanging')
- contact('up',7,87,273);wait('fallCityState.gaze===0')
- contact('down',1,126,318);wait('fallCityState.x>=286');p.wait_for_timeout(300);contact('up',1,126,318)
+ ride()
+ stop_at(720)
+ stop_at(527)
+ assert state()['y']==1632
+ tap(791,116)
+ wait('fallCityState.x===500')
  here=state()['x'];contact('down',1,42,318);wait(f'fallCityState.x<{here}-40');contact('up',1,42,318)
  p.wait_for_timeout(300);here=state()['x'];p.wait_for_timeout(300)
  assert state()['x']==here and 'glove=4' in p.evaluate('k=>localStorage.getItem(k)',KEY)
@@ -172,8 +193,17 @@ with sync_playwright() as pw,picture():
  def checkpoint(n):wait(f"(localStorage.getItem('{KEY}')||'').includes('chapter={n}')")
  checkpoint(2)
  contact('up',1,42,318)
+ # Let the whole accident play. No modal appears until we reach Naru and ask.
+ end=state()['tick'];wait(f'fallCityState.tick>{end}+340')
+ assert state()['y']==1632 and not state()['dialogue']
+ contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)
+ stop_at(195)
+ assert not state()['dialogue']
  p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.grounded&&fallCityState.tick>=2')
  print('gloves, the pulled line and resume OK',flush=True)
+ assert not state()['dialogue']
+ if state()['x']<110:stop_at(194)
+ tap(791,116)
  # A report survives reload, stops time and consumes its own controls.
  wait('fallCityState.dialogue===1')
  stopped=state()['tick']
@@ -227,7 +257,7 @@ with sync_playwright() as pw,picture():
  wait('fallCityState.x>=1430');contact('up',1,126,318)
  wait('fallCityState.vx===0')
  assert 'chapter=2' in p.evaluate("k=>localStorage.getItem(k)",KEY)
- tap(791,116);checkpoint(3)
+ tap(791,116);conversation('chapter=3');checkpoint(3)
  contact('down',1,126,318);assert state()['room']==9
  tap(709,260);wait('fallCityState.x>=1640')
  def reach_bell():
@@ -243,11 +273,15 @@ with sync_playwright() as pw,picture():
  wait('fallCityState.grounded&&fallCityState.y<2060')
  contact('down',7,87,273);wait('fallCityState.look===-1')
  tap(779,321);wait('fallCityState.flags&2');contact('up',7,87,273)
+ wait(f"(localStorage.getItem('{KEY}')||'').includes('transfer=1')")
+ assert 'ticket=1' not in p.evaluate('k=>localStorage.getItem(k)',KEY)
  assert not state()['flags']&1
  contact('down',1,126,318);wait('fallCityState.x>=1640')
  reach_bell()
  checkpoint(4)
  p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.x>1700&&fallCityState.grounded')
+ wait(f"(localStorage.getItem('{KEY}')||'').includes('transfer=1')")
+ assert 'ticket=1' not in p.evaluate('k=>localStorage.getItem(k)',KEY)
  assert not state()['ready'] and not state()['uses']
  contact('down',1,126,318);wait('fallCityState.flags&16')
  wait('fallCityState.x>=2880');contact('up',1,126,318)

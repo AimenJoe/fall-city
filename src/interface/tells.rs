@@ -352,6 +352,10 @@ pub(super) fn use_label(target: crate::opening::Target, t: &Words) -> Say {
         Basket => 5,
         Guest | Mechanic => 0,
         Door => 1,
+        Lift => return t.landing[0],
+        Lower => return t.landing[1],
+        Grab => return t.landing[2],
+        Report => 0,
         Device => 2,
         Lever => 3,
         Winch => 4,
@@ -363,6 +367,7 @@ pub(super) fn use_label(target: crate::opening::Target, t: &Words) -> Say {
 pub(super) fn touch_hint(target: crate::opening::Target, t: &Words, line: Say) -> Say {
     use crate::opening::Target::*;
     match target {
+        Lift | Lower | Grab | Report if t.landing[3..7].contains(&line) => "",
         Basket if line == t.glove[4] => t.glove[5],
         Return if line == t.glove[7] => t.near_name[0],
         Guest if line == t.meet[0] => t.near_name[0],
@@ -379,7 +384,6 @@ pub(super) fn touch_hint(target: crate::opening::Target, t: &Words, line: Say) -
 }
 /// 첫 장면에서 지금 들리는 말. 지도와 멈춤은 일기에서 확인한 사건만 쓴다.
 fn opening(w: &World, t: &Words) -> Say {
-    use crate::opening::{STAMP, TURN};
     match w.route.opening {
         Opening {
             beat: Beat::Walk, ..
@@ -388,12 +392,7 @@ fn opening(w: &World, t: &Words) -> Say {
             beat: Beat::Match,
             age,
             ..
-        } if age < TURN => t.station[0],
-        Opening {
-            beat: Beat::Match,
-            age,
-            ..
-        } if age < STAMP => t.station[1],
+        } if age < crate::opening::STAMP => "",
         Opening {
             beat: Beat::Match, ..
         } => t.station[2],
@@ -420,15 +419,17 @@ pub(super) fn goal(w: &World, t: &Words) -> Say {
         let x = w.player.body.mid();
         return match w.route.chapter {
             Search => opening(w, t),
+            Filed if w.telling() => t.landing[7],
             Filed if x > 930. => t.thread[1],
             Filed => t.station[5],
-            Dodge if !w.route.slipped => t.thread[2],
+            Dodge if !w.route.slipped => t.counter[9],
+            Dodge | Echo if w.pending_transfer_here() => t.thread[10],
             Dodge if w.route.shortcut => t.thread[11],
             Dodge if w.route.bell.is_some() && x < 1340. => t.thread[10],
             Dodge if w.route.bell.is_some() => t.thread[9],
             Dodge => t.thread[3],
             Echo if !w.route.ability && !w.route.gate => t.return_device[0],
-            Echo if w.route.lending() => t.thread[12],
+            Echo if w.route.lending() => t.counter[10],
             Echo if w.route.gate && x > 2640. => t.thread[7],
             Echo if w.route.gate => t.thread[6],
             Echo if x > 2280. => t.thread[5],
@@ -467,6 +468,20 @@ pub(super) fn station_hint(
     };
     if r.continuous && r.room == City {
         let x = w.player.body.mid();
+        use crate::opening::Target;
+        if let Some(i) = match w.nearby() {
+            Some(Target::Lift) if r.opening.beat == Beat::Scarf && r.opening.age < 150 => None,
+            Some(Target::Lift) => Some(3),
+            Some(Target::Lower) => Some(4),
+            Some(Target::Grab) => Some(5),
+            Some(Target::Report) => Some(6),
+            _ => None,
+        } {
+            return (!hide).then_some((t.landing[i], None));
+        }
+        if w.awaiting_report() {
+            return Some((t.landing[7], None));
+        }
         let cue = |s, k| (s, (!hide).then_some(k));
         let story = (goal(w, t), None);
         // 검표구에서 길 안내가 눈앞의 공격을 덮지 않는다. 글을 꺼도 몸의 신호는 남는다.
@@ -509,15 +524,23 @@ pub(super) fn station_hint(
                 Press => usize::from(w.press_lever()),
                 Attic if r.finds.chart => 5 + usize::from(r.finds.ticket),
                 Attic => 4,
-                Ledger if !r.finds.ledger => return Some((t.inspect[2], None)),
-                Fold if !r.finds.fold => return Some((t.inspect[3], None)),
+                Ledger if !r.finds.ledger => return w.nearby().map(|_| (t.inspect[2], None)),
+                Fold if !r.finds.fold => return w.nearby().map(|_| (t.inspect[3], None)),
                 Ledger => 7,
                 Fold => 8,
                 Trap => 9,
                 Bridge => 10,
+                Letters if r.transfer_left > 0 => return Some((t.thread[14], None)),
                 Letters => 11,
             };
             return Some((t.paths[n], None));
+        }
+        if r.chapter >= Dodge
+            && r.finds.transfer
+            && (975. ..1210.).contains(&x)
+            && (2000. ..=2160.).contains(&w.player.body.bottom())
+        {
+            return Some((t.thread[14], None));
         }
         return Some(match r.chapter {
             Search => match r.opening {
@@ -534,23 +557,13 @@ pub(super) fn station_hint(
                     if o.claim.has_blue()
                         && !o.speaking
                         && (48..168).contains(&o.age)
-                        && (120. ..650.).contains(&x)
+                        && w.player.body.bottom() == crate::opening::GALLERY
+                        && (260. ..810.).contains(&x)
                     {
                         return Some((t.opening[2], None));
                     }
-                    if w.at_guest() && o.claim != Claim::None {
-                        if o.speaking
-                            && o.age >= crate::opening::RESPONSE
-                            && o.claim == Claim::Found
-                        {
-                            return Some((t.glove[11], None));
-                        }
-                        if o.age < crate::opening::RESPONSE && o.speaking {
-                            return Some((t.glove[usize::from(o.age / 120)], None));
-                        }
-                        if o.claim == Claim::Paired {
-                            return Some((t.glove[7], None));
-                        }
+                    if w.at_guest() && o.claim == Claim::Paired {
+                        return Some((t.glove[7], None));
                     }
                     if w.at_guest() {
                         return Some((t.meet[0], None));
@@ -561,7 +574,7 @@ pub(super) fn station_hint(
                     if o.claim == Claim::Asked && still > 55 {
                         return Some((t.glove[9], None));
                     }
-                    if w.player.body.bottom() > 1850. {
+                    if w.player.body.bottom() == w.line.map.start.y {
                         return if still < 45 {
                             None
                         } else if x < 120. {
@@ -575,7 +588,7 @@ pub(super) fn station_hint(
                     if hide || still < 150 {
                         return None;
                     }
-                    if w.player.body.bottom() > 1500. {
+                    if w.player.body.bottom() > 1500. && o.claim != Claim::Asked {
                         return Some((t.walk_back[h], None));
                     }
                     if x < 180. && !guide.knows(skill::MOVE) {
@@ -591,7 +604,7 @@ pub(super) fn station_hint(
                     beat: Beat::Scarf,
                     age,
                     ..
-                } if age > 150 && !hide && !guide.knows(skill::MOVE) => tip(t.learn_move[h], 5),
+                } if age >= 150 => return None,
                 Opening {
                     beat: Beat::Pull,
                     age,
@@ -639,12 +652,20 @@ pub(super) fn station_hint(
                 tip(t.learn_slip[h], 2)
             }
             Dodge if !r.slipped => quiet,
-            Dodge if r.shortcut => cue(t.thread[11], 1),
-            Dodge if r.bell.is_some() && x < 1340. && !w.at_knot() => cue(t.thread[10], 1),
-            // 발판 위나 매듭 곁. 위로 밀며 베어야만 닿는다.
-            Dodge if r.bell.is_some() && x < 1340. && !hide => tip(t.learn_knot[h], 0),
+            Dodge | Echo
+                if w.pending_transfer_here()
+                    || (r.chapter == Dodge && !r.shortcut && r.bell.is_some() && x < 1340.) =>
+            {
+                if !w.at_knot() {
+                    cue(t.thread[10], 1)
+                } else if hide {
+                    story
+                } else {
+                    tip(t.learn_knot[h], 0)
+                }
+            }
+            Dodge if r.shortcut => (t.thread[11], None),
             Dodge if r.bell.is_some() => story,
-            Dodge if r.slipped && r.news > 80 => tell(7),
             Dodge if r.slipped && !hide => cue(t.thread[3], 1),
             Dodge => story,
             Echo if !r.ability && !r.gate => (t.return_device[0], None),
@@ -657,7 +678,8 @@ pub(super) fn station_hint(
             }
             // 올이 다 내려온 뒤에 말한다.
             Echo if r.lending() && r.news > crate::station::LANDED => return None,
-            Echo if r.lending() => (t.thread[12], None),
+            Echo if w.by_lender() => (t.meet[1], None),
+            Echo if r.lending() => quiet,
             Echo if r.returning && r.news > 0 => (t.thread[13], None),
             Echo if r.news > 100 => tell(8),
             Echo if !r.gate && x > 2280. && w.echo.ready() && !hide => tip(t.learn_echo[h], 3),

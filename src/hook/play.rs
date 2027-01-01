@@ -148,7 +148,7 @@ impl Play {
                 self.sounds.laundry(o);
             }
         }
-        self.show.bare = w.opening().is_some();
+        self.show.bare = w.unarmed();
         self.show.arms(!w.unarmed());
         self.show.hauling = w
             .opening()

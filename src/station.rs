@@ -10,7 +10,7 @@ use crate::{
     route::{Room, Route},
     world::{Event, World},
 };
-pub use branches::{Finds, Place, GANTRY};
+pub use branches::{Finds, Place};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
@@ -31,6 +31,7 @@ use Chapter::*;
 pub const CHIME: f32 = 1780.;
 /// 넓은 화면에서도 이만큼 떨어지면 보이지 않는다.
 const VISTA: f32 = 900.;
+pub const TRANSFER_TICKS: u8 = 150;
 pub const KNOT: Aabb = Aabb::new(1030., 1980., 120., 38.);
 pub const PIPE: Aabb = Aabb::new(1460., 1720., 28., 440.);
 pub const SENSOR: Aabb = Aabb::new(2310., 2152., 190., 8.);
@@ -413,7 +414,10 @@ impl World {
     pub(crate) fn lesson_input(&self, mut a: Actions) -> Actions {
         // 한 화면 안에서 당김이 끝나도 남은 고정 틱에는 조향을 넘기지 않는다.
         if self.route.continuous && self.telling() {
-            return Actions::default();
+            if !self.awaiting_report() {
+                return Actions::default();
+            }
+            a.attack = false;
         }
         let ch = self.route.chapter;
         if ch < Dodge {
@@ -438,12 +442,28 @@ impl World {
     pub fn lent_here(&self) -> bool {
         self.route.lending() && self.player.body.x >= BORROW
     }
+    pub fn pending_transfer_here(&self) -> bool {
+        let r = &self.route;
+        r.side_paths()
+            && (r.chapter == Dodge || (r.chapter == Echo && !r.gate && !r.ability))
+            && !r.finds.transfer
+            && (975. ..1340.).contains(&self.player.body.mid())
+            && (2000. ..=2160.).contains(&self.player.body.bottom())
+    }
     /// 신호소의 매듭을 벨 수 있는 자리인가. 발판 위에 섰거나 매듭 아래에서 뛰었다.
     pub fn at_knot(&self) -> bool {
         let p = &self.player;
         p.body.bottom() <= 2080. && (p.grounded || (p.body.mid() - KNOT.mid()).abs() < 110.)
     }
     /// 나루가 아직 말하는 중인가. 그동안은 위를 누르고 있어도 문으로 들어가지 않는다.
+    pub fn awaiting_report(&self) -> bool {
+        self.route.continuous && self.telling() && self.route.news == HEARD + 1
+    }
+    /// 사고가 일어난 것만으로는 접수되지 않는다. 일기와 창구가 같은 기록을 본다.
+    pub fn report_filed(&self) -> bool {
+        let r = &self.route;
+        r.continuous && r.room.open() && r.chapter >= Filed && !self.telling()
+    }
     pub fn telling(&self) -> bool {
         let r = &self.route;
         r.room == Room::City && r.chapter == Filed && r.news > HEARD
@@ -554,6 +574,14 @@ impl World {
             && self.player.body.bottom() >= PIPE.y
     }
     pub(crate) fn milestone(&mut self) {
+        self.route.transfer_left = self.route.transfer_left.saturating_sub(1);
+        if self.route.continuous
+            && self.route.chapter == Filed
+            && !self.telling()
+            && !self.bricked()
+        {
+            self.route.unspool = self.route.unspool.saturating_add(1).min(36);
+        }
         let interact = self.route.opening.engage == Some(18);
         self.discover(interact);
         self.draw_weight();
@@ -577,17 +605,22 @@ impl World {
                 }
                 self.events.push(Event::Lift);
             }
-            if r.chapter == Dodge
-                && r.slipped
-                && r.bell.is_some()
-                && !r.shortcut
+            if r.chapter >= Dodge
+                && r.side_paths()
+                && !r.finds.transfer
                 && p.aim < 0
                 && p.strike(self.weapon.tune(Default::default()))
                     .is_some_and(|hit| hit.overlaps(KNOT))
             {
-                r.shortcut = true;
+                r.finds.transfer = true;
+                r.transfer_left = TRANSFER_TICKS;
                 self.events.push(Event::Lift);
-                self.concourse();
+                if !r.shortcut {
+                    r.shortcut = true;
+                    self.concourse();
+                } else {
+                    r.paths(&mut self.line.map);
+                }
                 return;
             }
             if r.chapter == Echo
@@ -626,7 +659,12 @@ impl World {
                 if r.continuous
                     && r.slipped
                     && r.shortcut
-                    && self.line.bell_near(p.body).is_some() =>
+                    && (self.line.bell_near(p.body).is_some()
+                        // 실제 시장 계단의 윗단, 중단, 소요 앞 하단. 종 저장·회복은 그대로 둔다.
+                        || (r.bell.is_some() && p.grounded && x>=CHIME && matches!(
+                           ((x/TILE).floor() as i32,p.body.bottom()),
+                           (44..=47,2080.) | (48..=50,2120.) | (51..=54,2160.)
+                        ))) =>
             {
                 Echo
             }
