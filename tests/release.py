@@ -235,9 +235,34 @@ with sync_playwright() as pw,picture():
  # The returned glove and the filed report survive a real reload.
  tap(792,43);menu(2);pick('지도');menu(3)
  pick('길잡이의 일기');wait("'뒷장' in fallCityRows")
+ def visible_dialogue():
+  # A live dialogue flag alone missed an invisible replay behind the journal.
+  # Find the continuous warm upper border of the dialogue box on the rendered page.
+  import base64
+  png=base64.b64encode(p.screenshot()).decode()
+  visible=p.evaluate("""async png=>{
+    const bytes=Uint8Array.from(atob(png), c=>c.charCodeAt(0));
+    const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+    const ctx=document.createElement('canvas').getContext('2d');
+    ctx.canvas.width=300;ctx.canvas.height=10;
+    const s=Math.min(image.width/960,image.height/540);
+    ctx.drawImage(image,image.width/2-300*s,image.height/2+52*s,600*s,10*s,0,0,300,10);
+    const pixels=ctx.getImageData(0,0,300,10).data;
+    for(let y=0;y<10;y++){
+      let warm=0;
+      for(let x=0;x<300;x++){
+        const i=(300*y+x)*4;
+        if(pixels[i]>120 && pixels[i]>pixels[i+2]+50) warm++;
+      }
+      if(warm>240)return true;
+    }
+    return false;
+  }""",png)
+  assert visible,'dialogue input active but no visible dialogue frame'
  # Replay a discovered report without firing the station event again.
  frozen=state()['tick']
  pick('신고 다시 보기');wait('fallCityState.dialogue===1&&fallCityState.read')
+ visible_dialogue()
  press(420,110);p.wait_for_timeout(200)
  assert state()['dialogue']==1
  press(666,256);wait('fallCityState.dialogue===0')
