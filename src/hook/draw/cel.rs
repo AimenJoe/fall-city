@@ -1228,19 +1228,6 @@ impl Cel {
     }
 }
 
-// backstep_four/frames.json, (96,151) 기준. 손/검끝은 기존 Moves 0.42 단위다.
-const BACK_GRIP: [[i16; 4]; 4] = [
-    [-8, -79, 44, -69],
-    [-17, -78, 36, -67],
-    [-12, -79, 41, -71],
-    [-12, -80, 39, -70],
-];
-const BACK_NECK: [[f32; 3]; 4] = [
-    [-3.69, -59.54, 0.],
-    [-5.08, -58.31, 0.],
-    [-4.92, -59.38, 0.],
-    [-5.23, -59.69, 0.],
-];
 pub(super) fn backstep((age, left): (u8, u8), rest: u8) -> Option<usize> {
     match (age, left) {
         (0, _) => None,
@@ -1383,7 +1370,7 @@ impl Imprint {
     fn anchors(self) -> (Vec2, Vec2) {
         let f = self.frame;
         let [x, y, u, v] = match f.sheet {
-            Sheet::Moves if f.backstep.is_some() => BACK_GRIP[f.backstep.unwrap()],
+            Sheet::Moves if f.backstep.is_some() => cel_map::BACK_GRIP[f.backstep.unwrap()],
             Sheet::Moves => f
                 .gait
                 .map_or_else(|| cel_map::GRIP[f.cell], |i| cel_map::GAIT_GRIP[i]),
@@ -1711,7 +1698,7 @@ impl Body {
         let f = Frame::of(s, pose);
         let (at, ..) = collar(s, pose);
         let (kind, spot) = match f.sheet {
-            Sheet::Moves if f.backstep.is_some() => (0, BACK_NECK[f.backstep.unwrap()]),
+            Sheet::Moves if f.backstep.is_some() => (0, cel_map::BACK_NECK[f.backstep.unwrap()]),
             Sheet::Moves => (
                 kind(f.cell),
                 f.gait
@@ -1901,7 +1888,7 @@ pub(super) fn lead(s: &Stage, pose: &Pose) -> (Option<Vec2>, Vec2) {
 pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32) {
     let f = Frame::of(s, pose);
     let neck = match f.sheet {
-        Sheet::Moves if f.backstep.is_some() => BACK_NECK[f.backstep.unwrap()],
+        Sheet::Moves if f.backstep.is_some() => cel_map::BACK_NECK[f.backstep.unwrap()],
         Sheet::Moves => f
             .gait
             .map_or_else(|| cel_map::NECK[f.cell], |i| cel_map::GAIT_NECK[i]),
@@ -2978,7 +2965,7 @@ mod tests {
     }
     #[test]
     fn neutral_backstep_returns_the_low_sword_to_a_run() {
-        for [x, y, u, v] in BACK_GRIP {
+        for [x, y, u, v] in cel_map::BACK_GRIP {
             let mut sword = crate::hook::draw::wield::Wield::default();
             sword.keep(f32::from(v - y).atan2(f32::from(u - x)), false, 1.);
             assert!(sword.levels());

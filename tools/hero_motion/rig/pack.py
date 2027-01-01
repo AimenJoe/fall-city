@@ -1,6 +1,8 @@
 """One frame map for the game and the comparison page. No Blender at runtime."""
 
 from pathlib import Path
+from hashlib import sha256
+from math import dist
 import json, os, sys
 from empty import CELLS as EMPTY, ROW
 
@@ -115,6 +117,30 @@ rs += f"pub(super) const EMPTY_ROW: usize = {ROW};\n"
 # Where the light of the three ground cuts and the first two in the air runs.
 sweep = json.loads(measured.with_name("sweep.json").read_text())
 rs += f"#[rustfmt::skip]\npub(super) const SWEEP: [[[f32; 3]; {len(sweep[0])}]; {len(sweep)}] = {json.dumps(sweep)};\n"
+# Use the artist's measured contacts for the body, scarf and blade together.
+back = root / "tools/nano_banana/backstep_four"
+frames = json.loads((back / "frames.json").read_text())
+assert sha256((back / "backstep.png").read_bytes()).hexdigest() == frames["atlasSha256"]
+assert frames["cellSize"] == [192, 192] and frames["pivot"] == [96, 151]
+assert frames["base"] == 41 and len(frames["poses"]) == 4
+
+
+def offset(mark):
+    return [round(v - origin, 2) for v, origin in zip(mark, frames["pivot"])]
+
+
+grips, necks = [], []
+for i, pose in enumerate(frames["poses"]):
+    assert pose["frame"] == [192 * i, 0, 192, 192]
+    marks = pose["cell"]
+    assert abs(marks["rearSole"][1] - 151) < 2 or abs(marks["frontSole"][1] - 151) < 2
+    assert 21 <= dist(marks["grip"], marks["tip"]) <= 23
+    grip = [round(n / 0.42) for key in ("grip", "tip") for n in offset(marks[key])]
+    assert grip == pose["gripI16"] and offset(marks["collar"]) == pose["neckOffset"]
+    grips.append(grip)
+    necks.append([*offset(marks["collar"]), 0.0])
+rs += f"#[rustfmt::skip]\npub(super) const BACK_GRIP: [[i16; 4]; 4] = {grips};\n"
+rs += f"#[rustfmt::skip]\npub(super) const BACK_NECK: [[f32; 3]; 4] = {necks};\n"
 emit(root / "src/hook/cel_map.rs", rs)
 emit(root / "web/sprites/cel-map.js", js)
 if {"--check", "--anchors", "--map"} & set(sys.argv):
