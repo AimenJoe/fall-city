@@ -16,9 +16,8 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
     thread_local! {static PARTS: Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/transfer.png"),Some(ImageFormat::Png));}
     if edge {
         window::facing(f, left, size);
-    } else {
-        iron::frame(Rect::new(left.x, left.y, size.x, size.y));
     }
+    iron::frame(Rect::new(left.x, left.y, size.x, size.y), edge);
     PARTS.with(|tex| {
         // 원화의 하단 중앙을 접지점으로 쓴다.
         let part = |Part(u, v, a, b): Part, x: f32, y: f32, width: f32| {
@@ -61,16 +60,6 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             return;
         }
         if edge {
-            for (x, y, w) in [
-                (10., 1440., 81.),
-                (10., 1680., 81.),
-                (8., 1920., 78.),
-                (8., 2160., 78.),
-                (180., 2000., 40.),
-                (820., 1440., 42.),
-            ] {
-                part(PILLAR, x, y, w);
-            }
             window::bracket(left, size);
             // 실제 걸을 수 있는 모서리에만 밝은 띠를 둔다.
             for (a, b, y) in [
@@ -88,11 +77,11 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             return;
         }
         // 창턱은 뒤쪽 아치와 분리하고 승강기 쪽 문설주는 승강장에 접지한다.
-        part(PILLAR, 794., 1680., 90.);
-        part(PILLAR, 794., 1402., 76.);
-        part(BRACE, 757., 1271., 75.);
+
         part(SEAT, 1020., 2160., 48.);
 
+        // 동편 점검단은 승강기 윗보 위에 얹고, 맨 위 발판을 양쪽에서 받친다.
+        part(SPAN, 940., 1382., 200.);
         part(SIGNAL, 592., 1200., 38.);
         // 끊긴 계단 위쪽의 경사 난간. 하단은 내려가는 방향으로 휘었다.
         for i in 0..4 {
@@ -123,6 +112,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         part(BRACE, 851., 1460., 90.);
         if let Some(o) = w.opening() {
             let y = o.ride.height(w.seen_body(f.alpha).bottom());
+            part(SIGN, 100., 1622., 65.);
             for x in [58., 142.] {
                 wire(x, 1530., x, 2160.);
                 part(PULLEY, x, 1545., 24.);
@@ -143,7 +133,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         part(CARGO, 949. + sway, 1486., 42.);
         part(PULLEY, 949., 1426., 25.);
         use crate::painted::kit::{CHAIN, GEAR, LAMP};
-        for (x, y) in [(304., 1240.), (178., 1920.), (762., 1920.)] {
+        for (x, y) in [(304., 1240.), (762., 1920.)] {
             if left.x > x + 30.
                 || left.x + size.x < x - 30.
                 || left.y > y + 120.
@@ -171,12 +161,6 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         for x in [208., 319., 610., 721.] {
             part(RAIL, x, 1680., 110.)
         }
-        // 창구 좌우의 지주. 가운데는 세탁소가 떨어지는 길이다.
-        for x in [159., 812.] {
-            part(PILLAR, x, 2160., 83.);
-            part(PILLAR, x, 1914., 76.);
-        }
-
         // 아래쪽 두 줄은 세탁소의 실제 견인·절단 연출에서 이어진다.
         for x in [426.65, 483.35] {
             part(PULLEY, x, 1760., 23.)
@@ -205,8 +189,6 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
         for y in [1852., 1978., 2096.] {
             draw_rectangle(PIPE.mid() - 11., y - 5., 22., 10., iron);
         }
-        part(PILLAR, 946., 2160., 77.);
-        part(PILLAR, 1348., 2160., 75.);
         part(MOTOR, 1528., 2160., 100.);
         // 1층 통로와 아래 인쇄실은 같은 운반대의 양 끝이다.
         part(BRACE, 989., 2019., 75.);
@@ -251,11 +233,8 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
     }
     if near(1710., 2580.) {
         // 시장 지붕 아래에서 검표 문틀까지. 신호등은 통과 가능할 때에만 켜진다.
-        part(PILLAR, 1860., 2080., 63.);
-        part(SIGN, 1860., 1940., 61.);
 
         part(CARGO, 2245., 2160., 51.);
-        part(PILLAR, 2520., 2160., 97.);
         draw_line(2170., 1900., 2520., 1900., 8., color_u8!(54, 47, 52, 255));
         draw_line(
             SENSOR.mid(),
@@ -370,19 +349,14 @@ fn dock(f: &Frame, part: &impl Fn(Part, f32, f32, f32), edge: bool) {
     if edge {
         part(BRACE, 1228., 1545., 65.);
         part(BRACE, 1454., 1545., 65.);
-        part(PILLAR, 1700., DOCK, 42.);
-        part(PILLAR, 1700., 1472., 42.);
-        part(PILLAR, 1700., 1344., 42.);
         // The ends of the projecting service shafts stand on the market roof.
         for (x, y) in [(1960., 1440.), (2200., 1320.)] {
-            part(PILLAR, x, 1808., 122.);
             part(BRACE, x, y + 52., 84.);
         }
         return;
     }
     let dark = color_u8!(44, 43, 54, 255);
     let center = BASKET - 12.;
-    part(PILLAR, 1080., DOCK, 120.);
     part(SPAN, 1340., 1800., 280.);
     let beam = 1260.;
     draw_line(1040., beam, 1680., beam, 11., dark);

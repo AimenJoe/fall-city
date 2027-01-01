@@ -101,6 +101,7 @@ words! {
     leaf: [Say;2],
     filing: [Say;2],
     subjects: [Say;12],
+    signal_deck: Say,
     evidence: [Say;3],
     notes: [Say;11],
     sure: Say,

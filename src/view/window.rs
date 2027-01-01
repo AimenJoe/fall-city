@@ -5,6 +5,7 @@ use std::cell::RefCell;
 // 원화의 배치 기준은 유지하고, 창이 보이는 1000 단위에서 하늘이 왼쪽을 덮도록 한다.
 const SKY: f32 = 0.80;
 const TOWER: f32 = 0.90;
+const TRANSOM: Rect = Rect::new(840., 920., 840., 280.);
 const OPENING: Rect = Rect::new(40., 920., 760., 316.);
 const FADE: f32 = 1180.;
 const END: f32 = 1236.;
@@ -157,6 +158,19 @@ fn arcade(view: Rect) {
             )
         });
     }
+    // 같은 역사 동편 채광창. 승강로 벽 너머의 점검단을 맨 하늘과 분리한다.
+    if view.overlaps(&TRANSOM) {
+        GLASS.with(|t| {
+            backdrop(
+                view.point(),
+                view,
+                TRANSOM,
+                t,
+                Rect::new(60. - pan(1260.), 75., 888., 296.),
+                color_u8!(171, 189, 199, 242),
+            )
+        });
+    }
     let freight = Rect::new(1680., 1200., 800., 560.);
     if view.overlaps(&freight) {
         COURT.with(|t| {
@@ -209,13 +223,18 @@ pub(super) fn facing(f: &Frame, left: Vec2, size: Vec2) {
     let enamel = color_u8!(252, 242, 234, 255);
     // The market viaduct and the western concourse have solid piers.
     // Never cover the counterweight hatch or the west shortcut.
-    for (start, end) in [(3, 26), (34, 63)] {
-        let rect = Rect::new(start as f32 * 40., 2168., (end - start) as f32 * 40., 112.);
+    for (start, end, row) in [(3, 26, 54), (34, 63, 54), (24, 42, 40)] {
+        let rect = Rect::new(
+            start as f32 * 40.,
+            row as f32 * 40. + 8.,
+            (end - start) as f32 * 40.,
+            112.,
+        );
         if visible(rect) {
             MARKET.with(|tex| {
                 let mut a = start;
                 for x in start..=end {
-                    if x == end || !(54..=56).all(|y| map.get(Cell(x, y)) == Tile::Stone) {
+                    if x == end || !(row..row + 3).all(|y| map.get(Cell(x, y)) == Tile::Stone) {
                         if a < x {
                             let part =
                                 Rect::new(a as f32 * 40., rect.y, (x - a) as f32 * 40., rect.h);
@@ -287,7 +306,10 @@ pub(super) fn facing(f: &Frame, left: Vec2, size: Vec2) {
 }
 pub(super) fn layer(left: Vec2, size: Vec2, near: bool) {
     let view = Rect::new(left.x, left.y, size.x, size.y);
-    if ![OPENING, HALL, STREET].iter().any(|a| a.overlaps(&view)) {
+    if ![OPENING, HALL, STREET, TRANSOM]
+        .iter()
+        .any(|a| a.overlaps(&view))
+    {
         return;
     }
     WINDOW.with(|cache| {

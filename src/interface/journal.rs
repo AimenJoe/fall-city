@@ -63,6 +63,7 @@ pub(super) struct Book {
     entries: [Option<Entry>; 11],
     pub page: Option<usize>,
     evidence: [bool; 2],
+    signal_deck: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Record {
@@ -122,8 +123,22 @@ impl Book {
                 (r.finds.east >= East::Bag).then_some(Tag),
                 (r.finds.east == East::Sent).then_some(Parcel),
             ],
+            // 종으로 실제 내려온 발판만 기록한다. 모루의 장부를 본 것으로 치지 않는다.
+            signal_deck: report
+                && r.chapter == Chapter::Dodge
+                && r.bell.is_some()
+                && !r.shortcut
+                && !r.finds.transfer,
             evidence: [report && r.finds.ledger, report && r.finds.fold],
             page: None,
+        }
+    }
+    pub fn caption(self, entry: Entry, t: &crate::words::Words) -> std::borrow::Cow<'static, str> {
+        let note = self.note(entry, t);
+        if entry == Entry::Home && self.signal_deck {
+            format!("{note} {}", t.signal_deck).into()
+        } else {
+            note.into()
         }
     }
     pub fn note(self, entry: Entry, t: &crate::words::Words) -> &'static str {
@@ -205,6 +220,26 @@ mod tests {
             assert_eq!(b.clues().count(), usize::from(ledger) + usize::from(fold));
         }
     }
+    #[test]
+    fn only_the_lowered_deck_extends_the_open_case() {
+        let mut w = World::story();
+        let t = &crate::words::KO;
+        w.route.chapter = Chapter::Dodge;
+        assert_eq!(Book::of(&w).caption(Home, t), t.notes[1]);
+        w.route.bell = Some(11);
+        let mut b = Book::of(&w);
+        b.turn(0);
+        assert!(b.caption(Home, t).ends_with(t.signal_deck));
+        assert_eq!(b.records().collect::<Vec<_>>(), [Record::Report]);
+        w.route.finds.ledger = true;
+        assert!(Book::of(&w).caption(Home, t).starts_with(t.evidence[0]));
+        w.route.finds.transfer = true;
+        assert_eq!(Book::of(&w).caption(Home, t), t.evidence[0]);
+        w.route.finds.transfer = false;
+        w.route.shortcut = true;
+        assert_eq!(Book::of(&w).caption(Home, t), t.evidence[0]);
+    }
+
     #[test]
     fn a_stamp_is_not_a_report() {
         assert_eq!(Blue.at(), Pair.at());
