@@ -86,6 +86,8 @@ pub struct Route {
     pub steam_help: Option<u8>,
     /// 첫 덧문이 열린 뒤 줄이 풀리는 시간. 모양만 바꾸므로 저장하지 않는다.
     pub unspool: u8,
+    /// 막 뒤집힌 환승표. 읽은 사실은 Finds만 저장한다.
+    pub transfer_left: u8,
     pub finds: crate::station::Finds,
     pub room: Room,
     pub ability: bool,

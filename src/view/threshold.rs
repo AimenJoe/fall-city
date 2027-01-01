@@ -1106,9 +1106,6 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
             if !finds.chart {
                 prop(18, 1300., 1927., 96., 1.);
             }
-            if finds.ticket && finds.chart {
-                prop(17, 1110., 2052., 58., 0.9);
-            }
         }
         if near(2150.) {
             prop(16, 2160., floor - 55., 118., 1.);
@@ -1117,6 +1114,9 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         if near(2760.) {
             prop(15, 2760., 2025., 64., 1.);
         }
+    }
+    if near(1060.) {
+        prop(14, 1100., floor - 141., 290., 0.88);
     }
     if near(850.)
         && !w.route.finds.transfer
@@ -1146,7 +1146,9 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         caught(loose, 42., time);
     }
     if near(1060.) {
-        prop(14, 1100., floor - 141., 290., 0.88);
+        if w.route.side_paths() && w.route.finds.ticket && w.route.finds.chart {
+            prop(17, 1135., 2043., 70., 1.);
+        }
         let post = vec2(1040., floor - 216.);
         if w.route.finds.transfer {
             tag(vec2(1090., floor - 94.));

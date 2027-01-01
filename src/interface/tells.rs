@@ -515,6 +515,7 @@ pub(super) fn station_hint(
                 Fold => 8,
                 Trap => 9,
                 Bridge => 10,
+                Letters if r.transfer_left > 0 => return Some((t.thread[14], None)),
                 Letters => 11,
             };
             return Some((t.paths[n], None));

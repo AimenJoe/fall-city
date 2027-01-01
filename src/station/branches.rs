@@ -337,6 +337,22 @@ mod tests {
         }
     }
     #[test]
+    fn a_dash_over_the_bell_can_land_on_either_lower_step() {
+        for (x, y) in [(1982.5, 2120.), (2018.5, 2120.), (2110., 2160.)] {
+            let mut w = market();
+            w.route.finds.chart = true;
+            w.route.shortcut = true;
+            assert_eq!(
+                w.line.map.get(Cell((x / TILE) as i32, (y / TILE) as i32)),
+                Tile::Stone
+            );
+            w.stand(vec2(x, y));
+            w.milestone();
+            assert_eq!(w.route.chapter, Echo);
+            assert!(!w.route.gate && !w.route.ability);
+        }
+    }
+    #[test]
     fn roof_is_fixed_before_steam_bell_and_reentry() {
         let mut w = World::arrival();
         let check = |w: &World| {
