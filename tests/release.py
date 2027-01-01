@@ -167,6 +167,7 @@ with sync_playwright() as pw,picture():
  stopped=state()['tick']
  contact('down',11,721,334);contact('cancel',11,721,334)
  wait('fallCityState.read')
+ press(420,110);p.wait_for_timeout(250)
  assert state()['dialogue']==1 and state()['tick']==stopped
  press(720,335);wait('fallCityState.dialogue===2&&fallCityState.read')
  press(580,335);wait('fallCityState.dialogue===1&&fallCityState.read')
@@ -192,7 +193,17 @@ with sync_playwright() as pw,picture():
  # The returned glove and the filed report survive a real reload.
  tap(792,43);menu(2);pick('지도');menu(3)
  pick('길잡이의 일기');wait("'뒷장' in fallCityRows")
- pick('뒷장');pick('앞장')
+ # Replay a discovered report without firing the station event again.
+ frozen=state()['tick']
+ pick('신고 다시 보기');wait('fallCityState.dialogue===1&&fallCityState.read')
+ press(420,110);p.wait_for_timeout(200)
+ assert state()['dialogue']==1
+ press(666,256);wait('fallCityState.dialogue===0')
+ assert state()['tick']==frozen and state()['menu']==3
+ fixed=[row(k) for k in ('도시 지도','앞장','뒷장')]
+ pick('뒷장');wait("!('신고 다시 보기' in fallCityRows)")
+ assert fixed==[row(k) for k in ('도시 지도','앞장','뒷장')]
+ pick('앞장');wait("'신고 다시 보기' in fallCityRows")
  pick('도시 지도');wait("'길잡이의 일기' in fallCityRows")
  pick('돌아가기');menu(2);pick('계속하기');menu(0)
  assert state()['attack']==255 and state()['grounded']

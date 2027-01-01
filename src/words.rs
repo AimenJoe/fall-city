@@ -97,6 +97,7 @@ words! {
     paused: Say,
     city_map: Say,
     notebook: Say,
+    replay_report: Say,
     leaf: [Say;2],
     filing: [Say;2],
     subjects: [Say;10],

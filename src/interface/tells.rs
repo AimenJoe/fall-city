@@ -370,7 +370,7 @@ pub(super) fn touch_hint(target: crate::opening::Target, t: &Words, line: Say) -
         _ => line,
     }
 }
-/// 첫 장면에서 지금 들리는 말. 멈춤과 지도에서도 같은 말을 쓴다.
+/// 첫 장면에서 지금 들리는 말. 지도와 멈춤은 일기에서 확인한 사건만 쓴다.
 fn opening(w: &World, t: &Words) -> Say {
     use crate::opening::{STAMP, TURN};
     match w.route.opening {
@@ -398,7 +398,7 @@ fn opening(w: &World, t: &Words) -> Say {
         } => t.opening[1],
     }
 }
-/// 다음에 갈 곳. 놀이 중의 안내와 멈춤, 지도가 같은 말을 쓴다.
+/// 현장에서만 들리는 말과 다음에 갈 곳.
 pub(super) fn goal(w: &World, t: &Words) -> Say {
     use crate::station::Chapter::*;
     if w.route.continuous && w.route.room == City {
@@ -529,9 +529,9 @@ pub(super) fn station_hint(
                     if w.player.body.bottom() > 1500. {
                         return Some((t.walk_back[h], None));
                     }
-                    if x < 180. {
+                    if x < 180. && !guide.knows(skill::MOVE) {
                         tip(t.learn_move[h], 5)
-                    } else if (315. ..360.).contains(&x) {
+                    } else if (315. ..360.).contains(&x) && !guide.knows(skill::JUMP) {
                         tip(t.learn_jump[h], 1)
                     } else {
                         return None;
@@ -542,7 +542,7 @@ pub(super) fn station_hint(
                     beat: Beat::Scarf,
                     age,
                     ..
-                } if age > 150 => tip(t.learn_move[h], 5),
+                } if age > 150 && !hide && !guide.knows(skill::MOVE) => tip(t.learn_move[h], 5),
                 // 이 줄을 당겨야 이야기가 이어진다. 조작 안내를 꺼도 남는다.
                 Opening {
                     beat: Beat::Pull,
@@ -555,8 +555,8 @@ pub(super) fn station_hint(
             // 줄을 자르는 손과 떨어지는 집을 글로 가리지 않는다.
             Filed if crate::station::FILED - r.news < crate::opening::CUT + 16 => return None,
             Filed if r.news > 175 => (t.thread[0], None),
-            Filed if r.news > 98 => tell(3),
-            Filed if r.news > crate::station::HEARD => (lines[4], None),
+            // 신고는 main에서 시간을 멈추고 읽는다. 그 밑에서 같은 말을 흘려보내지 않는다.
+            Filed if w.telling() => return None,
             // 신고를 듣고 나서야 뛰고 벤다. 갈 까닭이 먼저다.
             Filed if w.by_mechanic() => (t.meet[1], None),
             Filed if !hide && guide.lingering() => match guide.step(w) {
@@ -565,10 +565,14 @@ pub(super) fn station_hint(
                 Step::Attack => tip(t.learn_brick[h], 0),
                 _ => story,
             },
-            Filed if (300. ..500.).contains(&x) => cue(lines[5], 1),
-            Filed if (530. ..650.).contains(&x) && w.bricked() => cue(lines[5], 0),
+            Filed if (300. ..500.).contains(&x) && !guide.knows(skill::JUMP) => cue(lines[5], 1),
+            Filed if (530. ..650.).contains(&x) && w.bricked() && !guide.knows(skill::CUT) => {
+                cue(lines[5], 0)
+            }
             Filed => story,
-            Dodge if !r.slipped && x > 1360. && !hide => tip(t.learn_slip[h], 2),
+            Dodge if !r.slipped && x > 1360. && !hide && !guide.knows(skill::EVADE) => {
+                tip(t.learn_slip[h], 2)
+            }
             Dodge if r.shortcut => cue(t.thread[11], 1),
             Dodge if r.bell.is_some() && x < 1340. && !w.at_knot() => cue(t.thread[10], 1),
             // 발판 위나 매듭 곁. 위로 밀며 베어야만 닿는다.

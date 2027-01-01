@@ -124,12 +124,19 @@ impl News {
         for (s, p) in seen.iter_mut().zip(PLACES) {
             *s = w.visited & (1 << p as u16) != 0;
         }
+        let book = super::journal::Book::of(w);
         Self {
-            book: super::journal::Book::of(w),
+            book,
             station: r.continuous
                 && (r.chapter < crate::station::Chapter::Hook || (me.x < 85. && me.y < 74.)),
             place: whereat(w, r.room, t),
-            goal: tells::goal(w, t),
+            goal: if r.continuous && r.room.open() {
+                book.pending()
+                    .or_else(|| book.latest())
+                    .map_or("", |e| t.subjects[e as usize])
+            } else {
+                tells::goal(w, t)
+            },
             open: r.room.open(),
             charted: here.is_some(),
             here: here.unwrap_or(0),
@@ -797,13 +804,20 @@ fn lesson(f: &Facts, m: &Loom, wide: f32) -> Knot {
 }
 /// 맨 아래에 늘 보이는 칸들.
 fn footing(f: &Facts, m: &Loom) -> Pane<Part> {
-    let width = if f.page == Page::Map && f.items.len() == 3 {
+    let journal = f.page == Page::Map && f.news.book.page.is_some();
+    let width = if f.page == Page::Map && f.items.len() == 3 && !journal {
         ((f.wide() - 106.) / 3.).min(330.)
     } else {
         330.
     };
-    let rows = (0..f.items.len()).map(|i| rung(f, m, i, vec2(width, 62.), 25));
-    let node = shelf(Side::Left, vec2(50., 4.), rows.collect());
+    let mut rows: Vec<_> = (0..f.items.len())
+        .map(|i| rung(f, m, i, vec2(width, 62.), 25))
+        .collect();
+    // 신고가 없는 장에서도 같은 자리에 앞장·뒷장을 둔다. 빈 자리는 입력을 받지 않는다.
+    if journal && rows.len() == 3 {
+        rows.push(spot(width, 62., Part::Blank));
+    }
+    let node = shelf(Side::Left, vec2(50., 4.), rows);
     let pane = Pane::whole(&node, vec2(f.left, 0.), f.wide(), m.ruler);
     let y = 514. - pane.size().y;
     pane.moved(vec2(0., y))

@@ -81,6 +81,9 @@ impl Book {
     pub fn current(self) -> Option<Entry> {
         self.entries.into_iter().flatten().nth(self.page?)
     }
+    pub fn latest(self) -> Option<Entry> {
+        self.entries.into_iter().rev().flatten().next()
+    }
     pub fn pending(self) -> Option<Entry> {
         self.entries.into_iter().flatten().find(|e| !e.done())
     }

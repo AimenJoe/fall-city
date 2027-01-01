@@ -50,6 +50,7 @@ pub static KO: Words = Words {
 
     paused: "잠시 멈춤",
     city_map: "도시 지도",
+    replay_report: "신고 다시 보기",
     notebook: "길잡이의 일기",
     leaf: ["앞장", "뒷장"],
     filing: ["찾는 중", "확인함"],
@@ -384,9 +385,9 @@ pub static KO: Words = Words {
     ],
     learn_dodge: ["눌러서 회피", "B를 눌러 회피", "K를 눌러 회피"],
     learn_slip: [
-        "올  “오른쪽으로 밀면서 회피해 봐.”",
-        "올  “오른쪽으로 밀면서 B를 눌러.”",
-        "올  “D를 누른 채 K를 눌러.”",
+        "오른쪽으로 밀며 회피하세요",
+        "오른쪽으로 이동하며 B로 회피하세요",
+        "D를 누른 채 K로 회피하세요",
     ],
     learn_echo: [
         "눌러서 잔상으로 복귀",
