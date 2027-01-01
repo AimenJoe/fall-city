@@ -246,7 +246,7 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
         transfer::draw(f, left, size, false);
         threshold::district(f, left, size);
     }
-    show.land(&world.line, (left, size), f.alpha);
+    show.land(&world.line, (left, size), f.alpha, world.route.continuous);
     transfer::draw(f, left, size, true);
     let home = world.line.map.start;
     // 회랑보다 낮게 걸어 들어서자마자 표지가 보이게 한다.

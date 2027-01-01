@@ -11,9 +11,6 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
     }
     thread_local! {static PARTS: Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/transfer.png"),Some(ImageFormat::Png));}
     PARTS.with(|tex| {
-        if edge {
-            terminal::masonry(f, left, size, tex);
-        }
         // 원화의 하단 중앙을 접지점으로 쓴다.
         let part = |item @ Part(u, v, a, b): Part, x: f32, y: f32, width: f32| {
             let height = width * b / a;
@@ -33,7 +30,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
                     color_u8!(212, 212, 203, 255)
                 } else if x < 1100. && y < 1995. && (item == SPAN || item == PILLAR || item == RAIL)
                 {
-                    color_u8!(113, 146, 175, 178)
+                    color_u8!(111, 139, 165, 247)
                 } else {
                     color_u8!(136, 166, 187, 255)
                 },
