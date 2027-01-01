@@ -430,7 +430,11 @@ fn desk(f: &Frame, foot: Vec2) {
     );
     tag(foot - vec2(22., 21.));
     if f.world.report_filed() {
-        let c = foot + vec2(16., -64.);
+        // 선반 쪽 서류꽂이에 올려 둔다. 창의 점은 길잡이가 바로 앞에 서도 투구 위에 남는다.
+        let c = foot + vec2(16., -88.);
+        for (width, color) in [(8., EDGE), (4., WOOD)] {
+            line(c + vec2(0., 14.), foot + vec2(16., -32.), width, color);
+        }
         draw_rectangle(c.x - 21., c.y - 28., 42., 48., EDGE);
         draw_rectangle(
             c.x - 19.,
@@ -439,6 +443,7 @@ fn desk(f: &Frame, foot: Vec2) {
             44.,
             color_u8!(243, 229, 198, 255),
         );
+        line(c + vec2(-20., 19.), c + vec2(20., 19.), 3., WOOD);
         let (house, window) = report_sketch(c, 0.34);
         for (a, b) in house.into_iter().chain(window) {
             line(a, b, 2.3, EDGE);
