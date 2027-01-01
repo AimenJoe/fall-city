@@ -2,7 +2,7 @@
 use crate::{
     enemy::{Enemy, Phase},
     guide::{skill, Guide, Step, POST},
-    hook::TILE,
+    hook::{Cell, TILE},
     input::Actions,
     open_tests::{run, Dice, STILL},
     tuning::Tuning,
@@ -543,6 +543,30 @@ fn a_stuck_hand_is_told_again() {
         }
     }
 }
+/// 한참 서 있다가 시키는 대로 처음 뛴 손에, 내려서자마자 같은 말을 되풀이하지 않는다.
+#[test]
+fn a_late_first_jump_is_not_asked_for_again() {
+    use crate::guide::skill::MOVE;
+    let mut w = World::fresh();
+    let mut g = Guide::default();
+    g.learned = MOVE;
+    (w.player.body.x, w.player.body.y) = (10.2 * TILE - 14., 54. * TILE - 48.);
+    for i in 0..60 * 12 {
+        let jump = i == 60 * 9;
+        let a = Actions {
+            jump,
+            jump_held: jump,
+            ..STILL
+        };
+        w.step(a, Tuning::default());
+        g.observe(&w);
+        if i < 60 * 9 {
+            assert_eq!(g.step(&w), Step::Jump);
+        } else if w.player.grounded && i > 60 * 9 + 5 {
+            assert_ne!(g.step(&w), Step::Jump, "{i}");
+        }
+    }
+}
 /// 첫 거리의 안내 사이에는 다른 글이 끼어들지 않고, 넷을 배우면 종으로 가라고 한다.
 #[test]
 fn nothing_cuts_in_between_the_first_lessons() {
@@ -590,4 +614,223 @@ fn the_first_hook_prompt_comes_early_and_its_post_is_in_reach() {
     }
     // 디딤돌 옆면에 건 것으로는 배웠다고 치지 않는다.
     assert_eq!(shoot(17.), (false, false));
+}
+
+/// 문지기 앞에 막 닿은 길잡이. 빗장이 풀렸고 올의 갈고리를 빌렸다.
+fn borrower(x: f32) -> World {
+    let mut w = World::story();
+    let r = &mut w.route;
+    r.chapter = crate::station::Chapter::Echo;
+    (r.ability, r.slipped, r.shortcut, r.gate) = (true, true, true, true);
+    r.bell = Some(0);
+    r.news = 0;
+    w.station();
+    w.stand(vec2(x, 54.) * TILE);
+    w.player.face = 1.;
+    w
+}
+/// 끊긴 자리에서 무엇을 했는가. 건넌 때(초)를 돌려준다.
+fn cross(seed: u32, hooks: bool, span: usize) -> Option<f32> {
+    let mut w = borrower(58.5);
+    let mut g = Guide::default();
+    g.learned = skill::MOVE | skill::JUMP | skill::CUT | skill::EVADE;
+    let mut hand = Novice::new(seed);
+    let mut dice = Dice(seed * 7919 + 13);
+    let mut a = Actions { axis: 1., ..STILL };
+    for i in 0..60 * span {
+        if hooks {
+            a = hand.next(&w, &g, i);
+        } else {
+            let mut on = |k: f32| dice.unit() < k;
+            a = Actions {
+                axis: match (on(0.04), on(0.25)) {
+                    (true, left) => 1. - 2. * f32::from(left),
+                    _ => a.axis,
+                },
+                jump: on(0.06),
+                jump_held: on(0.9),
+                dodge: on(0.03),
+                attack: on(0.05),
+                echo: on(0.01),
+                ..STILL
+            };
+        }
+        w.step(a, Tuning::default());
+        w.events.clear();
+        w.line.events.clear();
+        g.observe(&w);
+        assert!(w.player.hp == 6 && w.route.deaths == 0);
+        if w.route.lent {
+            return Some(i as f32 / 60.);
+        }
+    }
+    None
+}
+/// 빌린 갈고리는 안내대로 앞으로 톡 쏘는 서툰 손을 건네준다. 갈고리를 안 쓰면 거의 못 건너지만 다치거나 갇히지 않는다.
+#[test]
+fn a_borrowed_hook_carries_a_first_hand_across() {
+    let all = |n: u32, hooks: bool, span: usize| -> Vec<Option<f32>> {
+        std::thread::scope(|s| {
+            let hands: Vec<_> = (0..n)
+                .map(|k| s.spawn(move || cross(k, hooks, span)))
+                .collect();
+            hands.into_iter().map(|h| h.join().unwrap()).collect()
+        })
+    };
+    let with = all(60, true, 90);
+    let time = middle(with.iter().map(|t| t.unwrap_or(90.)).collect());
+    let made = with.iter().flatten().count();
+    let bare = all(40, false, 180).iter().flatten().count();
+    println!("건넘 {made}/60, 중앙 {time:.0}초, 갈고리 없이 {bare}/40");
+    assert!(made >= 55 && time <= 30. && bare <= 6);
+}
+/// 건너면 갈고리는 돌아가고 길이 메워진다. 저장하고 다시 열어도, 되살아나도 그대로다.
+#[test]
+fn the_hook_goes_back_and_the_way_stays_whole() {
+    let mut w = borrower(74.5);
+    assert!(w.route.permits(4) && !w.route.chapter.permits(4));
+    let hole = |w: &World| w.line.map.get(Cell(68, 54)) == crate::hook::Tile::Air;
+    assert!(hole(&w));
+    // 문지기는 건너올 때까지 움직이지 않는다.
+    let foe = w.enemies[0].body.x;
+    run(&mut w, STILL, 5);
+    assert!(w.route.lent && !w.route.permits(4) && !hole(&w));
+    assert_eq!(w.enemies[0].body.x, foe);
+    assert_eq!(w.line.map.get(Cell(73, 53)), crate::hook::Tile::Air);
+    let shot = Actions {
+        hook: true,
+        hook_held: true,
+        ..STILL
+    };
+    run(&mut w, shot, 1);
+    assert_eq!(w.line.rope, crate::hook::Rope::Idle);
+    w.respawn();
+    assert!(w.route.lent && !hole(&w) && w.route.gate);
+}
+/// 틈에 빠지면 다치지 않고 이쪽 끝으로 돌아온다.
+#[test]
+fn a_fall_into_the_gap_is_hauled_back() {
+    let mut w = borrower(66.);
+    let ahead = Actions { axis: 1., ..STILL };
+    run(&mut w, ahead, 60 * 3);
+    let mut back = false;
+    for _ in 0..60 * 6 {
+        run(&mut w, STILL, 1);
+        back |= w.player.grounded && w.player.body.right() < 64. * TILE;
+    }
+    assert!(back && w.player.hp == 6 && w.route.hoist.is_none());
+}
+/// 빌린 갈고리는 틈 곁에서만 나간다. 시장에서 뛰며 쏘아도 틈까지 끌려가지 않는다.
+#[test]
+fn a_borrowed_hook_stays_near_the_gap() {
+    let mut w = borrower(50.);
+    for i in 0..60 * 4 {
+        let a = Actions {
+            axis: if i < 60 { 0.3 } else { -0.3 },
+            jump: i % 40 == 0,
+            jump_held: true,
+            hook: i % 40 == 15,
+            hook_held: i % 40 >= 15,
+            ..STILL
+        };
+        run(&mut w, a, 1);
+        assert!(w.player.body.x < 2360. && w.line.rope == crate::hook::Rope::Idle);
+    }
+    assert!(!w.lent_here() && w.route.lending());
+}
+/// 빗장을 연 뒤 시장의 뜬 돌에서 높이 뛰어도 틈까지 끌려가지 않는다.
+#[test]
+fn a_high_leap_over_the_market_is_left_alone() {
+    let mut w = borrower(50.);
+    let p = &mut w.player;
+    (p.body.x, p.body.y, p.grounded) = (1490., 45. * 40., false);
+    run(&mut w, STILL, 60);
+    assert!(w.route.hoist.is_none() && (w.player.body.x - 1490.).abs() < 40.);
+}
+/// 매듭을 베라는 말은 발판 위나 매듭 곁에서만 나온다. 먼 바닥에서 뛰어도 바뀌지 않는다.
+#[test]
+fn only_a_hand_near_the_knot_is_told_to_cut_it() {
+    let mut w = World::fresh();
+    for (x, bottom, grounded, near) in [
+        (1090., 2080., true, true),
+        (1000., 2080., true, true),
+        (1090., 2060., false, true),
+        (700., 2060., false, false),
+        (1300., 2060., false, false),
+        (1090., 2160., true, false),
+    ] {
+        let p = &mut w.player;
+        (p.body.x, p.body.y, p.grounded) = (x - p.body.w / 2., bottom - p.body.h, grounded);
+        assert_eq!(w.at_knot(), near, "{x} {bottom}");
+    }
+}
+/// 땅에 서서 앞으로 톡 쏘면 어디서부터 건너가는가.
+#[test]
+fn a_tap_from_the_near_side_reaches_the_post() {
+    for x in (2380..=2540).step_by(10) {
+        for hold in [1, 4, 10] {
+            let mut w = borrower(58.5);
+            w.player.body.x = x as f32;
+            run(&mut w, STILL, 5);
+            let tap = Actions {
+                hook: true,
+                hook_held: true,
+                ..STILL
+            };
+            run(&mut w, tap, 1);
+            run(&mut w, Actions { hook: false, ..tap }, hold);
+            run(&mut w, STILL, 90);
+            let past = w.player.body.x > 72. * TILE && w.player.grounded;
+            assert_eq!(w.route.lent && past, x >= 2400, "{x} {hold}");
+        }
+    }
+}
+/// 빌린 갈고리를 아무 데나 써도 지붕을 넘어 문지기를 건너뛰지 못하고, 어디에도 갇히지 않는다.
+#[test]
+fn a_borrowed_hook_never_skips_the_keeper() {
+    for chart in [false, true] {
+        check_keeper_roof(chart);
+    }
+}
+fn check_keeper_roof(chart: bool) {
+    std::thread::scope(|s| {
+        for seed in 0..48 {
+            s.spawn(move || {
+                let mut w = borrower(58.5);
+                if chart {
+                    w.route.finds.chart = true;
+                    w.station();
+                }
+                let mut dice = Dice(seed * 7919 + 13);
+                let mut a = STILL;
+                for _ in 0..60 * 120 {
+                    let mut on = |k: f32| dice.unit() < k;
+                    a = Actions {
+                        axis: match (on(0.05), on(0.4)) {
+                            (true, left) => 1. - 2. * f32::from(left),
+                            _ => a.axis,
+                        },
+                        vertical: if on(0.3) { -1 } else { 0 },
+                        jump: on(0.06),
+                        jump_held: on(0.9),
+                        dodge: on(0.03),
+                        hook: on(0.04),
+                        hook_held: on(0.8),
+                        lean: vec2(on(0.5) as u8 as f32, -(on(0.7) as u8 as f32)),
+                        ..STILL
+                    };
+                    w.step(a, Tuning::default());
+                    w.events.clear();
+                    w.line.events.clear();
+                    let b = w.player.body;
+                    if w.route.lent {
+                        assert!(b.bottom() == 54. * TILE && b.right() < 80. * TILE);
+                        return;
+                    }
+                    assert!(b.y >= 45. * TILE && b.right() <= 80. * TILE, "{seed} {b:?}");
+                }
+                panic!("{seed} {:?}", w.player.body);
+            });
+        }
+    });
 }

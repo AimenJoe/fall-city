@@ -232,10 +232,43 @@ pub(super) struct Reader {
     left: HashMap<&'static str, f32>,
 }
 impl Reader {
+    // 지나가며 하는 말에는 최소한의 읽을 시간을 준다. 조작과 위험 표시는 즉시 바뀐다.
+    pub fn station(&mut self, hint: (Say, Option<usize>), t: &Words, dt: f32) {
+        let old = self.hint.0;
+        let spoken = [
+            t.glove[0],
+            t.glove[1],
+            t.glove[2],
+            t.glove[3],
+            t.glove[11],
+            t.station[0],
+            t.station[1],
+            t.station[7],
+            t.thread[9],
+            t.thread[12],
+            t.thread[13],
+            t.opening[0],
+            t.opening[2],
+        ];
+        self.age += dt;
+        if self.hint == hint {
+            return;
+        }
+        let urgent = hint.1.is_some()
+            || hint.0 == t.thread[0]
+            || t.learn_pull.contains(&hint.0)
+            || t.near_name.contains(&hint.0)
+            || t.meet[..3].contains(&hint.0);
+        if spoken.contains(&old) && self.age < 1.25 && !urgent {
+            return;
+        }
+        self.clear();
+        self.hint = hint;
+    }
     /// 지금 상황의 안내를 듣는다. `many`는 떠 있는 안내의 장 수다.
     pub fn hear(&mut self, s: &Sit, words: &Words, hand: usize, many: usize, dt: f32) {
         let now = Tell::pick(s)
-            .filter(|t| t.key().is_none_or(|key| s.w.route.chapter.permits(key)))
+            .filter(|t| t.key().is_none_or(|key| s.w.route.permits(key)))
             .map(|t| (t, t.say(s, words, hand)));
         let stands = self.tell.is_some_and(|t| t.stands(s));
         self.take(now, stands, many, dt);

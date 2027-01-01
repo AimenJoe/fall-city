@@ -128,7 +128,7 @@ pub fn facts(
                 (p, r, i)
             })
             .collect(),
-        build: "0.2.0   DEV",
+        build: "0.2.1   DEV",
         news: News {
             place: words.towns[4],
             goal: words.a_locked,
@@ -669,6 +669,52 @@ fn the_save_warning_covers_nothing_in_a_menu() {
                 let clear = taken.iter().all(|r| !clash(*r, s.plate));
                 assert!(clear, "{tongue:?} {:?} {screen:?} {:?}", f.page, s.plate);
                 assert!(!s.spilled && s.plate.bottom() < 540.);
+            }
+        }
+    }
+}
+
+#[test]
+fn every_leaf_fits_beside_its_map() {
+    let bench = Bench::new(Tongue::Plain);
+    let mut w = World::story();
+    w.route.chapter = crate::station::Chapter::Echo;
+    w.route.finds.ticket = true;
+    w.route.finds.chart = true;
+    w.route.gate = true;
+    w.route.finds.drained = true;
+    w.route.finds.east = crate::station::east::East::Sent;
+    w.route.ability = true;
+    let mut book = super::super::journal::Book::of(&w);
+    book.turn(0);
+    for screen in SCREENS.into_iter().chain([NARROW]) {
+        for (touch, pad) in HANDS {
+            let rows = vec![
+                (Go::Leaf(0), KO.city_map, false),
+                (Go::Leaf(-1), KO.leaf[0], false),
+                (Go::Leaf(1), KO.leaf[1], false),
+                (Go::Replay, KO.replay_report, false),
+            ];
+            let mut f = facts(Page::Map, rows, screen, &KO);
+            f.touch = touch;
+            f.pad = pad;
+            f.news.open = true;
+            for _ in 0..book.len() {
+                f.news.book = book;
+                let board = bench.with(|m| compose(&f, m));
+                check_board(&f, &board, "journal");
+                let replay = f.items.pop().unwrap();
+                let plain = bench.with(|m| compose(&f, m));
+                check_board(&f, &plain, "journal without replay");
+                let top = [Scroll::default(); 2];
+                assert_eq!(plain.rows(top), board.rows(top)[..3]);
+                f.items.push(replay);
+                assert!(!clash(board.map, board.side.as_ref().unwrap().window()));
+                assert_eq!(
+                    board.side.as_ref().unwrap().more(Scroll::default()),
+                    [false, false]
+                );
+                book.turn(1);
             }
         }
     }

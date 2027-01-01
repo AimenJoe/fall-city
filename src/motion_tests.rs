@@ -362,3 +362,58 @@ fn directional_and_dash_hits_deal_damage_once() {
         assert_eq!(w.enemies[0].hp, 98, "aim={aim}");
     }
 }
+
+#[test]
+fn aerial_look_never_banks_ground_time_or_changes_the_jump() {
+    let mut neutral = Player::new();
+    let mut steer = Player::new();
+    let t = Tuning::default();
+    for i in 0..18 {
+        steer.tick(
+            Actions {
+                vertical: -1,
+                ..input(0.)
+            },
+            t,
+            &TERRAIN,
+        );
+        assert_eq!(steer.look(), if i == 17 { -1. } else { 0. });
+    }
+    let mut last = 0;
+    for n in 0..100 {
+        let a = Actions {
+            jump: n == 0,
+            jump_held: true,
+            ..input(0.)
+        };
+        neutral.tick(a, t, &TERRAIN);
+        steer.tick(
+            Actions {
+                vertical: if n < 19 { -1 } else { 1 },
+                ..a
+            },
+            t,
+            &TERRAIN,
+        );
+        assert_eq!(
+            (steer.body.x, steer.body.y, steer.vy, steer.look_ticks),
+            (neutral.body.x, neutral.body.y, neutral.vy, 0)
+        );
+        last = n;
+        if steer.grounded {
+            break;
+        }
+    }
+    assert!(last > 19 && steer.grounded);
+    for i in 1..=18 {
+        steer.tick(
+            Actions {
+                vertical: 1,
+                ..input(0.)
+            },
+            t,
+            &TERRAIN,
+        );
+        assert_eq!(steer.look(), if i == 18 { 1. } else { 0. });
+    }
+}

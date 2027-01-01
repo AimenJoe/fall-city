@@ -4,6 +4,7 @@
 //! 줄을 더하면 `tells/tests.rs`가 그 안내가 정말로 화면에 나오는 상황을 물으며, 답하지 않으면 빌드되지 않는다.
 //! 앞의 줄이 늘 이겨 한 번도 안 나오는 안내는 거기서 걸린다.
 use super::HOOK;
+use crate::opening::{Beat, Opening};
 use crate::{
     combat::{Motion, Move},
     cue,
@@ -301,6 +302,8 @@ table!(Goal(World) {
     RangAll: |_, t, _| t.rang_all
         => |w| w.route.room == City && w.route.rang.count_ones() as usize == w.line.bells.len();
     NextBell: |_, t, _| t.next_bell => |w| w.route.room == City;
+    /// 등을 켜러 밀고 온 손은 한 번 떼야 옆문으로 나간다.
+    ERelease: |_, t, _| t.e_release => |w| w.route.room == E && w.route.reward && w.route.grips();
     /// 갈고리를 얻으면 넓은 도시가 열린다. 한 번 나가 볼 때까지 전망대와 지름길보다 먼저 알린다.
     CityOut: |_, t, _| t.city_out => |w| w.route.room == A && w.city_waits();
     CityBack: |_, t, _| t.city_back
@@ -342,12 +345,100 @@ fn opened(w: &World) -> bool {
 fn rings(w: &World) -> bool {
     w.route.room == F && w.route.chime > 0
 }
-/// 다음에 갈 곳. 놀이 중의 안내와 멈춤, 지도가 같은 말을 쓴다.
+pub(super) fn use_label(target: crate::opening::Target, t: &Words) -> Say {
+    use crate::opening::Target::*;
+    t.use_button[match target {
+        Return => return t.glove[8],
+        Basket => 5,
+        Guest | Mechanic => 0,
+        Door => 1,
+        Device => 2,
+        Lever => 3,
+        Winch => 4,
+        Bag => 5,
+        Send => 6,
+        Ledger | Fold => 7,
+    }]
+}
+pub(super) fn touch_hint(target: crate::opening::Target, t: &Words, line: Say) -> Say {
+    use crate::opening::Target::*;
+    match target {
+        Basket if line == t.glove[4] => t.glove[5],
+        Return if line == t.glove[7] => t.near_name[0],
+        Guest if line == t.meet[0] => t.near_name[0],
+        Mechanic if line == t.meet[1] => t.near_name[1],
+        Device if line == t.meet[2] => t.near_name[2],
+        Winch if line == t.east[1] => t.near_name[4],
+        Bag if line == t.east[4] => t.near_name[5],
+        Send if line == t.east[6] => t.near_name[6],
+        Ledger if line == t.inspect[2] => t.inspect[0],
+        Fold if line == t.inspect[3] => t.inspect[1],
+        Lever if line == t.paths[1] => t.near_name[3],
+        _ => line,
+    }
+}
+/// 첫 장면에서 지금 들리는 말. 지도와 멈춤은 일기에서 확인한 사건만 쓴다.
+fn opening(w: &World, t: &Words) -> Say {
+    use crate::opening::{STAMP, TURN};
+    match w.route.opening {
+        Opening {
+            beat: Beat::Walk, ..
+        } => "",
+        Opening {
+            beat: Beat::Match,
+            age,
+            ..
+        } if age < TURN => t.station[0],
+        Opening {
+            beat: Beat::Match,
+            age,
+            ..
+        } if age < STAMP => t.station[1],
+        Opening {
+            beat: Beat::Match, ..
+        } => t.station[2],
+        Opening {
+            beat: Beat::Scarf, ..
+        } => t.opening[0],
+        Opening {
+            beat: Beat::Pull,
+            pull,
+            ..
+        } => {
+            if pull > 0. {
+                t.opening[1]
+            } else {
+                ""
+            }
+        }
+    }
+}
+/// 현장에서만 들리는 말과 다음에 갈 곳.
 pub(super) fn goal(w: &World, t: &Words) -> Say {
     use crate::station::Chapter::*;
+    if w.route.continuous && w.route.room == City {
+        let x = w.player.body.mid();
+        return match w.route.chapter {
+            Search => opening(w, t),
+            Filed if x > 930. => t.thread[1],
+            Filed => t.station[5],
+            Dodge if !w.route.slipped => t.thread[2],
+            Dodge if w.route.shortcut => t.thread[11],
+            Dodge if w.route.bell.is_some() && x < 1340. => t.thread[10],
+            Dodge if w.route.bell.is_some() => t.thread[9],
+            Dodge => t.thread[3],
+            Echo if !w.route.ability && !w.route.gate => t.return_device[0],
+            Echo if w.route.lending() => t.thread[12],
+            Echo if w.route.gate && x > 2640. => t.thread[7],
+            Echo if w.route.gate => t.thread[6],
+            Echo if x > 2280. => t.thread[5],
+            Echo => t.thread[4],
+            Hook if w.route.news > 0 => t.thread[8],
+            Hook => Goal::pick(w).map_or("", |g| g.say(w, t, 0)),
+        };
+    }
     match (w.route.room, w.route.chapter) {
-        (City, Search) => t.station[0],
-        (City, Carry) => t.station[1],
+        (City, Search) => opening(w, t),
         (City, c) if c < Hook => t.station[5],
         (A, Filed) => t.station[6],
         _ => Goal::pick(w).map_or("", |g| g.say(w, t, 0)),
@@ -374,16 +465,226 @@ pub(super) fn station_hint(
             (s, Some(key))
         }
     };
+    if r.continuous && r.room == City {
+        let x = w.player.body.mid();
+        let cue = |s, k| (s, (!hide).then_some(k));
+        let story = (goal(w, t), None);
+        // 검표구에서 길 안내가 눈앞의 공격을 덮지 않는다. 글을 꺼도 몸의 신호는 남는다.
+        if r.chapter == Echo && !r.ability && !hide {
+            for e in w.enemies.iter().filter(|e| e.hp > 0) {
+                if cue::dread(e).is_some() {
+                    return Some(tip(t.dread, 2));
+                }
+                if e.posted
+                    && e.parries()
+                    && !learned(w, Move::Parry)
+                    && cue::glint(e, w.player.body, r.ground(&w.line.map)).is_some()
+                {
+                    return Some(tip(t.gleam, 2));
+                }
+            }
+        }
+        if !hide {
+            if let Some(i) = w.east_hint() {
+                return Some((t.east[i], None));
+            }
+        }
+        if r.works_open() && !r.ability && w.player.grounded && !hide {
+            let foot = w.player.body.bottom();
+            let hint = match (foot, x) {
+                (2160., 1240. ..1600.) if !r.finds.drained => Some(0),
+                (2280., 1240. ..1360.) | (2400., 972. ..1068.) => Some(1),
+                (2720., 920. ..1120.) if !r.finds.drained => Some(2),
+                (2720. | 2800., 700. ..1120.) if r.finds.drained => Some(3),
+                _ => None,
+            };
+            if let Some(i) = hint {
+                return Some((t.sluice[i], None));
+            }
+        }
+        if let Some(place) = w.place() {
+            use crate::station::Place::*;
+            let n = match place {
+                Press if r.finds.ticket => 2 + usize::from(r.finds.chart),
+                Press => usize::from(w.press_lever()),
+                Attic if r.finds.chart => 5 + usize::from(r.finds.ticket),
+                Attic => 4,
+                Ledger if !r.finds.ledger => return Some((t.inspect[2], None)),
+                Fold if !r.finds.fold => return Some((t.inspect[3], None)),
+                Ledger => 7,
+                Fold => 8,
+                Trap => 9,
+                Bridge => 10,
+                Letters => 11,
+            };
+            return Some((t.paths[n], None));
+        }
+        return Some(match r.chapter {
+            Search => match r.opening {
+                Opening {
+                    beat: Beat::Walk,
+                    still,
+                    ..
+                } => {
+                    use crate::opening::{Claim, Target};
+                    let o = r.opening;
+                    if w.nearby() == Some(Target::Basket) {
+                        return Some((t.glove[4], None));
+                    }
+                    if o.claim.has_blue()
+                        && !o.speaking
+                        && (48..168).contains(&o.age)
+                        && (120. ..650.).contains(&x)
+                    {
+                        return Some((t.opening[2], None));
+                    }
+                    if w.at_guest() && o.claim != Claim::None {
+                        if o.speaking
+                            && o.age >= crate::opening::RESPONSE
+                            && o.claim == Claim::Found
+                        {
+                            return Some((t.glove[11], None));
+                        }
+                        if o.age < crate::opening::RESPONSE && o.speaking {
+                            return Some((t.glove[usize::from(o.age / 120)], None));
+                        }
+                        if o.claim == Claim::Paired {
+                            return Some((t.glove[7], None));
+                        }
+                    }
+                    if w.at_guest() {
+                        return Some((t.meet[0], None));
+                    }
+                    if o.claim.has_blue() && o.age < 180 {
+                        return Some((t.glove[6], None));
+                    }
+                    if o.claim == Claim::Asked && still > 55 {
+                        return Some((t.glove[9], None));
+                    }
+                    if w.player.body.bottom() > 1850. {
+                        return if still < 45 {
+                            None
+                        } else if x < 120. {
+                            Some((t.meet[4], None))
+                        } else if x < 500. {
+                            Some((t.meet[3], None))
+                        } else {
+                            Some((t.meet[5], None))
+                        };
+                    }
+                    if hide || still < 150 {
+                        return None;
+                    }
+                    if w.player.body.bottom() > 1500. {
+                        return Some((t.walk_back[h], None));
+                    }
+                    if x < 180. && !guide.knows(skill::MOVE) {
+                        tip(t.learn_move[h], 5)
+                    } else if (315. ..360.).contains(&x) && !guide.knows(skill::JUMP) {
+                        tip(t.learn_jump[h], 1)
+                    } else {
+                        return None;
+                    }
+                }
+                // 단의 말을 다 듣고도 서 있으면 걷는 법을 알린다.
+                Opening {
+                    beat: Beat::Scarf,
+                    age,
+                    ..
+                } if age > 150 && !hide && !guide.knows(skill::MOVE) => tip(t.learn_move[h], 5),
+                Opening {
+                    beat: Beat::Pull,
+                    age,
+                    dan_left,
+                    ..
+                } if age < dan_left => (t.opening[0], None),
+                // 이 줄을 당겨야 이야기가 이어진다. 조작 안내를 꺼도 남는다.
+                Opening {
+                    beat: Beat::Pull,
+                    pull,
+                    still,
+                    age,
+                    dan_left,
+                    ..
+                } if (pull == 0. && age >= dan_left + 12) || still > crate::opening::STILL => {
+                    (t.learn_pull[h], None)
+                }
+                _ => story,
+            },
+            // 줄을 자르는 손과 떨어지는 집을 글로 가리지 않는다.
+            Filed if crate::station::FILED - r.news < crate::opening::CUT + 16 => return None,
+            Filed if r.news > 175 => (t.thread[0], None),
+            // 신고는 main에서 시간을 멈추고 읽는다. 그 밑에서 같은 말을 흘려보내지 않는다.
+            Filed if w.telling() => return None,
+            // 신고를 듣고 나서야 뛰고 벤다. 갈 까닭이 먼저다.
+            Filed if w.by_mechanic() => (t.meet[1], None),
+            Filed if !hide && guide.lingering() => match guide.step(w) {
+                Step::Move => tip(t.learn_move[h], 5),
+                Step::Jump => tip(t.learn_jump[h], 1),
+                Step::Attack => tip(t.learn_brick[h], 0),
+                _ => story,
+            },
+            Filed if (300. ..500.).contains(&x) && !guide.knows(skill::JUMP) => cue(lines[5], 1),
+            Filed if (530. ..650.).contains(&x) && w.bricked() && !guide.knows(skill::CUT) => {
+                cue(lines[5], 0)
+            }
+            Filed => story,
+            Dodge if !r.slipped && r.news > 0 && w.by_pipe() => story,
+            Dodge
+                if !r.slipped
+                    && r.steam_help.is_some_and(|left| left > 0)
+                    && !hide
+                    && !guide.knows(skill::EVADE) =>
+            {
+                tip(t.learn_slip[h], 2)
+            }
+            Dodge if !r.slipped => quiet,
+            Dodge if r.shortcut => cue(t.thread[11], 1),
+            Dodge if r.bell.is_some() && x < 1340. && !w.at_knot() => cue(t.thread[10], 1),
+            // 발판 위나 매듭 곁. 위로 밀며 베어야만 닿는다.
+            Dodge if r.bell.is_some() && x < 1340. && !hide => tip(t.learn_knot[h], 0),
+            Dodge if r.bell.is_some() => story,
+            Dodge if r.slipped && r.news > 80 => tell(7),
+            Dodge if r.slipped && !hide => cue(t.thread[3], 1),
+            Dodge => story,
+            Echo if !r.ability && !r.gate => (t.return_device[0], None),
+            Echo if !r.ability && r.news > 0 && x <= 2640. => (t.return_device[1], None),
+            Echo if r.lending()
+                && !hide
+                && (x >= crate::station::BRINK || r.news == 0 && x >= crate::station::REACH) =>
+            {
+                tip(t.learn_hook[h], 4)
+            }
+            // 올이 다 내려온 뒤에 말한다.
+            Echo if r.lending() && r.news > crate::station::LANDED => return None,
+            Echo if r.lending() => (t.thread[12], None),
+            Echo if r.returning && r.news > 0 => (t.thread[13], None),
+            Echo if r.news > 100 => tell(8),
+            Echo if !r.gate && x > 2280. && w.echo.ready() && !hide => tip(t.learn_echo[h], 3),
+            Echo if r.gate && x > 2640. => return None,
+            Echo => story,
+            Hook if w.at_device() => (t.meet[2], None),
+            Hook if r.ability && w.player.body.y > 2600. && x < 480. && r.news > 0 => {
+                if r.news > 115 || hide {
+                    (t.return_device[2], None)
+                } else {
+                    tip(t.learn_echo[h], 3)
+                }
+            }
+            Hook if !r.ability
+                && !r.finds.drained
+                && x < 300.
+                && w.player.body.bottom() == 2160. =>
+            {
+                (t.return_device[3], None)
+            }
+            Hook if r.news > 115 => tell(9),
+            Hook if r.news > 0 && !hide => tip(t.learn_aim[h], 4),
+            Hook => return None,
+        });
+    }
     Some(match (r.room, r.chapter) {
-        (Room::City, Search) => match guide.step(w) {
-            Step::Move if hide => tell(0),
-            Step::Move => tip(t.learn_move[h], 5),
-            Step::Jump => tip(t.learn_jump[h], 1),
-            Step::Attack => tip(t.learn_brick[h], 0),
-            _ if w.player.grounded => tell(0),
-            _ => quiet,
-        },
-        (Room::City, Carry) => tell(1),
+        (Room::City, Search) => tell(0),
         (Room::City, Filed) if r.news > 145 => tell(2),
         (Room::City, Filed) if r.news > 75 => tell(3),
         // 문 앞에 이미 서 있다. 말이 끝나 문이 열리면 위로 미는 스틱이 먼저 빛난다.

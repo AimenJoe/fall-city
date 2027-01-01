@@ -25,7 +25,8 @@ impl Show {
     /// 주인공을 따라가는 화면의 왼쪽 위와 크기. 빠를수록 조금 넓게 본다.
     pub fn view(&self, s: &Stage, screen: Vec2, alpha: f32) -> (Vec2, Vec2) {
         self.screen.set(screen);
-        let size = screen / self.lens.zoom;
+        let zoom = self.lens.scale(alpha);
+        let size = screen / zoom;
         let hero = mix(s.hero.was, s.hero.at, alpha);
         let (near, far) = self.edges(s, size, hero.y);
         let mid = hero + BODY * 0.5;
@@ -37,7 +38,7 @@ impl Show {
             let (was, now) = self.aside;
             c.x = (c.x + was + (now - was) * alpha).min(far.x.max(c.x));
             // 화면 효과까지 더한 자리에서 엄지가 가리는 만큼을 비킨다.
-            let zoom = self.lens.zoom;
+
             let x = (mid.x - c.x) * zoom + screen.x * 0.5;
             c.x += crate::interface::hook_shift(x, screen.x) / zoom;
         }
@@ -62,7 +63,13 @@ impl Show {
         self.aside = (self.aside.1, self.aside.1 + (goal - self.aside.1) * 0.06);
     }
     /// 먼 하늘. 지도를 다니는 동안 조금만 따라 움직인다.
-    pub fn far(&self, s: &Stage, sky: &Texture2D, (left, size): (Vec2, Vec2)) {
+    pub fn far(
+        &self,
+        s: &Stage,
+        sky: &Texture2D,
+        (left, size): (Vec2, Vec2),
+        middle: impl FnOnce(),
+    ) {
         let c = left + size * 0.5;
         let k = (c / s.map.size()).clamp(Vec2::ZERO, Vec2::ONE);
         // 왼쪽의 기운 탑은 가까운 물건이라 뺀다.
@@ -78,13 +85,14 @@ impl Show {
                 ..Default::default()
             },
         );
+        middle();
         air::veil(size, c.x, k.y, self.time as f32, color_u8!(8, 26, 48, 96));
     }
     /// 보이는 만큼의 땅과 종.
-    pub fn land(&self, s: &Stage, (left, size): (Vec2, Vec2), alpha: f32) {
+    pub fn land(&self, s: &Stage, (left, size): (Vec2, Vec2), alpha: f32, station: bool) {
         let a = Cell::at(left - vec2(0., 20.));
         self.under(s, a, Cell::at(left + size));
-        self.tiles(s, a, Cell::at(left + size), alpha);
+        self.tiles(s, a, Cell::at(left + size), alpha, station);
         let end = left.y + size.y;
         let deep = s.map.size().y;
         if end > deep {

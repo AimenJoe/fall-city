@@ -22,7 +22,7 @@ const ROOMS: [(char, Room); 7] = [
     ('g', City),
 ];
 /// 지금 형식. 뒤에 키를 더하는 것으로는 올리지 않고, 있던 키의 뜻이 바뀔 때만 올린다.
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 
 /// 지도에서 한 화면만큼의 네모.
 const PAGE: u32 = 16;
@@ -93,6 +93,12 @@ impl Record {
 /// 탐험을 다시 세우는 데 필요한 것만. 체력·위치·적은 되살아날 때와 같은 규칙으로 다시 정해진다.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Progress {
+    claim: crate::opening::Claim,
+    report: bool,
+    continuous: bool,
+    slipped: bool,
+    finds: crate::station::Finds,
+    lent: bool,
     chapter: crate::station::Chapter,
     pub checkpoint: Room,
     bell: Option<u8>,
@@ -111,6 +117,16 @@ impl Progress {
     fn of(w: &World) -> Self {
         let r = &w.route;
         Self {
+            claim: if r.chapter == crate::station::Chapter::Search {
+                r.opening.claim
+            } else {
+                Default::default()
+            },
+            report: r.continuous && w.telling(),
+            continuous: r.continuous,
+            slipped: r.slipped && r.continuous,
+            finds: r.finds,
+            lent: r.lent && r.continuous,
             chapter: r.chapter,
             checkpoint: r.checkpoint,
             bell: r.bell,
@@ -135,20 +151,42 @@ impl Progress {
             .iter()
             .find(|(c, _)| r.get("at") == c.to_string())
             .map(|(_, r)| *r);
-        let chapter = match r.get("v").parse::<u32>() {
-            Ok(FORMAT) => crate::station::Chapter::read(r.get("chapter"))?,
+        let read = crate::station::Chapter::read(r.get("chapter"));
+        let (chapter, rooms) = match r.get("v").parse::<u32>() {
+            Ok(FORMAT) => (read?, false),
+            Ok(2) => (read?, true),
             // 접수가 없던 때의 탐험은 기술을 모두 가졌다. 하던 사람에게서 빼앗지 않는다.
-            Ok(1) => Default::default(),
+            Ok(1) => (Default::default(), true),
             // 형식 번호 줄만 깨졌으면 나머지를 살린다. 더 새로운 형식은 뜻을 모르니 읽지 않는다.
-            Err(_) if at.is_some() => {
-                crate::station::Chapter::read(r.get("chapter")).unwrap_or_default()
-            }
+            Err(_) if at.is_some() => (read.unwrap_or_default(), !r.on("line")),
             _ => return None,
         };
         // 없어진 방이면 처음 방에서 다시 선다. 얻은 것은 그대로다.
         let checkpoint = at.unwrap_or(A);
         let bell: Option<u8> = r.get("bell").parse().ok();
-        Some(Self {
+        let kept = Self {
+            claim: {
+                use crate::opening::Claim::*;
+                match r.get("glove") {
+                    "1" => Asked,
+                    "2" => Found,
+                    "3" => Paired,
+                    "4" => Returned,
+                    _ => None,
+                }
+            },
+            report: r.on("report"),
+            continuous: r.on("line"),
+            slipped: r.on("slip"),
+            finds: crate::station::Finds {
+                ledger: r.on("ledger"),
+                fold: r.on("fold"),
+                ticket: r.on("ticket"),
+                chart: r.on("chart"),
+                drained: r.on("drained"),
+                east: crate::station::east::East::read(r.get("east")),
+            },
+            lent: r.on("lent"),
             chapter,
             checkpoint,
             bell,
@@ -165,12 +203,51 @@ impl Progress {
                 | u16::from(checkpoint != City) << A as u16,
             deaths: r.get("deaths").parse().unwrap_or(0),
             moves: r.get("moves").parse().unwrap_or(0),
-        })
+        };
+        Some(if rooms { kept.join_street() } else { kept })
+    }
+    /// 방을 오가며 배우던 때(형식 2까지)의 진행을 이어진 거리에 옮긴다. 배운 것은 그대로 두고, 그 다음을 배울
+    /// 자리에서 다시 선다. 갈고리까지 얻은 사람은 하던 방과 도시에서 그대로 잇는다.
+    fn join_street(self) -> Self {
+        use crate::station::{chime, Chapter::*};
+        let learned = self.chapter == Echo;
+        if self.chapter == Hook {
+            return self;
+        }
+        Self {
+            continuous: true,
+            checkpoint: City,
+            ability: learned,
+            slipped: learned,
+            shortcut: learned,
+            bell: learned.then(chime),
+            rang: if learned { 1 << chime() } else { 0 },
+            gate: false,
+            reward: false,
+            wins: 0,
+            visited: 1 << City as u16,
+            ..self
+        }
     }
     fn write(&self, r: &mut Record) {
         let at = ROOMS.iter().find(|(_, room)| *room == self.checkpoint);
         r.set("v", FORMAT);
         r.set("chapter", self.chapter as u8);
+        if self.continuous {
+            r.set("line", 1);
+            if self.claim != crate::opening::Claim::None {
+                r.set("glove", self.claim as u8);
+            }
+            r.set("report", self.report as u8);
+            r.set("slip", self.slipped as u8);
+            r.set("ledger", self.finds.ledger as u8);
+            r.set("fold", self.finds.fold as u8);
+            r.set("ticket", self.finds.ticket as u8);
+            r.set("chart", self.finds.chart as u8);
+            r.set("drained", self.finds.drained as u8);
+            r.set("east", self.finds.east.code());
+            r.set("lent", self.lent as u8);
+        }
         r.set("at", at.map_or('a', |(c, _)| *c));
         r.set("ability", self.ability as u8);
         r.set("shortcut", self.shortcut as u8);
@@ -195,6 +272,10 @@ impl Progress {
         w.visited = self.visited;
         w.fight.seen = self.moves;
         let r = &mut w.route;
+        r.continuous = self.continuous;
+        r.slipped = self.slipped;
+        r.finds = self.finds;
+        r.lent = self.lent;
         r.chapter = self.chapter;
         r.ability = self.ability;
         r.shortcut = self.shortcut;
@@ -208,6 +289,24 @@ impl Progress {
         r.rang = self.rang;
         r.trail = self.trail;
         w.wake();
+        if self.continuous && self.chapter == crate::station::Chapter::Search {
+            use crate::opening::{Beat, Claim, INSIDE};
+            w.route.opening.claim = self.claim;
+            if self.claim != Claim::None {
+                w.route.opening.signal_age = u16::MAX;
+            }
+            w.route.opening.beat = if self.claim == Claim::Returned {
+                Beat::Scarf
+            } else {
+                Beat::Walk
+            };
+            w.stand(macroquad::math::vec2(INSIDE, w.line.map.start.y));
+            w.line.start(&w.player);
+        }
+        if self.report && self.continuous && self.chapter == crate::station::Chapter::Filed {
+            w.route.news = crate::station::FILED;
+            w.station();
+        }
         w
     }
 }
@@ -312,7 +411,9 @@ impl<T: Disk> Saves<T> {
     }
     /// 달라진 것이 있을 때만 쓴다. 저장에 실패하기 시작한 순간에만 거짓을 돌려준다.
     pub fn keep(&mut self, w: &World) -> bool {
-        if w.route.chapter == crate::station::Chapter::Search {
+        if w.route.chapter == crate::station::Chapter::Search
+            && w.route.opening.claim == crate::opening::Claim::None
+        {
             return true;
         }
         let mut now = Progress::of(w);
@@ -551,6 +652,46 @@ mod tests {
         assert_eq!(played(true), played(false));
     }
     #[test]
+    fn station_shell_survives_filing_hook_respawn_and_return() {
+        use crate::hook::{Cell, Tile};
+        let arrival = World::arrival();
+        let check = |w: &World| {
+            for x in 1..=26 {
+                for y in 27..50 {
+                    if (x <= 20 && y < 46) || (x > 20 && (36..=42).contains(&y)) || x == 4 {
+                        let c = Cell(x, y);
+                        assert_eq!(w.line.map.get(c), arrival.line.map.get(c), "{x},{y}");
+                    }
+                }
+            }
+            for (x, y) in [(10, 35), (20, 42), (22, 41), (24, 40)] {
+                assert_eq!(w.line.map.get(Cell(x, y)), Tile::Stone);
+                assert_eq!(w.line.map.get(Cell(x, y - 1)), Tile::Air);
+            }
+        };
+        for (record, expected) in [
+            ("chapter=2\nreport=1", crate::station::Chapter::Filed),
+            ("chapter=2", crate::station::Chapter::Filed),
+            (
+                "chapter=5\ngate=1\nshortcut=1\nlent=1\nwon=d",
+                crate::station::Chapter::Hook,
+            ),
+        ] {
+            let mut w = Shared::with(&format!("v=3\nline=1\nat=g\n{record}\n"))
+                .open()
+                .resume()
+                .unwrap();
+            assert_eq!(w.route.chapter, expected);
+            check(&w);
+            w.respawn();
+            assert_eq!(w.route.chapter, expected);
+            check(&w);
+            w.enter(crate::route::Room::City, 0.);
+            assert_eq!(w.route.chapter, expected);
+            check(&w);
+        }
+    }
+    #[test]
     fn walking_saves_at_milestones_and_resumes_like_a_revival() {
         let disk = Shared::default();
         let mut s = disk.open();
@@ -584,13 +725,15 @@ mod tests {
         assert!(again.keep(&back));
         assert_eq!(disk.writes(), 6);
     }
-    /// 종탑이 없던 판의 저장. 수직로까지 갔던 사람을 문 뒤에 가두지 않는다.
+    /// 연습 장면에서 문지기를 이기면 수직로의 문이 열린다.
     #[test]
-    fn a_save_from_before_the_belfry_finds_the_gate_open() {
+    fn a_defeated_keeper_leaves_the_gate_open() {
         for (text, axis) in [
+            ("v=3\nchapter=5\nat=d\nability=1\nseen=abcd\nwon=bcd\n", -1.),
             ("v=2\nchapter=5\nat=d\nability=1\nseen=abcd\nwon=bcd\n", -1.),
+            ("v=1\nat=d\nability=1\nseen=abcd\nwon=bcd\n", -1.),
             (
-                "v=2\nchapter=5\nat=a\nability=1\nshortcut=1\nseen=abcde\nwon=bcd\n",
+                "v=3\nchapter=5\nat=a\nability=1\nshortcut=1\nseen=abcde\nwon=bcd\n",
                 -1.,
             ),
         ] {
@@ -603,7 +746,7 @@ mod tests {
             walk(&mut w, &mut s, axis, |w| w.route.room == C);
             assert!(w.route.gate);
         }
-        let mut w = Shared::with("v=2\nchapter=5\nat=c\nability=1\nseen=abc\n")
+        let mut w = Shared::with("v=3\nchapter=5\nat=c\nability=1\nseen=abc\n")
             .open()
             .resume()
             .unwrap();
@@ -612,9 +755,87 @@ mod tests {
         assert_eq!(w.route.room, C);
     }
     #[test]
+    fn glove_orders_resume_once_and_require_return() {
+        use crate::opening::{Beat, Claim, Target};
+        let visit = |w: &mut World, x, target| {
+            w.stand(macroquad::math::vec2(x, 2160.));
+            w.player.grounded = true;
+            assert_eq!(w.nearby(), Some(target));
+            w.step(
+                Actions {
+                    use_near: Some(target),
+                    ..Default::default()
+                },
+                Tuning::default(),
+            );
+        };
+        for first in [true, false] {
+            let disk = Shared::with("");
+            let mut save = disk.open();
+            let mut w = World::arrival();
+            for basket in [first, !first] {
+                if basket {
+                    visit(&mut w, 569.5, Target::Basket);
+                    assert!(w.nearby().is_none());
+                } else {
+                    visit(&mut w, 228., Target::Guest);
+                    if first {
+                        for _ in 0..600 {
+                            assert_eq!(w.nearby(), None);
+                            w.step(
+                                Actions {
+                                    use_near: Some(Target::Return),
+                                    vertical: -1,
+                                    ..Default::default()
+                                },
+                                Tuning::default(),
+                            );
+                        }
+                        for _ in 0..30 {
+                            w.step(
+                                Actions {
+                                    vertical: -1,
+                                    ..Default::default()
+                                },
+                                Tuning::default(),
+                            );
+                        }
+                        assert_eq!(w.route.opening.beat, Beat::Walk);
+                        assert_eq!(w.nearby(), Some(Target::Return));
+                    }
+                }
+                let claim = w.route.opening.claim;
+                assert!(save.keep(&w));
+                w = disk.open().resume().unwrap();
+                assert_eq!(w.route.opening.claim, claim);
+                for _ in 0..320 {
+                    w.step(Actions::default(), Tuning::default());
+                }
+                assert_eq!(w.route.opening.beat, Beat::Walk);
+            }
+            assert_eq!(w.route.opening.claim, Claim::Paired);
+            visit(&mut w, 228., Target::Return);
+            assert_eq!(w.route.opening.beat, Beat::Match);
+            for _ in 0..340 {
+                w.step(Actions::default(), Tuning::default());
+            }
+            assert_eq!(w.route.opening.claim, Claim::Returned);
+            assert!(save.keep(&w));
+            w = disk.open().resume().unwrap();
+            assert_eq!(w.route.opening.beat, Beat::Scarf);
+            assert_eq!(w.nearby(), None);
+        }
+    }
+    #[test]
     fn every_field_round_trips() {
         for (_, checkpoint) in ROOMS {
             let p = Progress {
+                claim: Default::default(),
+                report: false,
+                continuous: false,
+                slipped: false,
+                finds: Default::default(),
+                lent: false,
                 chapter: Default::default(),
                 checkpoint,
                 bell: Some(3),
@@ -670,18 +891,69 @@ mod tests {
     }
     /// 방에서 하던 저장은 그 방에서 이어지고, 배운 것은 기기에 남아 새 탐험에서도 다시 묻지 않는다.
     #[test]
-    fn old_runs_open_where_they_were_and_lessons_are_kept_apart() {
+    fn runs_open_where_they_were_and_lessons_are_kept_apart() {
         for (text, room) in [("a", A), ("b", B), ("d", D), ("g", City)] {
-            let text = format!("v=2\nchapter=5\nat={text}\n");
-            assert_eq!(Shared::with(&text).open().resume_room(), Some(room));
+            for head in ["v=3\nchapter=5", "v=2\nchapter=5", "v=1", "v=?\nchapter=5"] {
+                let text = format!("{head}\nat={text}\n");
+                assert_eq!(Shared::with(&text).open().resume_room(), Some(room));
+            }
         }
-        let disk = Shared::with("v=2\nchapter=5\nat=b\n");
+        let disk = Shared::with("v=3\nchapter=5\nat=b\n");
         let mut s = disk.open();
         let mut chosen = s.settings();
         assert_eq!(chosen.learned, 0);
         chosen.learned = 5;
         assert!(s.choose(chosen) && s.restart());
         assert_eq!(disk.open().settings().learned, 5);
+    }
+    /// 0.2에서 배우던 중의 저장은 이어진 거리에서, 다음에 배울 자리로 이어진다.
+    #[test]
+    fn a_run_from_the_rooms_goes_on_along_the_street() {
+        use crate::station::{Chapter::*, CHIME};
+        for (chapter, at, more) in [
+            (Filed, 'g', ""),
+            (Filed, 'a', ""),
+            (Dodge, 'b', "seen=abg\n"),
+            (Dodge, 'c', "seen=abcg\nwon=b\n"),
+            (Echo, 'c', "ability=1\nseen=abcg\nwon=b\n"),
+            (Echo, 'd', "ability=1\ngate=1\nseen=abcdg\nwon=bc\n"),
+        ] {
+            let text = format!("v=2\nchapter={}\nat={at}\ndeaths=4\n{more}", chapter as u8);
+            let disk = Shared::with(&text);
+            let mut s = disk.open();
+            let w = s.resume().unwrap();
+            let r = &w.route;
+            assert!(
+                r.continuous && r.room == City && r.chapter == chapter,
+                "{text}"
+            );
+            assert_eq!(
+                (r.deaths, r.ability, r.slipped),
+                (4, chapter == Echo, chapter == Echo)
+            );
+            assert!(!r.gate && !r.boss && !w.telling() && !r.lent);
+            let home = if chapter == Echo {
+                CHIME
+            } else {
+                w.line.map.start.x
+            };
+            assert!((w.player.body.mid() - home).abs() < 60., "{text}");
+            // 다시 적으면 새 형식이고, 껐다 켜도 같은 자리다.
+            assert!(s.restart() && s.keep(&w));
+            let again = disk.open().resume().unwrap();
+            assert!(disk.progress().contains("v=3\n") && again.route.continuous);
+            assert_eq!(again.player.body.x, w.player.body.x);
+        }
+    }
+    /// 장갑을 들고 있던 저장은 첫 장면부터 다시 본다. 쓰러진 횟수는 남는다.
+    #[test]
+    fn a_run_that_held_the_glove_starts_at_the_counter() {
+        for v in [2, 3] {
+            let text = format!("v={v}\nline=1\nchapter=1\nat=g\ndeaths=4\nseen=g\n");
+            let w = Shared::with(&text).open().resume().unwrap();
+            assert!(w.opening().is_some(), "{text}");
+            assert_eq!(w.route.deaths, 4);
+        }
     }
     /// 도시로 나가라는 안내는 문지기를 이기고 아직 첫 거리 밖을 못 본 사람에게 나온다. 어느 판에서 시작했든 같다.
     #[test]
@@ -691,20 +963,26 @@ mod tests {
             w.city_waits()
         };
         // 방에서 시작하던 때의 진행. 도시가 없었으니 문지기를 이겼으면 나오고, 아직이면 하던 대로 둔다.
-        assert!(waits("v=1\nat=a\nability=1\nseen=abcd\nwon=bcd\n"));
         assert!(waits(
-            "v=1\nat=e\nability=1\nshortcut=1\nseen=abcde\nwon=bcd\n"
+            "v=3\nchapter=5\nat=a\nability=1\nseen=abcd\nwon=bcd\n"
         ));
-        assert!(!waits("v=1\nat=d\nability=1\nseen=abcd\nwon=bc\n"));
+        assert!(waits(
+            "v=3\nchapter=5\nat=e\nability=1\nshortcut=1\nseen=abcde\nwon=bcd\n"
+        ));
+        assert!(!waits(
+            "v=3\nchapter=5\nat=d\nability=1\nseen=abcd\nwon=bc\n"
+        ));
         // 도시에서 종을 울렸거나 첫 거리 밖을 다닌 진행.
-        assert!(!waits("v=1\nat=g\nbell=5\nseen=abcdg\nwon=bcd\n"));
+        assert!(!waits(
+            "v=3\nchapter=5\nat=g\nbell=5\nseen=abcdg\nwon=bcd\n"
+        ));
         let mut far = crate::route::Trail::default();
         far.walk(crate::hook::Cell(60, 40));
         let far = far.0.map(|r| format!("{r:x}")).join(",");
         assert!(!waits(&format!(
-            "v=1\nat=a\nseen=abcdg\nwon=bcd\nbeen={far}\n"
+            "v=3\nchapter=5\nat=a\nseen=abcdg\nwon=bcd\nbeen={far}\n"
         )));
-        let mut w = World::story();
+        let mut w = World::fresh();
         for x in [2., 12., 22.] {
             w.stand(vec2(x, 54.) * TILE);
             w.step(Actions::default(), Tuning::default());
@@ -735,10 +1013,130 @@ mod tests {
         w.step(Actions::default(), Tuning::default());
         assert!(!again(&w));
     }
+    #[test]
+    fn market_questions_survive_both_orders_without_opening_a_shortcut() {
+        use crate::{
+            input::Actions,
+            open_tests::{run, STILL},
+            opening::Target::{Fold, Ledger},
+        };
+        for reverse in [false, true] {
+            let disk = Shared::with("v=3\nline=1\nchapter=3\nat=g\nslip=1\nbell=11\n");
+            let mut markets = [(Ledger, 1920., 2080.), (Fold, 2120., 2160.)];
+            if reverse {
+                markets.reverse();
+            }
+            let mut save = disk.open();
+            let mut w = save.resume().unwrap();
+            for (i, (target, x, y)) in markets.into_iter().enumerate() {
+                w.stand(macroquad::math::vec2(x, y));
+                w.player.grounded = true;
+                run(&mut w, STILL, 3);
+                assert_eq!(w.nearby(), Some(target));
+                let before = w.route.finds;
+                run(
+                    &mut w,
+                    Actions {
+                        use_near: Some(if target == Ledger { Fold } else { Ledger }),
+                        ..STILL
+                    },
+                    1,
+                );
+                assert_eq!(w.route.finds, before);
+                run(
+                    &mut w,
+                    Actions {
+                        use_near: Some(target),
+                        ..STILL
+                    },
+                    3,
+                );
+                assert!(w.nearby().is_none());
+                let f = w.route.finds;
+                assert_eq!((f.ledger, f.fold), (!reverse || i == 1, reverse || i == 1));
+                assert!(!f.ticket && !f.chart && !w.route.shortcut);
+                assert!(save.keep(&w));
+                save = disk.open();
+                w = save.resume().unwrap();
+                assert_eq!(w.route.finds, f);
+                assert!(!w.route.returning);
+            }
+        }
+    }
+    #[test]
+    fn signal_post_shortcuts_survive_a_return_to_market() {
+        for (ticket, chart) in [(true, false), (false, true), (true, true)] {
+            let disk = Shared::with("v=3\nline=1\nchapter=3\nat=g\nslip=1\nbell=11\n");
+            let mut save = disk.open();
+            let mut w = save.resume().unwrap();
+            w.route.finds = crate::station::Finds {
+                ticket,
+                chart,
+                ..Default::default()
+            };
+            w.route.shortcut = true;
+            assert!(save.keep(&w));
+            let back = disk.open().resume().unwrap();
+            assert_eq!(back.route.finds, w.route.finds);
+            use crate::hook::{Cell, Tile};
+            assert_eq!(back.line.map.get(Cell(26, 54)) == Tile::Plank, ticket);
+            assert_eq!(back.line.map.get(Cell(32, 52)) == Tile::Plank, chart);
+            assert!(!back.route.ability && !back.route.permits(4));
+        }
+    }
+    #[test]
+    fn the_pump_device_is_separate_from_the_gatekeeper() {
+        let disk = Shared::with(
+            "v=3\nline=1\nchapter=5\nat=g\ngate=1\nshortcut=1\nlent=1\nslip=1\nbell=11\nwon=d\n",
+        );
+        let mut save = disk.open();
+        let mut w = save.resume().unwrap();
+        assert!(w.route.permits(4) && !w.route.permits(3));
+        w.stand(vec2(340., 2840.));
+        w.player.grounded = true;
+        assert!(!w.at_device());
+        w.route.finds.drained = true;
+        assert!(save.keep(&w));
+        let mut w = disk.open().resume().unwrap();
+        assert!(w.route.finds.drained && !w.route.ability);
+        w.stand(vec2(340., 2840.));
+        w.player.grounded = true;
+        w.milestone();
+        assert!(!w.route.permits(3));
+        w.step(Actions::default(), Tuning::default());
+        for _ in 0..18 {
+            w.step(
+                Actions {
+                    vertical: -1,
+                    ..Default::default()
+                },
+                Tuning::default(),
+            );
+        }
+        assert!(w.route.permits(3));
+        save.keep(&w);
+        assert!(disk.open().resume().unwrap().route.permits(3));
+    }
+    #[test]
+    fn east_checkpoint_preserves_only_completed_work() {
+        use crate::station::east::East;
+        for e in [East::Down, East::Lit, East::Bag, East::Sent] {
+            let disk=Shared::with("v=3\nline=1\nchapter=5\nat=g\ngate=1\nshortcut=1\nslip=1\nbell=11\nwon=d\ndrained=1\nability=1\n");
+            let mut save = disk.open();
+            let mut w = save.resume().unwrap();
+            w.route.finds.east = e;
+            w.route.service.latch = 35;
+            save.keep(&w);
+            let restored = disk.open().resume().unwrap();
+            assert_eq!(restored.route.finds.east, e);
+            assert!(restored.route.ability && restored.route.finds.drained);
+            assert_eq!(restored.route.service.latch, 0);
+        }
+    }
     /// 울린 종을 적지 않던 저장도 마지막 종은 안다.
     #[test]
     fn an_old_save_remembers_its_last_bell() {
-        let w = Shared::with("v=2\nchapter=5\nat=g\nbell=5\n")
+        let w = Shared::with("v=3\nchapter=5\nat=g\nbell=5\n")
             .open()
             .resume()
             .unwrap();
@@ -752,17 +1150,17 @@ mod tests {
             let w = Shared::with(text).open().resume().unwrap();
             (w.route.room, w.route.rang, w.route.trail)
         };
-        let old = trail("v=2\nchapter=5\nat=g\nbell=5\nbells=33\n");
+        let old = trail("v=3\nchapter=5\nat=g\nbell=5\nbells=33\n");
         assert_eq!(old, (City, 33, Trail::default()));
         let mut torn = Trail::default();
         (torn.0[0], torn.0[2]) = (0xf0, Trail::ALL);
-        let text = "v=2\nchapter=5\nat=g\nbell=5\nbells=33\nbeen=f0,??,ffffffffffffffff\n";
+        let text = "v=3\nchapter=5\nat=g\nbell=5\nbells=33\nbeen=f0,??,ffffffffffffffff\n";
         assert_eq!(trail(text), (City, 33, torn));
     }
     /// 날아다니며 지도만 넓어지는 동안에는 드문드문 쓰고, 종이 울리면 그때까지의 지도를 함께 쓴다.
     #[test]
     fn the_map_is_written_a_screen_at_a_time() {
-        let disk = Shared::with("v=2\nchapter=5\nat=g\nbell=5\nbells=32\n");
+        let disk = Shared::with("v=3\nchapter=5\nat=g\nbell=5\nbells=32\n");
         let mut s = disk.open();
         let mut w = s.resume().unwrap();
         let mut left = 0;
@@ -784,7 +1182,7 @@ mod tests {
     }
     #[test]
     fn restart_forgets_the_old_run_at_once() {
-        let disk = Shared::with("v=2\nchapter=5\nat=d\nability=1\nseen=abcd\nfuture=1\n");
+        let disk = Shared::with("v=3\nchapter=5\nat=d\nability=1\nseen=abcd\nfuture=1\n");
         let mut s = disk.open();
         assert_eq!(s.resume_room(), Some(D));
         assert!(s.restart());
@@ -799,7 +1197,7 @@ mod tests {
     #[test]
     fn finishing_keeps_the_run_open() {
         let disk =
-            Shared::with("v=2\nchapter=5\nat=e\nability=1\nshortcut=1\nseen=abcde\nwon=bcd\n");
+            Shared::with("v=3\nchapter=5\nat=e\nability=1\nshortcut=1\nseen=abcde\nwon=bcd\n");
         let mut s = disk.open();
         let mut w = s.resume().unwrap();
         walk(&mut w, &mut s, 1., |w| w.cleared);
@@ -814,16 +1212,17 @@ mod tests {
             "\0\u{fffd}",
             "====\n=1\n",
             "v=2\nat=g\nchapter=99",
+            "v=3\nat=g\nchapter=99",
             "v=9\nat=d\nability=1",
             "v=\nseen=abc",
             "at",
             "at=dd\n",
         ] {
             let s = Shared::with(text).open();
-            assert_eq!(s.resume().is_some(), text == "v=1", "{text:?}");
+            assert!(s.resume().is_none(), "{text:?}");
         }
         let s =
-            Shared::with("v=2\nchapter=5\nat=c\nability=yes\ndeaths=-3\nwon=zz\nseen=\n").open();
+            Shared::with("v=3\nchapter=5\nat=c\nability=yes\ndeaths=-3\nwon=zz\nseen=\n").open();
         let w = s.resume().unwrap();
         assert_eq!((w.route.room, w.route.deaths, w.route.wins), (C, 0, 0));
         assert!(!w.route.ability);
@@ -832,7 +1231,7 @@ mod tests {
     }
     #[test]
     fn a_newer_save_keeps_what_this_build_does_not_know() {
-        let disk = Shared::with("v=2\nchapter=5\nat=q\nability=1\nseen=abcq\nwon=bq\nrelic=moon\n");
+        let disk = Shared::with("v=3\nchapter=5\nat=q\nability=1\nseen=abcq\nwon=bq\nrelic=moon\n");
         let mut s = disk.open();
         let mut w = s.resume().unwrap();
         assert_eq!(w.route.room, A);
@@ -891,8 +1290,8 @@ mod tests {
         assert_eq!(native::read(&p), "");
         native::write(&p, "").unwrap();
         native::write(&p, "v=1\n").unwrap();
-        native::write(&p, "v=2\nchapter=5\nat=b\n").unwrap();
-        assert_eq!(native::read(&p), "v=2\nchapter=5\nat=b\n");
+        native::write(&p, "v=3\nchapter=5\nat=b\n").unwrap();
+        assert_eq!(native::read(&p), "v=3\nchapter=5\nat=b\n");
         assert!(!p.with_extension("part").exists());
         std::fs::write(&p, b"at=c\n\xff\xfe\n").unwrap();
         assert!(native::read(&p).starts_with("at=c\n"));

@@ -1,5 +1,33 @@
 //! 주인공의 자세를 고르고 그린다.
 use super::*;
+// 한 셀의 접지 중 지나간 거리 일부만 상쇄한다. 전부 잠그면 몸통도 계단처럼 움직인다.
+fn planted_offset(distance: f32) -> f32 {
+    let step = STRIDE / 16.;
+    // 각 그림은 32단계 중 두 칸이다. 중심은 첫 칸에서 1/4 보폭 뒤다.
+    let phase = distance / step + 0.25;
+    let weight = match phase.floor().rem_euclid(8.) as usize {
+        0 | 4 => 0.25,
+        1..=3 => 0.5,
+        _ => 0.,
+    };
+    (0.5 - phase.rem_euclid(1.)) * step * weight
+}
+
+#[test]
+fn stance_tracks_the_ground_only_on_contact() {
+    let step = STRIDE / 16.;
+    for n in 0..16 {
+        let x = n as f32 * step;
+        let delta = planted_offset(x + step * 0.5) - planted_offset(x);
+        if n % 8 >= 5 {
+            assert_eq!(delta, 0.);
+        } else {
+            assert!(delta < 0. && delta >= -step * 0.25);
+        }
+        assert_eq!(planted_offset(x + step * 0.25), 0.);
+    }
+}
+
 impl Show {
     /// 16 columns of 128 px cells. Pose interpolation is baked in tools/hero_motion.
     /// 공중에서 다 벤 뒤에 내려앉는 중이다. 맞는 네모가 이미 없으니 벌떡 서지 않고
@@ -53,7 +81,7 @@ impl Show {
             208 + 11_usize.saturating_sub(self.recoil.into()) * 15 / 11
         } else if !h.ground {
             self.air(s)
-        } else if h.v.x.abs() > 0.8 {
+        } else if striding(h.v.x, self.walk) {
             32 + self.stride_frame(s, alpha, STRIDE)
         } else if self.landing > 0 {
             // Compress into the last jump pose, then extend from the crouch.
@@ -69,8 +97,23 @@ impl Show {
         64 + (14. + k * 11.).clamp(3., 25.).round() as usize
     }
     pub(super) fn stride_frame(&self, s: &Stage, alpha: f32, cycle: f32) -> usize {
-        let distance = self.travel - (1. - alpha) * (s.hero.at.x - s.hero.was.x).abs();
+        let distance = self.travel - (1. - alpha) * ground_distance(s, self.walk);
         (distance.rem_euclid(cycle) * 32. / cycle).round() as usize % 32
+    }
+    pub fn stairs(&self, s: &Stage, alpha: f32, foot: Vec2, phase: f32, depth: f32) {
+        let mut pose = self.stance(s, alpha);
+        pose.index = 32 + ((phase * 32.) as usize % 32);
+        pose.foot = foot;
+        pose.pivot = foot;
+        pose.tint = Color::new(
+            1. - 0.28 * depth,
+            1. - 0.21 * depth,
+            1. - 0.1 * depth,
+            1. - depth.powi(6),
+        );
+        self.cloth
+            .draw(foot, cel::collar(s, &pose).0, alpha, pose.tint);
+        self.cel.draw(s, &self.clamp, pose, None);
     }
     pub(super) fn hero(&self, s: &Stage, alpha: f32) {
         let h = &s.hero;
@@ -96,12 +139,19 @@ impl Show {
             }
         }
         let neck = cel::collar(s, &pose).0;
-        self.cloth.draw(pose.foot, neck, alpha, pose.tint);
+        if !self.bare {
+            self.cloth.draw(pose.foot, neck, alpha, pose.tint);
+        }
         let chest = pose.foot - vec2(0., 46.);
         self.parry.draw(chest, cel::point(s, &pose), h.face, |p| {
             above(s, chest.y, p)
         });
-        self.cel.draw(s, &self.clamp, pose);
+        self.cel.draw(
+            s,
+            &self.clamp,
+            pose,
+            self.unarmed.then_some((self.idle, self.forward_jump)),
+        );
         self.near(s, foot);
         if self.wake > 0 {
             self.gathers(foot, alpha);
@@ -201,6 +251,13 @@ impl Show {
         let (neck, lean) = spot(self, 1., h.at);
         self.worn = Some((neck, lean, air));
     }
+    /// 칼을 쥐거나 내려놓는다. 쥐는 틱에는 어깨 위로 뽑은 검을 앞으로 내린다.
+    pub fn arms(&mut self, armed: bool) {
+        if armed && self.unarmed {
+            self.wield.raise();
+        }
+        self.unarmed = !armed;
+    }
     /// 앞 몸짓과 앞 틱에 이은 자세.
     pub(super) fn joined(&self, s: &Stage, alpha: f32) -> cel::Pose {
         let mut pose = self.bare(s, alpha);
@@ -213,12 +270,35 @@ impl Show {
     /// 지금 몸을 어떤 자세로 어디에 그릴지.
     pub(super) fn stance(&self, s: &Stage, alpha: f32) -> cel::Pose {
         let mut pose = self.joined(s, alpha);
+        if let Some(pull) = self.hauling {
+            // 빈손 견인 셀. 발밑을 축으로 뒤로 눕고 한 걸음마다 팔을 다시 뻗는다.
+            pose.own = Some(100);
+            pose.turn = None;
+            pose.pass = None;
+            pose.pivot = pose.foot;
+            pose.swing = crate::opening::strain(pull);
+        }
         pose.stretch *= Vec2::ONE + vec2(0.08, -0.12) * self.flinch.press(alpha);
         if self.wake > 0 {
             // 가늘고 길게 나타나 제 몸이 된다.
             let k = self.waking(alpha);
             pose.stretch *= Vec2::ONE + vec2(-0.34, 0.12) * (1. - k);
             pose.tint = fade(WHITE, 0.25 + 0.75 * k);
+        }
+        if !pose.walk
+            && (32..64).contains(&pose.index)
+            && pose.pass.is_none()
+            && pose.own.is_none()
+            && s.hero.ground
+            && s.hero.holding.is_none()
+            && s.hero.swing.is_none()
+            && matches!(s.rope, Rope::Idle)
+            && self.wake == 0
+        {
+            let d = self.travel - (1. - alpha) * ground_distance(s, false);
+            let dx = planted_offset(d) * pose.face;
+            pose.foot.x += dx;
+            pose.pivot.x += dx;
         }
         pose
     }
@@ -456,6 +536,7 @@ impl Show {
             None => (pivot, swing),
         };
         cel::Pose {
+            walk: self.walk,
             index,
             legs: self.legs.frame,
             turn: None,

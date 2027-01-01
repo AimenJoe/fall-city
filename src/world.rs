@@ -150,6 +150,10 @@ impl World {
     pub fn step(&mut self, a: Actions, t: Tuning) {
         let before = self.ticks;
         self.advance(a, t);
+        // 발판 끝, 반동, 갈고리는 플레이어 입력을 처리한 뒤에도 발을 뗄 수 있다.
+        if !self.player.grounded {
+            self.player.look_ticks = 0;
+        }
         if self.ticks == before {
             self.line.hold(self.freeze);
         } else {
@@ -221,6 +225,39 @@ impl World {
             self.spare();
             return;
         }
+        // 감아올려지는 동안도 되짚는 동안과 같다.
+        if self.hoist() {
+            self.pending = Actions::default();
+            self.enemies_step();
+            self.line.ticks = self.ticks;
+            self.line
+                .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
+            return;
+        }
+        // 버튼을 떼는 순간 한 번만 처리한다. 정지시키는 동안에도 왼손 포인터는 유지한다.
+        if a.use_near.is_some()
+            && a.use_near == self.nearby()
+            && !(self.pending.jump
+                || self.pending.attack
+                || self.pending.dodge
+                || self.pending.hook
+                || self.pending.echo)
+        {
+            self.pending.use_near = a.use_near;
+            self.pending.axis = 0.;
+            self.pending.vertical = 0;
+            self.player.vx = 0.;
+        }
+        self.engage(self.pending);
+        if self.open_scene() {
+            // 창구로 걷거나 줄을 당길 때는 일반 이동 틱을 건너뛴다.
+            // 이때도 직전 틱의 위치에서만 보간한다.
+            self.line.hero.was = self.line.hero.at;
+            self.line.ticks = self.ticks;
+            self.line
+                .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
+            return;
+        }
         self.unbury();
         let mut a = self.pending;
         self.pending = Actions::default();
@@ -269,7 +306,7 @@ impl World {
         self.steam(was);
         // Enemy state and motion are updated before hit resolution so telegraphs and danger share the same phase.
         self.enemies_step();
-        if self.route.chapter.permits(3) {
+        if self.route.permits(3) {
             self.record(t);
         }
         self.shade_step(t, false);
@@ -282,6 +319,7 @@ impl World {
             .sync(&self.player, &self.enemies, &self.route, self.weapon, t);
         self.line.rest(stood);
         self.touch_down();
+        self.give_back();
         self.crumble(t);
         self.spare();
         if self.route.active() {
@@ -573,5 +611,18 @@ mod tests {
             w.enemies[0].hp,
             w.ticks
         );
+    }
+    #[test]
+    fn counter_walk_interpolates_only_the_last_step() {
+        let mut w = World::story();
+        w.player.body.x = 222.;
+        w.line.start(&w.player);
+        for _ in 0..48 {
+            let before = w.player.body.x;
+            w.step(Default::default(), Default::default());
+            assert!((w.seen_body(0.).x - before).abs() < 0.01);
+            assert!((w.seen_body(0.5).x - (w.player.body.x + before) * 0.5).abs() < 0.01);
+        }
+        assert!((w.player.body.mid() - crate::opening::INSIDE).abs() <= 1.);
     }
 }

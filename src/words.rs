@@ -96,6 +96,13 @@ words! {
     // 화면의 제목
     paused: Say,
     city_map: Say,
+    notebook: Say,
+    replay_report: Say,
+    leaf: [Say;2],
+    filing: [Say;2],
+    subjects: [Say;10],
+    evidence: [Say;3],
+    notes: [Say;10],
     sure: Say,
     drilled: Say,
     done: Say,
@@ -168,6 +175,7 @@ words! {
     turn_back: Say,
 
     // 할 일
+    report: [Say; 11],
     to_city: Say,
     to_hall: Say,
     ring_first: Say,
@@ -197,6 +205,7 @@ words! {
     d_back: Say,
     d_bounce: Say,
     e_lit: Say,
+    e_release: Say,
     e_choice: Say,
     lab_spring: Say,
     drill: Say,
@@ -225,7 +234,23 @@ words! {
     shade: Hands,
     high: Hands,
     echo_now: Hands,
+    glove: [Say; 12],
     station: [Say; 10],
+    /// 첫 장면의 나머지 말. 앞의 셋은 `station`에 있다.
+    opening: [Say; 3],
+    /// 나루의 신고에 길잡이가 되묻는 말. 이름, 하는 일, 말.
+    asked: [Say; 3],
+    learn_pull: Hands,
+    thread: [Say; 14],
+    paths: [Say; 12],
+    meet: [Say; 6],
+    use_button: [Say; 8],
+    inspect: [Say;4],
+    near_name: [Say; 7],
+    east:[Say;9],
+    sluice: [Say;4],
+    return_device: [Say; 4],
+    walk_back: Hands,
     learn_move: Hands,
     learn_jump: Hands,
     learn_brick: Hands,
@@ -236,6 +261,8 @@ words! {
     learn_echo: Hands,
     learn_hook: Hands,
     learn_aim: Hands,
+    /// 신호소 발판 위의 노란 매듭 앞에서.
+    learn_knot: Hands,
 
     // 개발판에만 있는 글
     #[cfg(feature = "dev")]

@@ -24,7 +24,8 @@ pub use room::{caption, lane, page_at, scatter, Caption, Place, Scroll, Told};
 #[cfg(test)]
 use tree::lay;
 pub use tree::{Level, Node, Pad};
-use wrap::{narrowest, widest, wrap, wrap_even};
+pub(crate) use wrap::wrap;
+use wrap::{narrowest, widest, wrap_even};
 
 use macroquad::prelude::{Rect, Vec2};
 

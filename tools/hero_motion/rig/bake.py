@@ -43,7 +43,7 @@ def carry(B, armed):
             obj.matrix_world = place
 
 
-def cloth():
+def cloth(gait=False):
     """Where the two tails leave the collar in every cell. World units from the soles,
     up is negative, then the lean of the chest in radians."""
     import math
@@ -91,6 +91,11 @@ def cloth():
             return math.hypot(q.x - p.x, q.z - p.z) < r and q.y < p.y - 0.1
 
         return sum(any(hides(h @ p, *l) for l in limbs) << k for k, p in enumerate(spots))
+
+    if gait:
+        frames = [move(8 + n % 16, (n < 16, False)) for n in range(32)]
+        return {key: [measure(B) for B in frames] for key, measure in
+                (("neck", neck), ("brow", visor), ("grip", grip), ("veil", veil))}
 
     combo = [attack(1, i) for i in range(17)]
     combo += [attack(2, i) for i in range(17)] + [attack(3, i) for i in range(24)]
@@ -155,7 +160,7 @@ def render(B, group, i, armed=True):
         obj.scale.z = v.length * 0.5 + 0.058
     w, h, ppm = (
         (192, 192, 42)
-        if group == "moves"
+        if group in ("moves", "empty", "gait")
         else (288, 192 if group == "palm" else 224, 56)
     )
     cam.ortho_scale = w / ppm
@@ -356,6 +361,31 @@ if "attacks" in sys.argv:
 def armed(i):
     return not (38 <= i < 62 or 78 <= i < 100 or 175 <= i < 183 or 192 <= i < 197 or 205 <= i < 214)
 
+
+if "gait-anchors" in sys.argv or "gait" in sys.argv:
+    import json
+    (dest / "gait.json").write_text(json.dumps(cloth(gait=True)))
+
+if "gait" in sys.argv:
+    from moves import move
+
+    for n in range(64):
+        bare = n >= 32
+        for obj in weapon:
+            obj.hide_render = bare
+        render(move(8 + n % 16, (n % 32 < 16, bare)), "gait", n)
+    for obj in weapon:
+        obj.hide_render = False
+
+# The clerk before the report has no sword yet.
+if "empty" in sys.argv:
+    from moves import move
+    from empty import CELLS
+
+    for obj in weapon:
+        obj.hide_render = True
+    for i in CELLS:
+        render(move(i), "empty", i)
 
 if "anchors" in sys.argv:
     import json

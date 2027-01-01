@@ -316,7 +316,7 @@ impl Scene {
         let size = vec2(panel.width, tall);
         let edge = vec2(0., (540. - tall) * 0.5);
         // 놓은 뒤에는 역의 카메라로 멀어진다. 터치 화면의 엄지 여백까지 맞춘다.
-        let k = (fall * 1.25).min(1.);
+        let k = ((fall - 0.48) / 0.48).clamp(0., 1.);
         let k = k * k * (3. - 2. * k);
         let body = vec2(self.stage.player.body.mid(), self.stage.player.body.y + 20.);
         let scale = 1. + (scale(panel.width) - 1.) * (1. - k);
@@ -360,8 +360,14 @@ impl Scene {
                 },
             );
         }
-        let veil = ((fall - 0.7) / 0.28).clamp(0., 1.);
-        draw_rectangle(-20., -400., width + 40., 1400., tint(MURK, veil * veil));
+        let veil = ((fall - 0.26) / 0.50).clamp(0., 1.);
+        draw_rectangle(
+            -20.,
+            -400.,
+            width + 40.,
+            1400.,
+            tint(MURK, veil * veil * (3. - 2. * veil)),
+        );
     }
     /// 첫 화면의 제목. `lift`만큼 위로, `alpha`로 흐리게.
     pub fn name(&self, left: f32, lift: f32, alpha: f32) {
@@ -378,6 +384,20 @@ impl Scene {
     }
     /// 들어선 직후 걷히는 안개. `left`는 1에서 0.
     pub fn clear(&self, width: f32, left: f32) {
+        // 같은 구름이 착지 쪽에서도 위로 지나간다. 화면 전환 경계는 완전히 가린다.
+        for n in [0., 1., 2., 3.] {
+            let size = vec2(width * 0.84, 220. + n * 35.);
+            draw_texture_ex(
+                &self.puff,
+                width * (n * 0.31 - 0.39),
+                left * 780. - 420. + n * 78.,
+                Color::new(0.52, 0.74, 0.81, 0.36 * left),
+                DrawTextureParams {
+                    dest_size: Some(size),
+                    ..Default::default()
+                },
+            );
+        }
         draw_rectangle(
             -20.,
             -400.,

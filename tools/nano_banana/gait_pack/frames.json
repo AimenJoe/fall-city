@@ -1,0 +1,2235 @@
+{
+  "reviewOnly": true,
+  "sourceDate": "2027-01-01",
+  "source": "User-supplied Nano Banana, original GIFs in ../gait_original",
+  "toolchain": {
+    "node": "v24.22.3",
+    "sharp": "0.35.5",
+    "vips": "8.18.7"
+  },
+  "pixelFormat": "straight alpha RGBA8",
+  "cell": [
+    192,
+    192
+  ],
+  "pivot": [
+    96,
+    151
+  ],
+  "base": 41,
+  "resize": [
+    146,
+    82
+  ],
+  "paste": [
+    29,
+    74
+  ],
+  "threshold": 128,
+  "coordinates": "zero-based pixel indices, bounds inclusive, y down",
+  "modes": {
+    "walk": {
+      "sourceSha256": "1754295dbd33cfdb4f93a373ed32af3273b97c89ba72e4cb7dfd75c3369e6bc4",
+      "sourceCanvas": [
+        640,
+        360
+      ],
+      "loopCount": 0,
+      "totalMs": 3000,
+      "frames": [
+        {
+          "index": 0,
+          "timeMs": 0,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 26,
+            "bottom": 339,
+            "min": 218,
+            "max": 389,
+            "main": 18442,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            79,
+            80,
+            117,
+            150,
+            967
+          ],
+          "sourceDecodedSha256": "045824b4593e3587b745ae39b4923dc37dac50abb3d1cea529df9a51f0da29ed",
+          "rgba640Sha256": "74a5d889f5717bd034d38ae7b60f90b71e502182051b118eca95ac1971ae24b2",
+          "cellSha256": "3445c172f408540ee271cfbc6b0e8387e6fb64326f59bda6941880af20dcacfb"
+        },
+        {
+          "index": 1,
+          "timeMs": 100,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 27,
+            "bottom": 339,
+            "min": 205,
+            "max": 376,
+            "main": 18234,
+            "other": 1
+          },
+          "opaqueBoundsAndCount": [
+            76,
+            80,
+            114,
+            150,
+            956
+          ],
+          "sourceDecodedSha256": "21364b1d3022596d602623496ee881e4fbf328a363a0c1abcabdcf5124db01b7",
+          "rgba640Sha256": "670ebc105b238b256001360f593ddfce53a32238c4b45e1883d50cc48b8debda",
+          "cellSha256": "7c07d1ea5931498f3fbb29d7b0a00788d49cd914fe535f8e19366718d43045f2"
+        },
+        {
+          "index": 2,
+          "timeMs": 200,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 26,
+            "bottom": 339,
+            "min": 210,
+            "max": 365,
+            "main": 17446,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            77,
+            80,
+            111,
+            150,
+            922
+          ],
+          "sourceDecodedSha256": "19ecaf517880aa310f0d22c4feb1df25f57ecd7e5b0a26e686876eb526f16828",
+          "rgba640Sha256": "91f815b15a4d7347b5a734cee4019b6e9eb9840098d25f67584b10253328c075",
+          "cellSha256": "869a7f3ab3d9116a4551b102cacbbacb59d5e5a3d5391119874b3d0a07335dca"
+        },
+        {
+          "index": 3,
+          "timeMs": 300,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 22,
+            "bottom": 339,
+            "min": 228,
+            "max": 348,
+            "main": 15072,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            81,
+            79,
+            107,
+            150,
+            805
+          ],
+          "sourceDecodedSha256": "1afc2deb20e9ceb3d3c7a8c97b4ee3695d7fc933e84e015177b646fbf59d8853",
+          "rgba640Sha256": "d02430b9acb8fa37fb499e02433350d988fed3239acc740c3248869ad4145769",
+          "cellSha256": "203932e04ffd926f5f721c07a25083d4ea10e83a1dead2a46f235fbf793f1720"
+        },
+        {
+          "index": 4,
+          "timeMs": 400,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 19,
+            "bottom": 339,
+            "min": 244,
+            "max": 336,
+            "main": 14556,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            85,
+            79,
+            105,
+            150,
+            763
+          ],
+          "sourceDecodedSha256": "16cc6b9ae389c5884072f3df9fb0949f6c6c0be29962dae14fa7a287de1050e8",
+          "rgba640Sha256": "3acf8b3992e6f30f8ea240af30407655b56e241397d6a15c6e054d1648e4d371",
+          "cellSha256": "5de8ba3991b6d22f035213aa8f6f9a52cdc905eba171cf18d3989d90496cdebd"
+        },
+        {
+          "index": 5,
+          "timeMs": 500,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 18,
+            "bottom": 339,
+            "min": 263,
+            "max": 342,
+            "main": 14365,
+            "other": 1
+          },
+          "opaqueBoundsAndCount": [
+            89,
+            78,
+            106,
+            150,
+            761
+          ],
+          "sourceDecodedSha256": "1851c792e693d513cabe52ef6f937968561d43e7190d5537160eae04a850cac6",
+          "rgba640Sha256": "2fc2c3b468bb5afaebc48f5e324ab2e2ef29f75bf798319626ba865c592f6941",
+          "cellSha256": "569c45c54100ee0098519293531e1e9fa97689380ac6e6c9eab80d651b251a13"
+        },
+        {
+          "index": 6,
+          "timeMs": 600,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 19,
+            "bottom": 339,
+            "min": 253,
+            "max": 353,
+            "main": 17805,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            87,
+            78,
+            109,
+            150,
+            930
+          ],
+          "sourceDecodedSha256": "e877a9646865c5d377e33173dfe40c718c37b625d69458150de47ce5afb4a88f",
+          "rgba640Sha256": "f58c9dba1069ec6e33a3fd0736041da1b728742f08303db3b87df3e2190ff343",
+          "cellSha256": "ff3ed3121ec5e259a1743b188553723cafab381ef8c41c5d35f41f1ec430a769"
+        },
+        {
+          "index": 7,
+          "timeMs": 700,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 22,
+            "bottom": 338,
+            "min": 242,
+            "max": 378,
+            "main": 18612,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            84,
+            79,
+            114,
+            150,
+            974
+          ],
+          "sourceDecodedSha256": "47a7451a6027cd1e6203afe3af76ef64e0fc66bf60c9d3e4477e880c4839c780",
+          "rgba640Sha256": "388eebb5b00c1b267f95c5ab38d9c3ece7f099a7e063afca03eabf31eeaee340",
+          "cellSha256": "a1827ac6987d6232d57fc41d75e412ae49ef458920e11ad5929514dd1e79740c"
+        },
+        {
+          "index": 8,
+          "timeMs": 800,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 25,
+            "bottom": 339,
+            "min": 223,
+            "max": 392,
+            "main": 19207,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            80,
+            80,
+            117,
+            150,
+            999
+          ],
+          "sourceDecodedSha256": "2233a268ab6fdac13076d86a46b3c18d5be7c783820e12a8aa158fd4bc6af943",
+          "rgba640Sha256": "f38471c206cdac59ad472d4e27c7057a4fee383881d478afd80b7471fda68a8c",
+          "cellSha256": "ab8e60496b87ad6d32e1f8bb45e5309647330acbeae7d79a29709fc324067ced"
+        },
+        {
+          "index": 9,
+          "timeMs": 900,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 27,
+            "bottom": 339,
+            "min": 212,
+            "max": 384,
+            "main": 19157,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            78,
+            80,
+            116,
+            150,
+            1009
+          ],
+          "sourceDecodedSha256": "8b77a5364164632a36e8de34b34a43aa48f5d78a485b0bf897a49422fcce46e2",
+          "rgba640Sha256": "f41dd299645330fb1cc49bd535929dee8e06eb6984f5168d1d925d7a1d784731",
+          "cellSha256": "de5c31f6db173d079bd68f78b904039ad839fa81bb78eaf7b4654e71cb756308"
+        },
+        {
+          "index": 10,
+          "timeMs": 1000,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 27,
+            "bottom": 339,
+            "min": 205,
+            "max": 373,
+            "main": 18856,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            76,
+            80,
+            113,
+            150,
+            989
+          ],
+          "sourceDecodedSha256": "eaee8d651a348f82af4a394980628748cce5f8271a6c144e7f69e26ac87d5902",
+          "rgba640Sha256": "ca4d7c21128ea22bf3011aca201c0d88469b35c6dd76c10f62f274ed287e5422",
+          "cellSha256": "0861620dc2817330708838ed57b9af5b8cb798f724c23c7f7c99ea2f5db002ec"
+        },
+        {
+          "index": 11,
+          "timeMs": 1100,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 24,
+            "bottom": 339,
+            "min": 216,
+            "max": 356,
+            "main": 16955,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            79,
+            79,
+            109,
+            150,
+            890
+          ],
+          "sourceDecodedSha256": "747a6a24511e79b744aba2834ee610303e298cb0ac4aff0e7564605026efd307",
+          "rgba640Sha256": "249b49e1a63e7c22b37636cf9cf1c2663a0f9c7e876e3c4aeece6dc255b91a3d",
+          "cellSha256": "fedecc51423e9b37fd6314a5f43ba72302c8a692beaabcfe5429fbf382eb6239"
+        },
+        {
+          "index": 12,
+          "timeMs": 1200,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 21,
+            "bottom": 339,
+            "min": 230,
+            "max": 344,
+            "main": 14981,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            82,
+            79,
+            107,
+            150,
+            793
+          ],
+          "sourceDecodedSha256": "df55e1ae5e04d4cb4447407d41a7b387763fe46723417aa6795c0a221f011a38",
+          "rgba640Sha256": "71849a49121dcb71b6fa25fe3e8a65df711f32ccade12ce911076f440a820e05",
+          "cellSha256": "9d9dc512d09f0ce78b2d0eb734347a48b1523682c033cc6fdc4d60da3b9e2e19"
+        },
+        {
+          "index": 13,
+          "timeMs": 1300,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 18,
+            "bottom": 339,
+            "min": 259,
+            "max": 341,
+            "main": 14247,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            88,
+            78,
+            106,
+            150,
+            757
+          ],
+          "sourceDecodedSha256": "3b524df915a635f0e17ef40427da1fdf154fbc041316689ecc3b299c134a0c23",
+          "rgba640Sha256": "aa60f202eb5481b14019e680ee3f6d049e82e514c3aa18a82f0ab4b6c968614a",
+          "cellSha256": "eda368b9f5732368d7bdf9abd8e186d0ddffa115502d354ba03283a61a02b68e"
+        },
+        {
+          "index": 14,
+          "timeMs": 1400,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 18,
+            "bottom": 339,
+            "min": 261,
+            "max": 347,
+            "main": 16194,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            89,
+            78,
+            107,
+            150,
+            860
+          ],
+          "sourceDecodedSha256": "6b9d00a8d8956dcff22dc9fe2e7ff9afbbc91aa56c4dea71cd1cecdfc9fbde92",
+          "rgba640Sha256": "b3fdfa19182bd07ac76884a4ec044725b1dfb6dc16fdee8bfae8805de152bfa5",
+          "cellSha256": "8a1add45c21256b6c198da6f8c8b764d8fca8a7d82d985a0610d9f2bb502296b"
+        },
+        {
+          "index": 15,
+          "timeMs": 1500,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 19,
+            "bottom": 339,
+            "min": 249,
+            "max": 355,
+            "main": 17232,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            86,
+            79,
+            109,
+            150,
+            909
+          ],
+          "sourceDecodedSha256": "67410389d9c1bb950fbd2ef104dc1d85f05e57d51fd05fd09aeb9e0b15ade34d",
+          "rgba640Sha256": "eeb45a17403973cc146c497f8fda40f6e3193b2153b82cb476a61416117dfa32",
+          "cellSha256": "04aa3efcbd7b7f4739cfb8c8de7c3abbf4028a120c801d608bc04846c20295af"
+        },
+        {
+          "index": 16,
+          "timeMs": 1600,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 23,
+            "bottom": 339,
+            "min": 232,
+            "max": 389,
+            "main": 18164,
+            "other": 1
+          },
+          "opaqueBoundsAndCount": [
+            82,
+            79,
+            117,
+            150,
+            957
+          ],
+          "sourceDecodedSha256": "9bbbd1942f7f982f3c7d077cdc95b2f226a38ebddc397c9614abd9075af23ec2",
+          "rgba640Sha256": "920eea3fafc2b53f5d833fb8cf59c37c7e75cfcb5c733243deaf8392503e7fde",
+          "cellSha256": "506e01c06d88720313a29ae77b58cd3827ffeb5972d10775e725c0974759b4ce"
+        },
+        {
+          "index": 17,
+          "timeMs": 1700,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 26,
+            "bottom": 339,
+            "min": 220,
+            "max": 388,
+            "main": 18496,
+            "other": 1
+          },
+          "opaqueBoundsAndCount": [
+            79,
+            80,
+            117,
+            150,
+            972
+          ],
+          "sourceDecodedSha256": "f53c05a593dfbaaa2244d6970fe148ee010af61e0708bf8add574fdc2d361568",
+          "rgba640Sha256": "16be6829aeeccb09350864a6654e5c77763312e384cb58ca2ef73236eb567262",
+          "cellSha256": "7ef329a25fc5547e5fb8cfba2aef33ea79afb829be4f1135243e778ea9cd9cd6"
+        },
+        {
+          "index": 18,
+          "timeMs": 1800,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 28,
+            "bottom": 339,
+            "min": 206,
+            "max": 375,
+            "main": 18490,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            76,
+            80,
+            114,
+            150,
+            969
+          ],
+          "sourceDecodedSha256": "046af5a43ffb9bd826e525239582e6a8987ae63fc31ad358a3a8eb95f04fac73",
+          "rgba640Sha256": "c97d359b1bccd8d0cfabcc43b5089cd6743656be89ba02b3f206826e0ff493e8",
+          "cellSha256": "ce18b37c13a2dd06116a691463fcba5be426f86b0d495d43bbb5c9172a2d4b1b"
+        },
+        {
+          "index": 19,
+          "timeMs": 1900,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 26,
+            "bottom": 339,
+            "min": 210,
+            "max": 363,
+            "main": 17469,
+            "other": 1
+          },
+          "opaqueBoundsAndCount": [
+            77,
+            80,
+            111,
+            150,
+            915
+          ],
+          "sourceDecodedSha256": "b14e8a3623d63d37b359b766ccba6dd95d53659909c3b7130ef8f1887cc6489f",
+          "rgba640Sha256": "df92389747f671ba7d672038ec845276dfa46b8fc5974c644cbeb0902680b881",
+          "cellSha256": "b28bc26c496dd1d0b155d8a7ef57f6734ba17f2160aec0792bf094536e6b3eb5"
+        },
+        {
+          "index": 20,
+          "timeMs": 2000,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 23,
+            "bottom": 339,
+            "min": 221,
+            "max": 351,
+            "main": 15886,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            79,
+            79,
+            108,
+            150,
+            833
+          ],
+          "sourceDecodedSha256": "6fd21599a17f08e8cd95a2d4b64d9555b07a767c837dd8f47a30fc4be02e3e36",
+          "rgba640Sha256": "e1c6fd5c09527e48ba5f0db9ffb9117fa41fe51f389dee05b3e15729ac09a601",
+          "cellSha256": "6b7cac548e33d42aed980961640f3a04ce734d46c4124136f4c354e16cfdbf9a"
+        },
+        {
+          "index": 21,
+          "timeMs": 2100,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 19,
+            "bottom": 339,
+            "min": 243,
+            "max": 336,
+            "main": 14474,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            84,
+            79,
+            105,
+            150,
+            755
+          ],
+          "sourceDecodedSha256": "96edd06c94cf1042b0e0c645971fa33d7310ba27ad5a2b4a573dfacd477fab04",
+          "rgba640Sha256": "1a8631b60ebf66b37968792fb1f5b3055ffdb2af45382576a507cfa3910efb72",
+          "cellSha256": "5e2a99ba23b31ccb0d7873abc58b15393487c83618ed6f66b105b3808b753b7a"
+        },
+        {
+          "index": 22,
+          "timeMs": 2200,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 18,
+            "bottom": 339,
+            "min": 263,
+            "max": 340,
+            "main": 14249,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            89,
+            78,
+            106,
+            150,
+            755
+          ],
+          "sourceDecodedSha256": "c432688c9698fb3ca1b38fc520f91be2a151fd7be692e53f3fa45266bff9c5f8",
+          "rgba640Sha256": "8bd4a01c0db8a890cc1691ea3d34a93c2a9718ce95e83e48726196d4ee6c05b3",
+          "cellSha256": "2e6d1c580cb2d6be32fdbff49d7b037bfb06091b2a9d110c2cdbdde493929168"
+        },
+        {
+          "index": 23,
+          "timeMs": 2300,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 19,
+            "bottom": 339,
+            "min": 252,
+            "max": 353,
+            "main": 17504,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            87,
+            78,
+            108,
+            150,
+            926
+          ],
+          "sourceDecodedSha256": "3a7d69e968d50aef14e39c3c88447ee58f66a7fd71ccf4374ec8de13301999bd",
+          "rgba640Sha256": "130eae5e6594859463d935bd5167e00c7b41ac2e6e09f021f6569f909dc85014",
+          "cellSha256": "301a16d51b5631b2b8aa81872948bf6a6032d6017f0e0cdacb31d17f15414925"
+        },
+        {
+          "index": 24,
+          "timeMs": 2400,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 21,
+            "bottom": 339,
+            "min": 241,
+            "max": 379,
+            "main": 18417,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            84,
+            79,
+            114,
+            150,
+            974
+          ],
+          "sourceDecodedSha256": "4013b62107fa60e4904f86f086469408f7a0a57dbe7fd87a5dfba27449db34cc",
+          "rgba640Sha256": "4527d707ffeb343ecd1b6dc983dd5f90bf5a11f37026f9e869a7faa008fbf7ee",
+          "cellSha256": "dc5d3f0990f9e020653508cc351389eed65853fd937e3dcc1a7f8aa37b3e913f"
+        },
+        {
+          "index": 25,
+          "timeMs": 2500,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 24,
+            "bottom": 339,
+            "min": 229,
+            "max": 391,
+            "main": 19090,
+            "other": 2
+          },
+          "opaqueBoundsAndCount": [
+            81,
+            79,
+            117,
+            150,
+            993
+          ],
+          "sourceDecodedSha256": "c9d84a75e4947459662596161264a42045d1740c89c68147a8d1e8cd146bf491",
+          "rgba640Sha256": "9255714a9b63a6c3c03ac09c992d6bb710576b1e6e00eaba324ee5e3fd468bfe",
+          "cellSha256": "2d0e3782b7336535428a6fb1c9afd128906766532f2e16b3d410218bdcaa3af2"
+        },
+        {
+          "index": 26,
+          "timeMs": 2600,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 27,
+            "bottom": 339,
+            "min": 212,
+            "max": 387,
+            "main": 19291,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            77,
+            80,
+            116,
+            150,
+            1007
+          ],
+          "sourceDecodedSha256": "f6e4ac857e6e4fdb9ce3ed7f9e4733545dac1c5c7a5779809e34fb86646c0f54",
+          "rgba640Sha256": "6cd4571f70bfc3c544b154d3d26e8508d9d06749e6af990fd43382e6bb3f3fa7",
+          "cellSha256": "aaa39309241b157f1fabb6d3c28892a20dd8bf93e211df105b6832232985811d"
+        },
+        {
+          "index": 27,
+          "timeMs": 2700,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 28,
+            "bottom": 339,
+            "min": 203,
+            "max": 376,
+            "main": 19237,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            76,
+            80,
+            114,
+            150,
+            1007
+          ],
+          "sourceDecodedSha256": "031d98e451ce7046fdcd4c10194fc869236698cef8d2ce8cebf556c900d9274a",
+          "rgba640Sha256": "b682d01b4d239932731d0c13413098cff62f5e86646f826c42119889cf0a8c30",
+          "cellSha256": "712459c637357426ca3c6a3be52418ce47e193dd83500657b383e583ebb23647"
+        },
+        {
+          "index": 28,
+          "timeMs": 2800,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 24,
+            "bottom": 339,
+            "min": 211,
+            "max": 359,
+            "main": 17974,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            77,
+            80,
+            110,
+            150,
+            947
+          ],
+          "sourceDecodedSha256": "da6b67e193c4a354ab30395d05e01ee1c7d72a821166ce85e664a1f068189c54",
+          "rgba640Sha256": "da9623826007ca97f995f9f1c3bbaae83b76725c60e9b2f9ebf0d4bbe11355b7",
+          "cellSha256": "0d3eb08d0a46a285524843ce3a1daf8afbe2938449b342f1f8fe3ba9f88e2975"
+        },
+        {
+          "index": 29,
+          "timeMs": 2900,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              338,
+              339
+            ],
+            "top": 22,
+            "bottom": 339,
+            "min": 225,
+            "max": 349,
+            "main": 15757,
+            "other": 1
+          },
+          "opaqueBoundsAndCount": [
+            80,
+            79,
+            108,
+            150,
+            835
+          ],
+          "sourceDecodedSha256": "2b54fe56a680722752d80345f5adfc7f7ffae98a53b2bf05edbe3bdd87e5bd60",
+          "rgba640Sha256": "e1858e9ef211c8ca3530c2a16f1bc0a200be713eb9e9803c91345023aad6bacf",
+          "cellSha256": "73d7132aa69679e0a54f845506e8b089a50146793bf64dbef854ad9b3ea20148"
+        }
+      ],
+      "sourcePivotEstimate": [
+        292,
+        340
+      ],
+      "nativeLoop": {
+        "start": 0,
+        "endExclusive": 17,
+        "frames": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16
+        ],
+        "ms": 1700,
+        "anchorIoU": 0.9549,
+        "adjacentIoUIncludingSeam": [
+          0.7915,
+          0.7557,
+          0.6228,
+          0.7287,
+          0.805,
+          0.653,
+          0.7049,
+          0.7129,
+          0.8357,
+          0.8035,
+          0.6583,
+          0.711,
+          0.6695,
+          0.8328,
+          0.7111,
+          0.6365,
+          0.8256
+        ]
+      },
+      "distance": 66,
+      "cycle": [
+        {
+          "phase": 0,
+          "source": 0,
+          "slot": 32,
+          "travel": 0,
+          "stance": "both",
+          "held": false
+        },
+        {
+          "phase": 1,
+          "source": 1,
+          "slot": 33,
+          "travel": 4.125,
+          "stance": "far",
+          "held": false
+        },
+        {
+          "phase": 2,
+          "source": 2,
+          "slot": 34,
+          "travel": 8.25,
+          "stance": "far",
+          "held": false
+        },
+        {
+          "phase": 3,
+          "source": 3,
+          "slot": 35,
+          "travel": 12.375,
+          "stance": "far",
+          "held": false
+        },
+        {
+          "phase": 4,
+          "source": 5,
+          "slot": 36,
+          "travel": 16.5,
+          "stance": "far",
+          "held": false
+        },
+        {
+          "phase": 5,
+          "source": 6,
+          "slot": 37,
+          "travel": 20.625,
+          "stance": "far",
+          "held": false
+        },
+        {
+          "phase": 6,
+          "source": 7,
+          "slot": 38,
+          "travel": 24.75,
+          "stance": "far",
+          "held": false
+        },
+        {
+          "phase": 7,
+          "source": 8,
+          "slot": 39,
+          "travel": 28.875,
+          "stance": "both",
+          "held": false
+        },
+        {
+          "phase": 8,
+          "source": 9,
+          "slot": 40,
+          "travel": 33,
+          "stance": "both",
+          "held": false
+        },
+        {
+          "phase": 9,
+          "source": 10,
+          "slot": 41,
+          "travel": 37.125,
+          "stance": "near",
+          "held": false
+        },
+        {
+          "phase": 10,
+          "source": 11,
+          "slot": 42,
+          "travel": 41.25,
+          "stance": "near",
+          "held": false
+        },
+        {
+          "phase": 11,
+          "source": 12,
+          "slot": 43,
+          "travel": 45.375,
+          "stance": "near",
+          "held": false
+        },
+        {
+          "phase": 12,
+          "source": 13,
+          "slot": 44,
+          "travel": 49.5,
+          "stance": "near",
+          "held": false
+        },
+        {
+          "phase": 13,
+          "source": 14,
+          "slot": 45,
+          "travel": 53.625,
+          "stance": "near",
+          "held": false
+        },
+        {
+          "phase": 14,
+          "source": 15,
+          "slot": 46,
+          "travel": 57.75,
+          "stance": "near",
+          "held": false
+        },
+        {
+          "phase": 15,
+          "source": 16,
+          "slot": 47,
+          "travel": 61.875,
+          "stance": "near",
+          "held": false
+        }
+      ],
+      "phaseIoUIncludingSeam": [
+        0.7915,
+        0.7557,
+        0.6228,
+        0.6411,
+        0.653,
+        0.7049,
+        0.7129,
+        0.8357,
+        0.8035,
+        0.6583,
+        0.711,
+        0.6695,
+        0.8328,
+        0.7111,
+        0.6365,
+        0.8256
+      ],
+      "heelXEstimate": [
+        [
+          337,
+          322,
+          310,
+          294,
+          271,
+          254,
+          242,
+          224,
+          213
+        ],
+        [
+          329,
+          317,
+          301,
+          290,
+          273,
+          261,
+          250,
+          233,
+          218
+        ]
+      ],
+      "toeXEstimate": [
+        [
+          388,
+          375,
+          364,
+          347,
+          324,
+          306,
+          295,
+          277,
+          265
+        ],
+        [
+          384,
+          373,
+          356,
+          344,
+          326,
+          318,
+          303,
+          286,
+          272
+        ]
+      ],
+      "driftEstimate": [
+        {
+          "side": "far",
+          "part": "heel",
+          "nominalContactX": [
+            10.2656,
+            10.9688,
+            12.3562,
+            12.8313,
+            11.7094,
+            11.9563
+          ],
+          "span": 2.5657
+        },
+        {
+          "side": "far",
+          "part": "toe",
+          "nominalContactX": [
+            23.8188,
+            25.4344,
+            25.4531,
+            26.8406
+          ],
+          "span": 3.0218
+        },
+        {
+          "side": "near",
+          "part": "heel",
+          "nominalContactX": [
+            8.4406,
+            9.8281,
+            10.3031,
+            11.9187,
+            12.1656,
+            13.5531
+          ],
+          "span": 5.1125
+        },
+        {
+          "side": "near",
+          "part": "toe",
+          "nominalContactX": [
+            26.5562,
+            27.2594,
+            27.5063,
+            28.4375
+          ],
+          "span": 1.8813
+        }
+      ]
+    },
+    "run": {
+      "sourceSha256": "dad674cfa2e98d11820548fe2b402a8501f6105fecae3b49e1d52530d47d7087",
+      "sourceCanvas": [
+        640,
+        360
+      ],
+      "loopCount": 0,
+      "totalMs": 3000,
+      "frames": [
+        {
+          "index": 0,
+          "timeMs": 0,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 28,
+            "bottom": 335,
+            "min": 198,
+            "max": 374,
+            "main": 19404,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            74,
+            81,
+            113,
+            150,
+            1024
+          ],
+          "sourceDecodedSha256": "c65c08c561c637d1c627342547e9dd52f1b6940281eea45f8752aaefeff74564",
+          "rgba640Sha256": "cc4188283a66feeeb8e139b94e056a93ba83cea6975e0322819c6ce974f7d19b",
+          "cellSha256": "81611dac8df8a7d3237fe4f91a3d63b0828d2632e67256ec4f22202228cd446c"
+        },
+        {
+          "index": 1,
+          "timeMs": 100,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 24,
+            "bottom": 328,
+            "min": 175,
+            "max": 387,
+            "main": 20290,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            69,
+            80,
+            116,
+            148,
+            1061
+          ],
+          "sourceDecodedSha256": "1f9ee2857c97d44abae840891d60947132221a4c0731d024a6ce7032d471d2c1",
+          "rgba640Sha256": "80d03fe2b506c9697caa74c183f10bda3f7fbba1354faab7a89937284111dca6",
+          "cellSha256": "95c509ea626843e0edc2e47552d03cfa1076d858eb1e7985b61f926bbb21090f"
+        },
+        {
+          "index": 2,
+          "timeMs": 200,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 25,
+            "bottom": 328,
+            "min": 166,
+            "max": 399,
+            "main": 20449,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            67,
+            80,
+            119,
+            148,
+            1078
+          ],
+          "sourceDecodedSha256": "6fbc2d5468b9c15b2924bad8ed299a91bc211a686cc5f51e48bd8a3d461a9539",
+          "rgba640Sha256": "3591695d5b059007b474d33fabd6840d9d7a2df5e9c01365c9c90188771dbdd1",
+          "cellSha256": "d16e2b06a44f71eea7343e38516dabdbee77b57043fe61b6267933d273e14212"
+        },
+        {
+          "index": 3,
+          "timeMs": 300,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 32,
+            "bottom": 335,
+            "min": 163,
+            "max": 378,
+            "main": 19993,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            66,
+            81,
+            114,
+            150,
+            1046
+          ],
+          "sourceDecodedSha256": "bd79651ea952234968657932b09bf58e15f334f24756daca207169935de365c4",
+          "rgba640Sha256": "13362295185dc50a17cd05ca1cbe16fff5246ae56ffe8de6366d6310bedceafb",
+          "cellSha256": "fd5258d21e7f1ac8e6a43376dcc54b78decbffd47221cd9e969392c8c1a0195e"
+        },
+        {
+          "index": 4,
+          "timeMs": 400,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 37,
+            "bottom": 335,
+            "min": 178,
+            "max": 365,
+            "main": 18545,
+            "other": 5
+          },
+          "opaqueBoundsAndCount": [
+            70,
+            83,
+            111,
+            150,
+            978
+          ],
+          "sourceDecodedSha256": "5873dc76a937ae5c0acdf9802f0a585471892bc1aa4f842ac6e49ab67bb8d827",
+          "rgba640Sha256": "ab72aa913e19169c848a0623369e9bd172cdc9c0d1510af4537681e3c0cdb88f",
+          "cellSha256": "b02dd7654069082c188dfbff98a3da150f237d295735df0ec70c692dcabb61d9"
+        },
+        {
+          "index": 5,
+          "timeMs": 500,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 39,
+            "bottom": 335,
+            "min": 205,
+            "max": 354,
+            "main": 15694,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            76,
+            83,
+            109,
+            150,
+            842
+          ],
+          "sourceDecodedSha256": "8f345214a118e926472e19de3a65d710d9d76ab28de02aa613cad2dca00e88e1",
+          "rgba640Sha256": "e829268e09349fc09b8b6b5d3683fb02ede4f64715ebcfe5e311bab5800ecbea",
+          "cellSha256": "ad77e22f0811491f46e8b2dec582c700d1407ba581da926fefb83efac11cdfed"
+        },
+        {
+          "index": 6,
+          "timeMs": 600,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 34,
+            "bottom": 335,
+            "min": 224,
+            "max": 361,
+            "main": 15925,
+            "other": 1
+          },
+          "opaqueBoundsAndCount": [
+            80,
+            82,
+            110,
+            150,
+            849
+          ],
+          "sourceDecodedSha256": "988d0c69c0602dd083ffd1432e45001f5d0e3658ea8b702682bd348ce1e1aad9",
+          "rgba640Sha256": "8a0734b3c30c7b2b2cf8d494120205501c6c6941d37b4be3ef43959a26aaeb0c",
+          "cellSha256": "3cc73728e177044ac2bf084e946f0e0118f9f556de66da892d818926f4c4a3fe"
+        },
+        {
+          "index": 7,
+          "timeMs": 700,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 28,
+            "bottom": 335,
+            "min": 196,
+            "max": 378,
+            "main": 19023,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            74,
+            81,
+            114,
+            150,
+            996
+          ],
+          "sourceDecodedSha256": "e668bfac9ccfd8b664043eb5543edb88d7f84b060574dc9fd9e7230f86374657",
+          "rgba640Sha256": "92fe64a8664db660853056bc8e045cfd9dfee7db700ccab50f7701c570b8b455",
+          "cellSha256": "d544c3be3881e30ddeeb664c05aad6216f0cd142c2e3f7db2947c30ca3905bb3"
+        },
+        {
+          "index": 8,
+          "timeMs": 800,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 23,
+            "bottom": 325,
+            "min": 172,
+            "max": 384,
+            "main": 20293,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            68,
+            79,
+            116,
+            147,
+            1066
+          ],
+          "sourceDecodedSha256": "93c1b254e131d193fc1664b2c145cdef87a77b2ac1a8cf17983d35bc5f482947",
+          "rgba640Sha256": "041fbc47c4a9912b052dfca31900dd846949e9591c78505e4939f3c97f18d4a3",
+          "cellSha256": "b934362a44ab287251b9500ed7c6867196a3754e814b0111bc95ea99eb49248b"
+        },
+        {
+          "index": 9,
+          "timeMs": 900,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 25,
+            "bottom": 328,
+            "min": 162,
+            "max": 397,
+            "main": 20154,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            66,
+            80,
+            119,
+            148,
+            1059
+          ],
+          "sourceDecodedSha256": "adfa98e0549482b1a0d00ec00ec11ae66c2aa25905cf7c41402219d7f280a14d",
+          "rgba640Sha256": "8f83ebbbd3814e335ab9b2d34f908471bf69486a65e030b849c15210f2691f04",
+          "cellSha256": "48606e83e693d7913e7eb9ca2fc5fe931aaedb49ebf4f35a8ad73fce623745ed"
+        },
+        {
+          "index": 10,
+          "timeMs": 1000,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 30,
+            "bottom": 334,
+            "min": 160,
+            "max": 385,
+            "main": 19811,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            66,
+            81,
+            116,
+            149,
+            1046
+          ],
+          "sourceDecodedSha256": "2d5377c79c54d1039d5c651517b40516ad1e2c43f67b70a0e845b82274a4016b",
+          "rgba640Sha256": "570c28b5f9820b783274c0921b2d1f7ccc78cec9b3db70dd32085bbc3e0c7600",
+          "cellSha256": "27b4d1691bf4444851d214226505bb4d41dd5777c0c800dbaf1aa246f129b868"
+        },
+        {
+          "index": 11,
+          "timeMs": 1100,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 38,
+            "bottom": 335,
+            "min": 183,
+            "max": 365,
+            "main": 17770,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            71,
+            83,
+            111,
+            150,
+            943
+          ],
+          "sourceDecodedSha256": "9f1b8d6b9155282c0de54d3b7b8cf0185eb50682f031a9751fd35e6e26d4635b",
+          "rgba640Sha256": "f6bb6921fa59e3b9029cf6bba5cc780c58fbc869d41b6ba498960d467fa3780c",
+          "cellSha256": "f3cc41c171e48738e747b39ec116c4c2a060bb76a3fade9a1f7a85ddd7b00d46"
+        },
+        {
+          "index": 12,
+          "timeMs": 1200,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 39,
+            "bottom": 335,
+            "min": 213,
+            "max": 354,
+            "main": 14972,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            78,
+            83,
+            109,
+            150,
+            797
+          ],
+          "sourceDecodedSha256": "def125291b777aaf6b3aedb7358534356ab01dc4ec08cd320ee707ebc3377d4b",
+          "rgba640Sha256": "a368abeddb3b97eea8b910a1fb99442cc180450024ba2c557a0e828232665855",
+          "cellSha256": "dd83f384d57ff84126faa14c3276a404eab28ab973baea63480b78b2815b0fab"
+        },
+        {
+          "index": 13,
+          "timeMs": 1300,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 32,
+            "bottom": 335,
+            "min": 213,
+            "max": 364,
+            "main": 18031,
+            "other": 1
+          },
+          "opaqueBoundsAndCount": [
+            78,
+            81,
+            111,
+            150,
+            953
+          ],
+          "sourceDecodedSha256": "33a7cd534927e76511e12a01a1df9245ad961f193f1d85012981aafe2067f3e2",
+          "rgba640Sha256": "84b91b28ac4b9a110c62b458cc6911a59b5bff3db60b14d3848b7e933b04898e",
+          "cellSha256": "8e52e8dd790df60f765877a3463af957582487489ede8f6263ad3be439c96e50"
+        },
+        {
+          "index": 14,
+          "timeMs": 1400,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 26,
+            "bottom": 334,
+            "min": 189,
+            "max": 377,
+            "main": 19830,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            72,
+            80,
+            114,
+            149,
+            1034
+          ],
+          "sourceDecodedSha256": "d68bfd0cb683c7cf0731efd3902a006822121f61124aab747b270dd1f4df16e1",
+          "rgba640Sha256": "5085f58961773c313b4308e4c7f5b085d60ca696361440faa6fc37a1aa118366",
+          "cellSha256": "407e011be0c0c7b097e8c6461207bec56a2ecc4b13141354a0194e9cd49eaed9"
+        },
+        {
+          "index": 15,
+          "timeMs": 1500,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 24,
+            "bottom": 325,
+            "min": 173,
+            "max": 383,
+            "main": 20404,
+            "other": 1
+          },
+          "opaqueBoundsAndCount": [
+            69,
+            79,
+            115,
+            147,
+            1066
+          ],
+          "sourceDecodedSha256": "760158f147ee0b4f86b0190d8fa3b03fc025afdc7c85d20f55cddf4e5c26fbeb",
+          "rgba640Sha256": "28fe668b81f9f226051507fa752eeb5b36dd072b45ef48cf443804ead2b9e206",
+          "cellSha256": "24f50a12768f285e2420267ba6b874113aedcdc3cb78765b286c89a88568dfd8"
+        },
+        {
+          "index": 16,
+          "timeMs": 1600,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 28,
+            "bottom": 334,
+            "min": 162,
+            "max": 393,
+            "main": 20307,
+            "other": 1
+          },
+          "opaqueBoundsAndCount": [
+            66,
+            80,
+            118,
+            149,
+            1067
+          ],
+          "sourceDecodedSha256": "caf4add275394f3313d724c085845ac7cf9a109254b83adbc77aec0f855c4708",
+          "rgba640Sha256": "d5c71323dabefb98d03cb85cc615cc99b2192397a3c1b7aadc02ff9c073dcfb9",
+          "cellSha256": "fd1404e53451958af190f649797fcc924eb6f78cf821c5f827eb83779acbe3fe"
+        },
+        {
+          "index": 17,
+          "timeMs": 1700,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 33,
+            "bottom": 335,
+            "min": 168,
+            "max": 374,
+            "main": 19582,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            68,
+            82,
+            113,
+            150,
+            1026
+          ],
+          "sourceDecodedSha256": "c239d706b724697772865c535a5bd5c1bd298bd974e3cdcc27ff74f767109982",
+          "rgba640Sha256": "75e727832497408a17f396084955731fdc43c733acdcb37381233898648555fb",
+          "cellSha256": "09780906aeed58f28c6552deb08b79a49a90a22999217b78af14ac00215d46cc"
+        },
+        {
+          "index": 18,
+          "timeMs": 1800,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 39,
+            "bottom": 335,
+            "min": 205,
+            "max": 353,
+            "main": 15758,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            76,
+            83,
+            108,
+            150,
+            835
+          ],
+          "sourceDecodedSha256": "1af36e3953dde8a07000740cce4cc63812b1080fed55ed54fdfc2e2abe05a787",
+          "rgba640Sha256": "ab7d74028d2cb8228d3882d8f7794230bce5a2026f60c362d02d76f71e5de8ac",
+          "cellSha256": "fa8e6e6fd2aeb2988f432717dce12698d0e73063993f5c77ba6785d39f6887d3"
+        },
+        {
+          "index": 19,
+          "timeMs": 1900,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 36,
+            "bottom": 335,
+            "min": 234,
+            "max": 354,
+            "main": 15189,
+            "other": 1
+          },
+          "opaqueBoundsAndCount": [
+            83,
+            82,
+            109,
+            150,
+            812
+          ],
+          "sourceDecodedSha256": "cc4a5f91612553def60cabf92b1a87f1d3d3dc854956e57cbe686de9d0bc8585",
+          "rgba640Sha256": "e36d19e2c841c37189d63556f9e4abec5a05a7065320c9f85917097e5262748e",
+          "cellSha256": "99d397ac00efdb55e7dfc523886f6c5a653181746c28edc48e2b7ee8b17abbe3"
+        },
+        {
+          "index": 20,
+          "timeMs": 2000,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 30,
+            "bottom": 335,
+            "min": 206,
+            "max": 371,
+            "main": 18572,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            76,
+            81,
+            113,
+            150,
+            979
+          ],
+          "sourceDecodedSha256": "1fe19f55065caf5b892778c633a1c77df1c48e6c5d356b10354ae9909ae784e9",
+          "rgba640Sha256": "d836901bf271dbad1a40f11fae8f5b0377d72ae9320b7b26bab920c3923cb18d",
+          "cellSha256": "3eb250c0ef0b21f1c5f7a4e165642f67a848d9c28c42ba7e35c1bf8251e9b810"
+        },
+        {
+          "index": 21,
+          "timeMs": 2100,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 24,
+            "bottom": 333,
+            "min": 176,
+            "max": 383,
+            "main": 20260,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            69,
+            79,
+            116,
+            149,
+            1068
+          ],
+          "sourceDecodedSha256": "f1cf3eca481f1c87e3082b121422df7a881995fff43b258464f87b69100b84fe",
+          "rgba640Sha256": "7783a9c594d859e4f04939b4037fa451c8bdc1f74a62cc17a0e9a1022c0142bc",
+          "cellSha256": "2d37429c601f785f94de4a62d1d68d09956f276b16398dd8f6885a05e008d495"
+        },
+        {
+          "index": 22,
+          "timeMs": 2200,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 24,
+            "bottom": 325,
+            "min": 164,
+            "max": 397,
+            "main": 20377,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            67,
+            80,
+            118,
+            147,
+            1063
+          ],
+          "sourceDecodedSha256": "7c2359b4a320941af3cf4ba5773a8f827dbdaebabd11be6a2a77ddc89573376c",
+          "rgba640Sha256": "d8625527e064edd40194504f04bbf01dc8206f7f77219f2749e1fb3e96ab7fa9",
+          "cellSha256": "12169b0cc93e44efc04ab680bb35af126a77371e0be4ed0f7813affc4f631489"
+        },
+        {
+          "index": 23,
+          "timeMs": 2300,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 31,
+            "bottom": 335,
+            "min": 162,
+            "max": 380,
+            "main": 19596,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            66,
+            81,
+            115,
+            149,
+            1025
+          ],
+          "sourceDecodedSha256": "83d3bd46282070e7c14a3de89a4874d9dc86e2dfeb9f7b908c072a76ff8f4bef",
+          "rgba640Sha256": "a89cc4c56a6029af88be284ba6ba3c5b21b81b06048358878d93ae4c77c4e01f",
+          "cellSha256": "990e7f13795fc1e6cf9dcdb360323cfbc9bfcea74f73406b2e95dfa12d2db9f8"
+        },
+        {
+          "index": 24,
+          "timeMs": 2400,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 37,
+            "bottom": 335,
+            "min": 179,
+            "max": 365,
+            "main": 17996,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            70,
+            83,
+            111,
+            150,
+            945
+          ],
+          "sourceDecodedSha256": "211efe6b8f80cd57fbcdf45b68874a8a4e10a793944c8da4f8681d40e8ff60ff",
+          "rgba640Sha256": "cd3b5c4869de5e2733353feb80c1766a84e3cf1c9459534b602a85378e7c36b9",
+          "cellSha256": "1bbcd86670fdc206ed71acd0870dd63b1714986971777d138138d143a99939a1"
+        },
+        {
+          "index": 25,
+          "timeMs": 2500,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 39,
+            "bottom": 335,
+            "min": 211,
+            "max": 354,
+            "main": 15233,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            77,
+            83,
+            109,
+            150,
+            815
+          ],
+          "sourceDecodedSha256": "558435111b013ec1218195102e8a39ea2305029be4a35b5fe3001e4bca999069",
+          "rgba640Sha256": "278f8a7973b75774509298f15e6d0608f808ba6cbb54d7c9f343860fc886bb5b",
+          "cellSha256": "779c32d5f579061aa0ba1bff0cc0e30e765b12920273a6d74a354fcb10e307a7"
+        },
+        {
+          "index": 26,
+          "timeMs": 2600,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 32,
+            "bottom": 335,
+            "min": 215,
+            "max": 364,
+            "main": 17933,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            78,
+            81,
+            111,
+            150,
+            942
+          ],
+          "sourceDecodedSha256": "38c8387689bc181b9c5bdb6db28d9d1f23b1349d18b893904e437d9ad54a7b72",
+          "rgba640Sha256": "3078ddd07414976805d0c40b1850dead819f4396aed27318f8094206b0d72ae5",
+          "cellSha256": "0afbf8f9025f8c434c0c051bfe1a07636ba1813adbcf6ddd0cee462502e4f71e"
+        },
+        {
+          "index": 27,
+          "timeMs": 2700,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 26,
+            "bottom": 335,
+            "min": 191,
+            "max": 377,
+            "main": 19846,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            73,
+            80,
+            114,
+            150,
+            1034
+          ],
+          "sourceDecodedSha256": "25f0c62bc3b4dfe92071bad6823ba1f8af39dfeb427e52ae0a63c64185af1e61",
+          "rgba640Sha256": "8871ba535878b3765062d481bb412eea8c428c780306cb64e22bf48c121bb744",
+          "cellSha256": "995ef3a0194a7d87755397407a88975d789b2ff8b64b302a611c7b3cf58c516d"
+        },
+        {
+          "index": 28,
+          "timeMs": 2800,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 24,
+            "bottom": 324,
+            "min": 168,
+            "max": 397,
+            "main": 20460,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            67,
+            80,
+            119,
+            147,
+            1076
+          ],
+          "sourceDecodedSha256": "41454d3801b8eaf5aeed903d1851e8c88670c0b757ec7b45f3c3db986b2544f6",
+          "rgba640Sha256": "6b8b016e4ec3d1ab71fccf7837ac847498f25ababcc2de19f575aa896a1a3b65",
+          "cellSha256": "8c3204ae86bc4ef60e54f1816ae1526d34ae747e2e66e3f7a15ba28d5f3668fc"
+        },
+        {
+          "index": 29,
+          "timeMs": 2900,
+          "durationMs": 100,
+          "measure": {
+            "line": [
+              334,
+              335
+            ],
+            "top": 28,
+            "bottom": 333,
+            "min": 162,
+            "max": 396,
+            "main": 20336,
+            "other": 0
+          },
+          "opaqueBoundsAndCount": [
+            66,
+            80,
+            118,
+            149,
+            1060
+          ],
+          "sourceDecodedSha256": "a0f1463d8518fc4c102efd18cc8900e3de4951dfb87ca539fb15004d7a1d7277",
+          "rgba640Sha256": "b7315643c14bd477afc74efbec26c0d448006b53bab31c45272ea2087cb9e521",
+          "cellSha256": "bdf282055c1a2aef8a9af95d61ac5f4ea79f57b21e89cdcbf682a4439647960f"
+        }
+      ],
+      "sourcePivotEstimate": [
+        293,
+        336
+      ],
+      "nativeLoop": {
+        "start": 1,
+        "endExclusive": 15,
+        "frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ],
+        "ms": 1400,
+        "anchorIoU": 0.9364,
+        "adjacentIoUIncludingSeam": [
+          0.7415,
+          0.5528,
+          0.5932,
+          0.5888,
+          0.5102,
+          0.4833,
+          0.454,
+          0.7395,
+          0.6439,
+          0.5019,
+          0.5967,
+          0.5153,
+          0.4696,
+          0.5782
+        ]
+      },
+      "distance": 132,
+      "cycle": [
+        {
+          "phase": 0,
+          "source": 10,
+          "slot": 48,
+          "travel": 0,
+          "stance": "far",
+          "held": false
+        },
+        {
+          "phase": 1,
+          "source": 11,
+          "slot": 49,
+          "travel": 8.25,
+          "stance": "far",
+          "held": false
+        },
+        {
+          "phase": 2,
+          "source": 12,
+          "slot": 50,
+          "travel": 16.5,
+          "stance": "far",
+          "held": false
+        },
+        {
+          "phase": 3,
+          "source": 13,
+          "slot": 51,
+          "travel": 24.75,
+          "stance": "far",
+          "held": false
+        },
+        {
+          "phase": 4,
+          "source": 14,
+          "slot": 52,
+          "travel": 33,
+          "stance": "far",
+          "held": false
+        },
+        {
+          "phase": 5,
+          "source": 1,
+          "slot": 53,
+          "travel": 41.25,
+          "stance": "air",
+          "held": false
+        },
+        {
+          "phase": 6,
+          "source": 2,
+          "slot": 54,
+          "travel": 49.5,
+          "stance": "air",
+          "held": false
+        },
+        {
+          "phase": 7,
+          "source": 2,
+          "slot": 55,
+          "travel": 57.75,
+          "stance": "air",
+          "held": true
+        },
+        {
+          "phase": 8,
+          "source": 3,
+          "slot": 56,
+          "travel": 66,
+          "stance": "near",
+          "held": false
+        },
+        {
+          "phase": 9,
+          "source": 4,
+          "slot": 57,
+          "travel": 74.25,
+          "stance": "near",
+          "held": false
+        },
+        {
+          "phase": 10,
+          "source": 5,
+          "slot": 58,
+          "travel": 82.5,
+          "stance": "near",
+          "held": false
+        },
+        {
+          "phase": 11,
+          "source": 6,
+          "slot": 59,
+          "travel": 90.75,
+          "stance": "near",
+          "held": false
+        },
+        {
+          "phase": 12,
+          "source": 7,
+          "slot": 60,
+          "travel": 99,
+          "stance": "near",
+          "held": false
+        },
+        {
+          "phase": 13,
+          "source": 8,
+          "slot": 61,
+          "travel": 107.25,
+          "stance": "air",
+          "held": false
+        },
+        {
+          "phase": 14,
+          "source": 9,
+          "slot": 62,
+          "travel": 115.5,
+          "stance": "air",
+          "held": false
+        },
+        {
+          "phase": 15,
+          "source": 9,
+          "slot": 63,
+          "travel": 123.75,
+          "stance": "air",
+          "held": true
+        }
+      ],
+      "phaseIoUIncludingSeam": [
+        0.5019,
+        0.5967,
+        0.5153,
+        0.4696,
+        0.5782,
+        0.7415,
+        1,
+        0.5528,
+        0.5932,
+        0.5888,
+        0.5102,
+        0.4833,
+        0.454,
+        0.7395,
+        1,
+        0.6439
+      ],
+      "heelXEstimate": [
+        [
+          333,
+          288,
+          260,
+          226,
+          205
+        ],
+        [
+          324,
+          296,
+          268,
+          224,
+          203
+        ]
+      ],
+      "toeXEstimate": [
+        [
+          385,
+          344,
+          315,
+          268,
+          236
+        ],
+        [
+          376,
+          351,
+          322,
+          280,
+          251
+        ]
+      ],
+      "driftEstimate": [
+        {
+          "side": "far",
+          "part": "heel",
+          "nominalContactX": [
+            9.125,
+            7.1094,
+            8.9719
+          ],
+          "span": 2.0156
+        },
+        {
+          "side": "far",
+          "part": "toe",
+          "nominalContactX": [
+            21.5188,
+            19.0469,
+            19.9969
+          ],
+          "span": 2.4719
+        },
+        {
+          "side": "near",
+          "part": "heel",
+          "nominalContactX": [
+            7.0719,
+            8.9344,
+            10.7969
+          ],
+          "span": 3.725
+        },
+        {
+          "side": "near",
+          "part": "toe",
+          "nominalContactX": [
+            23.1156,
+            21.7844,
+            23.4188
+          ],
+          "span": 1.6344
+        }
+      ]
+    }
+  },
+  "candidateSha256": "485872759ab1234e684040f84bc645057161153e54a4ee26642db5cc9ef14d04"
+}

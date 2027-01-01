@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import json, os, sys
+from empty import CELLS as EMPTY, ROW
 
 root = Path(__file__).resolve().parents[3]
 src = Path(os.environ.get("CEL_OUT", "/tmp/cel-frames"))
@@ -32,7 +33,7 @@ ticks = [[36 + 5 * k + [9, 11, 12, 14, 15].index(t) if t in (9, 11, 12, 14, 15) 
 # Project a grasp onto the same interpolated lift as the two gloved hands.
 # The bake measures the sword tip of the four turning cuts, twelve cells each.
 measured = Path(__file__).with_name("tips.json")
-if "--check" not in sys.argv:
+if "--check" not in sys.argv and "--map" not in sys.argv:
     names = ("cloth.json",) if "--anchors" in sys.argv else ("tips.json", "cloth.json", "sweep.json")
     for name in names:
         measured.with_name(name).write_text((src / name).read_text() + "\n")
@@ -103,40 +104,23 @@ for name in ("veil", "cutveil", "comboveil"):
 for name in ("grip", "cutgrip", "combogrip"):
     value = json.dumps(cloth[name])
     rs += f"#[rustfmt::skip]\npub(super) const {name.upper()}: [[i16; 4]; {len(cloth[name])}] = {value};\n"
+gait = json.loads(measured.with_name("gait.json").read_text())
+for name, ty in (("neck", "[f32; 3]"), ("brow", "[i16; 6]"), ("grip", "[i16; 4]"), ("veil", "u16")):
+    rs += f"#[rustfmt::skip]\npub(super) const GAIT_{name.upper()}: [{ty}; 32] = {json.dumps(gait[name])};\n"
 # The right glove of the cells that hold a hook out from the rope.
 rs += f"#[rustfmt::skip]\npub(super) const GLOVE: [[f32; 2]; {len(cloth['glove'])}] = {json.dumps(cloth['glove'])};\n"
+# The cells baked again without a sword, and how many to a row.
+rs += f"#[rustfmt::skip]\npub(super) const EMPTY: [usize; {len(EMPTY)}] = {json.dumps(EMPTY)};\n"
+rs += f"pub(super) const EMPTY_ROW: usize = {ROW};\n"
 # Where the light of the three ground cuts and the first two in the air runs.
 sweep = json.loads(measured.with_name("sweep.json").read_text())
 rs += f"#[rustfmt::skip]\npub(super) const SWEEP: [[[f32; 3]; {len(sweep[0])}]; {len(sweep)}] = {json.dumps(sweep)};\n"
 emit(root / "src/hook/cel_map.rs", rs)
 emit(root / "web/sprites/cel-map.js", js)
-if "--check" in sys.argv or "--anchors" in sys.argv:
+if {"--check", "--anchors", "--map"} & set(sys.argv):
     sys.exit()
-from PIL import Image, ImageDraw, ImageFilter
-
-
-def silhouette(cell):
-    """Ink behind coverage only. One solid texel, a soft outer fraction."""
-    alpha = cell.getchannel("A")
-    mask = alpha.point(lambda a: 0 if a < 48 else min(255, a * 2))
-    core = mask.filter(ImageFilter.MaxFilter(3))
-    fringe = mask.filter(ImageFilter.MaxFilter(5))
-    ink = Image.new("RGBA", cell.size, (10, 18, 36, 0))
-    ink.putalpha(Image.blend(core, fringe, 0.29).point(lambda a: round(a * 0.86)))
-    ink.alpha_composite(cell)
-    x, y, right, bottom = ink.getchannel("A").point(lambda a: 255 * (a > 8)).getbbox()
-    assert min(x, y, cell.width - right, cell.height - bottom) >= 1
-    return ink
-
-
-def loose(cell):
-    """Pixels left after filling the connected figure. Diagonal specks are tiny."""
-    mask = cell.getchannel("A").point(lambda a: 255 * (a > 40))
-    x = cell.width // 2
-    y = max(range(cell.height), key=lambda y: mask.getpixel((x, y)))
-    ImageDraw.floodfill(mask, (x, y), 0)
-    return mask.histogram()[255]
-
+from PIL import Image
+from outline import silhouette, loose
 
 sheets = []
 for name, n, w, h, cols in SHEETS:

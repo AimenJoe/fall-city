@@ -1110,6 +1110,102 @@ pub(super) struct Cel {
     arc: Texture2D,
     palm: Texture2D,
     followups: Texture2D,
+    /// 칼을 쥐기 전의 몸. `EMPTY`에 적힌 칸만 있다.
+    gait: Texture2D,
+    empty: Texture2D,
+}
+
+// 기존 빈손 시트의 마지막 줄, 기준 자세와 호흡 여섯 칸을 나란히 둔다.
+const BARE_IDLE: usize = cel_map::EMPTY.len();
+const BREATH_CELLS: usize = 6;
+fn breath_cell(tick: u32) -> usize {
+    BARE_IDLE + 1 + ((tick % super::BREATH) as usize * BREATH_CELLS / super::BREATH as usize)
+}
+// 호흡으로 대체된 예전 대기 117..128번의 빈손 칸만 재활용한다.
+const JUMP_FIRST: usize = 49;
+const FORWARD_FIRST: usize = JUMP_FIRST + 12;
+const AIR: [usize; 29] = [
+    0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11,
+];
+fn jump_slot(index: usize) -> Option<usize> {
+    AIR.get(index.checked_sub(67)?)
+        .map(|cell| JUMP_FIRST + cell)
+}
+// 빈손 공중 반전의 197→198→197은 방향만 결정한다. 매달린 회전(199/200)은 제외.
+fn bare_air(index: usize, turn: Option<usize>) -> Option<usize> {
+    match turn {
+        None | Some(197 | 198) => jump_slot(index),
+        _ => None,
+    }
+}
+fn flight_slot(index: usize, turn: Option<usize>, forward: bool) -> Option<usize> {
+    let slot = bare_air(index, turn)?;
+    Some(if forward && index < 90 {
+        FORWARD_FIRST + (slot - JUMP_FIRST)
+    } else {
+        slot
+    })
+}
+fn empty_sheet() -> Image {
+    let decode = |png: &[u8]| Image::from_file_with_format(png, Some(ImageFormat::Png)).unwrap();
+    let mut sheet = decode(include_bytes!("../../../assets/hook/empty.png"));
+    let idle = decode(include_bytes!(
+        "../../../tools/nano_banana/idle_pack/idle.png"
+    ));
+    let breathing = decode(include_bytes!(
+        "../../../tools/nano_banana/motion_gif_review/selected/breathing.png"
+    ));
+    for (first, strip, count) in [
+        (BARE_IDLE, idle, 1),
+        (BARE_IDLE + 1, breathing, BREATH_CELLS),
+    ] {
+        let x = first % cel_map::EMPTY_ROW * 192;
+        let y = first / cel_map::EMPTY_ROW * 192;
+        assert_eq!((strip.width(), strip.height()), (192 * count, 192));
+        assert!(x + strip.width() <= sheet.width() && y + 192 <= sheet.height());
+        for (row, src) in strip
+            .get_image_data()
+            .chunks_exact(strip.width())
+            .enumerate()
+        {
+            let start = (y + row) * sheet.width() + x;
+            sheet.get_image_data_mut()[start..start + src.len()].copy_from_slice(src);
+        }
+    }
+    // 이전 대기 117~138은 호흡으로 대체되어 같은 시트에 두 점프를 함께 넣을 수 있다.
+    for (base, count, jump) in [
+        (
+            JUMP_FIRST,
+            12,
+            decode(include_bytes!(
+                "../../../tools/nano_banana/jump_standing_v3/jump.png"
+            )),
+        ),
+        (
+            FORWARD_FIRST,
+            10,
+            decode(include_bytes!(
+                "../../../tools/nano_banana/action_gif/forward.png"
+            )),
+        ),
+    ] {
+        assert_eq!((jump.width(), jump.height()), (4 * 192, 3 * 192));
+        for i in 0..count {
+            let dest = base + i;
+            assert_eq!(
+                empty_cell(Sheet::Moves, cel_map::EMPTY[dest]),
+                Some(BARE_IDLE)
+            );
+            for row in 0..192 {
+                let src = (i / 4 * 192 + row) * jump.width() + i % 4 * 192;
+                let start = (dest / cel_map::EMPTY_ROW * 192 + row) * sheet.width()
+                    + dest % cel_map::EMPTY_ROW * 192;
+                sheet.get_image_data_mut()[start..start + 192]
+                    .copy_from_slice(&jump.get_image_data()[src..src + 192]);
+            }
+        }
+    }
+    sheet
 }
 
 impl Cel {
@@ -1120,11 +1216,16 @@ impl Cel {
             arc: load(include_bytes!("../../../assets/hook/arc.png")),
             palm: load(include_bytes!("../../../assets/hook/palm.png")),
             followups: load(include_bytes!("../../../assets/hook/followups.png")),
+            gait: load(include_bytes!(
+                "../../../tools/nano_banana/gait-runtime.png"
+            )),
+            empty: Texture2D::from_image(&empty_sheet()),
         }
     }
 }
 
 pub(super) struct Pose {
+    pub walk: bool,
     pub index: usize,
     pub legs: u8,
     /// 공중에서 돌아서는 동안의 칸.
@@ -1168,6 +1269,7 @@ enum Sheet {
 /// 이 자세로 그릴 칸과 놓는 법.
 #[derive(Clone, Copy)]
 struct Frame {
+    gait: Option<usize>,
     sheet: Sheet,
     cell: usize,
     size: Vec2,
@@ -1251,7 +1353,9 @@ impl Imprint {
     fn anchors(self) -> (Vec2, Vec2) {
         let f = self.frame;
         let [x, y, u, v] = match f.sheet {
-            Sheet::Moves => cel_map::GRIP[f.cell],
+            Sheet::Moves => f
+                .gait
+                .map_or_else(|| cel_map::GRIP[f.cell], |i| cel_map::GAIT_GRIP[i]),
             Sheet::Arc => cel_map::CUTGRIP[f.cell],
             Sheet::Palm => cel_map::COMBOGRIP[f.cell],
             Sheet::Followups => cel_map::COMBOGRIP[17 + f.cell],
@@ -1270,7 +1374,9 @@ impl Imprint {
     fn brow(self) -> [Vec2; 3] {
         let f = self.frame;
         let [x, y, a, b, u, v] = match f.sheet {
-            Sheet::Moves => cel_map::BROW[f.cell],
+            Sheet::Moves => f
+                .gait
+                .map_or_else(|| cel_map::BROW[f.cell], |i| cel_map::GAIT_BROW[i]),
             Sheet::Arc => cel_map::CUTBROW[f.cell],
             Sheet::Palm => cel_map::COMBOBROW[f.cell],
             Sheet::Followups => cel_map::COMBOBROW[17 + f.cell],
@@ -1282,7 +1388,9 @@ impl Imprint {
     fn veil(self) -> u16 {
         let f = self.frame;
         match f.sheet {
-            Sheet::Moves => cel_map::VEIL[f.cell],
+            Sheet::Moves => f
+                .gait
+                .map_or_else(|| cel_map::VEIL[f.cell], |i| cel_map::GAIT_VEIL[i]),
             Sheet::Arc => cel_map::CUTVEIL[f.cell],
             Sheet::Palm => cel_map::COMBOVEIL[f.cell],
             Sheet::Followups => cel_map::COMBOVEIL[17 + f.cell],
@@ -1462,6 +1570,7 @@ impl Frame {
         let h = &s.hero;
         if let Some(cell) = trick_cell(s) {
             return Self {
+                gait: None,
                 sheet: Sheet::Followups,
                 cell,
                 size: vec2(288., 224.),
@@ -1498,6 +1607,7 @@ impl Frame {
             }));
         if let Some((sheet, cell, size, base)) = combo {
             return Self {
+                gait: None,
                 sheet,
                 cell,
                 size,
@@ -1525,6 +1635,20 @@ impl Frame {
             Hold::Hang => hang_cell(pose.legs, now, h.ground),
         };
         Self {
+            gait: if (8..24).contains(&cell)
+                && (32..64).contains(&index)
+                && !roped
+                && pass.is_none()
+                && pose.own.is_none()
+                && h.ground
+                && h.holding.is_none()
+                && h.swing.is_none()
+                && matches!(s.rope, Rope::Idle)
+            {
+                Some(cell - 8 + if pose.walk { 0 } else { 16 })
+            } else {
+                None
+            },
             sheet: Sheet::Moves,
             cell,
             size: Vec2::splat(192.),
@@ -1551,7 +1675,11 @@ impl Body {
         let f = Frame::of(s, pose);
         let (at, ..) = collar(s, pose);
         let (kind, spot) = match f.sheet {
-            Sheet::Moves => (kind(f.cell), cel_map::NECK[f.cell]),
+            Sheet::Moves => (
+                kind(f.cell),
+                f.gait
+                    .map_or_else(|| cel_map::NECK[f.cell], |i| cel_map::GAIT_NECK[i]),
+            ),
             Sheet::Arc => {
                 // 뒤에 덧붙은 열다섯 칸은 세 베기의 거두는 동작이다.
                 let cut = match f.cell {
@@ -1734,7 +1862,9 @@ pub(super) fn lead(s: &Stage, pose: &Pose) -> (Option<Vec2>, Vec2) {
 pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32) {
     let f = Frame::of(s, pose);
     let neck = match f.sheet {
-        Sheet::Moves => cel_map::NECK[f.cell],
+        Sheet::Moves => f
+            .gait
+            .map_or_else(|| cel_map::NECK[f.cell], |i| cel_map::GAIT_NECK[i]),
         Sheet::Arc => cel_map::CUTNECK[f.cell],
         Sheet::Palm => cel_map::COMBONECK[f.cell],
         Sheet::Followups => cel_map::COMBONECK[17 + f.cell],
@@ -1750,8 +1880,28 @@ pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32) {
     (at, neck[2] + f.swing * pose.face)
 }
 
+/// 같은 몸짓을 빈손으로 그린 칸.
+fn empty_cell(sheet: Sheet, cell: usize) -> Option<usize> {
+    if sheet == Sheet::Moves && matches!(cell, 0..=7 | 117..=140) {
+        return Some(BARE_IDLE);
+    }
+    let known = || cel_map::EMPTY.iter().position(|c| *c == cell);
+    (sheet == Sheet::Moves).then(known).flatten()
+}
+
+fn bare_slot(sheet: Sheet, cell: usize, tick: u32, jump: Option<usize>) -> Option<usize> {
+    match jump.or_else(|| empty_cell(sheet, cell)) {
+        Some(BARE_IDLE) => Some(breath_cell(tick)),
+        selected => selected,
+    }
+}
+
 impl Cel {
     pub(super) fn print(&self, imprint: Imprint, tint: Color) {
+        self.press(imprint, tint, None, None);
+    }
+    fn press(&self, imprint: Imprint, tint: Color, bare_tick: Option<u32>, jump: Option<usize>) {
+        let unarmed = bare_tick.is_some();
         let Imprint {
             frame,
             weapon,
@@ -1761,6 +1911,7 @@ impl Cel {
             ..
         } = imprint;
         let Frame {
+            gait,
             sheet,
             cell,
             size,
@@ -1769,7 +1920,19 @@ impl Cel {
             scale,
             swing,
         } = frame;
+        let bare = bare_tick.and_then(|tick| bare_slot(sheet, cell, tick, jump));
+        // 발을 기준으로 새 빈손 그림만 키운다. 무기·밧줄 접점과 판정은 원래 좌표를 쓴다.
+        let clerk = unarmed
+            && (jump.is_some() || gait.is_some() || bare.is_some_and(|slot| slot > BARE_IDLE));
+        let scale = if clerk { scale * 1.1 } else { scale };
+        let (cell, cols) = if let Some(i) = gait {
+            (i + 32 * usize::from(unarmed), 16)
+        } else {
+            bare.map_or((cell, cols), |k| (k, cel_map::EMPTY_ROW))
+        };
         let sheet = match sheet {
+            Sheet::Moves if gait.is_some() => &self.gait,
+            Sheet::Moves if bare.is_some() => &self.empty,
             Sheet::Moves => &self.moves,
             Sheet::Arc => &self.arc,
             Sheet::Palm => &self.palm,
@@ -1801,15 +1964,59 @@ impl Cel {
                 ..Default::default()
             },
         );
-        imprint.helmet(tint);
+        // 빈손 대기·보행 셀에는 투구와 얼굴이 이미 그려져 있다.
+        if !clerk {
+            imprint.helmet(tint);
+        }
         if weapon != Weapon::Sword {
             imprint.equipment(tint);
         }
     }
-    pub(super) fn draw(&self, s: &Stage, clamp: &Texture2D, pose: Pose) {
+    pub(super) fn draw(
+        &self,
+        s: &Stage,
+        clamp: &Texture2D,
+        mut pose: Pose,
+        bare_motion: Option<(u32, bool)>,
+    ) {
+        let bare_tick = bare_motion.map(|m| m.0);
         let h = &s.hero;
+        // 빈손 출발·제동 중에 검을 넘기는 옛 체형이 한두 틱 끼어들지 않게 한다.
+        // 전환 시간과 발의 궤적은 두고, 그리기 직전의 사본에서만 칸을 고른다.
+        if bare_tick.is_some()
+            && pose.index < 64
+            && h.ground
+            && h.holding.is_none()
+            && h.swing.is_none()
+            && matches!(s.rope, Rope::Idle)
+            && matches!(pose.own, None | Some(30 | 31 | 112..=115 | 172..=174 | 183..=186 | 239))
+        {
+            pose.own = None;
+            pose.pass = None;
+        }
         let tint = pose.tint;
-        self.print(Imprint::new(s, &pose), tint);
+        // 84와 85는 구형 리그에서 같은 그림이다. 속도가 고른 자세 번호를 직접 사용한다.
+        let jump = if bare_tick.is_some()
+            && h.holding.is_none()
+            && h.swing.is_none()
+            && h.down == 0
+            && h.hurt == 0
+            && !h.rolls()
+            && matches!(s.rope, Rope::Idle)
+            && matches!(pose.own,None | Some(24..=31|187..=191|232|233|239|286|290))
+        {
+            flight_slot(pose.index, pose.turn, bare_motion.is_some_and(|m| m.1))
+        } else {
+            None
+        };
+        if jump.is_some() {
+            // 충격과 회복은 이미 그림에 들어 있다.
+            if pose.index >= 90 {
+                pose.size = Vec2::splat(1. / 1.2);
+            }
+            pose.pass = None;
+        }
+        self.press(Imprint::new(s, &pose), tint, bare_tick, jump);
         if let Some(i) = h.holding {
             let age = usize::from(s.foes[i].age);
             let beat = (age as f32 * (0.26 + 0.004 * age as f32)).sin();
@@ -1880,6 +2087,124 @@ mod tests {
     use super::*;
     use crate::hook::{draw::SwingLegs, T};
     #[test]
+    fn running_takeoff_only_changes_the_ten_air_frames() {
+        for index in 67..=95 {
+            for turn in [None, Some(197), Some(198)] {
+                let a = flight_slot(index, turn, false).unwrap();
+                assert_eq!(
+                    flight_slot(index, turn, true),
+                    Some(if index < 90 { a + 12 } else { a })
+                );
+            }
+        }
+    }
+    #[test]
+    fn both_halves_of_an_air_turn_keep_the_flight_sheet() {
+        for index in 67..=89 {
+            let flight = jump_slot(index).unwrap();
+            for cell in [197, 198, 197] {
+                assert_eq!(
+                    bare_slot(Sheet::Moves, cell, 0, bare_air(index, Some(cell))),
+                    Some(flight)
+                );
+            }
+            assert_eq!(bare_air(index, Some(199)), None);
+            assert_eq!(bare_air(index, Some(200)), None);
+        }
+        assert_eq!(bare_air(32, Some(197)), None);
+    }
+    #[test]
+    fn bare_flight_separates_descent_and_lands_for_three_then_five_ticks() {
+        assert_eq!(jump_slot(66), None);
+        assert_eq!(jump_slot(96), None);
+        for index in 67..=95 {
+            assert_eq!(
+                bare_slot(Sheet::Moves, painted_cell(index, 0), 0, jump_slot(index)),
+                jump_slot(index)
+            );
+        }
+        assert_ne!(jump_slot(84), jump_slot(85));
+        for i in 0..12 {
+            assert_eq!(
+                empty_cell(Sheet::Moves, cel_map::EMPTY[JUMP_FIRST + i]),
+                Some(BARE_IDLE)
+            );
+        }
+        let landing =
+            [90, 91, 92, 93, 94, 94, 95, 95].map(|index| jump_slot(index).unwrap() - JUMP_FIRST);
+        assert_eq!(landing, [10, 10, 10, 11, 11, 11, 11, 11]);
+    }
+    #[test]
+    fn six_even_breaths_keep_the_boot_and_helmet_pixels() {
+        let sheet = empty_sheet();
+        let pixel = |slot: usize, x: usize, y: usize| {
+            sheet.get_image_data()[(slot / cel_map::EMPTY_ROW * 192 + y) * sheet.width()
+                + slot % cel_map::EMPTY_ROW * 192
+                + x]
+        };
+        for tick in 0..216 {
+            assert_eq!(breath_cell(tick), BARE_IDLE + 1 + (tick as usize / 18) % 6);
+        }
+        for slot in BARE_IDLE + 1..=BARE_IDLE + BREATH_CELLS {
+            for y in (0..94).chain(124..192) {
+                for x in 0..192 {
+                    assert_eq!(pixel(slot, x, y), pixel(BARE_IDLE, x, y));
+                }
+            }
+        }
+    }
+    #[test]
+    fn idle_uses_spare_cells_without_replacing_interactions() {
+        let sheet = empty_sheet();
+        let old = Image::from_file_with_format(
+            include_bytes!("../../../assets/hook/empty.png"),
+            Some(ImageFormat::Png),
+        )
+        .unwrap();
+        for i in 0..32 {
+            assert_eq!(
+                empty_cell(Sheet::Moves, painted_cell(i, 0)),
+                Some(BARE_IDLE)
+            );
+        }
+        for (i, &cell) in cel_map::EMPTY.iter().enumerate() {
+            if !cel_map::CELLS[..32].contains(&cell) {
+                assert_eq!(empty_cell(Sheet::Moves, cell), Some(i));
+            }
+        }
+        for (i, (a, b)) in sheet
+            .get_image_data()
+            .iter()
+            .zip(old.get_image_data())
+            .enumerate()
+        {
+            let slot = i / sheet.width() / 192 * cel_map::EMPTY_ROW + i % sheet.width() / 192;
+            if !(BARE_IDLE..=BARE_IDLE + BREATH_CELLS).contains(&slot)
+                && !(JUMP_FIRST..FORWARD_FIRST + 10).contains(&slot)
+            {
+                assert_eq!(a, b);
+            }
+        }
+    }
+    #[test]
+    fn gait_preserves_armed_rows_and_replaces_only_empty_hands() {
+        let decode =
+            |png: &[u8]| Image::from_file_with_format(png, Some(ImageFormat::Png)).unwrap();
+        let game = decode(include_bytes!(
+            "../../../tools/nano_banana/gait-runtime.png"
+        ));
+        let old = decode(include_bytes!("../../../assets/hook/gait.png"));
+        let bare = decode(include_bytes!(
+            "../../../tools/nano_banana/gait_pack/gait-bare.png"
+        ));
+        assert_eq!((game.width, game.height), (192 * 16, 192 * 4));
+        assert_eq!((old.width, old.height), (game.width, game.height));
+        assert_eq!((bare.width, bare.height), (game.width, game.height / 2));
+        let (armed, empty) = game.bytes.split_at(bare.bytes.len());
+        assert!(armed == &old.bytes[..armed.len()]);
+        assert!(empty == bare.bytes);
+    }
+    #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
             (Sheet::Moves, 292),
@@ -1897,6 +2222,7 @@ mod tests {
                     floor: None,
                     face: 1.,
                     frame: Frame {
+                        gait: None,
                         sheet,
                         cell,
                         size: Vec2::ZERO,
@@ -1963,6 +2289,7 @@ mod tests {
                     light: None,
                     scarf: None,
                     frame: Frame {
+                        gait: None,
                         sheet: Sheet::Moves,
                         cell,
                         size: vec2(160., 128.),
@@ -2005,6 +2332,7 @@ mod tests {
                 let mut i = Imprint {
                     scarf: None,
                     frame: Frame {
+                        gait: None,
                         sheet: Sheet::Moves,
                         cell,
                         size: vec2(192., 192.),

@@ -12,7 +12,9 @@ use macroquad::prelude::*;
 use std::{cell::RefCell, rc::Rc};
 mod board;
 mod chime;
+mod dialogue;
 mod hud;
+mod journal;
 mod letters;
 mod menu;
 mod paint;
@@ -71,7 +73,12 @@ pub enum Page {
 use Page::*;
 type Kept<A, B> = RefCell<Option<(A, Rc<B>)>>;
 pub struct Panel {
+    pub report: dialogue::Report,
     pub chapter: crate::station::Chapter,
+    /// 올의 갈고리를 빌려 쓰는 동안.
+    pub lent: bool,
+    pub echo_open: bool,
+    pub empty_hands: bool,
     #[cfg(not(target_arch = "wasm32"))]
     fingers: std::collections::HashSet<u64>,
     pub page: Page,
@@ -101,6 +108,8 @@ pub struct Panel {
     /// 저장 실패 알림이 남은 시간(초).
     pub warning: f32,
     pub gaze: f32,
+    pub nearby: Option<crate::opening::Target>,
+    using: Option<(u64, crate::opening::Target)>,
     stick: Option<(u64, Vec2, Vec2)>,
     held: Vec<(u64, usize)>,
     /// 위아래와 좌우를 이미 누르고 있었는지. 한쪽을 누른 채 다른 쪽을 새로 누를 수 있다.
@@ -160,7 +169,15 @@ pub fn below_corner(at: Vec2, r: f32, width: f32) -> Vec2 {
 /// 회피와 갈고리 버튼의 차례.
 const DODGE: usize = 2;
 const HOOK: usize = 4;
-/// 터치 버튼의 자리와 반지름. 차례는 공격, 점프, 회피, 잔상, 갈고리다.
+/// 메뉴 아래, 갈고리 위의 빈 자리.
+fn use_key(width: f32, large: bool) -> (Vec2, f32) {
+    if large {
+        (vec2(width - 60., 156.), 50.)
+    } else {
+        (vec2(width - 73., 160.), 48.)
+    }
+}
+/// 차례는 공격, 점프, 회피, 잔상, 갈고리다.
 fn button(width: f32, large: bool, i: usize) -> (Vec2, f32) {
     let s = if large { 1.12 } else { 1. };
     let (x, y, r) = [
@@ -224,6 +241,9 @@ impl Panel {
         let touch = cfg!(any(target_os = "android", target_os = "ios"));
         Self {
             chapter: Default::default(),
+            lent: false,
+            echo_open: true,
+            empty_hands: false,
             #[cfg(not(target_arch = "wasm32"))]
             fingers: Default::default(),
             page: Title,
@@ -245,6 +265,8 @@ impl Panel {
             cut: false,
             warning: 0.,
             gaze: 0.,
+            nearby: None,
+            using: None,
             stick: None,
             held: vec![],
             nav: [false; 2],
@@ -255,6 +277,7 @@ impl Panel {
                 include_bytes!("../assets/courier.png"),
                 Some(ImageFormat::Png),
             ),
+            report: Default::default(),
             letters: Letters::new(),
             kept: Default::default(),
             shown: Default::default(),
@@ -288,6 +311,7 @@ impl Panel {
     }
     pub fn clear(&mut self) {
         self.cut |= self.held.iter().any(|(_, i)| self.action(*i) == HOOK);
+        self.using = None;
         self.held.clear();
         self.stick = None;
         self.gaze = 0.;
@@ -300,6 +324,7 @@ impl Panel {
             && page != Play;
         self.page = page;
         self.town.settle();
+        self.news.book.page = None;
         self.focus = if returning {
             self.parent_focus.min(self.items().len().saturating_sub(1))
         } else {
@@ -324,6 +349,14 @@ impl Panel {
             Back => self.open(self.parent),
             Sound => self.quiet = !self.quiet,
             Near => self.town.turn(),
+            Replay => self.start_report(),
+            Leaf(by) => {
+                self.town.settle();
+                self.news.book.turn(by);
+                if by == 0 {
+                    self.focus = 0;
+                }
+            }
             Tips => {
                 self.hide_tips = !self.hide_tips;
                 if !self.hide_tips {
@@ -374,7 +407,7 @@ impl Panel {
         self.touch
             && self.page == Play
             && (0..5).any(|i| {
-                if !self.chapter.permits(self.action(i)) {
+                if !self.opens(self.action(i)) {
                     return false;
                 }
                 let (at, r) = button(self.width, self.large, i);
@@ -400,6 +433,10 @@ impl Panel {
         p.y < 105. && p.x > self.width - 193.
     }
     fn pointer(&mut self, kind: u32, id: u64, p: Vec2, a: &mut Actions, ui: &mut Ui) {
+        if self.report.open {
+            self.report.pointer(kind, id, p, self.width);
+            return;
+        }
         if kind == 5 {
             self.clear();
             self.quit_press();
@@ -412,6 +449,25 @@ impl Panel {
         }
         if self.page == Map {
             self.town.touch(kind, id, p);
+        }
+        if self.touch && self.page == Play {
+            let (c, r) = use_key(self.width, self.large);
+            if let Some((finger, target)) = self.using {
+                if finger == id {
+                    if kind == 3 && self.nearby == Some(target) && p.distance(c) <= r + 12. {
+                        a.use_near = Some(target);
+                    }
+                    if kind >= 3 || p.distance(c) > r + 12. {
+                        self.using = None
+                    }
+                    return;
+                }
+            } else if kind == 1 && p.distance(c) <= r {
+                if let Some(target) = self.nearby {
+                    self.using = Some((id, target));
+                    return;
+                }
+            }
         }
         if kind > 2 {
             let hook = |(k, i): &(u64, usize)| *k == id && self.action(*i) == HOOK;
@@ -478,7 +534,7 @@ impl Panel {
             return;
         }
         for i in 0..self.keys() {
-            if !self.chapter.permits(self.action(i)) {
+            if !self.opens(self.action(i)) {
                 continue;
             }
             let (q, r) = self.key(i);
@@ -501,6 +557,9 @@ impl Panel {
         let height = screen_height() * scale;
         let from_screen = |p: Vec2| p * scale - vec2(0., (height - 540.) / 2.);
         // 손에 쥔 것이 바뀌어 칸이 옮겨 갔으면 그 누름은 고르지 않는다.
+        if self.using.is_some_and(|(_, t)| Some(t) != self.nearby) {
+            self.using = None;
+        }
         let mut moved = false;
         if ui.pad || get_last_key_pressed().is_some() {
             moved |= self.hands(false, ui.pad);
@@ -508,6 +567,7 @@ impl Panel {
         }
         if screen_height() > screen_width() {
             self.clear();
+            self.report.pointer(5, 0, Vec2::ZERO, self.width);
             #[cfg(target_arch = "wasm32")]
             unsafe {
                 while pointer_sample(0) != 0. {
@@ -567,6 +627,23 @@ impl Panel {
         {
             moved |= self.use_mouse();
         }
+        if self.report.open {
+            if !self.touch && !moved {
+                let p = from_screen(mouse_position().into());
+                if is_mouse_button_pressed(MouseButton::Left) {
+                    self.report.pointer(1, u64::MAX, p, self.width);
+                }
+                if is_mouse_button_released(MouseButton::Left) {
+                    self.report.pointer(3, u64::MAX, p, self.width);
+                }
+            }
+            let len = self.report.line(self.words()).2.chars().count();
+            self.report.read(a, ui, len, get_frame_time().min(0.1));
+            *a = Default::default();
+            *ui = Default::default();
+            self.clear();
+            return;
+        }
         if !self.touch && self.page != Play {
             let p = from_screen(mouse_position().into());
             self.wheel(p, mouse_wheel().1);
@@ -603,12 +680,17 @@ impl Panel {
                     self.skip(ui);
                 }
             } else if ui.back || ui.map || (a.dodge && !accept) {
-                self.leave(match self.page {
-                    End => End,
-                    Settings | Lab | Confirm | Map | Armory | Guide => self.parent,
-                    Title => Title,
-                    _ => Play,
-                });
+                if self.page == Map && self.news.book.page.is_some() {
+                    self.news.book.turn(0);
+                    self.focus = 0;
+                } else {
+                    self.leave(match self.page {
+                        End => End,
+                        Settings | Lab | Confirm | Map | Armory | Guide => self.parent,
+                        Title => Title,
+                        _ => Play,
+                    });
+                }
             } else if accept {
                 // 시작을 누르는 프레임에 미리 잡은 이동 방향으로 다른 칸을 고르지 않는다.
                 self.choose(self.focus, ui);
@@ -659,6 +741,10 @@ impl Panel {
             a.jump_held |= self.held.iter().any(|(_, i)| self.action(*i) == 1);
             a.hook_held |= self.held.iter().any(|(_, i)| self.action(*i) == HOOK);
             a.lean = self.tilt(a);
+            if self.using.is_some() || a.use_near.is_some() {
+                a.axis = 0.;
+                a.vertical = 0;
+            }
         }
     }
     /// 지금 화면이 쓰는 말.
@@ -695,7 +781,9 @@ impl Panel {
         if self.page == Map && w.route.room.open() {
             self.town.drift(&w.route.trail);
         }
+        let page = self.news.book.page;
         self.news = board::News::of(w, &self.town, self.words());
+        self.news.book.page = page.filter(|&i| i < self.news.book.len());
         if self.page != Play || screen_height() > screen_width() {
             return;
         }
@@ -703,14 +791,15 @@ impl Panel {
             self.reader.clear();
             return;
         }
-        if let Some(hint) =
+        if let Some(mut hint) =
             tells::station_hint(w, &self.guide, self.words(), self.hand(), self.hide_tips)
         {
-            if self.reader.hint != hint {
-                self.reader.clear();
-                self.reader.hint = hint;
+            if self.touch {
+                if let Some(target) = w.nearby() {
+                    hint.0 = tells::touch_hint(target, self.words(), hint.0);
+                }
             }
-            self.reader.age += dt;
+            self.reader.station(hint, self.words(), dt);
             return;
         }
         if self.hide_tips {
@@ -769,13 +858,27 @@ impl Panel {
         let hint = shown.as_ref().and_then(|(_, s)| s.hint.as_ref());
         hint.map_or(0., signs::foot).max(crate::hook::LINE)
     }
+    /// 그 조작의 터치 버튼이 나와 있고 눌리는가.
+    fn opens(&self, act: usize) -> bool {
+        match act {
+            0 => !self.empty_hands,
+            3 => self.echo_open,
+            _ => self.chapter.permits(act) || act == 4 && self.lent,
+        }
+    }
     /// 놀이 화면의 자리표. `aimed`는 버튼 밑에 드는 조준 표시, `lead`는 다음 종이 있는 쪽이다.
     pub fn sheet(&self, w: &World, aimed: Option<Vec2>, lead: Option<Lead>) -> Sheet {
+        if self.report.open {
+            return Sheet::default();
+        }
         let signs = self.signs(w);
         let push = self.stick.map_or(0., |(_, _, d)| axis(d.x));
         let pages = signs.hint.as_ref().map_or(1, |s| s.pages.len());
         let gauge = hud::Gauge {
             chapter: w.route.chapter,
+            lent: w.lent_here(),
+            echo_open: w.route.permits(3),
+            deaf: [w.deaf(0), w.deaf(1)],
             width: self.width,
             inset: self.inset(),
             touch: self.touch,
@@ -799,7 +902,13 @@ impl Panel {
             clock: self.clock,
         };
         if self.page == Play {
-            return hud::compose(&gauge, &signs);
+            let mut sheet = hud::compose(&gauge, &signs);
+            if self.touch {
+                if let Some(target) = w.nearby() {
+                    self.place_use(target, &mut sheet);
+                }
+            }
+            return sheet;
         }
         let mut sheet = Sheet::default();
         hud::words(&gauge, &signs, &mut sheet);
@@ -1223,6 +1332,19 @@ mod tests {
                 age: 0,
             };
             assert_eq!(told(&w, hand), off);
+        }
+    }
+    #[test]
+    fn nearby_key_clears_menu_and_all_five_controls() {
+        for width in [960., 1168., 1208.] {
+            for large in [false, true] {
+                let (p, r) = use_key(width, large);
+                assert!(p.y - r >= 105. && p.x + r < width);
+                for i in 0..5 {
+                    let (q, b) = button(width, large, i);
+                    assert!(p.distance(q) > r + b + 9., "{large} {i}");
+                }
+            }
         }
     }
     /// 겨눈 자리가 화면 안에 있는가. 엄지를 비켜 카메라가 옆으로 가도 걸릴 곳은 보여야 한다.

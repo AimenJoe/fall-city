@@ -13,6 +13,7 @@ pub struct Pose {
     pub frame: Option<crate::hook::Imprint>,
     pub body: Aabb,
     pub hit: Option<Aabb>,
+    pub(crate) pulled: bool,
     pub(crate) id: u64,
     pub(crate) face: f32,
     grounded: bool,
@@ -121,6 +122,10 @@ impl Pose {
     }
 }
 impl Echo {
+    /// 지나온 길이 메워졌을 때 그 길의 기록을 지운다. 잔상은 다시 찬 뒤에 쓴다.
+    pub(crate) fn forget(&mut self) {
+        self.history.clear();
+    }
     pub fn seen_anchor(&self, alpha: f32) -> Option<Pose> {
         Some(self.anchor()?.between(self.was[0], alpha))
     }
@@ -183,6 +188,8 @@ impl World {
         false
     }
     pub fn record(&mut self, t: Tuning) {
+        let pulled = self.route.opening.engage == Some(18)
+            && self.nearby() == Some(crate::opening::Target::Winch);
         let p = &self.player;
         let e = &mut self.echo;
         e.was = [e.anchor(), e.ghost].map(|p| p.map(|p| p.body));
@@ -191,6 +198,7 @@ impl World {
             e.history.pop_front();
         }
         e.history.push_back(Pose {
+            pulled,
             frame: None,
             body: p.body,
             hit: p.strike(t),

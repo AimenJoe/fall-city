@@ -18,6 +18,7 @@ pub(super) enum Item {
     Corner(usize),
     Stick,
     Key(usize),
+    Nearby,
     KeyMarks,
     /// 다음 종을 가리키는 화살표. 남은 자리에 선다.
     Arrow,
@@ -232,5 +233,65 @@ impl Sheet {
         pairs
             .filter(|(a, b)| !a.item.may_meet(b.item) && a.shape.gap(b.shape) < -0.1)
             .collect()
+    }
+}
+
+impl Sheet {
+    /// 말하는 사람의 머리와 버튼 사이에 빈 자리가 있을 때만 말풍선을 내린다.
+    pub(super) fn street_hint(&mut self, width: f32, at: Vec2, tail: bool, rail: bool) {
+        let Some(n) = self.seats.iter().position(|s| s.item == Item::Hint) else {
+            return;
+        };
+        let Shape::Slab(old) = self.seats[n].shape else {
+            return;
+        };
+        if old.w > width - 80. || !(0. ..width).contains(&at.x) {
+            return;
+        }
+        let x = (at.x - old.w * 0.5).clamp(40., width - old.w - 40.);
+        let y = if rail { old.y } else { at.y - old.h - 12. };
+        if y < 12. || y + old.h > 528. {
+            return;
+        }
+        let area = |x: f32| {
+            let h = old.h + if tail { 11. } else { 0. };
+            Shape::Slab(Rect::new(x, y, old.w, h))
+        };
+        let clear = |x: &f32| {
+            let mut others = self.seats.iter().filter(|s| s.item != Item::Hint);
+            others.all(|s| area(*x).gap(s.shape) >= 4.)
+        };
+        // 버튼에 걸리면 머리 위에 꼬리가 남는 만큼만 옆으로 비킨다. 화면이 움직여도 위로 튀지 않는다.
+        let slide = if tail { old.w * 0.5 - 22. } else { 0. };
+        let spots = (0..=20).flat_map(|i| {
+            let d = slide * i as f32 / 20.;
+            [x - d, x + d].map(|x| x.clamp(40., width - old.w - 40.))
+        });
+        let Some(x) = spots.into_iter().find(clear) else {
+            return;
+        };
+        let r = Rect::new(x, y, old.w, old.h);
+        let area = area(x);
+        let seat = &mut self.seats[n];
+        seat.shape = area;
+        let shift = r.point() - old.point();
+        seat.ink = std::mem::take(&mut seat.ink)
+            .into_iter()
+            .map(|stroke| stroke.moved(shift, 1.))
+            .collect();
+        if rail {
+            seat.ink.insert(0, Stroke::Slab(r, super::INK));
+            seat.ink.push(Stroke::Frame(r, 2., super::BRASS));
+        } else if tail {
+            let base = vec2(at.x.clamp(x + 22., r.right() - 22.), r.bottom());
+            seat.ink.push(Stroke::Wedge(
+                [
+                    base - vec2(10., 0.),
+                    base + vec2(10., 0.),
+                    base + vec2(0., 11.),
+                ],
+                super::INK,
+            ));
+        }
     }
 }

@@ -47,6 +47,33 @@ fn heft(s: &Stage, now: f32) -> f32 {
     now + (goal - now).clamp(-2., 2.)
 }
 const STRIDE: f32 = 132.;
+/// 발이 둘 다 바닥을 지나는 걸음은 보폭이 절반이다. 주기 위상은 이어 간다.
+fn keep_walk(speed: f32, was_walking: bool) -> bool {
+    // 스틱 한 픽셀의 흔들림으로 두 자세를 왕복하지 않는다.
+    speed < if was_walking { 2.9 } else { 2.3 }
+}
+fn striding(vx: f32, walk: bool) -> bool {
+    vx.abs() > 0.8 || (walk && vx.abs() > 0.08)
+}
+// 착지 후 보폭이 한 번이라도 나오면 정지할 때 뒤늦게 웅크리지 않는다.
+fn recover(left: u8, unarmed: bool, vx: f32, walk: bool) -> u8 {
+    if unarmed && striding(vx, walk) {
+        0
+    } else {
+        left
+    }
+}
+fn walking(s: &Stage, was_walking: bool) -> bool {
+    let h = &s.hero;
+    h.ground
+        && h.holding.is_none()
+        && h.swing.is_none()
+        && matches!(s.rope, Rope::Idle)
+        && keep_walk(h.v.x.abs(), was_walking)
+}
+fn ground_distance(s: &Stage, walk: bool) -> f32 {
+    (s.hero.at.x - s.hero.was.x).abs() * if walk { 2. } else { 1. }
+}
 /// 줄을 끌며 뛸 때의 짧은 한 바퀴.
 const HAUL: f32 = 88.;
 /// 가만히 서서 한 번 숨 쉬는 틱.
@@ -162,6 +189,7 @@ use light::{Crescent, Trail};
 mod body;
 mod feel;
 mod ground;
+mod masonry;
 mod sight;
 use bits::{Bit, Bits, Kind as Spray, Look};
 use cel::Cel;
@@ -177,9 +205,16 @@ pub struct Show {
     /// 줄을 탄 공격이 남긴 빛.
     blaze: Option<blaze::Blaze>,
     travel: f32,
+    walk: bool,
     legs: SwingLegs,
     footing: cel::Footing,
     cloth: cloth::Cloth,
+    /// 목도리를 아직 돌려받지 못했다.
+    pub bare: bool,
+    pub hauling: Option<f32>,
+    /// 아직 칼을 쥐지 않았다.
+    unarmed: bool,
+    forward_jump: bool,
     /// 되짚어 가는 동안 입은 지난 모습.
     film: Option<Imprint>,
     ease: ease::Ease,
@@ -292,6 +327,7 @@ pub struct Show {
 
     /// 원본과 반으로 줄인 것. 화면이 성기면 줄인 쪽이 덜 지글거린다.
     art: [Texture2D; 2],
+    station_tiles: std::cell::OnceCell<Texture2D>,
     bits: Bits,
     /// 던져져 날던 적마다 앞 틱의 가운데와 빠르기.
     flung: Vec<(Vec2, Vec2)>,
@@ -448,9 +484,14 @@ impl Show {
             impact: None,
             blaze: None,
             travel: 0.,
+            walk: true,
             legs: SwingLegs::default(),
             footing: cel::Footing::default(),
             cloth: cloth::Cloth::new(),
+            bare: false,
+            hauling: None,
+            unarmed: false,
+            forward_jump: false,
             film: None,
             ease: ease::Ease::default(),
             aims: Default::default(),
@@ -517,6 +558,7 @@ impl Show {
             roped: false,
             flinch: ease::Flinch::default(),
             art,
+            station_tiles: Default::default(),
             bits: Bits::default(),
             flung: vec![],
             stood: vec![],
@@ -557,6 +599,7 @@ impl Show {
         self.crushed.clear();
         self.broken.clear();
         self.wrecks.clear();
+        self.walk = true;
         self.travel = 0.;
         self.legs = SwingLegs::default();
         self.footing = cel::Footing::default();
@@ -580,6 +623,7 @@ impl Show {
         self.halt = 0;
         self.drag = 0;
         self.pace = 0.;
+        self.forward_jump = false;
         self.skid = 0;
         self.dusk = 0.;
         self.dash = (0, 0);
@@ -743,8 +787,16 @@ impl Show {
         self.held = h.holding.is_some();
         // 던지고 나면 등의 검을 뽑아 앞으로 내린다.
         let threw = std::mem::replace(&mut self.threw, h.thrown > 0) && h.thrown == 0 && still;
+        // 이륙할 때만 직전 달리기와 진행 방향을 읽는다. 공중 반전은 좌우만 뒤집는다.
+        if h.ground || !self.unarmed {
+            self.forward_jump = false;
+        } else if self.pace > 0. {
+            self.forward_jump = !self.walk && self.pace >= 2.3 && h.v.y < 0. && h.v.x * h.face > 0.;
+        }
+        self.walk = walking(s, self.walk);
+        self.landing = recover(self.landing, self.unarmed, h.v.x, self.walk);
         if h.ground {
-            self.travel = (self.travel + (h.at.x - h.was.x).abs()) % (HAUL * 3.);
+            self.travel = (self.travel + ground_distance(s, self.walk)) % (HAUL * 3.);
         }
         let pace = if h.ground { h.v.x * h.face } else { 0. };
         // 앞에 든 검은 달리는 다리와 함께 세 틱에 걸쳐 뒤로 넘긴다. 내려앉는 틱에는 먼저
@@ -1369,42 +1421,8 @@ impl Show {
             },
         );
     }
-    /// 칸 하나. 무늬가 네 칸마다 이어진다.
     fn cell(&self, p: Part, c: Cell, at: Vec2, tint: Color) {
-        let u = c.0.rem_euclid(4) as f32 * 96.;
-        let v = c.1.rem_euclid(4) as f32 * 96.;
-        let (art, k) = self.sheet();
-        draw_texture_ex(
-            art,
-            at.x,
-            at.y,
-            tint,
-            DrawTextureParams {
-                dest_size: Some(Vec2::splat(TILE + 0.3)),
-                source: Some(Rect::new(
-                    (p.x + u + 0.5) * k,
-                    (p.y + v + 0.5) * k,
-                    95. * k,
-                    95. * k,
-                )),
-                ..Default::default()
-            },
-        );
-    }
-    fn cap(&self, p: Part, c: Cell, at: Vec2, tint: Color) {
-        let u = c.0.rem_euclid(4) as f32 * 96.;
-        let (art, k) = self.sheet();
-        draw_texture_ex(
-            art,
-            at.x - 0.2,
-            at.y - 4.,
-            tint,
-            DrawTextureParams {
-                dest_size: Some(vec2(TILE + 0.5, p.h / DENSE)),
-                source: Some(Rect::new((p.x + u) * k, p.y * k, 96. * k, p.h * k)),
-                ..Default::default()
-            },
-        );
+        self.surface(false).cell(p, c, at, tint)
     }
     /// 화면 가운데가 갈 수 있는 끝. 터치에서는 아래 버튼만큼 더 내려다본다.
     fn edges(&self, s: &Stage, size: Vec2, hero: f32) -> (Vec2, Vec2) {
@@ -1420,7 +1438,7 @@ impl Show {
         (near, far.max(near))
     }
     pub fn street(&self, s: &Stage, alpha: f32) {
-        self.tiles(s, Cell(0, 12), Cell(23, 12), alpha);
+        self.tiles(s, Cell(0, 12), Cell(23, 12), alpha, false);
         for w in &self.wrecks {
             self.wreck(w, 1.);
         }
@@ -1673,6 +1691,30 @@ impl Show {
 #[cfg(test)]
 mod touch_tests {
     use super::*;
+    #[test]
+    fn a_running_landing_cannot_crouch_again_after_stopping() {
+        for vx in [-4.5, 4.5, 0.3] {
+            let consumed = recover(8, true, vx, true);
+            assert_eq!(recover(consumed, true, 0., true), 0);
+            assert_eq!(recover(8, false, vx, true), 8);
+        }
+        assert_eq!(recover(8, true, 0., true), 8);
+    }
+
+    #[test]
+    fn analog_jitter_keeps_the_last_gait_until_a_deliberate_change() {
+        let mut walk = true;
+        for v in [1.81, 2.77, 2.53, 2.77, 2.53] {
+            walk = keep_walk(v, walk);
+            assert!(walk);
+        }
+        for v in [4.5, 2.53, 2.77, 2.53] {
+            walk = keep_walk(v, walk);
+            assert!(!walk);
+        }
+        assert!(keep_walk(2.05, walk));
+    }
+
     /// 닿기 앞 세 틱만 지금의 자세로 선다. 그동안 몸은 천천히 움직여 미끄러져 보이지 않는다.
     #[test]
     fn the_body_stands_up_just_before_the_rewind_lands() {

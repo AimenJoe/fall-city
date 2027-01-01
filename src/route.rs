@@ -69,10 +69,22 @@ impl Trail {
 }
 #[derive(Default, Clone, Debug)]
 pub struct Route {
+    pub continuous: bool,
+    /// 검표 후 화물칸이 들어왔다. 도보와 실제 대여 종료 모두 포함한다.
+    pub lent: bool,
+    /// 실제 대여가 끝난 순간의 발화. 도보 검표나 이어하기에서는 발생하지 않는다.
+    pub returning: bool,
+    /// 줄로 감아올리는 중이면 어느 쪽 끝인가.
+    pub hoist: Option<crate::station::Hoist>,
     pub chapter: crate::station::Chapter,
+    /// 첫 장면의 어디까지 왔는가. 끝나면 읽지 않고, 저장하지 않는다.
+    pub opening: crate::opening::Opening,
     pub news: u16,
     /// 시장의 증기를 회피로 지났다. 그 뒤로는 새지 않는다.
     pub slipped: bool,
+    /// 증기 앞 한 번의 막힘. None은 접근 전, Some(0)은 같은 자리에서 안내가 끝난 뒤.
+    pub steam_help: Option<u8>,
+    pub finds: crate::station::Finds,
     pub room: Room,
     pub ability: bool,
     pub shortcut: bool,
@@ -111,6 +123,9 @@ pub struct Route {
     pub unlock_tick: u64,
     pub return_tick: u64,
     pub beacon_tick: u64,
+    /// 추와 수면을 움직이는 동안만 쓴다. 복원 시 배수가 끝난 모습이다.
+    pub sluice_tick: Option<u64>,
+    pub service: crate::station::east::Service,
 }
 /// 방 하나의 내용. 새 방은 `Room`에 이름을 더하고 `Room::spec`에 한 갈래를 채운다.
 pub struct Spec {
@@ -246,6 +261,10 @@ impl Room {
     }
 }
 impl Route {
+    /// 들어온 쪽으로 아직 밀고 있어 문이 열리지 않는가.
+    pub fn grips(&self) -> bool {
+        self.held != 0.
+    }
     pub fn new(room: Room) -> Self {
         Self {
             room,
@@ -269,9 +288,16 @@ impl Route {
         // 도시에서는 문 위아래로도 다른 땅이 있다.
         let level = !self.room.open() || (b.bottom() - line.map.start.y).abs() < 60.;
         let near = |e: &Exit| matches!(e.side, Side::Gate(g) if (b.mid() - g).abs() < STEP);
-        self.chapter >= crate::station::Chapter::Filed
+        !(self.continuous && self.room.open())
+            && self.chapter >= crate::station::Chapter::Filed
             && level
             && self.room.spec().exits.iter().any(near)
+    }
+    pub fn can_enter(&self, b: &Aabb, line: &Stage) -> bool {
+        self.at_gate(b, line)
+            && self.room.spec().exits.iter().any(|e| {
+                matches!(e.side,Side::Gate(x) if (b.mid()-x).abs()<STEP) && self.meets(e.need)
+            })
     }
     /// 문으로 들어온 뒤에는 위를 한 번 놓아야 되돌아간다.
     pub fn gate_armed(&self) -> bool {
@@ -318,6 +344,7 @@ fn runs_to_gate(mut p: Player, weapon: Weapon, ticks: usize) -> bool {
 }
 impl World {
     pub(crate) fn enter(&mut self, room: Room, x: f32) {
+        self.route.service = Default::default();
         self.line = if room.open() {
             Stage::city()
         } else {
@@ -330,6 +357,7 @@ impl World {
         let r = &mut self.route;
         r.room = room;
         r.news = 0;
+        r.steam_help = None;
         r.notice = 0;
         r.spent = false;
         r.held = 0.;
@@ -365,12 +393,11 @@ impl World {
         }
         if room.open() {
             self.player.face = 1.;
-            let mut start = self.line.map.start;
-            if self.route.chapter == crate::station::Chapter::Carry {
-                start.x = crate::station::GLOVE;
-            }
-            self.stand(start);
-            if self.route.chapter != crate::station::Chapter::Hook || self.route.boss {
+            self.stand(self.line.map.start);
+            if self.route.continuous
+                || self.route.chapter != crate::station::Chapter::Hook
+                || self.route.boss
+            {
                 self.station();
             }
             for (i, b) in self.line.bells.iter_mut().enumerate() {
@@ -412,7 +439,15 @@ impl World {
         self.route.notice = 90;
         // 갈고리를 얻기 전에 닿은 먼 종에서는 돌아올 길이 없다. 창구에서 다시 선다.
         let bell = self.route.bell.map(usize::from);
-        let bell = bell.filter(|_| self.route.chapter.permits(4));
+        let bell = bell.filter(|&i| {
+            self.route.chapter.permits(4)
+                || self.route.continuous
+                    && self
+                        .line
+                        .bells
+                        .get(i)
+                        .is_some_and(|b| (b.at.x - crate::station::CHIME).abs() < 1.)
+        });
         if let Some(b) = bell.and_then(|i| self.line.bells.get_mut(i)) {
             b.rung = true;
             self.route.at_bell = true;
@@ -493,7 +528,16 @@ impl World {
         };
         let fresh = r.bell != Some(i as u8);
         if fresh || came && self.player.hp < 6 {
+            if fresh && r.continuous && r.bell.is_none() {
+                for x in 24..30 {
+                    self.line.map.set(Cell(x, 52), crate::hook::Tile::Plank);
+                }
+                self.events.push(Event::Lift);
+            }
             r.bell = Some(i as u8);
+            if fresh {
+                r.paths(&mut self.line.map);
+            }
             r.checkpoint = r.room;
             r.notice = 90;
             self.player.hp = 6;
@@ -555,10 +599,18 @@ impl World {
     pub fn travel(&mut self, a: Actions, steer: f32) {
         if self.route.room.open() {
             self.refuge();
+            if self.route.continuous {
+                self.route.news = self.route.news.saturating_sub(1);
+                self.route.returning &= self.route.news > 0;
+                self.house_falls();
+                self.milestone();
+                return;
+            }
         }
         let p = &self.player;
         let x = p.body.mid();
-        let raised = p.grounded && p.look() < 0.;
+        let raised =
+            p.grounded && (p.look() < 0. || a.use_near == Some(crate::opening::Target::Door));
         let gate = raised && self.route.at_gate(&p.body, &self.line);
         let r = &mut self.route;
         if !self.enemies.is_empty()

@@ -237,6 +237,8 @@ pub(super) enum Go {
     Back,
     /// 도시 지도를 지금 자리 둘레로 키우거나 도로 줄인다.
     Near,
+    Leaf(i32),
+    Replay,
     Sound,
     Tips,
     /// 첫 거리의 안내를 모두 아는 것으로 친다.
@@ -337,6 +339,19 @@ impl Panel {
             });
         }
         if self.page == Map && self.town.here {
+            if self.news.book.page.is_some() {
+                let mut pages = vec![(Go::Leaf(0), t.city_map, false)];
+                if self.news.book.len() > 1 {
+                    pages.extend([
+                        (Go::Leaf(-1), t.leaf[0], false),
+                        (Go::Leaf(1), t.leaf[1], false),
+                    ]);
+                }
+                if self.news.book.current() == Some(super::journal::Entry::Home) {
+                    pages.push((Go::Replay, t.replay_report, false));
+                }
+                return pages;
+            }
             let name = if self.town.near {
                 t.zoom_out
             } else {
@@ -344,6 +359,9 @@ impl Panel {
             };
             // 돌아가기가 먼저 골라져 있어야 확인을 눌러 닫힌다.
             all.push((Go::Near, name, false));
+            if self.news.book.len() > 0 {
+                all.push((Go::Leaf(0), t.notebook, false));
+            }
         }
         if self.page == Pause && self.teaching && !self.hide_tips {
             skippable(&mut all, t);
@@ -450,7 +468,16 @@ impl Panel {
         self.focus = i;
         let note = match self.go(i) {
             None => return,
-            Some(Go::Near | Go::Sound | Go::Tips | Go::Side | Go::Size | Go::Arm(_)) => Note::Turn,
+            Some(
+                Go::Replay
+                | Go::Leaf(_)
+                | Go::Near
+                | Go::Sound
+                | Go::Tips
+                | Go::Side
+                | Go::Size
+                | Go::Arm(_),
+            ) => Note::Turn,
             #[cfg(feature = "dev")]
             Some(Go::Longer) => Note::Turn,
             Some(Go::Back) => Note::Back,
@@ -476,7 +503,9 @@ impl Panel {
             self.page = Title;
             self.menu.press = None;
             self.menu.fall = Some((how, 0.));
-            self.menu.notes.push(Note::Fall);
+            if !self.menu.calm {
+                self.menu.notes.push(Note::Fall);
+            }
         } else {
             self.land(how, ui);
         }
@@ -485,7 +514,7 @@ impl Panel {
         ui.begin = Some(how);
         self.menu.fall = None;
         self.open(Play);
-        self.menu.clear = if how == Begin::Resume { CLEAR } else { 0.14 };
+        self.menu.clear = CLEAR;
         self.menu.fresh = false;
     }
     /// 연습은 떨어지지 않고 안개만 걷고 연다.
@@ -495,11 +524,11 @@ impl Panel {
         self.menu.clear = CLEAR;
     }
     /// 떨어지는 중이면 새 누름은 모두 건너뛰기다.
-    pub(super) fn skip(&mut self, ui: &mut Ui) -> bool {
+    pub(super) fn skip(&mut self, _ui: &mut Ui) -> bool {
         match self.menu.fall {
             Some((how, t)) => {
                 if t > 0.05 {
-                    self.land(how, ui);
+                    self.menu.fall = Some((how, t.max(self.span() * 0.94)));
                 }
                 true
             }
@@ -662,7 +691,8 @@ impl Panel {
     /// 첫 화면의 매달린 길잡이를 움직인다. 그리는 몸은 탐험과 하나를 나눠 쓴다.
     pub fn idle(&mut self, hook: &mut Hook, dt: f32) {
         if self.at_title() {
-            let fall = self.menu.fall.map(|f| f.1);
+            // 줄을 놓은 뒤 안개 안에서만 카메라를 바꾼다.
+            let fall = self.menu.fall.filter(|_| !self.menu.calm).map(|f| f.1);
             self.scene.advance(hook, dt, fall, self.menu.calm);
         }
         let notes = std::mem::take(&mut self.menu.notes);
@@ -687,7 +717,7 @@ impl Panel {
             _ => 0.,
         };
         self.scene.draw(self, show, fall);
-        if let (Some((_, t)), true) = (self.menu.fall, self.menu.calm) {
+        if let Some((_, t)) = self.menu.fall.filter(|_| self.menu.calm) {
             self.scene.clear(self.width, t / self.span());
         }
     }
@@ -728,9 +758,9 @@ impl Panel {
                 })
                 .collect(),
             build: if cfg!(feature = "dev") {
-                "0.2.0   DEV"
+                "0.2.1   DEV"
             } else {
-                "0.2.0"
+                "0.2.1"
             },
             news: self.news.clone(),
         }
@@ -811,6 +841,10 @@ impl Panel {
     }
     /// 게임 위에 얹힌 것들. 탐험 중에는 막 닫힌 메뉴의 뒷모습만 그린다.
     pub(super) fn after(&self) {
+        if self.report.open {
+            self.draw_report();
+            return;
+        }
         if self.menu.clear > 0. {
             self.scene.clear(self.width, self.menu.clear / CLEAR);
         }

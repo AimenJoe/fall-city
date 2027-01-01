@@ -226,6 +226,25 @@ impl Sounds {
         };
         self.sound(one);
     }
+    // 별도 전투 사건을 만들지 않아 카메라 충격이나 잡기 자세를 일으키지 않는다.
+    pub(super) fn laundry(&self, o: crate::opening::Opening) {
+        use crate::opening::{Beat, SIGNAL};
+        match o.beat {
+            Beat::Walk => {
+                for (start, len) in SIGNAL {
+                    if o.signal_age == start {
+                        self.sound(if len == SIGNAL[2].1 {
+                            (CLANG, 0.48)
+                        } else {
+                            (STICK, 0.42)
+                        });
+                    }
+                }
+            }
+            Beat::Pull if o.age == 1 => self.sound((FREE, 0.35)),
+            _ => (),
+        }
+    }
     fn sound(&self, (i, volume): (usize, f32)) {
         if let Some(s) = &self.all[i] {
             play_sound(

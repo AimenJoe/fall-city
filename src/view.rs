@@ -1,5 +1,9 @@
 //! 월드를 읽어 한 프레임을 그린다. 여기서는 규칙의 값을 바꾸지 않는다.
+mod east;
+mod express;
 mod threshold;
+mod transfer;
+mod window;
 use crate::{
     art,
     collision::Aabb,
@@ -15,6 +19,7 @@ use crate::{
 #[cfg(feature = "dev")]
 use crate::{lab::Lab, scene::Scene};
 use macroquad::prelude::*;
+pub(crate) use threshold::stamp;
 
 pub struct Frame<'a> {
     pub world: &'a World,
@@ -40,9 +45,11 @@ pub fn frame(f: Frame) {
     screen.zoom.y *= -1.;
     set_camera(&screen);
     let (mut mark, mut way) = (None, None);
+    let mut street = None;
     let town = !panel.at_title() && world.route.room.open();
     if town {
         let seen = city(&f, vec2(width, vh));
+        street = Some(seen);
         mark = under_thumb(&f, seen).then_some(seen);
         way = lead(&f, seen);
     } else {
@@ -93,7 +100,10 @@ pub fn frame(f: Frame) {
     }
     set_camera(&screen);
     let aimed = mark.map(|seen| on_panel(&f, seen, world.line.aim().at));
-    let sheet = panel.sheet(world, aimed, way);
+    let mut sheet = panel.sheet(world, aimed, way);
+    if let Some(seen) = street.filter(|_| world.route.continuous && panel.page == Page::Play) {
+        panel.street_words(&mut sheet, |x, y| on_panel(&f, seen, vec2(x, y)));
+    }
     panel.draw(world, &sheet);
     if let Some(seen) = mark {
         look_at(seen);
@@ -211,7 +221,10 @@ fn on_panel(f: &Frame, (left, size): (Vec2, Vec2), p: Vec2) -> Vec2 {
     (p - left) / k - vec2(0., (size.y / k - 540.) * 0.5)
 }
 fn home_camera(floor: f32, height: f32, hero: f32, top: f32) -> f32 {
-    (floor - height * 0.61).min(hero - height * 0.18).min(top)
+    // 착지 직전 렌즈가 창구의 기준선에 가까워지면 96 단위에 걸쳐 감속한다.
+    let cap = floor - height * 0.61;
+    let overlap = (1. - (cap - top).abs() / 96.).max(0.);
+    (cap.min(top) - 24. * overlap * overlap).min(hero - height * 0.18)
 }
 /// 이어진 도시. 카메라가 지도 안에서 주인공을 따라간다.
 /// 보이는 자리를 돌려준다.
@@ -219,17 +232,34 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     let (world, show) = (f.world, f.show);
     let (mut left, size) = show.view(&world.line, screen, f.alpha);
     // 첫 거리에서는 발밑 빈 공간보다 지붕과 착지할 바닥을 보인다.
-    if !world.route.chapter.permits(4) {
-        left.y = home_camera(world.line.map.start.y, size.y, world.player.body.y, left.y);
-    }
+    // 갈고리를 얻으면 도시의 틀로 천천히 옮긴다.
+    let settled = crate::station::settled(&world.route, f.alpha);
+    let body = world.seen_body(f.alpha);
+    let home = home_camera(world.line.map.start.y, size.y, body.y, left.y);
+    left.y = home + (left.y - home) * settled;
+    let x = body.mid();
+    left.x += 290. * (1. - settled) * crate::station::lookout(&world.route, x);
     left.y += f.look * 52.;
     look_at((Vec2::ZERO, size));
-    show.far(&world.line, &f.panel.sky, (left, size));
+    show.far(&world.line, &f.panel.sky, (left, size), || {
+        if world.route.continuous {
+            window::layer(left, size, false);
+        }
+        express::draw(world, left, size, f.alpha);
+    });
+    if world.route.continuous {
+        window::layer(left, size, true);
+    }
     look_at((left, size));
-    show.land(&world.line, (left, size), f.alpha);
+    if world.route.continuous {
+        transfer::draw(f, left, size, false);
+        threshold::district(f, left, size);
+    }
+    show.land(&world.line, (left, size), f.alpha, world.route.continuous);
+    transfer::draw(f, left, size, true);
     let home = world.line.map.start;
     // 회랑보다 낮게 걸어 들어서자마자 표지가 보이게 한다.
-    if world.route.chapter >= crate::station::Chapter::Filed {
+    if !world.route.continuous && world.route.chapter >= crate::station::Chapter::Filed {
         door(vec2(TO_HALL, home.y), 178., Sign::Up, SKYBLUE);
     } else {
         threshold::hall(home, SKYBLUE);
@@ -237,6 +267,10 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     threshold::counter(f, home);
     threshold::lesson(f);
     people(f, (left, size));
+    if world.route.continuous {
+        threshold::before(f, home);
+        threshold::foreground(f);
+    }
     if f.flash > 0. {
         let shade = Color::new(1., 1., 1., f.flash * 0.8);
         draw_rectangle(left.x, left.y, size.x, size.y, shade);
@@ -731,6 +765,14 @@ mod tests {
                     r.w
                 );
             }
+        }
+    }
+    #[test]
+    fn the_counter_dead_zone_brakes_before_the_limit() {
+        let at = |n: i32| home_camera(2160., 540., 2112., 1650. + n as f32 * 16.);
+        for i in 1..20 {
+            assert!(at(i) >= at(i - 1));
+            assert!((at(i + 1) - 2. * at(i) + at(i - 1)).abs() < 1.4);
         }
     }
 }

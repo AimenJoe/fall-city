@@ -18,6 +18,7 @@ mod hook;
 mod input;
 #[cfg(feature = "dev")]
 mod lab;
+mod opening;
 mod painted;
 mod player;
 mod route;
@@ -80,14 +81,35 @@ async fn main() {
     let sfx = sfx::Sfx::load().await;
     loop {
         let (mut a, mut ui) = input.poll();
+        let filing = panel.page == Page::Play && world.route.continuous && world.telling();
+        if filing && world.route.news <= 175 && !panel.report.open {
+            panel.start_report();
+            panel.clear();
+            latch = Latch::default();
+            world.pending = Default::default();
+            acc = 0.;
+        }
+        let reading = panel.report.open;
         let steer = a.axis;
         let old = panel.page;
         panel.resume = saves.resume_room();
         panel.town.here = world.route.room.open();
         panel.town.next = hook.show.goal.map(|g| g.bell);
         panel.chapter = world.route.chapter;
+        panel.lent = world.lent_here();
+        panel.echo_open = world.route.permits(3);
+        panel.empty_hands = world.unarmed();
         panel.teaching = panel.guide.teaching(&world);
+        panel.nearby = world.nearby();
         panel.poll(&mut a, &mut ui);
+        if reading && filing && !panel.report.open {
+            world.finish_report();
+        }
+        if filing {
+            a = Default::default();
+            panel.clear();
+            latch = Default::default();
+        }
         // 손가락이 끊기거나 화면을 벗어나면 갈고리를 쏘지 않고 거둔다.
         let cut = std::mem::take(&mut panel.cut);
         if cut {
@@ -103,7 +125,7 @@ async fn main() {
             }
             Some(_) => {
                 stored &= saves.restart();
-                Some(World::story())
+                Some(World::arrival())
             }
             None => None,
         };
@@ -177,10 +199,8 @@ async fn main() {
         if panel.page != Page::Play || portrait || ui.reset {
             look = 0.;
             world.player.look_ticks = 0;
-        } else {
-            look += (world.player.look() - look) * (1. - (-10. * get_frame_time().min(0.1)).exp());
         }
-        let paused = panel.page != Page::Play || portrait;
+        let paused = panel.page != Page::Play || portrait || reading;
         if !paused {
             latch.push(a);
         }
@@ -211,6 +231,8 @@ async fn main() {
             panel.guide.observe(&world);
             acc -= 1. / 60.;
         }
+        // 이륙한 프레임부터 이전 시선 오프셋을 서서히 놓는다.
+        look += (world.player.look() - look) * (1. - (-10. * get_frame_time().min(0.1)).exp());
         hook.show.touch = panel.touch;
         hook.show.sign = panel.brow();
         if paused {

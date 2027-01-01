@@ -278,6 +278,13 @@ fn place(g: Goal) -> (Case, bool) {
         DBack => Case::room(D, 600.).with(|w| (w.route.boss, w.enemies) = (true, vec![])),
         DBounce => Case::room(D, 100.),
         ELit => Case::room(E, 400.).with(|w| w.route.reward = true),
+        ERelease => Case::room(E, 100.).with(|w| {
+            let left = Actions { axis: -1., ..STILL };
+            for _ in 0..3 {
+                w.step(left, Default::default());
+            }
+            assert!(w.route.reward);
+        }),
         EChoice => Case::room(E, 400.),
         LabSpring => Case::at(Scene::Shaft).knows(skill::ALL),
         Drill => Case::at(Scene::Footwork).knows(skill::ALL),
@@ -311,18 +318,13 @@ fn every_goal_has_its_moment() {
         .collect();
     assert!(lost.is_empty(), "다른 안내에 늘 가려 안 나온다: {lost:?}");
 }
-/// 장갑을 돌려준 바로 다음 틱부터 위를 계속 누르고 있어도 나루의 말이 다 나온 뒤에 들어간다.
+/// 위를 누르고 있어도 같은 거리에서 신고를 듣는다.
 #[test]
 fn a_held_thumb_hears_naru_out() {
     use crate::station::FILED;
-    let mut w = World::story();
-    w.route.chapter = Chapter::Carry;
-    w.enter(City, 0.);
-    w.stand(w.line.map.start);
-    w.step(STILL, Default::default());
-    assert_eq!(w.route.chapter, Chapter::Filed);
+    let mut w = crate::opening::dragged();
     let mut g = Guide::default();
-    let mut shown = [0; 3];
+    let mut broadcast = 0;
     let up = Actions {
         vertical: -1,
         ..STILL
@@ -330,24 +332,25 @@ fn a_held_thumb_hears_naru_out() {
     for tick in 0..FILED + 30 {
         w.heed(&up, 1. / 60., false);
         w.step(up, Default::default());
-        if w.route.room == A {
-            // 말이 끝나면 다시 누르지 않아도 곧 들어간다.
-            assert!(tick + 1 < FILED + 10, "{tick}");
-            break;
-        }
+        assert_eq!(w.route.room, City);
+        assert_eq!(
+            w.line.map.get(crate::hook::Cell(23, 53)).blocks(),
+            tick + 1 < FILED - crate::station::HEARD
+        );
         g.observe(&w);
         assert!(!w.telling() || g.depth(1.) == 0.);
-        // 들어가는 그림이 시작되면 글은 비킨다.
-        let line = station_hint(&w, &g, &KO, 0, false).unwrap().0;
-        for (n, say) in shown.iter_mut().zip(&KO.station[2..5]) {
-            *n += i32::from(line == *say && g.passage(&w, 0.).is_none());
+
+        let line = station_hint(&w, &g, &KO, 0, false).map(|h| h.0);
+        // 줄이 잘리고 집이 떨어지기 시작할 때까지는 아무 글도 가리지 않는다.
+        if tick + 1 < crate::opening::CUT + 16 || w.telling() && w.route.news <= 175 {
+            assert!(line.is_none());
+        } else if w.telling() {
+            assert_eq!(line, Some(KO.thread[0]));
+            broadcast += 1;
         }
     }
-    assert_eq!(w.route.room, A);
-    assert!(
-        shown[0] >= 40 && shown[1] >= 65 && shown[2] >= 60,
-        "{shown:?}"
-    );
+    assert_eq!(w.route.room, City);
+    assert!(broadcast >= 80);
 }
 /// 표에 적은 안내의 글은 하나도 빠짐없이 언젠가 화면에 나온다. 부르는 곳이 없는 글이 남지 않는다.
 #[test]
@@ -386,17 +389,46 @@ fn every_word_of_the_hints_is_said() {
         );
         said.insert(line);
     }
+    // 첫 장면. 보는 말이 차례로 나오고, 줄을 쥐면 당기는 법이 장치마다 나온다.
     let mut w = World::story();
-    for _ in 0..40 {
-        w.step(STILL, Default::default());
+    let guide = Guide::default();
+    for _ in 0..1200 {
+        let Some(o) = w.opening() else { break };
+        let axis = match o.beat {
+            crate::opening::Beat::Pull if o.age >= o.dan_left + 15 => -1.,
+            crate::opening::Beat::Scarf if o.age > 160 => 1.,
+            _ => 0.,
+        };
+        for (h, pull_hint) in KO.learn_pull.into_iter().enumerate() {
+            for hide in [false, true] {
+                let hint = station_hint(&w, &guide, &KO, h, hide).map(|v| v.0);
+                if o.beat == crate::opening::Beat::Pull {
+                    let expected = if o.age < o.dan_left {
+                        KO.opening[0]
+                    } else if o.pull > 0. {
+                        KO.opening[1]
+                    } else if o.age < o.dan_left + 12 {
+                        ""
+                    } else {
+                        pull_hint
+                    };
+                    assert_eq!(hint, Some(expected));
+                    if o.age == 0 {
+                        assert_eq!(o.still, 0);
+                    }
+                }
+                said.extend(hint);
+            }
+        }
+        said.insert(goal(&w, &KO));
+        w.step(Actions { axis, ..STILL }, Default::default());
     }
-    assert!(w.player.grounded);
+    assert!(w.opening().is_none() && w.player.grounded);
     let mut guide = Guide::default();
+    // 분리된 방에서만 신고 요약을 HUD로 표시한다. 연속 도시의 신고는 위 시험과 대화창 시험에서 다룬다.
+    w.route.continuous = false;
     guide.learned = skill::BASIC;
     for (i, (room, chapter, news)) in [
-        (City, Ch::Search, 0),
-        (City, Ch::Carry, 0),
-        (City, Ch::Filed, crate::station::FILED),
         (City, Ch::Filed, 140),
         (City, Ch::Filed, 70),
         (City, Ch::Filed, 0),
@@ -413,6 +445,7 @@ fn every_word_of_the_hints_is_said() {
         w.route.news = news;
         w.route.slipped = true;
         let (line, key) = station_hint(&w, &guide, &KO, 0, false).unwrap();
+        let i = i + 3;
         assert_eq!(line, KO.station[i]);
         assert!(key.is_none_or(|k| chapter.permits(k)));
         said.insert(line);
@@ -431,6 +464,281 @@ fn every_word_of_the_hints_is_said() {
             said.insert(now.0);
         }
     }
+    w.route.room = City;
+    w.route.continuous = true;
+    w.route.ability = true;
+    for (i, (ch, x, news)) in [
+        (Ch::Filed, 220., 210),
+        (Ch::Filed, 1050., 0),
+        (Ch::Dodge, 1300., 90),
+        (Ch::Dodge, 1600., 0),
+        (Ch::Echo, 2000., 0),
+        (Ch::Echo, 2390., 0),
+        (Ch::Echo, 2550., 0),
+        (Ch::Echo, 2750., 0),
+        (Ch::Hook, 3000., 80),
+        (Ch::Dodge, 1700., 0),
+        (Ch::Dodge, 1100., 0),
+        (Ch::Dodge, 1410., 0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        w.route.chapter = ch;
+        w.route.slipped = i >= 3;
+        w.player.body.y = 2112.;
+        w.route.bell = (i >= 9).then_some(11);
+        w.route.shortcut = i == 11;
+        w.route.gate = (6..9).contains(&i);
+        w.route.lent = true;
+        w.player.body.x = x;
+        w.route.news = news;
+        let line = station_hint(&w, &guide, &KO, 0, true).map_or_else(|| goal(&w, &KO), |v| v.0);
+        assert_eq!(line, KO.thread[i]);
+        said.insert(line);
+    }
+    // 신호소 발판 위. 위로 밀며 베라는 말이 장치마다 나온다. 바닥에서는 올라가라고 한다.
+    w.route.chapter = Ch::Dodge;
+    (w.route.slipped, w.route.bell, w.route.shortcut) = (true, Some(11), false);
+    w.player.body.x = 1080.;
+    let y = std::mem::replace(&mut w.player.body.y, 52. * 40. - w.player.body.h);
+    for (h, say) in KO.learn_knot.into_iter().enumerate() {
+        let now = station_hint(&w, &guide, &KO, h, false).unwrap();
+        assert_eq!(now, (say, Some(0)));
+        said.insert(say);
+    }
+    let quiet = station_hint(&w, &guide, &KO, 0, true);
+    assert_eq!(quiet, Some((KO.thread[10], None)));
+    w.player.body.y = y;
+    let low = station_hint(&w, &guide, &KO, 0, false);
+    assert_eq!(low, Some((KO.thread[10], Some(1))));
+    // 갈고리를 빌리는 자리. 기둥이 보이면 쏘는 법을, 안내를 껐으면 올의 말을 남긴다.
+    w.route.chapter = Ch::Echo;
+    w.route.gate = true;
+    for (lent, news, line) in [(false, 0, KO.thread[12]), (true, 100, KO.thread[13])] {
+        w.route.returning = lent;
+        (w.route.lent, w.route.news, w.player.body.x) = (lent, news, 2450.);
+        assert_eq!(station_hint(&w, &guide, &KO, 0, true), Some((line, None)));
+        said.insert(line);
+    }
+    (w.route.lent, w.route.news) = (false, 0);
+    for (h, say) in KO.learn_hook.into_iter().enumerate() {
+        assert_eq!(
+            station_hint(&w, &guide, &KO, h, false),
+            Some((say, Some(4)))
+        );
+    }
+    {
+        use crate::opening::{Claim, Target};
+        let mut w = World::arrival();
+        w.stand(vec2(228., 2160.));
+        w.player.grounded = true;
+        w.step(
+            Actions {
+                use_near: Some(Target::Guest),
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        for (i, expected) in KO.glove[..4].iter().enumerate() {
+            w.route.opening.age = i as u16 * 120;
+            let line = station_hint(&w, &guide, &KO, 0, true).unwrap().0;
+            assert_eq!(&line, expected);
+            said.insert(line);
+        }
+        w.route.opening.claim = Claim::Found;
+        w.route.opening.age = crate::opening::RESPONSE;
+        said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);
+        w.route.opening.claim = Claim::Asked;
+        w.stand(vec2(360., 2160.));
+        w.route.opening.still = 60;
+        said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);
+        w.stand(vec2(570., 2160.));
+        w.player.grounded = true;
+        let line = station_hint(&w, &guide, &KO, 0, true).unwrap().0;
+        said.insert(line);
+        said.insert(super::touch_hint(Target::Basket, &KO, line));
+        w.step(
+            Actions {
+                use_near: Some(Target::Basket),
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        assert_eq!(w.route.opening.claim, Claim::Paired);
+        said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);
+        w.route.opening.age = 60;
+        let line = station_hint(&w, &guide, &KO, 0, true).unwrap().0;
+        assert_eq!(line, KO.opening[2]);
+        said.insert(line);
+        w.route.opening.age = 180;
+        w.stand(vec2(228., 2160.));
+        w.player.grounded = true;
+        said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);
+        said.insert(super::use_label(Target::Return, &KO));
+        said.insert(
+            super::super::journal::Book::of(&w).note(super::super::journal::Entry::Pair, &KO),
+        );
+    }
+    // 빈 승강장의 안내는 멈춰 선 뒤에만 보인다.
+    let mut w = World::arrival();
+    assert!(station_hint(&w, &guide, &KO, 0, false).is_none());
+    w.route.opening.still = 150;
+    w.player.body.y = 1632.;
+    for (h, line) in KO.walk_back.into_iter().enumerate() {
+        assert_eq!(station_hint(&w, &guide, &KO, h, false), Some((line, None)));
+        said.insert(line);
+    }
+    for (i, (ch, gate, ability, x, y)) in [
+        (Ch::Echo, false, false, 1980., 2112.),
+        (Ch::Echo, true, false, 2390., 2112.),
+        (Ch::Hook, true, true, 326., 2792.),
+        (Ch::Hook, true, false, 74., 2112.),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        (w.route.chapter, w.route.gate, w.route.ability, w.route.news) = (ch, gate, ability, 180);
+        (w.player.body.x, w.player.body.y) = (x, y);
+        let line = station_hint(&w, &guide, &KO, 0, false).unwrap().0;
+        assert_eq!(line, KO.return_device[i]);
+        said.insert(line);
+    }
+    w.route.ability = false;
+    w.route.boss = true;
+    w.route.finds.drained = true;
+    w.player.grounded = true;
+    w.route.news = 0;
+    for (i, (chapter, x, y)) in [
+        (Ch::Search, 180., 2112.),
+        (Ch::Filed, 1300., 2112.),
+        (Ch::Hook, 326., 2792.),
+        (Ch::Search, 390., 2112.),
+        (Ch::Search, 74., 2112.),
+        (Ch::Search, 490., 2112.),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        w.route.chapter = chapter;
+        (w.player.body.x, w.player.body.y) = (x, y);
+        let line = station_hint(&w, &guide, &KO, 0, true).unwrap().0;
+        assert_eq!(line, KO.meet[i]);
+        if i < 3 {
+            w.player.grounded = true;
+            let target = w.nearby().expect("guest, mechanic or device");
+            said.insert(super::use_label(target, &KO));
+            said.insert(super::touch_hint(target, &KO, line));
+        }
+        said.insert(line);
+    }
+    let mut w = World::story();
+    w.route.chapter = Ch::Dodge;
+    w.route.slipped = true;
+    w.route.bell = Some(11);
+    w.player.grounded = true;
+    for (i, (x, y)) in [
+        (1280., 2280.),
+        (1090., 2280.),
+        (1090., 2280.),
+        (1090., 2280.),
+        (1200., 1960.),
+        (1200., 1960.),
+        (1200., 1960.),
+        (1900., 2080.),
+        (2150., 2160.),
+        (1290., 2160.),
+        (3000., 2160.),
+        (1100., 2080.),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        w.route.finds.ticket = matches!(i, 2 | 3 | 6 | 11);
+        w.route.finds.chart = matches!(i, 3 | 5 | 6 | 11);
+        w.route.finds.ledger = false;
+        w.route.finds.fold = false;
+        w.route.boss = i == 10;
+        w.route.chapter = if i == 10 { Ch::Hook } else { Ch::Dodge };
+        w.stand(macroquad::math::vec2(x, y));
+        if matches!(i, 7 | 8) {
+            let target = w.nearby().unwrap();
+            let label = station_hint(&w, &guide, &KO, 0, false).unwrap().0;
+            said.extend([
+                label,
+                super::use_label(target, &KO),
+                super::touch_hint(target, &KO, label),
+            ]);
+            w.engage(Actions {
+                use_near: Some(target),
+                ..STILL
+            });
+            w.milestone();
+            assert!(!w.route.shortcut);
+        }
+        let line = station_hint(&w, &guide, &KO, 0, false).unwrap().0;
+        assert_eq!(line, KO.paths[i]);
+        if i == 1 {
+            let target = w.nearby().expect("press");
+            said.insert(super::use_label(target, &KO));
+            said.insert(super::touch_hint(target, &KO, line));
+        }
+        said.insert(line);
+    }
+
+    w.route.boss = true;
+    w.route.chapter = Ch::Hook;
+    for (i, (x, y)) in [
+        (1400., 2160.),
+        (1290., 2280.),
+        (1000., 2720.),
+        (760., 2800.),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        w.route.finds.drained = i == 3;
+        w.stand(macroquad::math::vec2(x, y));
+        w.player.grounded = true;
+        let line = station_hint(&w, &guide, &KO, 0, false).unwrap().0;
+        assert_eq!(line, KO.sluice[i]);
+        said.insert(line);
+    }
+    use crate::station::east::East;
+    w.route.ability = true;
+    for (i, (state, x, y)) in [
+        (East::Down, 570., 2800.),
+        (East::Down, 730., 2800.),
+        (East::Down, 730., 2800.),
+        (East::Down, 730., 2800.),
+        (East::Lit, 730., 2800.),
+        (East::Bag, 730., 2800.),
+        (East::Bag, 460., 2840.),
+        (East::Sent, 460., 2840.),
+        (East::Lit, 580., 2800.),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        w.route.finds.east = state;
+        w.route.service.pull = u8::from(i == 2);
+        w.route.service.latch = u8::from(i == 3);
+        w.route.service.motion = u8::from(i == 7);
+        w.stand(macroquad::math::vec2(x, y));
+        let line = station_hint(&w, &guide, &KO, 0, false).unwrap().0;
+        assert_eq!(line, KO.east[i]);
+        said.insert(line);
+        if let Some(target) = w.nearby() {
+            said.insert(super::use_label(target, &KO));
+            said.insert(super::touch_hint(target, &KO, line));
+        }
+    }
+    // 신고 창에서 길잡이가 하는 말은 안내 자리에 나오지 않는다.
+    said.extend(KO.asked);
+    let mut door = World::new(crate::scene::Scene::Explore);
+    door.player.body.x = crate::route::TO_CITY - 14.;
+    crate::open_tests::run(&mut door, crate::open_tests::STILL, 3);
+    said.insert(super::use_label(door.nearby().expect("door"), &KO));
     let all = super::super::signs::tests::hints(&KO);
     let left: Vec<_> = all.iter().filter(|s| !said.contains(*s)).collect();
     assert!(left.is_empty(), "{left:?}");
@@ -637,7 +945,7 @@ fn a_fallen_gatekeeper_leaves_no_warning() {
 #[test]
 fn the_hints_lead_from_the_gatekeeper_to_the_city() {
     let play = |learned: u8| {
-        let mut w = World::story();
+        let mut w = World::fresh();
         w.step(STILL, Default::default());
         w.route.chapter = Chapter::Echo;
         w.route.ability = true;
@@ -697,5 +1005,131 @@ fn the_hints_lead_from_the_gatekeeper_to_the_city() {
         assert_eq!(goal(&c.w, &KO), KO.city_back, "{room:?}");
         c.w.route.rang = 1;
         assert_ne!(goal(&c.w, &KO), KO.city_back, "{room:?}");
+    }
+}
+
+#[test]
+fn first_signals_take_the_route_line_only_during_danger() {
+    let mut w = World::story();
+    w.route.chapter = Chapter::Echo;
+    w.route.shortcut = true;
+    w.route.slipped = true;
+    w.route.bell = Some(11);
+    let read = |w: &World, hide| station_hint(w, &Guide::default(), &KO, 0, hide);
+    for (gate, x, line) in [(false, 2240., KO.gleam), (true, 2980., KO.dread)] {
+        w.route.gate = gate;
+        w.route.lent = gate;
+        w.route.news = 0;
+        w.station();
+        w.stand(vec2(x, 2160.));
+        for _ in 0..6 {
+            w.step(STILL, Default::default());
+        }
+        assert_eq!(read(&w, false), Some((line, Some(2))));
+        assert_ne!(read(&w, true).map(|h| h.0), Some(line));
+        w.enemies.iter_mut().for_each(|e| e.hp = 0);
+        assert_ne!(read(&w, false).map(|h| h.0), Some(line));
+    }
+}
+
+#[test]
+fn ol_only_speaks_on_the_actual_return() {
+    let speaks = |w: &World| {
+        station_hint(w, &Guide::default(), &KO, 0, true).is_some_and(|(s, _)| s == KO.thread[13])
+    };
+    for loan in [false, true] {
+        let mut w = World::story();
+        w.route.chapter = Chapter::Echo;
+        w.route.ability = loan;
+        w.route.shortcut = true;
+        w.route.gate = loan;
+        w.station();
+        w.stand(vec2(if loan { 2940. } else { 2400. }, 2160.));
+        w.player.grounded = true;
+        w.milestone();
+        w.give_back();
+        assert!(w.route.gate && w.route.lent);
+        let mut starts = 0;
+        let mut previous = false;
+        for _ in 0..240 {
+            let now = speaks(&w);
+            starts += usize::from(now && !previous);
+            previous = now;
+            w.give_back();
+            w.travel(STILL, 0.);
+        }
+        assert_eq!(starts, usize::from(loan));
+        assert!(!previous);
+        w.station();
+        w.route.news = 100;
+        assert!(!speaks(&w));
+    }
+}
+
+#[test]
+fn steam_help_tracks_failed_approaches_not_time_since_talking() {
+    use crate::open_tests::run;
+    let right = Actions { axis: 1., ..STILL };
+    let left = Actions { axis: -1., ..STILL };
+    for delay in [0, 400] {
+        let mut w = World::story();
+        w.route.chapter = Chapter::Filed;
+        w.station();
+        w.stand(vec2(1302., 2160.));
+        w.player.grounded = true;
+        run(
+            &mut w,
+            Actions {
+                use_near: Some(crate::opening::Target::Mechanic),
+                ..STILL
+            },
+            1,
+        );
+        let hint = |w: &World, h, hide| station_hint(w, &Guide::default(), &KO, h, hide);
+        let quiet = Some(("", None));
+        let help = Some((KO.learn_slip[0], Some(2)));
+        assert_eq!(hint(&w, 0, false), Some((KO.thread[2], None)));
+        if delay > 0 {
+            run(&mut w, left, 38);
+            run(&mut w, STILL, delay);
+            assert_eq!(hint(&w, 0, false), quiet);
+        }
+        for _ in 0..110 {
+            if w.route.steam_help.is_some() {
+                break;
+            }
+            assert_ne!(hint(&w, 0, false), help);
+            run(&mut w, right, 1);
+        }
+        assert_eq!((w.player.body.x, w.player.body.y), (1432., 2112.));
+        for (h, line) in KO.learn_slip.into_iter().enumerate() {
+            assert_eq!(hint(&w, h, false), Some((line, Some(2))));
+            assert_eq!(hint(&w, h, true), quiet);
+            let mut expert = Guide::default();
+            expert.learned = skill::EVADE;
+            assert_eq!(station_hint(&w, &expert, &KO, h, false), quiet);
+        }
+        run(&mut w, STILL, 180);
+        assert_eq!(hint(&w, 0, false), help);
+        run(&mut w, right, 360);
+        assert_eq!(hint(&w, 0, false), quiet);
+        run(&mut w, left, 2);
+        run(&mut w, right, 10);
+        assert_eq!(hint(&w, 0, false), quiet);
+        run(&mut w, left, 30);
+        assert_eq!(w.route.steam_help, None);
+        run(&mut w, right, 45);
+        assert_eq!(w.player.body.x, 1432.);
+        assert_eq!(hint(&w, 0, false), help);
+        run(
+            &mut w,
+            Actions {
+                dodge: true,
+                ..right
+            },
+            1,
+        );
+        assert!(w.route.slipped && w.route.steam_help.is_none());
+        assert_eq!(hint(&w, 0, false), Some((KO.station[7], None)));
     }
 }

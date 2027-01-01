@@ -55,13 +55,13 @@ with sync_playwright() as pw,picture():
   localStorage.setItem(run,text);
   localStorage.setItem(kept,(localStorage.getItem(kept)||'v=1\\n').replace(/^learned=.*\\n?/m,''))})()''')
  def start_over():
-  p.evaluate("seed=>sessionStorage.setItem('seed',JSON.stringify(seed))",[KEY,'v=2\nchapter=5\nat=a\n'])
+  p.evaluate("seed=>sessionStorage.setItem('seed',JSON.stringify(seed))",[KEY,'v=3\nchapter=5\nat=a\n'])
   p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===2&&fallCityState.x===140')
  # The loading cover takes taps until the first frame is on screen.
  def menu(i):wait('document.querySelector("#cover.done")&&fallCityState.menu==='+str(i))
  menu(1)
  scale=p.locator("canvas").bounding_box()["height"]/390
- assert state()['version']=='0.2.0' and state()['dev']==int('dev' in sys.argv)
+ assert state()['version']=='0.2.1' and state()['dev']==int('dev' in sys.argv)
  # Neither edition offers a separate hook mode.
  tap(611,217);p.wait_for_timeout(500)
  assert state()['menu']==1 and p.evaluate('window.fallCityHook===undefined')
@@ -76,51 +76,183 @@ with sync_playwright() as pw,picture():
  # Only the development edition has the stand-in for a longer language.
  assert ('긴 이름 보기' in rows())==('dev' in sys.argv)
  pick('돌아가기');menu(1);pick('탐험 시작');menu(0)
- wait('fallCityState.room===9&&fallCityState.lesson===1')
+ wait('fallCityState.room===9&&fallCityState.lesson===0')
  canvas=p.locator('canvas')
  def finger(kind,i,x,y):
   canvas.dispatch_event('pointer'+kind,dict(pointerType='touch',pointerId=16777216+i,clientX=x,clientY=y))
  def contact(kind,i,x,y):finger(kind,i,*point(x,y))
+ # Optional pump checkpoint in this isolated browser. The two routes into the market
+ # have different clues. Neither is a condition for the east reflector.
+ if 'east' in sys.argv:
+  clue='chart' if 'attic' in sys.argv else 'ticket'
+  seed=f'v=3\nline=1\nchapter=5\nat=g\nbell=13\nslip=1\nshortcut=1\ngate=1\nwon=d\nlent=1\ndrained=1\nability=1\n{clue}=1\n'
+  p.evaluate("seed=>sessionStorage.setItem('seed',JSON.stringify(seed))",[KEY,seed])
+  def resume():
+   p.reload();menu(1);pick('이어하기');menu(0)
+   wait('fallCityState.ready&&fallCityState.y===2792')
+  def field(value):
+   wait(f"(localStorage.getItem('{KEY}')||'').split('\\n').includes('{value}')")
+  def right(to):
+   contact('down',1,126,318);wait(f'fallCityState.x>={to}')
+   contact('up',1,126,318);wait('fallCityState.vx===0&&fallCityState.grounded')
+  def elapse(count):
+   wait(f"fallCityState.tick>={state()['tick']+count}")
+  resume()
+  contact('down',1,126,318);wait('fallCityState.x>410')
+  contact('down',2,683,335);wait('fallCityState.x>553')
+  contact('up',1,126,318);contact('up',2,683,335)
+  wait('fallCityState.y===2752&&fallCityState.grounded&&fallCityState.vx===0')
+  elapse(96)
+  right(697)
+  tap(791,116);elapse(6);tap(707,146)
+  field('east=lit');elapse(40)
+  right(701);tap(791,116);field('east=bag')
+  resume();field('east=bag')
+  right(433);tap(791,116);field('east=sent')
+  resume();field('east=sent');field('drained=1');field(clue+'=1')
+  assert not errors,errors
+  print('east mirror, parcel, restore and',clue,'OK')
+  pages.clear()
+  b.close()
+  sys.exit(0)
  wait('fallCityState.grounded')
- # The first street asks for one thing at a time. Pause can end the lessons, and they stay ended.
- contact('down',1,126,318);wait('fallCityState.lesson===2');contact('up',1,126,318)
- tap(696,335);wait('fallCityState.lesson!==2&&fallCityState.grounded')
- tap(792,43);menu(2);pick('안내 마치기');menu(0);wait('fallCityState.lesson===0')
+ # Land alone, then cross the upper gallery and walk back below it.
+ assert state()['y']==1352 and state()['x']==74 and not state()['dialogue'],state()
  assert p.evaluate('k=>localStorage.getItem(k)',KEY) is None
- tap(792,43);menu(2);assert '안내 마치기' not in rows();pick('첫 화면');menu(1)
- pick('탐험 시작');menu(0);wait('fallCityState.room===9&&fallCityState.lesson===0')
- print('a new run learns in the city, and skipping lasts OK',flush=True)
- # Skip only the street lessons. A closed doorway and locked actions remain locked.
- wait('fallCityState.grounded')
+ contact('down',1,126,318);wait('fallCityState.x>=320')
+ contact('down',2,683,335);wait('fallCityState.x>=430');contact('up',2,683,335)
+ wait('fallCityState.y===1632&&fallCityState.grounded')
+ if 'latch' not in sys.argv:
+  # Explore the lift, then double back without starting the guest event.
+  wait('fallCityState.x>=830')
+  contact('down',2,683,335);wait('fallCityState.x>=952');contact('up',2,683,335)
+  wait('fallCityState.grounded&&fallCityState.y===1552')
+  assert not state()['dialogue']
+ contact('up',1,126,318)
+ contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)
+ # The trail alone cannot write a diary entry.
+ tap(792,43);menu(2);pick('지도');menu(3)
+ assert '길잡이의 일기' not in rows()
+ pick('돌아가기');menu(2);pick('계속하기');menu(0)
+ # Pass the guest, return, and hold up to talk. Walking by must not grab the line.
+ contact('down',1,126,318);wait('fallCityState.x>=362');contact('up',1,126,318)
+ wait('fallCityState.vx===0')
+ contact('down',1,42,318);wait('fallCityState.x<=219');contact('up',1,42,318)
+ wait('fallCityState.vx===0')
+ assert 110<state()['x']<275
+ # Interaction belongs to its own pointer. Cancellation cannot open the counter.
+ contact('down',8,791,116);contact('cancel',8,791,116)
+ p.wait_for_timeout(180);assert state()['x']>110
+ contact('down',1,96,318)
+ contact('down',8,791,116);contact('move',1,101,318);contact('up',8,791,116)
+ def glove(n):wait(f"(localStorage.getItem('{KEY}')||'').includes('glove={n}')")
+ contact('up',1,101,318);glove(1)
+ contact('down',1,126,318);wait('fallCityState.x>=365')
+ contact('down',2,683,335);wait('fallCityState.x>=510');contact('up',2,683,335)
+ wait('fallCityState.x>=555&&fallCityState.grounded');contact('up',1,126,318)
+ wait('fallCityState.vx===0')
+ tap(791,116);glove(3)
+ contact('down',1,42,318);contact('down',2,683,335)
+ wait('fallCityState.x<=400');contact('up',2,683,335)
+ wait('fallCityState.x<=236&&fallCityState.grounded');contact('up',1,42,318)
+ wait('fallCityState.vx===0')
+ tap(791,116);glove(4)
+ wait('fallCityState.x<=75')
+ at_desk=state()['tick']
+ wait(f'fallCityState.tick>{at_desk}+290')
  contact('down',7,87,273);wait('fallCityState.look===-1')
  tap(783,218);p.wait_for_timeout(400)
  assert state()['room']==9 and not p.evaluate('fallCityHook.hanging')
  contact('up',7,87,273);wait('fallCityState.gaze===0')
- contact('down',1,126,318);wait('fallCityState.x>=360')
- contact('down',2,683,335);wait('fallCityState.x>=520')
- contact('up',2,683,335);wait('fallCityState.x>=580&&fallCityState.grounded')
- tap(779,321);wait('fallCityState.x>=760')
- contact('up',1,126,318)
+ contact('down',1,126,318);wait('fallCityState.x>=286');p.wait_for_timeout(300);contact('up',1,126,318)
+ here=state()['x'];contact('down',1,42,318);wait(f'fallCityState.x<{here}-40');contact('up',1,42,318)
+ p.wait_for_timeout(300);here=state()['x'];p.wait_for_timeout(300)
+ assert state()['x']==here and 'glove=4' in p.evaluate('k=>localStorage.getItem(k)',KEY)
+ contact('down',1,42,318)
  def checkpoint(n):wait(f"(localStorage.getItem('{KEY}')||'').includes('chapter={n}')")
- checkpoint(1)
- p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.x>730')
- contact('down',1,42,318);wait('fallCityState.x<=586')
- contact('down',2,683,335);wait('fallCityState.x<420')
- contact('up',2,683,335);wait('fallCityState.x<=227')
- contact('up',1,42,318);checkpoint(2)
+ checkpoint(2)
+ contact('up',1,42,318)
  p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.grounded&&fallCityState.tick>=2')
- print('first errand, locked skills, return and resume OK',flush=True)
- # Skipping hints never disables the building. A held thumb must not bounce through again.
- contact('down',7,87,273)
- wait('fallCityState.room===2')
- wait('fallCityState.look===-1')
- assert state()['room']==2
+ print('gloves, the pulled line and resume OK',flush=True)
+ # A report survives reload, stops time and consumes its own controls.
+ wait('fallCityState.dialogue===1')
+ stopped=state()['tick']
+ contact('down',11,721,334);contact('cancel',11,721,334)
+ wait('fallCityState.read')
+ press(420,110);p.wait_for_timeout(250)
+ assert state()['dialogue']==1 and state()['tick']==stopped
+ press(720,335);wait('fallCityState.dialogue===2&&fallCityState.read')
+ press(580,335);wait('fallCityState.dialogue===1&&fallCityState.read')
+ press(720,335);wait('fallCityState.dialogue===2')
+ wait('fallCityState.read')
+ press(720,335);wait('fallCityState.dialogue===3')
+ wait('fallCityState.read')
+ press(720,335);wait('fallCityState.dialogue===4')
+ wait('fallCityState.read')
+ press(720,335);wait('fallCityState.dialogue===0&&fallCityState.tick>'+str(stopped))
+ assert state()['attack']==255 and state()['grounded'] and not state()['dash']
+ wait(f"(localStorage.getItem('{KEY}')||'').includes('report=0')")
+ print('report, cancel, previous, close and no leaked attack OK',flush=True)
+ # A held thumb never swaps the city for the old hall.
+ contact('down',7,87,273);wait('fallCityState.look===-1');assert state()['room']==9
  contact('up',7,87,273);wait('fallCityState.gaze===0')
- # A thumb leaning 12 degrees to the right still opens it.
- contact('down',8,97,274);wait('fallCityState.room===9')
- contact('up',8,97,274);wait('fallCityState.gaze===0')
- assert state()['lesson']==0
- print('street and hall, hold, release and return OK',flush=True)
+ # Walking and jumping were already learned before filing.
+ assert state()['lesson'] not in (1,2),state()
+ tap(792,43);menu(2);pick('안내 마치기');menu(0);wait('fallCityState.lesson===0')
+ tap(792,43);menu(2);assert '안내 마치기' not in rows();pick('첫 화면');menu(1)
+ p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.grounded&&fallCityState.tick>=2')
+ assert state()['lesson']==0 and state()['dialogue']==0,state()
+ # The returned glove and the filed report survive a real reload.
+ tap(792,43);menu(2);pick('지도');menu(3)
+ pick('길잡이의 일기');wait("'뒷장' in fallCityRows")
+ # Replay a discovered report without firing the station event again.
+ frozen=state()['tick']
+ pick('신고 다시 보기');wait('fallCityState.dialogue===1&&fallCityState.read')
+ press(420,110);p.wait_for_timeout(200)
+ assert state()['dialogue']==1
+ press(666,256);wait('fallCityState.dialogue===0')
+ assert state()['tick']==frozen and state()['menu']==3
+ fixed=[row(k) for k in ('도시 지도','앞장','뒷장')]
+ pick('뒷장');wait("!('신고 다시 보기' in fallCityRows)")
+ assert fixed==[row(k) for k in ('도시 지도','앞장','뒷장')]
+ pick('앞장');wait("'신고 다시 보기' in fallCityRows")
+ pick('도시 지도');wait("'길잡이의 일기' in fallCityRows")
+ pick('돌아가기');menu(2);pick('계속하기');menu(0)
+ assert state()['attack']==255 and state()['grounded']
+ print('journal, return from map and lessons after the report OK',flush=True)
+ contact('down',1,126,318);wait('fallCityState.x>=360')
+ contact('down',2,683,335);wait('fallCityState.x>=520');contact('up',2,683,335)
+ # Now there is a reason to go: the brick is cut on the way out, not before.
+ wait('fallCityState.x>=590&&fallCityState.grounded');tap(779,321)
+ wait('fallCityState.x>=1430');contact('up',1,126,318)
+ wait('fallCityState.vx===0')
+ assert 'chapter=2' in p.evaluate("k=>localStorage.getItem(k)",KEY)
+ tap(791,116);checkpoint(3)
+ contact('down',1,126,318);assert state()['room']==9
+ tap(709,260);wait('fallCityState.x>=1640')
+ def reach_bell():
+  contact('down',2,683,335);wait('fallCityState.x>=1750');contact('up',2,683,335)
+  contact('up',1,126,318);wait('fallCityState.grounded')
+  if state()['x']>1810:
+   contact('down',1,42,318);wait('fallCityState.x<=1770');contact('up',1,42,318)
+ reach_bell()
+ wait(f"(localStorage.getItem('{KEY}')||'').includes('bell=')")
+ assert not state()['flags']&3
+ contact('down',1,42,318);wait('fallCityState.x<=1115');contact('up',1,42,318)
+ contact('down',2,683,335);wait('fallCityState.y<2025');contact('up',2,683,335)
+ wait('fallCityState.grounded&&fallCityState.y<2060')
+ contact('down',7,87,273);wait('fallCityState.look===-1')
+ tap(779,321);wait('fallCityState.flags&2');contact('up',7,87,273)
+ assert not state()['flags']&1
+ contact('down',1,126,318);wait('fallCityState.x>=1640')
+ reach_bell()
+ checkpoint(4)
+ p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.x>1700&&fallCityState.grounded')
+ assert not state()['ready'] and not state()['uses']
+ contact('down',1,126,318);wait('fallCityState.flags&16')
+ wait('fallCityState.x>=2880');contact('up',1,126,318)
+ assert state()['room']==9 and state()['enemy_hp']>0 and not state()['uses'] and not p.evaluate('fallCityHook.hooks')
+ print('gallery, market, return ticket and gatekeeper without echo or borrowed hook OK',flush=True)
  start_over()
  # The hook flies where the stick points: straight up to the rail.
  contact('down',1,87,273);wait('fallCityState.look===-1')
@@ -203,7 +335,17 @@ with sync_playwright() as pw,picture():
   contact('up',3,x,y)
   start_over()
   wait('fallCityState.x===140')
- print('look, rising and downward cuts, dash slides OK',flush=True)
+ # Hold up from takeoff. Observe every presented airborne frame, including the descent.
+ p.evaluate('''() => {window.airLook=[];const poll=()=>{const s=fallCityState;
+ if(!s.grounded)airLook.push([s.tick,s.gaze,s.look]);else if(airLook.length)return;
+ requestAnimationFrame(poll)};poll()}''')
+ contact('down',1,87,273);contact('down',0,696,335)
+ wait('airLook.length>0&&fallCityState.grounded')
+ contact('up',0,696,335)
+ assert p.evaluate('airLook.every(a=>a[2]===0)&&airLook.some(a=>a[1]===-1)'),p.evaluate('airLook')
+ wait('fallCityState.look===-1')
+ contact('up',1,87,273);wait('fallCityState.gaze===0')
+ print('ground-only look, rising and downward cuts, dash slides OK',flush=True)
  contact('down',0,696,335);wait('fallCityState.y<425')
  contact('down',1,126,318);wait('fallCityState.vx>0&&!fallCityState.grounded')
  contact('down',2,50,318);contact('up',1,126,318)

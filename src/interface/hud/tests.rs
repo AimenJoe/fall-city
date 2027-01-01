@@ -13,6 +13,9 @@ use std::collections::BTreeSet;
 fn gauge(width: f32) -> Gauge {
     Gauge {
         chapter: Default::default(),
+        lent: false,
+        echo_open: true,
+        deaf: [false; 2],
         width,
         inset: [0.; 2],
         touch: true,
@@ -193,5 +196,46 @@ fn the_arrow_slides_around_what_is_in_its_way() {
         }
         // 조이스틱의 모서리를 돌 때와, 글의 끝을 지날 때뿐이다.
         assert!(jumps.len() <= 4, "{touch} {jumps:?}");
+    }
+}
+
+#[test]
+fn life_and_rewind_read_by_shape_without_colour() {
+    let bench = Bench::new(TONGUES[0]);
+    let signs = bench.with(|m| write(&cues(1170.), m));
+    let mut g = gauge(1170.);
+    g.inset[0] = 94.;
+    for hp in 0..=6 {
+        g.hp = hp;
+        g.echo_open = false;
+        let hud = compose(&g, &signs);
+        assert!(!hud.seats().iter().any(|s| s.item == Item::Dial));
+        let life = hud.seats().iter().find(|s| s.item == Item::Life).unwrap();
+        assert!(life.shape.bounds().x > g.inset[0]);
+        assert_eq!(
+            life.ink
+                .iter()
+                .filter(|s| matches!(s,Stroke::Slab(r,_) if r.h==17.))
+                .count(),
+            usize::from(hp)
+        );
+    }
+    g.echo_open = true;
+    for (charge, ready) in [(0., false), (0.5, false), (1., false), (1., true)] {
+        (g.charge, g.ready) = (charge, ready);
+        let hud = compose(&g, &signs);
+        let track = hud.seats().iter().find(|s| s.item == Item::Dial).unwrap();
+        assert_eq!(
+            track.ink.iter().any(|s| matches!(s, Stroke::Diamond(..))),
+            ready
+        );
+        assert_eq!(
+            track
+                .ink
+                .iter()
+                .filter(|s| matches!(s, Stroke::Slab(..)))
+                .count(),
+            2 + usize::from(charge > 0.)
+        );
     }
 }

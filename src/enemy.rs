@@ -156,6 +156,8 @@ pub struct Enemy {
     /// 마지막으로 발을 디딘 높이. 뛰어올라 찍는 자리를 여기에 그린다.
     pub floor: f32,
     cycle: u8,
+    /// 검표구를 지키는 순찰은 손님과 상인이 있는 시장으로 쫓아오지 않는다.
+    pub posted: bool,
     /// 나는 적이 머무는 높이. 끌려 내려가면 여기로 돌아온다.
     pub roost: f32,
     /// 나는 적이 지키는 자리의 x. 멀리 끌려가면 여기로 돌아온다.
@@ -201,6 +203,7 @@ impl Enemy {
             vy: 0.,
             floor: spec.foot,
             cycle: 0,
+            posted: false,
             roost: y,
             home: x,
             loose: false,
@@ -216,6 +219,12 @@ impl Enemy {
         e.floor = foot.y;
         (e.roost, e.home) = (e.body.y, e.body.x);
         e
+    }
+    pub fn gatekeeper(foot: macroquad::math::Vec2) -> Self {
+        let mut keeper = Self::at(Kind::Boss, foot);
+        // 첫 주기를 찍기부터 시작한다. 이후에는 원래의 체력별 순환을 따른다.
+        keeper.cycle = 1;
+        keeper
     }
     pub fn squad(foes: &[(Kind, f32)]) -> Vec<Self> {
         foes.iter().map(|&(kind, x)| Self::new(kind, x)).collect()
@@ -397,6 +406,21 @@ impl Enemy {
         let mut shot = None;
         let distance = player.mid() - self.body.mid();
         match self.phase {
+            Phase::Approach
+                if self.posted
+                    && ((player.mid() - self.home - self.body.w * 0.5).abs()
+                        >= self.kind.spec().notice
+                        || !ground.level(&self.body, &player)
+                        || !ground.notices(&self.body, &player)) =>
+            {
+                let walk = self.kind.spec().walk;
+                self.vx = (self.home - self.body.x).clamp(-walk, walk);
+                if self.vx != 0. {
+                    self.face = self.vx.signum();
+                } else {
+                    self.face = if distance < 0. { -1. } else { 1. };
+                }
+            }
             Phase::Approach if !ground.notices(&self.body, &player) => self.stroll(ground),
             Phase::Approach => {
                 self.face = if distance >= 0. { 1. } else { -1. };

@@ -91,9 +91,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: {persist-credentials: false}
+      - id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/deploy_policy.py preflight
       - uses: actions/download-artifact@v7
         with: {name: fall-city-dev-web, path: dev}
-      - env:
+      - if: steps.policy.outputs.ready == 'true'
+        env:
           GH_TOKEN: ${{ github.token }}
           KEEP: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 != '' }}
         run: bash tools/android/publish_dev.sh dev/fall-city-dev-web.apk
