@@ -61,7 +61,6 @@ async fn main() {
     macroquad::text::get_default_font().populate_font_cache(&Font::ascii_character_list(), size);
     let mut input = Input::new();
     let mut latch = Latch::default();
-    let mut reply = None;
     let mut scene = Scene::Explore;
     let mut world = World::new(scene);
     #[cfg(feature = "dev")]
@@ -103,9 +102,11 @@ async fn main() {
         panel.teaching = panel.guide.teaching(&world);
         panel.nearby = world.nearby();
         panel.poll(&mut a, &mut ui);
-        if reading && !panel.report.open {
-            reply = panel.finish_conversation(&mut world, filing);
-        }
+        let mut reply = if reading && !panel.report.open {
+            panel.finish_conversation(&mut world, filing)
+        } else {
+            None
+        };
         if filing {
             a = Default::default();
             panel.clear();
@@ -131,7 +132,6 @@ async fn main() {
             None => None,
         };
         if old != panel.page {
-            reply = None;
             latch = Latch::default();
             acc = 0.;
             world.pending = Default::default();
@@ -221,6 +221,11 @@ async fn main() {
             acc += world.heed(&a, get_frame_time().min(0.1), cut);
         }
         rotated = portrait;
+        // 닫은 프레임 안에서 한 틱만 소비해야 다음 메뉴 입력보다 저장이 앞선다.
+        // 신고와 일기 재열람은 상호작용 결과가 없으므로 시간을 진행하지 않는다.
+        if reply.is_some() {
+            acc = 1. / 60.;
+        }
         while acc >= 1. / 60. {
             let tick = world.ticks;
             // 대화가 끝나야 원래 상호작용을 한 번 실행한다. 닫은 입력은 물리로 넘기지 않는다.
