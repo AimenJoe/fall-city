@@ -398,8 +398,16 @@ fn opening(w: &World, t: &Words) -> Say {
             beat: Beat::Match, ..
         } => t.station[2],
         Opening {
-            beat: Beat::Scarf, ..
-        } => t.opening[0],
+            beat: Beat::Scarf,
+            age,
+            ..
+        } => {
+            if age < 96 {
+                t.opening[2]
+            } else {
+                t.opening[0]
+            }
+        }
         Opening {
             beat: Beat::Pull, ..
         } => t.opening[1],

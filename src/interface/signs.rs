@@ -247,6 +247,7 @@ impl Reader {
             t.thread[12],
             t.thread[13],
             t.opening[0],
+            t.opening[2],
         ];
         self.age += dt;
         if self.hint == hint {

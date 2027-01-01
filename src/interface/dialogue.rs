@@ -496,7 +496,7 @@ impl Panel {
                 true,
                 false,
             );
-        } else if h == t.opening[0] {
+        } else if h == t.opening[0] || h == t.opening[2] {
             sheet.street_hint(
                 self.width,
                 screen(crate::opening::SCARF, 1990.),
