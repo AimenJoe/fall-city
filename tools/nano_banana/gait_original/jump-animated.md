@@ -1,0 +1,3 @@
+# Nano Banana 3 animated jump
+
+Actual Gemini GIF format, 640×360, 30 distinct frames, 100ms each, 3000ms total, loop=0. Original SHA256 524c7476f95791ecc53c0a9c53d7175d57bfd4e6087627beaa2e580394d1fbdf. Prompt used approved idle, prior 12-pose sheet and running references. Inspect motion in context: launch and landing useful; central flight appears like a running leap, not necessarily a convincing vertical jump. Compare to static sheet and preserve physics; do not blindly select all frames.
