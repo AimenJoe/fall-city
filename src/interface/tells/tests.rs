@@ -403,10 +403,19 @@ fn every_word_of_the_hints_is_said() {
             for hide in [false, true] {
                 let hint = station_hint(&w, &guide, &KO, h, hide).map(|v| v.0);
                 if o.beat == crate::opening::Beat::Pull {
-                    assert_eq!(
-                        hint == Some(pull_hint),
-                        o.pull == 0. && o.age >= o.dan_left + 12
-                    );
+                    let expected = if o.age < o.dan_left {
+                        KO.opening[0]
+                    } else if o.pull > 0. {
+                        KO.opening[1]
+                    } else if o.age < o.dan_left + 12 {
+                        ""
+                    } else {
+                        pull_hint
+                    };
+                    assert_eq!(hint, Some(expected));
+                    if o.age == 0 {
+                        assert_eq!(o.still, 0);
+                    }
                 }
                 said.extend(hint);
             }

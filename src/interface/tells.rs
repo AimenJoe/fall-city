@@ -401,8 +401,16 @@ fn opening(w: &World, t: &Words) -> Say {
             beat: Beat::Scarf, ..
         } => t.opening[0],
         Opening {
-            beat: Beat::Pull, ..
-        } => t.opening[1],
+            beat: Beat::Pull,
+            pull,
+            ..
+        } => {
+            if pull > 0. {
+                t.opening[1]
+            } else {
+                ""
+            }
+        }
     }
 }
 /// 현장에서만 들리는 말과 다음에 갈 곳.
