@@ -199,11 +199,22 @@ impl Ruin {
     }
     /// 규칙 한 틱. 몸과 줄이 움직인 뒤에 부른다. `away`는 되짚어 가는 중이라 아무것도 딛지 않는다는 뜻이고,
     /// `kept`는 되짚어 갈 자취가 지나는 네모인가를 답한다. 그 자리에는 돌이 되돌아오지 않는다.
-    pub fn tick(&mut self, s: &mut Stage, away: bool, kept: &dyn Fn(Vec2, Vec2) -> bool) -> Blow {
+    pub fn tick(
+        &mut self,
+        s: &mut Stage,
+        away: bool,
+        shelter: bool,
+        kept: &dyn Fn(Vec2, Vec2) -> bool,
+    ) -> Blow {
         let mut blow = Blow::default();
         self.alarm = None;
         let touched = if away { vec![] } else { self.touched(s) };
-        if !away {
+        if shelter {
+            // 비무장 업무와 사고를 지켜보는 시간은 정지 반동에 쌓이지 않는다.
+            // 실제 접촉과 파손은 계속 계산한다.
+            self.idle = 0;
+            self.spot = s.hero.at;
+        } else if !away {
             blow.toss = self.tremble(s, !touched.is_empty());
         }
         let hero = s.hero.at + BODY * 0.5;
