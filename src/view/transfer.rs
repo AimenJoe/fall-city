@@ -9,11 +9,14 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
     if !w.route.continuous
         || left.y > 2940.
         || left.x > crate::station::GAP.end as f32 * crate::hook::TILE
-        || left.y + size.y < 1110.
+        || left.y + size.y < 910.
     {
         return;
     }
     thread_local! {static PARTS: Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/transfer.png"),Some(ImageFormat::Png));}
+    if edge {
+        window::facing(f, left, size);
+    }
     PARTS.with(|tex| {
         // 원화의 하단 중앙을 접지점으로 쓴다.
         let part = |Part(u, v, a, b): Part, x: f32, y: f32, width: f32| {
@@ -33,7 +36,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
                 if edge {
                     color_u8!(212, 212, 203, 255)
                 } else {
-                    color_u8!(136, 166, 187, 255)
+                    color_u8!(182, 187, 185, 255)
                 },
                 DrawTextureParams {
                     source: Some(Rect::new(u, v, a, b)),
@@ -49,14 +52,28 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         if edge && left.x < 1390. && left.y + size.y > 2100. {
             pump(w, left, size, &part);
         }
+        if left.x < 1820. && left.x + size.x > 900. && left.y < 1720. && left.y + size.y > 1190. {
+            dock(f, &part, edge);
+        }
         if left.x > 1100. || left.y > 2160. {
             return;
         }
         if edge {
+            for (x, y, w) in [
+                (10., 1200., 103.),
+                (10., 1440., 81.),
+                (10., 1680., 81.),
+                (8., 1920., 78.),
+                (8., 2160., 78.),
+                (180., 2000., 40.),
+                (820., 1440., 42.),
+            ] {
+                part(PILLAR, x, y, w);
+            }
             window::bracket(left, size);
             // 실제 걸을 수 있는 모서리에만 밝은 띠를 둔다.
             for (a, b, y) in [
-                (40., 640., 1400.),
+                (40., 640., 1200.),
                 (160., 880., 1680.),
                 (880., 960., 1640.),
                 (960., 1040., 1600.),
@@ -64,23 +81,21 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
                 draw_rectangle(a, y, b - a, 7., color_u8!(115, 81, 58, 255));
                 draw_rectangle(a, y, b - a, 2., color_u8!(252, 203, 119, 255));
             }
-            part(RUBBLE, 380., 1385., 87.);
-            part(BRACE, 592., 1510., 95.);
+            part(RUBBLE, 380., 1185., 87.);
+            part(BRACE, 592., 1310., 95.);
             part(BRACE, 844., 1770., 70.);
             return;
         }
-        // 대기석의 기둥이 대합실 아치의 받침으로 이어진다.
-        for x in [65., 308., 553.] {
-            part(PILLAR, x, 1680., 57.);
-        }
-        for x in [187., 431.] {
-            part(SPAN, x, 1615., 248.)
-        }
-        part(SEAT, 228., 1400., 50.);
-        part(SIGNAL, 592., 1400., 38.);
+        // 창턱은 뒤쪽 아치와 분리하고 승강기 쪽 문설주는 승강장에 접지한다.
+        part(PILLAR, 794., 1680., 90.);
+        part(PILLAR, 794., 1402., 76.);
+        part(BRACE, 757., 1271., 75.);
+        part(SEAT, 1020., 2160., 48.);
+
+        part(SIGNAL, 592., 1200., 38.);
         // 끊긴 계단 위쪽의 경사 난간. 하단은 내려가는 방향으로 휘었다.
         for i in 0..4 {
-            let a = vec2(640. + 32. * i as f32, 1410. + 33. * i as f32);
+            let a = vec2(640. + 32. * i as f32, 1210. + 33. * i as f32);
             draw_line(
                 a.x,
                 a.y,
@@ -115,7 +130,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             draw_rectangle(52., y, 96., 8., color_u8!(124, 85, 50, 255));
             draw_rectangle(52., y, 96., 2., color_u8!(255, 215, 135, 255));
         }
-        part(LIFT, 966., 1600., 142.);
+
         let unloading = w
             .opening()
             .is_some_and(|o| o.beat == crate::opening::Beat::Walk && !o.claim.has_blue());
@@ -124,23 +139,43 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         } else {
             0.
         };
-        part(CARGO, 949. + sway, 1570., 42.);
-        part(PULLEY, 921., 1510., 25.);
+        part(CARGO, 949. + sway, 1486., 42.);
+        part(PULLEY, 949., 1426., 25.);
+        use crate::painted::kit::{CHAIN, GEAR, LAMP};
+        for (x, y) in [(304., 1240.), (178., 1920.), (762., 1920.)] {
+            if left.x > x + 30.
+                || left.x + size.x < x - 30.
+                || left.y > y + 120.
+                || left.y + size.y < y
+            {
+                continue;
+            }
+            CHAIN.draw(
+                vec2(x, y),
+                0.,
+                Vec2::splat(1.4),
+                color_u8!(161, 174, 192, 255),
+            );
+            LAMP.draw(vec2(x, y + 66.), 0., Vec2::splat(1.75), WHITE);
+        }
         part(MOTOR, 455., 1680., 121.);
-        part(SIGN, 288., 1584., 70.);
+        GEAR.draw(
+            vec2(455., 1626.),
+            w.opening()
+                .map_or(0., |o| o.ride.height(w.seen_body(f.alpha).bottom()) * 0.01),
+            Vec2::splat(0.73),
+            color_u8!(204, 190, 172, 255),
+        );
+
         for x in [208., 319., 610., 721.] {
             part(RAIL, x, 1680., 110.)
         }
-        for x in [206., 520., 840.] {
-            part(PILLAR, x, 1930., 82.)
+        // 창구 좌우의 지주. 가운데는 세탁소가 떨어지는 길이다.
+        for x in [159., 812.] {
+            part(PILLAR, x, 2160., 83.);
+            part(PILLAR, x, 1914., 76.);
         }
-        // 창구의 창틀은 환승참 기둥에서 이어진다. 가운데는 집이 떨어질 공간이다.
-        for x in [178., 634.] {
-            part(PILLAR, x, 2160., 70.);
-        }
-        part(SPAN, 296., 2075., 234.);
-        part(SPAN, 524., 2075., 234.);
-        part(SIGN, 123., 2020., 72.);
+
         // 아래쪽 두 줄은 세탁소의 실제 견인·절단 연출에서 이어진다.
         for x in [426.65, 483.35] {
             part(PULLEY, x, 1760., 23.)
@@ -179,7 +214,7 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
         part(PILLAR, 1050., 2280., 39.);
         part(PILLAR, 1350., 2280., 39.);
         part(CARGO, 1331., 2280., 45.);
-        part(SIGN, 1090., 2240., 54.);
+
         if w.route.side_paths() {
             if w.route.finds.ticket {
                 part(SIGNAL, 1054., 2160., 32.);
@@ -216,8 +251,8 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
     if near(1710., 2580.) {
         // 시장 지붕 아래에서 검표 문틀까지. 신호등은 통과 가능할 때에만 켜진다.
         part(PILLAR, 1860., 2080., 63.);
-        part(SPAN, 2028., 2080., 289.);
-        part(PILLAR, 2190., 2160., 93.);
+        part(SIGN, 1860., 1940., 61.);
+
         part(CARGO, 2245., 2160., 51.);
         part(PILLAR, 2520., 2160., 97.);
         draw_line(2170., 1900., 2520., 1900., 8., color_u8!(54, 47, 52, 255));
@@ -229,7 +264,7 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
             5.,
             color_u8!(54, 47, 52, 255),
         );
-        part(SIGN, SENSOR.mid(), 1985., 91.);
+        crate::painted::kit::LAMP.draw(vec2(SENSOR.mid(), 1940.), 0., Vec2::splat(1.6), WHITE);
         if w.route.gate {
             part(SIGNAL, 2500., 2060., 48.);
         }
@@ -326,6 +361,51 @@ fn pump(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) 
             draw_circle_lines(DEVICE.x, 2766., radius, 2., brass);
         }
     }
+}
+
+// 집게와 짐은 권양대에 매달리고 난간은 실제로 발이 닿는 점검교에서만 이어진다.
+fn dock(f: &Frame, part: &impl Fn(Part, f32, f32, f32), edge: bool) {
+    use crate::opening::{BASKET, DOCK};
+    if edge {
+        part(BRACE, 1228., 1545., 65.);
+        part(BRACE, 1454., 1545., 65.);
+        part(PILLAR, 1780., DOCK, 42.);
+        part(PILLAR, 1780., 1472., 42.);
+        part(PILLAR, 1780., 1344., 42.);
+        // The ends of the projecting service shafts stand on the market roof.
+        for (x, y) in [(1920., 1480.), (2120., 1320.)] {
+            part(PILLAR, x, 1760., 94.);
+            part(BRACE, x, y + 52., 84.);
+        }
+        return;
+    }
+    let dark = color_u8!(44, 43, 54, 255);
+    let center = BASKET - 12.;
+    part(PILLAR, 1080., DOCK, 120.);
+    part(PILLAR, 1548., DOCK, 120.);
+    part(SPAN, 1314., 1580., 487.);
+    for x in [1247., 1340., 1433.] {
+        part(RAIL, x, 1480., 94.);
+    }
+    let beam = 1260.;
+    draw_line(1040., beam, 1760., beam, 11., dark);
+    for x in [1210., 1470.] {
+        draw_line(x, beam, x, 1480., 3., dark);
+        part(PULLEY, x, beam + 54., 23.);
+    }
+    part(LIFT, center, DOCK, 138.);
+    for x in [center - 34., center + 34.] {
+        draw_line(x, beam, x, DOCK - 130., 3., dark);
+        part(PULLEY, x, beam + 60., 25.);
+    }
+    // 빈 화물차는 바닥과 만나지 않는다. 바퀴와 하중선이 함께 흔들린다.
+    let hook = vec2(1130., beam);
+    let bottom = vec2(
+        1130. + 6. * ((f.world.ticks as f32 + f.alpha) * 0.037).sin(),
+        1416.,
+    );
+    draw_line(hook.x, hook.y, bottom.x, bottom.y, 3., dark);
+    part(CARGO, bottom.x, bottom.y + 45., 67.);
 }
 
 // 검표판은 보행로 뒤쪽의 하역기를 부른다. 보행로의 높이와 통행 시점은

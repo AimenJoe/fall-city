@@ -343,10 +343,9 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
     }
     let floor = home.y;
     if r.continuous {
-        platform(f, crate::opening::GALLERY);
         piece(
             Piece::Shelf,
-            vec2(193., floor - 56.),
+            vec2(125., floor - 56.),
             Vec2::splat(112.),
             0.,
             false,
@@ -1387,6 +1386,7 @@ fn loan(f: &Frame, floor: f32) {
 }
 /// 기둥을 지나는 동안 발과 목도리가 서로 다른 시각에 가려진다.
 pub(super) fn foreground(f: &Frame) {
+    platform(f, crate::opening::GALLERY);
     // 절단 뒤 완충기만 되돌아오고 역 바닥은 마지막 위치에서 멎는다.
     if f.world.route.chapter <= crate::station::Chapter::Filed {
         let floor = crate::opening::GALLERY;

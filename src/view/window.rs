@@ -157,6 +157,19 @@ fn arcade(view: Rect) {
             )
         });
     }
+    let freight = Rect::new(1760., 1200., 720., 560.);
+    if view.overlaps(&freight) {
+        COURT.with(|t| {
+            backdrop(
+                view.point(),
+                view,
+                freight,
+                t,
+                Rect::new(120. - pan(2120.), 0., 680., 528.),
+                color_u8!(160, 179, 202, 255),
+            )
+        });
+    }
     let homes = Rect::new(40., 1680., 800., 480.);
     if view.overlaps(&homes) {
         COURT.with(|t| {
@@ -339,26 +352,7 @@ pub(super) fn layer(left: Vec2, size: Vec2, near: bool) {
                 let dst = Rect::new(x - width * 0.5 + dx, y - h, width, h);
                 append(&mut mesh, src, dst, tint, left);
             };
-            if near {
-                part(
-                    Rect::new(4., 348., 600., 377.),
-                    418.,
-                    1440.,
-                    1180.,
-                    1.,
-                    WHITE,
-                );
-                for x in [474., 564.] {
-                    part(
-                        Rect::new(352., 733., 168., 110.),
-                        x,
-                        1200.,
-                        90.,
-                        1.,
-                        color_u8!(161, 182, 197, 228),
-                    );
-                }
-            } else {
+            if !near {
                 part(
                     Rect::new(4., 4., 1008., 336.),
                     420.,
