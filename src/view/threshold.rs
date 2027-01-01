@@ -2,7 +2,7 @@
 use super::*;
 use crate::{
     guide::{skill, Step, POST},
-    hook::{Cell, Tile, TILE},
+    hook::TILE,
 };
 
 const EDGE: Color = color_u8!(9, 18, 33, 255);
@@ -65,7 +65,7 @@ fn next(f: &Frame) -> Option<Lesson> {
         && !matches!(step, Step::Dodge | Step::Return);
     let x = b.mid() / TILE;
     // 미리 베어 봤어도 벽돌이 남아 있으면 자리를 보여 준다.
-    let brick = (52..54).any(|y| w.line.map.get(Cell(16, y)) == Tile::Brick);
+    let brick = w.bricked();
     match x {
         _ if !on || !(3. ..28.).contains(&x) => None,
         ..12. => Some(Lesson::Over),
@@ -340,6 +340,15 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
             false,
         );
         guest(f, home);
+        if r.chapter == Filed && !w.telling() && w.bricked() {
+            let time = w.ticks as f32 + f.alpha;
+            let tear = vec2(333., floor - 8.);
+            let pin = tear + vec2(13., -28.);
+            line(tear, pin, 4., EDGE);
+            line(tear, pin, 1.8, LIGHT);
+            caught(pin, 62., time);
+            caught(vec2(637., floor - 64.), 31., time - 4.);
+        }
     }
     // 집이 떨어진 뒤에야 계단을 뛰어내려 창구로 거슬러 온다.
     if r.chapter >= Filed && !(r.chapter == Filed && r.news > ARRIVES) {
@@ -631,6 +640,58 @@ fn haul(o: crate::opening::Opening, floor: f32) -> [Vec2; 3] {
         at(25. - 10. * k, -48. + 4. * k),
     ]
 }
+/// 고정된 벽의 도르래와 집의 연결점. 당김을 멈춰도 줄과 집은 같은 위치에 남는다.
+fn load_points(floor: f32, pull: f32) -> [Vec2; 3] {
+    let wall = vec2(576., floor - 190.);
+    let hook = vec2(455. - crate::opening::DRAG * pull + 82., floor - 149.);
+    let bend = wall.lerp(hook, 0.52) + vec2(0., 26. * (1. - pull).powi(2));
+    [wall, bend, hook]
+}
+
+fn load_line(floor: f32, pull: f32, age: f32, fall: f32) {
+    let [wall, bend, hook] = load_points(floor, pull);
+    let section = |a, b| {
+        line(a, b, 9., EDGE);
+        line(a, b, 5., WOOD);
+        line(a, b, 1.8, LIGHT);
+    };
+    let open = ((age - CUT) / 12.).clamp(0., 1.);
+    let end = bend.lerp(wall + vec2(-13., 57.), open);
+    section(wall, end);
+    if fall < 0.54 {
+        let shift = vec2(48. * fall, 420. * fall * fall);
+        section(hook + shift, bend.lerp(hook + vec2(28., -8.), open) + shift);
+    }
+    let rivet = |p: Vec2| {
+        draw_circle(p.x, p.y, 8., EDGE);
+        draw_circle(p.x, p.y, 5., WOOD);
+        draw_circle(p.x, p.y, 2., LIGHT);
+    };
+    rivet(wall);
+    if age < CUT {
+        rivet(hook);
+    }
+    if age < CUT + 40. && pull >= 1. {
+        shears(bend, age);
+    }
+}
+
+/// 빗장 너머에 남은 옷과 같은 두 땀. 플레이 안내를 꺼도 사건의 흔적은 남는다.
+fn caught(at: Vec2, length: f32, time: f32) {
+    let tip = at + vec2(length, -length * 0.34 + 4. * (time * 0.08).sin());
+    let fold = at.lerp(tip, 0.52) + vec2(0., 4.);
+    for (width, c) in [(16., EDGE), (12., LINEN)] {
+        line(at, fold, width, c);
+        line(fold, tip, width, c);
+    }
+    let d = (tip - fold).normalize();
+    for n in [5., 11.] {
+        let p = tip - d * n;
+        line(p - d.perp() * 6., p + d.perp() * 6., 4., WOOD);
+        line(p - d.perp() * 6., p + d.perp() * 6., 2.5, WHITE);
+    }
+}
+
 fn laundry(f: &Frame, floor: f32) {
     use crate::{
         opening::{Beat, DRAG, SCARF},
@@ -704,8 +765,8 @@ fn laundry(f: &Frame, floor: f32) {
         prop(1, x + 23., y - 12., 102., 1.);
         prop(0, x - 49., y - 47., 90., 1.);
     }
-    if (0. ..CUT + 40.).contains(&age) && r.chapter == Filed {
-        shears(vec2(x + 74., floor - 268.), age);
+    if r.continuous {
+        load_line(floor, pull, age, fall);
     }
     // 빨랫줄. 당기는 동안에는 손에서 창까지 팽팽하고, 잘리면 창구 쪽에 늘어진다.
     let window = vec2(x - 52., y - 34.);
@@ -720,7 +781,7 @@ fn laundry(f: &Frame, floor: f32) {
             let hand = haul(o, floor)[2];
             slack(start, hand, 26.);
             slack(hand, window, 4. * (1. - o.pull));
-            scarf(hand, 3. * (time * 0.2).sin());
+            scarf(hand, 3. * (o.pull * 12.).sin());
             sleeve(window + vec2(-8., 4.), sway);
         }
         Some(o) => {
@@ -740,7 +801,10 @@ fn laundry(f: &Frame, floor: f32) {
             sleeve(window + vec2(-8., 4.), sway);
         }
         None if age < 65. => {
-            slack(start, window, 18.);
+            let snag = haul(r.opening, floor)[2];
+            slack(start, snag, 14.);
+            slack(snag, window, 2. + fall * 18.);
+            scarf(snag, 3. * 12_f32.sin());
             sleeve(window + vec2(-8., 4.), sway);
         }
         None => {
@@ -1096,5 +1160,26 @@ pub(super) fn foreground(f: &Frame) {
                 ..TEAL
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod load_tests {
+    use super::*;
+    #[test]
+    fn brake_is_fixed_while_the_house_moves_and_the_line_tightens() {
+        let [fixed, _, initial] = load_points(2160., 0.);
+        let mut sag = f32::MAX;
+        for step in 0..=100 {
+            let pull = step as f32 / 100.;
+            let [wall, bend, hook] = load_points(2160., pull);
+            assert_eq!(wall, fixed);
+            assert!((initial.x - hook.x - crate::opening::DRAG * pull).abs() < 0.001);
+            let slack = bend.y - wall.lerp(hook, 0.52).y;
+            assert!(slack <= sag);
+            assert_eq!(load_points(2160., pull), [wall, bend, hook]);
+            sag = slack;
+        }
+        assert_eq!(sag, 0.);
     }
 }
