@@ -604,7 +604,9 @@ impl World {
         if self.route.room.open() {
             self.refuge();
             if self.route.continuous {
-                self.route.news = self.route.news.saturating_sub(1);
+                if !self.awaiting_report() {
+                    self.route.news = self.route.news.saturating_sub(1);
+                }
                 self.route.returning &= self.route.news > 0;
                 self.house_falls();
                 self.milestone();

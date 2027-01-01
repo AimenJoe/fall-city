@@ -250,7 +250,8 @@ impl Reader {
             || hint.0 == t.thread[0]
             || t.learn_pull.contains(&hint.0)
             || t.near_name.contains(&hint.0)
-            || t.meet[..3].contains(&hint.0);
+            || t.meet[..3].contains(&hint.0)
+            || t.landing[3..7].contains(&hint.0);
         if spoken.contains(&old) && self.age < 1.25 && !urgent {
             return;
         }

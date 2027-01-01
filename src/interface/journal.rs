@@ -35,8 +35,8 @@ impl Entry {
     pub fn at(self) -> Vec2 {
         let foot = match self {
             Self::Glove | Self::Pair | Self::Blue => vec2(DESK, 2160.),
-            Self::Missing => vec2(BASKET - 70., 2160.),
-            Self::Home => vec2(SCARF, 2160.),
+            Self::Missing => vec2(BASKET - 50., crate::opening::DOCK),
+            Self::Home => vec2(SCARF, crate::opening::GALLERY),
             Self::Transfer => vec2(crate::station::KNOT.mid(), 2080.),
             Self::Ticket => vec2(1090., 2280.),
             Self::Chart => vec2(1300., 1960.),

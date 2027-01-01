@@ -241,6 +241,7 @@ impl Sounds {
                     }
                 }
             }
+            Beat::Scarf if o.age == 1 => self.sound((CLANG, 0.32)),
             Beat::Pull if o.age == 1 => self.sound((FREE, 0.35)),
             _ => (),
         }

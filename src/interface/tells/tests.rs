@@ -330,6 +330,9 @@ fn a_held_thumb_hears_naru_out() {
         ..STILL
     };
     for tick in 0..FILED + 30 {
+        if w.awaiting_report() {
+            w.finish_report();
+        }
         w.heed(&up, 1. / 60., false);
         w.step(up, Default::default());
         assert_eq!(w.route.room, City);
@@ -342,7 +345,9 @@ fn a_held_thumb_hears_naru_out() {
 
         let line = station_hint(&w, &g, &KO, 0, false).map(|h| h.0);
         // 줄이 잘리고 집이 떨어지기 시작할 때까지는 아무 글도 가리지 않는다.
-        if tick + 1 < crate::opening::CUT + 16 || w.telling() && w.route.news <= 175 {
+        if w.awaiting_report() {
+            continue;
+        } else if tick + 1 < crate::opening::CUT + 16 || w.telling() && w.route.news <= 175 {
             assert!(line.is_none());
         } else if w.telling() {
             assert_eq!(line, Some(KO.thread[0]));
@@ -421,7 +426,17 @@ fn every_word_of_the_hints_is_said() {
             }
         }
         said.insert(goal(&w, &KO));
-        w.step(Actions { axis, ..STILL }, Default::default());
+        if o.beat == crate::opening::Beat::Scarf && o.age == 160 {
+            w.stand(vec2(514., 1680.));
+        }
+        w.step(
+            Actions {
+                axis,
+                use_near: w.nearby().filter(|t| *t == crate::opening::Target::Grab),
+                ..STILL
+            },
+            Default::default(),
+        );
     }
     assert!(w.opening().is_none() && w.player.grounded);
     let mut guide = Guide::default();
@@ -569,7 +584,7 @@ fn every_word_of_the_hints_is_said() {
         w.stand(vec2(360., 2160.));
         w.route.opening.still = 60;
         said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);
-        w.stand(vec2(570., 2160.));
+        w.stand(vec2(975., 1600.));
         w.player.grounded = true;
         let line = station_hint(&w, &guide, &KO, 0, true).unwrap().0;
         said.insert(line);
@@ -584,6 +599,7 @@ fn every_word_of_the_hints_is_said() {
         assert_eq!(w.route.opening.claim, Claim::Paired);
         said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);
         w.route.opening.age = 60;
+        w.stand(vec2(630., 1680.));
         let line = station_hint(&w, &guide, &KO, 0, true).unwrap().0;
         assert_eq!(line, KO.opening[2]);
         said.insert(line);
@@ -630,7 +646,7 @@ fn every_word_of_the_hints_is_said() {
         (Ch::Filed, 1300., 2112.),
         (Ch::Hook, 326., 2792.),
         (Ch::Search, 390., 2112.),
-        (Ch::Search, 74., 2112.),
+        (Ch::Search, 104., 2112.),
         (Ch::Search, 490., 2112.),
     ]
     .into_iter()
@@ -762,6 +778,41 @@ fn every_word_of_the_hints_is_said() {
     door.player.body.x = crate::route::TO_CITY - 14.;
     crate::open_tests::run(&mut door, crate::open_tests::STILL, 3);
     said.insert(super::use_label(door.nearby().expect("door"), &KO));
+    {
+        use crate::opening::{Beat, Target};
+        let mut w = World::arrival();
+        w.stand(vec2(100., 2160.));
+        w.player.grounded = true;
+        w.player.vy = 0.;
+        let mut check = |w: &World, expected: Target| {
+            let target = w.nearby().unwrap();
+            assert_eq!(target, expected);
+            said.insert(super::use_label(target, &KO));
+            said.insert(station_hint(w, &guide, &KO, 0, false).unwrap().0);
+        };
+        check(&w, Target::Lift);
+        w.step(
+            Actions {
+                use_near: Some(Target::Lift),
+                ..STILL
+            },
+            Default::default(),
+        );
+        for _ in 1..120 {
+            w.step(STILL, Default::default());
+        }
+        check(&w, Target::Lower);
+        w = World::story();
+        w.route.opening.beat = Beat::Scarf;
+        w.player.grounded = true;
+        w.stand(vec2(540., 1680.));
+        check(&w, Target::Grab);
+        w.route.chapter = Ch::Filed;
+        w.route.news = crate::station::HEARD + 1;
+        w.stand(vec2(220., 2160.));
+        check(&w, Target::Report);
+        said.insert(goal(&w, &KO));
+    }
     let all = super::super::signs::tests::hints(&KO);
     let left: Vec<_> = all.iter().filter(|s| !said.contains(*s)).collect();
     assert!(left.is_empty(), "{left:?}");

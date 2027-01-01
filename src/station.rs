@@ -414,7 +414,10 @@ impl World {
     pub(crate) fn lesson_input(&self, mut a: Actions) -> Actions {
         // 한 화면 안에서 당김이 끝나도 남은 고정 틱에는 조향을 넘기지 않는다.
         if self.route.continuous && self.telling() {
-            return Actions::default();
+            if !self.awaiting_report() {
+                return Actions::default();
+            }
+            a.attack = false;
         }
         let ch = self.route.chapter;
         if ch < Dodge {
@@ -453,6 +456,9 @@ impl World {
         p.body.bottom() <= 2080. && (p.grounded || (p.body.mid() - KNOT.mid()).abs() < 110.)
     }
     /// 나루가 아직 말하는 중인가. 그동안은 위를 누르고 있어도 문으로 들어가지 않는다.
+    pub fn awaiting_report(&self) -> bool {
+        self.route.continuous && self.telling() && self.route.news == HEARD + 1
+    }
     pub fn telling(&self) -> bool {
         let r = &self.route;
         r.room == Room::City && r.chapter == Filed && r.news > HEARD

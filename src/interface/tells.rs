@@ -352,6 +352,10 @@ pub(super) fn use_label(target: crate::opening::Target, t: &Words) -> Say {
         Basket => 5,
         Guest | Mechanic => 0,
         Door => 1,
+        Lift => return t.landing[0],
+        Lower => return t.landing[1],
+        Grab => return t.landing[2],
+        Report => 0,
         Device => 2,
         Lever => 3,
         Winch => 4,
@@ -363,6 +367,7 @@ pub(super) fn use_label(target: crate::opening::Target, t: &Words) -> Say {
 pub(super) fn touch_hint(target: crate::opening::Target, t: &Words, line: Say) -> Say {
     use crate::opening::Target::*;
     match target {
+        Lift | Lower | Grab | Report if t.landing[3..7].contains(&line) => "",
         Basket if line == t.glove[4] => t.glove[5],
         Return if line == t.glove[7] => t.near_name[0],
         Guest if line == t.meet[0] => t.near_name[0],
@@ -414,6 +419,7 @@ pub(super) fn goal(w: &World, t: &Words) -> Say {
         let x = w.player.body.mid();
         return match w.route.chapter {
             Search => opening(w, t),
+            Filed if w.telling() => t.landing[7],
             Filed if x > 930. => t.thread[1],
             Filed => t.station[5],
             Dodge if !w.route.slipped => t.counter[9],
@@ -462,6 +468,20 @@ pub(super) fn station_hint(
     };
     if r.continuous && r.room == City {
         let x = w.player.body.mid();
+        use crate::opening::Target;
+        if let Some(i) = match w.nearby() {
+            Some(Target::Lift) if r.opening.beat == Beat::Scarf && r.opening.age < 150 => None,
+            Some(Target::Lift) => Some(3),
+            Some(Target::Lower) => Some(4),
+            Some(Target::Grab) => Some(5),
+            Some(Target::Report) => Some(6),
+            _ => None,
+        } {
+            return (!hide).then_some((t.landing[i], None));
+        }
+        if w.awaiting_report() {
+            return Some((t.landing[7], None));
+        }
         let cue = |s, k| (s, (!hide).then_some(k));
         let story = (goal(w, t), None);
         // 검표구에서 길 안내가 눈앞의 공격을 덮지 않는다. 글을 꺼도 몸의 신호는 남는다.
@@ -537,7 +557,8 @@ pub(super) fn station_hint(
                     if o.claim.has_blue()
                         && !o.speaking
                         && (48..168).contains(&o.age)
-                        && (120. ..650.).contains(&x)
+                        && w.player.body.bottom() == crate::opening::GALLERY
+                        && (260. ..810.).contains(&x)
                     {
                         return Some((t.opening[2], None));
                     }
@@ -553,7 +574,7 @@ pub(super) fn station_hint(
                     if o.claim == Claim::Asked && still > 55 {
                         return Some((t.glove[9], None));
                     }
-                    if w.player.body.bottom() > 1850. {
+                    if w.player.body.bottom() == w.line.map.start.y {
                         return if still < 45 {
                             None
                         } else if x < 120. {
@@ -567,7 +588,7 @@ pub(super) fn station_hint(
                     if hide || still < 150 {
                         return None;
                     }
-                    if w.player.body.bottom() > 1500. {
+                    if w.player.body.bottom() > 1500. && o.claim != Claim::Asked {
                         return Some((t.walk_back[h], None));
                     }
                     if x < 180. && !guide.knows(skill::MOVE) {
@@ -583,7 +604,7 @@ pub(super) fn station_hint(
                     beat: Beat::Scarf,
                     age,
                     ..
-                } if age > 150 && !hide && !guide.knows(skill::MOVE) => tip(t.learn_move[h], 5),
+                } if age >= 150 => return None,
                 Opening {
                     beat: Beat::Pull,
                     age,
