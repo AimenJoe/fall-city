@@ -457,6 +457,46 @@ mod tests {
         assert!(w.opening().is_none() && w.telling());
         assert_eq!((w.player.hp, w.player.grounded), (6, true));
     }
+    #[test]
+    fn pull_handoff_absorbs_catch_up_ticks_but_not_fresh_steering() {
+        let left = Actions {
+            axis: -1.,
+            ..Default::default()
+        };
+        let right = Actions {
+            axis: 1.,
+            ..Default::default()
+        };
+        for ticks in [1, 5] {
+            for fresh in [left, right] {
+                let mut w = World::story();
+                go(&mut w, right, 100);
+                go(&mut w, Actions::default(), 200);
+                go(&mut w, right, 150);
+                go(&mut w, left, 124);
+                let end = w.opening().unwrap().from - BACK;
+                let mut latch = crate::input::Latch::default();
+                latch.push(left);
+                for _ in 0..ticks {
+                    go(&mut w, latch.take(), 1);
+                }
+                assert_eq!(
+                    (w.player.body.mid(), w.player.face, w.player.vx),
+                    (end, 1., 0.)
+                );
+                go(&mut w, right, 156 - ticks);
+                assert!(w.telling());
+                assert_eq!(
+                    (w.player.body.mid(), w.player.face, w.player.vx),
+                    (end, 1., 0.)
+                );
+                w.finish_report();
+                go(&mut w, fresh, 1);
+                assert_eq!(w.player.face, fresh.axis);
+                assert!((w.player.body.mid() - end) * fresh.axis > 0.);
+            }
+        }
+    }
     /// 집은 소리 없이 떨어지지 않는다. 자르고, 부수고, 밑에서 한 번 더 크게 울린다.
     #[test]
     fn the_house_falls_with_three_blows() {
