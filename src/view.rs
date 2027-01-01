@@ -3,6 +3,7 @@ mod east;
 mod express;
 mod threshold;
 mod transfer;
+mod window;
 use crate::{
     art,
     collision::Aabb,
@@ -241,8 +242,14 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     left.y += f.look * 52.;
     look_at((Vec2::ZERO, size));
     show.far(&world.line, &f.panel.sky, (left, size), || {
-        express::draw(world, left, size, f.alpha)
+        if world.route.continuous {
+            window::layer(left, size, false);
+        }
+        express::draw(world, left, size, f.alpha);
     });
+    if world.route.continuous {
+        window::layer(left, size, true);
+    }
     look_at((left, size));
     if world.route.continuous {
         transfer::draw(f, left, size, false);

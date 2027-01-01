@@ -27,7 +27,7 @@ pub(super) fn draw(w: &World, left: Vec2, size: Vec2, alpha: f32) {
                 tex,
                 p.x,
                 p.y,
-                color_u8!(180, 202, 212, 210),
+                color_u8!(180, 202, 212, 55),
                 DrawTextureParams {
                     dest_size: Some(src.size() * (CAR / 280.)),
                     source: Some(src),
