@@ -439,14 +439,30 @@ fn dock(f: &Frame, part: &impl Fn(Part, f32, f32, f32), edge: bool) {
         draw_line(x, beam, x, DOCK - 130., 3., dark);
         part(PULLEY, x, beam + 60., 25.);
     }
-    // 빈 화물차는 바닥과 만나지 않는다. 바퀴와 하중선이 함께 흔들린다.
-    let hook = vec2(1130., beam);
-    let bottom = vec2(
-        1130. + 6. * ((f.world.ticks as f32 + f.alpha) * 0.037).sin(),
-        1416.,
-    );
-    draw_line(hook.x, hook.y, bottom.x, bottom.y, 3., dark);
-    part(CARGO, bottom.x, bottom.y + 45., 67.);
+    // 점검교에서 받아 하역기 쪽으로 옮긴다. 멈춘 세계에서는 화물도 멈춘다.
+    let load = carriage((f.world.ticks % 600) as f32 + f.alpha);
+    draw_line(load.x, beam, load.x, load.y - 55., 3., dark);
+    part(MOTOR, load.x, beam + 15., 32.);
+    part(CARGO, load.x, load.y, 49.);
+}
+
+fn carriage(tick: f32) -> Vec2 {
+    use crate::{
+        hook::TILE,
+        opening::{BASKET, QUAY_START},
+    };
+    let elapsed = tick.min(600. - tick);
+    // 양 끝에서만 잠깐 내리고, 운반 중에는 길잡이 머리 위를 비운다.
+    let ease = |u: f32| {
+        let t = u.clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    };
+    let west = QUAY_START as f32 * TILE + 68.;
+    let east = BASKET - 135.;
+    vec2(
+        west + (east - west) * ease((elapsed - 40.) / 220.),
+        1356. + 34. * (1. - ease(elapsed.min(300. - elapsed) / 40.)),
+    )
 }
 
 // 검표판은 보행로 뒤쪽의 하역기를 부른다. 보행로의 높이와 통행 시점은
@@ -494,5 +510,26 @@ fn freight(f: &Frame, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32
     for dx in [-108., 108.] {
         draw_rectangle(x + dx - 8., y - 50., 16., 30., iron);
         draw_circle(x + dx, y - 37., 5., brass);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn carriage_hoists_before_traversing_and_returns_without_a_jump() {
+        let start = carriage(0.);
+        let end = carriage(300.);
+        assert_eq!(start, carriage(600.));
+        assert_eq!(start.x, carriage(40.).x);
+        assert_eq!(end.x, carriage(260.).x);
+        assert!(start.x < end.x);
+        for tick in 0..600 {
+            let load = carriage(tick as f32);
+            assert!(load.y < crate::opening::DOCK - 80.);
+            if load.x != carriage(tick as f32 + 1.).x {
+                assert_eq!(load.y, carriage(40.).y);
+            }
+        }
     }
 }
