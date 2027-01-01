@@ -1,0 +1,26 @@
+{
+  "status":"review only, no collision or trigger changes",
+  "scope":"route.continuous, upper station, transfer layout #152 through #154",
+  "transfer_rs_blob":"fa672e57fc6b3d6b88c92725de5f0eec5723b4aa",
+  "map_transfer_function_sha256":"62447c07430990eca5568afd133c7eb1c0622f624218bbf5212898f09e26a2e5",
+  "tile":40,
+  "rect":"x,y,width,height, half-open",
+  "renderOrder":["original far","sky","winch","express (existing motion only, aperture alpha 0.21 candidate)","arch","rail x2","seat","signal","existing land","wall recess window","transfer edge true including stone cap, rubble, brace","actors","existing UI"],
+  "worldClipFarMid":[40,1120,760,320],
+  "stripOpacity":[[1120,1],[1380,1],[1436,0],[1440,0]],
+  "westWallDecorClip":[-200,1120,240,280],
+  "disabled":["door"],
+  "retainSolidsAndInk":[{"box":[40,1400,600,40],"cap":[40,1400,600,7],"top":[40,1400,600,2]},{"box":[360,1360,40,40],"prop":"RUBBLE","bottomCenter":[380,1385],"width":87},{"box":[800,1120,40,320],"above":"ceiling row 27"}],
+  "doNotCover":[[640,1400,160,280],[40,1440,600,240]],
+  "dropRule":"sky only fading below y1400, no hard horizontal contour, no new platform, keep existing diagonal lines and brace",
+  "suppressInUpperPassOnly":{"pillarsAtY1400":[65,308,553],"railsAtY1400":[149,245,458,552],"reuseSeatAndSignalOnce":true},
+  "cornersPanelCenter":[["width-150",60,31],["width-72",60,31]],
+  "snapshots":[
+    {"file":"src/844-idle.png","sha":"dc5a1bc01ee92b713ee1250409b96b4f7449248c","tick":225,"player":[74,1352,28,48],"camera":[-200,1099,1168.615385,540],"tips":true},
+    {"file":"src/568-idle.png","sha":"dc5a1bc01ee92b713ee1250409b96b4f7449248c","tick":217,"player":[74,1352,28,48],"camera":[-200,1098.577465,960,540.845070],"tips":false},
+    {"file":"src/844-blocked.png","sha":"4e29ad8ba73aa503c9713da5c6aef5573cf4f628","tick":376,"player":[331,1352,28,48],"camera":[-3.640957,1099,1168.615385,540]},
+    {"file":"src/568-blocked.png","sha":"4e29ad8ba73aa503c9713da5c6aef5573cf4f628","tick":386,"player":[331,1352,28,48],"camera":[-3.640957,1098.577465,960,540.845070]}
+  ],
+  "cameraStatus":"nominal stationary values derived from source, zoom=1, look=0, shake=0. Use actual engine camera at runtime.",
+  "alsoMatched":"6b9483af77dd923ac8ffc98177ead4b610cbabd5"
+}

@@ -65,14 +65,10 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         }
         // 대기석의 기둥이 대합실 아치의 받침으로 이어진다.
         for x in [65., 308., 553.] {
-            part(PILLAR, x, 1400., 90.);
             part(PILLAR, x, 1680., 57.);
         }
         for x in [187., 431.] {
             part(SPAN, x, 1615., 248.)
-        }
-        for x in [149., 245., 458., 552.] {
-            part(RAIL, x, 1400., 96.)
         }
         part(SEAT, 228., 1400., 50.);
         part(SIGNAL, 592., 1400., 38.);
