@@ -1075,7 +1075,11 @@ mod tests {
             w.route.finds.ticket = ticket;
             w.route.finds.transfer = transfer;
             assert!(save.keep(&w));
-            assert_eq!(disk.open().resume().unwrap().route.finds, w.route.finds);
+            let back = disk.open().resume().unwrap();
+            assert_eq!(back.route.finds, w.route.finds);
+            use crate::hook::{Cell, Tile};
+            assert_eq!(back.line.map.get(Cell(35, 51)) == Tile::Plank, transfer);
+            assert_ne!(back.line.map.get(Cell(39, 52)), Tile::Plank);
         }
     }
     #[test]

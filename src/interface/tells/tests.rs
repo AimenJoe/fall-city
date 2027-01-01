@@ -515,6 +515,21 @@ fn every_word_of_the_hints_is_said() {
     }
     let quiet = station_hint(&w, &guide, &KO, 0, true);
     assert_eq!(quiet, Some((KO.thread[10], None)));
+    w.route.finds.ticket = true;
+    w.route.shortcut = true;
+    assert_eq!(goal(&w, &KO), KO.thread[10]);
+    assert_eq!(
+        station_hint(&w, &guide, &KO, 0, false),
+        Some((KO.learn_knot[0], Some(0)))
+    );
+    w.route.finds.transfer = true;
+    assert_eq!(
+        station_hint(&w, &guide, &KO, 0, false),
+        Some((KO.thread[14], None))
+    );
+    w.route.finds.transfer = false;
+    w.route.finds.ticket = false;
+    w.route.shortcut = false;
     w.player.body.y = y;
     let low = station_hint(&w, &guide, &KO, 0, false);
     assert_eq!(low, Some((KO.thread[10], Some(1))));
