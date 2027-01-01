@@ -28,15 +28,55 @@ pub(super) struct Surface<'a> {
     texture: &'a Texture2D,
     scale: f32,
 }
+// 원본과 아틀라스는 보존하고 처음 GPU에 올리는 사본의 몸통만 압축한다.
+// 여백까지 같은 식을 쓴다. 황동 윗면과 점검판의 밝기는 유지한다.
+fn limestone([r, g, b, a]: [u8; 4]) -> [u8; 4] {
+    let y = (u16::from(r) * 54 + u16::from(g) * 183 + u16::from(b) * 19) / 256;
+    let channel = |v: u8, base: u16| (base + ((y + u16::from(v)) * 3) / 16) as u8;
+    [channel(r, 58), channel(g, 53), channel(b, 49), a]
+}
+fn station_texture() -> Texture2D {
+    let mut image = Image::from_file_with_format(
+        include_bytes!("../../../assets/painted/station-masonry.png"),
+        Some(ImageFormat::Png),
+    )
+    .expect("station atlas");
+    let width = image.width as usize;
+    let pixels = image.get_image_data_mut();
+    let p = STATION.stone;
+    for y in p.y as usize - 2..(p.y + p.h) as usize + 2 {
+        for c in &mut pixels[y * width + p.x as usize - 2..y * width + (p.x + p.w) as usize + 2] {
+            *c = limestone(*c);
+        }
+    }
+    Texture2D::from_image(&image)
+}
+
+// 잘리는 적벽 한 덩이에 가로 이음과 구분되는 어긋난 파단선을 낸다.
+pub(super) fn fracture(at: Vec2, c: Cell) {
+    let turn = if c.1.rem_euclid(2) == 0 { 1. } else { -1. };
+    let p = |x: f32, y: f32| at + vec2(20. + turn * x, y);
+    for (a, b) in [
+        (p(0., 0.), p(-8., 17.)),
+        (p(-8., 17.), p(6., 22.)),
+        (p(6., 22.), p(0., 40.)),
+        (p(6., 22.), p(14., 16.)),
+    ] {
+        draw_line(
+            a.x + 1.5,
+            a.y,
+            b.x + 1.5,
+            b.y,
+            3.,
+            color_u8!(230, 172, 122, 255),
+        );
+        draw_line(a.x, a.y, b.x, b.y, 3., INK);
+    }
+}
 impl Show {
     pub(super) fn surface(&self, station: bool) -> Surface<'_> {
         if station {
-            let texture = self.station_tiles.get_or_init(|| {
-                Texture2D::from_file_with_format(
-                    include_bytes!("../../../assets/painted/station-masonry.png"),
-                    Some(ImageFormat::Png),
-                )
-            });
+            let texture = self.station_tiles.get_or_init(station_texture);
             Surface {
                 kit: &STATION,
                 texture,
@@ -109,6 +149,14 @@ impl Surface<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn limestone_keeps_the_rim_brighter_than_the_wall() {
+        let black = limestone([0, 0, 0, 0]);
+        let white = limestone([255; 4]);
+        assert_eq!(black[3], 0);
+        assert_eq!(white[3], 255);
+        assert!(white[0] < 160 && white[0] - black[0] < 100);
+    }
     #[test]
     fn only_station_replaces_the_common_geometry() {
         for c in [Cell(1, 35), Cell(25, 40), Cell(9, 51), Cell(16, 53)] {

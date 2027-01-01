@@ -66,6 +66,9 @@ impl Show {
                     }
                     Tile::Brick => surface.cell(kit.brick, c, at, color_u8!(214, 206, 206, 255)),
                 }
+                if local && t == Tile::Brick {
+                    masonry::fracture(at, c);
+                }
                 if !t.blocks() {
                     continue;
                 }
@@ -96,6 +99,10 @@ impl Show {
                         WHITE
                     };
                     surface.cap(cap, c, at, tint);
+                    if local {
+                        draw_rectangle(at.x, at.y, TILE, 2.5, color_u8!(255, 227, 166, 255));
+                        draw_rectangle(at.x, at.y + 2.5, TILE, 2., INK);
+                    }
                     // 황동 모서리 마개는 딛는 면이 실제로 끊길 때만 보인다.
                     if local && t == Tile::Stone {
                         for (dx, offset) in [(-1, 0.), (1, TILE - 6.)] {

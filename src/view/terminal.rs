@@ -34,7 +34,7 @@ pub(super) fn sky(f: &Frame, left: Vec2, size: Vec2) {
         tex,
         Rect::new(2., 2., 1020., 508.),
         dst,
-        Color::new(1., 1., 1., a),
+        Color::new(0.79, 0.88, 0.96, a),
     );
     let shade = ((c.y - 1590.) / 440.).clamp(0., 1.);
     if shade > 0. {
@@ -42,7 +42,14 @@ pub(super) fn sky(f: &Frame, left: Vec2, size: Vec2) {
             tex,
             Rect::new(2., 514., 1020., 508.),
             dst,
-            Color::new(1., 1., 1., a * shade),
+            Color::new(0.83, 0.91, 1., a * shade),
         );
     }
+    draw_rectangle(
+        0.,
+        0.,
+        size.x,
+        size.y,
+        Color::new(0.23, 0.33, 0.43, a * 0.28),
+    );
 }

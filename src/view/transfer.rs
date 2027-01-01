@@ -30,7 +30,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
                     color_u8!(212, 212, 203, 255)
                 } else if x < 1100. && y < 1995. && (item == SPAN || item == PILLAR || item == RAIL)
                 {
-                    color_u8!(111, 139, 165, 247)
+                    color_u8!(100, 129, 156, 242)
                 } else {
                     color_u8!(136, 166, 187, 255)
                 },
@@ -244,6 +244,10 @@ fn pump(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) 
     let brass = color_u8!(248, 183, 84, 255);
     // 서쪽 뚜껑과 추에 같은 황동 고리를 단다. 열린 뚜껑은 왼쪽으로 접힌다.
     let ring = |x, y| {
+        // 장식 도르래와 달리 귀환 설비는 가로대와 양쪽 걸림턱을 갖는다.
+        for dx in [-14., 10.] {
+            draw_rectangle(x + dx, y - 7., 4., 14., brass);
+        }
         draw_circle(x, y, 11., iron);
         draw_circle_lines(x, y, 9., 3., brass);
         draw_line(x - 5., y, x + 5., y, 2., brass);
