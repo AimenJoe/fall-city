@@ -1,9 +1,11 @@
 //! 화면 안으로 난 길과, 첫 거리에서 앞으로 난 길. 모두 월드 좌표로 그린다.
+mod rain;
 use super::*;
 use crate::{
     guide::{skill, Step, POST},
     hook::TILE,
 };
+pub(super) use rain::runoff;
 
 const EDGE: Color = color_u8!(9, 18, 33, 255);
 const LIGHT: Color = color_u8!(255, 214, 128, 255);
@@ -718,10 +720,10 @@ fn sleeve(at: Vec2, sway: f32) {
 pub(crate) fn prop(i: u8, x: f32, y: f32, size: f32, alpha: f32) {
     prop_to(i, x, y, size, alpha, false, WHITE);
 }
+thread_local! {
+    static STREET:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/concourse.png"),Some(ImageFormat::Png));
+}
 fn prop_to(i: u8, x: f32, y: f32, size: f32, alpha: f32, flip: bool, dye: Color) {
-    thread_local! {
-        static STREET:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/concourse.png"),Some(ImageFormat::Png));
-    }
     STREET.with(|sheet| {
         draw_texture_ex(
             sheet,
@@ -1073,13 +1075,12 @@ pub(crate) fn laundry_window(at: Vec2, time: f32) {
     keeper(at, time, 0., 0., true);
 }
 
-// 원화의 열린 창 왼쪽 위 (48,84)를 단의 실제 작업 공간에 맞춘다.
-// 문살, 두 팔, 소매는 투명한 창 안에서 따로 움직인다.
+thread_local! {
+    static HOUSE: Texture2D = Texture2D::from_file_with_format(
+        include_bytes!("../../assets/painted/laundry.png"), Some(ImageFormat::Png));
+}
+// 원화의 열린 창 왼쪽 위 (48,84)를 단의 작업 공간에 맞춘다.
 fn facade(at: Vec2) {
-    thread_local! {
-        static HOUSE: Texture2D = Texture2D::from_file_with_format(
-            include_bytes!("../../assets/painted/laundry.png"), Some(ImageFormat::Png));
-    }
     HOUSE.with(|tex| draw_texture(tex, at.x - 92., at.y - 176., WHITE));
 }
 
@@ -1344,7 +1345,7 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
             }
         }
         prop(19, 1190., 2225., 115., 0.85);
-        prop_to(18, press.x, press.y - 35., 80., 1., out, WHITE);
+        prop_to(18, LEVER.x, LEVER.y, LEVER_SIZE, 1., out, WHITE);
         if out {
             tag(a - vec2(25., 0.));
         }
@@ -1536,7 +1537,31 @@ fn loan(f: &Frame, floor: f32) {
     }
 }
 /// 기둥을 지나는 동안 발과 목도리가 서로 다른 시각에 가려진다.
+// 발권대는 종이 띠 왼쪽 끝에 고정한다. 작동 전에는 손잡이 끝만 길잡이 앞으로 나온다.
+const LEVER: Vec2 = vec2(crate::station::PRESS.x - 20., crate::station::PRESS.y - 52.);
+const LEVER_SIZE: f32 = 148.;
 pub(super) fn foreground(f: &Frame) {
+    let body = f.world.seen_body(f.alpha);
+    if !f.world.route.finds.ticket
+        && (body.mid() - LEVER.x).abs() < 59.
+        && (body.bottom() - LEVER.y).abs() < 70.
+    {
+        // 18번 셀의 손잡이와 황동 목 부분. 몸통, 기어, 받침은 뒤에 남긴다.
+        let k = LEVER_SIZE / 192.;
+        STREET.with(|tex| {
+            draw_texture_ex(
+                tex,
+                LEVER.x - 31. * k,
+                LEVER.y - 30. * k,
+                WHITE,
+                DrawTextureParams {
+                    source: Some(Rect::new(384. + 65., 768. + 66., 24., 23.)),
+                    dest_size: Some(vec2(24., 23.) * k),
+                    ..Default::default()
+                },
+            )
+        });
+    }
     platform(f, crate::opening::GALLERY);
     if f.world.route.chapter == crate::station::Chapter::Filed && laundry_age(f) >= SNAG {
         let p = PIN - vec2(0., 7.);
