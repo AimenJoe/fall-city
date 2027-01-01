@@ -1,0 +1,456 @@
+{
+  "units": "world, y down. rect = x,y,w,h. anchor normalized. straight alpha sRGB, clamp linear, no mips",
+  "atlas": [
+    1024,
+    1024
+  ],
+  "edgeExtrude": 2,
+  "outerClear": 2,
+  "sprites": {
+    "sky": {
+      "file": "air",
+      "sourceRect": [
+        0,
+        0,
+        2172,
+        724
+      ],
+      "src": [
+        4,
+        4,
+        1008,
+        336
+      ],
+      "bytes": 580464
+    },
+    "arch": {
+      "file": "stationParts",
+      "sourceRect": [
+        66,
+        0,
+        662,
+        416
+      ],
+      "src": [
+        4,
+        348,
+        600,
+        377
+      ],
+      "bytes": 450812
+    },
+    "winch": {
+      "file": "stationParts",
+      "sourceRect": [
+        787,
+        0,
+        749,
+        510
+      ],
+      "src": [
+        612,
+        348,
+        407,
+        277
+      ],
+      "bytes": 217650
+    },
+    "door": {
+      "file": "stationParts",
+      "sourceRect": [
+        877,
+        517,
+        595,
+        484
+      ],
+      "src": [
+        4,
+        733,
+        340,
+        277
+      ],
+      "bytes": 252779
+    },
+    "rail": {
+      "file": "transfer",
+      "sourceRect": [
+        2,
+        514,
+        168,
+        110
+      ],
+      "src": [
+        352,
+        733,
+        168,
+        110
+      ],
+      "bytes": 12232
+    },
+    "signal": {
+      "file": "transfer",
+      "sourceRect": [
+        514,
+        514,
+        50,
+        93
+      ],
+      "src": [
+        528,
+        733,
+        50,
+        93
+      ],
+      "bytes": 3660
+    },
+    "seat": {
+      "file": "transfer",
+      "sourceRect": [
+        258,
+        770,
+        70,
+        53
+      ],
+      "src": [
+        586,
+        733,
+        70,
+        53
+      ],
+      "bytes": 3149
+    },
+    "window": {
+      "file": "stationParts",
+      "sourceRect": [
+        925,
+        520,
+        258,
+        471
+      ],
+      "src": [
+        664,
+        636,
+        172,
+        314
+      ],
+      "bytes": 185134
+    }
+  },
+  "instances": [
+    {
+      "key": "sky",
+      "pass": "far",
+      "at": [
+        420,
+        1500
+      ],
+      "anchor": [
+        0.5,
+        1
+      ],
+      "size": [
+        1200,
+        400
+      ],
+      "factor": [
+        0.92,
+        1
+      ],
+      "tint": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "collision": false,
+      "enabled": true
+    },
+    {
+      "key": "winch",
+      "pass": "far",
+      "at": [
+        414,
+        1450
+      ],
+      "anchor": [
+        0.5,
+        1
+      ],
+      "size": [
+        372,
+        253.1794
+      ],
+      "factor": [
+        0.86,
+        1
+      ],
+      "tint": [
+        242,
+        244,
+        249,
+        207
+      ],
+      "collision": false,
+      "enabled": true
+    },
+    {
+      "key": "arch",
+      "pass": "mid",
+      "at": [
+        418,
+        1640
+      ],
+      "anchor": [
+        0.5,
+        1
+      ],
+      "size": [
+        1180,
+        741.4333
+      ],
+      "factor": [
+        1,
+        1
+      ],
+      "tint": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "collision": false,
+      "enabled": true
+    },
+    {
+      "key": "rail",
+      "pass": "mid",
+      "at": [
+        474,
+        1400
+      ],
+      "anchor": [
+        0.5,
+        1
+      ],
+      "size": [
+        90,
+        58.9286
+      ],
+      "factor": [
+        1,
+        1
+      ],
+      "tint": [
+        161,
+        182,
+        197,
+        228
+      ],
+      "collision": false,
+      "enabled": true
+    },
+    {
+      "key": "rail",
+      "pass": "mid",
+      "at": [
+        564,
+        1400
+      ],
+      "anchor": [
+        0.5,
+        1
+      ],
+      "size": [
+        90,
+        58.9286
+      ],
+      "factor": [
+        1,
+        1
+      ],
+      "tint": [
+        161,
+        182,
+        197,
+        228
+      ],
+      "collision": false,
+      "enabled": true
+    },
+    {
+      "key": "seat",
+      "pass": "mid",
+      "at": [
+        228,
+        1400
+      ],
+      "anchor": [
+        0.5,
+        1
+      ],
+      "size": [
+        50,
+        37.8571
+      ],
+      "factor": [
+        1,
+        1
+      ],
+      "tint": [
+        136,
+        166,
+        187,
+        255
+      ],
+      "collision": false,
+      "enabled": true
+    },
+    {
+      "key": "signal",
+      "pass": "mid",
+      "at": [
+        592,
+        1400
+      ],
+      "anchor": [
+        0.5,
+        1
+      ],
+      "size": [
+        38,
+        70.68
+      ],
+      "factor": [
+        1,
+        1
+      ],
+      "tint": [
+        136,
+        166,
+        187,
+        255
+      ],
+      "collision": false,
+      "enabled": true
+    },
+    {
+      "key": "window",
+      "pass": "wall",
+      "at": [
+        -23,
+        1400
+      ],
+      "anchor": [
+        0.5,
+        1
+      ],
+      "size": [
+        126,
+        230.0233
+      ],
+      "factor": [
+        1,
+        1
+      ],
+      "tint": [
+        224,
+        220,
+        204,
+        244
+      ],
+      "collision": false,
+      "enabled": true
+    },
+    {
+      "key": "door",
+      "pass": "wall",
+      "at": [
+        -82,
+        1392
+      ],
+      "anchor": [
+        0.5,
+        1
+      ],
+      "size": [
+        224,
+        182.4941
+      ],
+      "factor": [
+        1,
+        1
+      ],
+      "tint": [
+        193,
+        194,
+        190,
+        228
+      ],
+      "collision": false,
+      "enabled": false
+    }
+  ],
+  "solidReferences": [
+    [
+      40,
+      1080,
+      800,
+      40
+    ],
+    [
+      40,
+      1400,
+      600,
+      40
+    ],
+    [
+      360,
+      1360,
+      40,
+      40
+    ],
+    [
+      800,
+      1120,
+      40,
+      320
+    ],
+    [
+      160,
+      1680,
+      720,
+      40
+    ]
+  ],
+  "opening": [
+    40,
+    1120,
+    760,
+    320
+  ],
+  "fadeY": [
+    1380,
+    1436
+  ],
+  "drop": [
+    640,
+    1400,
+    160,
+    280
+  ],
+  "refCamera": [
+    -200,
+    1099
+  ],
+  "cameraFormula": "world to screen = (world - camera.left)*scale. Parallax displacement = (camera.left - refCamera)*(1-factor), then clip.",
+  "sources": {
+    "src/air.png": "26fdf0c35a494c91dcf621f15b09cddbe643fb68b55d3f7b5589496a01239ca9",
+    "src/stationParts.png": "754f4b11a14c4159e629f6cba677c75a7143b4257e693b3029fb4e983312c68b",
+    "src/transfer.png": "fa2bbc04b4b67a7858afe6cbf52dae6772afb375c3f1eab3a647677e79424b33"
+  },
+  "upload": {
+    "bytes": 651775,
+    "rgba": 4194304,
+    "sha256": "fc9aebae81b60371d2b7655b2d79c2cca9c158e597e481e22df4cfb98162550e"
+  }
+}
