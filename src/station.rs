@@ -411,6 +411,10 @@ impl World {
         self.enemies = enemies;
     }
     pub(crate) fn lesson_input(&self, mut a: Actions) -> Actions {
+        // 한 화면 안에서 당김이 끝나도 남은 고정 틱에는 조향을 넘기지 않는다.
+        if self.route.continuous && self.telling() {
+            return Actions::default();
+        }
         let ch = self.route.chapter;
         if ch < Dodge {
             a.dodge = false;

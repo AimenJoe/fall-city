@@ -1167,6 +1167,49 @@ pub(super) fn foreground(f: &Frame) {
 mod load_tests {
     use super::*;
     #[test]
+    fn letting_go_keeps_the_hand_and_load_at_the_same_point() {
+        use crate::{input::Actions, opening::Beat, world::World};
+        let mut w = World::story();
+        let sample = |w: &World| {
+            let o = w.opening().unwrap();
+            (
+                haul(o, 2160.),
+                load_points(2160., o.pull),
+                w.player.body.mid(),
+            )
+        };
+        for _ in 0..900 {
+            let o = w.opening().unwrap();
+            if o.pull > 0.4 {
+                break;
+            }
+            let axis = if o.beat == Beat::Pull { -1. } else { 1. };
+            w.step(
+                Actions {
+                    axis,
+                    ..Default::default()
+                },
+                Default::default(),
+            );
+        }
+        let paused = sample(&w);
+        assert!(w.opening().unwrap().pull > 0.4);
+        for _ in 0..90 {
+            w.step(Default::default(), Default::default());
+            assert_eq!(sample(&w), paused);
+        }
+        w.step(
+            Actions {
+                axis: -1.,
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        let resumed = sample(&w);
+        assert_ne!(paused.0[2], resumed.0[2]);
+        assert!(resumed.1[2].x < paused.1[2].x && resumed.2 < paused.2);
+    }
+    #[test]
     fn brake_is_fixed_while_the_house_moves_and_the_line_tightens() {
         let [fixed, _, initial] = load_points(2160., 0.);
         let mut sag = f32::MAX;
