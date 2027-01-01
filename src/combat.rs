@@ -119,6 +119,19 @@ impl Enemy {
         matches!(self.motion, Motion::Thrown | Motion::Spike)
     }
 }
+/// 검표구의 예고와 실제 쳐내기가 공유하는 검의 앞쪽 범위.
+pub(crate) fn front_guard(body: Aabb, face: f32) -> Aabb {
+    Aabb::new(
+        if face > 0. {
+            body.mid()
+        } else {
+            body.mid() - 50.
+        },
+        body.y - 4.,
+        50.,
+        body.h + 8.,
+    )
+}
 /// 마주 보는 적인가. 덮치는 적은 이미 머리 위에 있어서, 날아온 쪽을 보고 있으면 된다.
 fn faces(p: &Player, e: &Enemy) -> bool {
     (e.body.mid() - p.body.mid()) * p.face > 0.
@@ -463,16 +476,7 @@ impl World {
         let p = &mut self.player;
         let parry =
             !p.dash_cut && p.aim == 0 && p.attack_age.is_some_and(|age| age <= t.windup.min(6));
-        let guard = Aabb::new(
-            if p.face > 0. {
-                p.body.mid()
-            } else {
-                p.body.mid() - 50.
-            },
-            p.body.y - 4.,
-            50.,
-            p.body.h + 8.,
-        );
+        let guard = front_guard(p.body, p.face);
         // 앞으로 피하며 쳐내거나, 막 휘두른 검으로 맞부딪친다.
         let deflect = p.brace > 0;
         if parry || deflect {

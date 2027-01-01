@@ -24,6 +24,28 @@ pub struct Play {
     sounds: Sounds,
     seen: Vec<Seen>,
 }
+/// 검표판이 올라올 때 같은 순찰과 같은 공격이 두 번째 칸으로 이동한다.
+fn warnings(seen: &mut Vec<Seen>, w: &World, events: &mut Vec<Event>) {
+    if let [boss, watch] = w.enemies.as_slice() {
+        if seen.len() == 1 && boss.kind == Kind::Boss && watch.posted {
+            seen.insert(0, Seen::default());
+        }
+    }
+    for (e, old) in w.enemies.iter().zip(seen.iter_mut()) {
+        let at = vec2(e.body.mid(), e.body.y);
+        if e.hp > 0 && cue::dread(e).is_some_and(cue::thumps) {
+            events.push(Event::Dread(at));
+        }
+        if !e.parries() {
+            old.glinted = false;
+        } else if !old.glinted
+            && cue::glint(e, w.player.body, w.route.ground(&w.line.map)).is_some()
+        {
+            old.glinted = true;
+            events.push(Event::Glint(at));
+        }
+    }
+}
 /// 적이 맞고 부서지고 내리친 것을 그림에 알릴 일로 바꾼다.
 fn cast(seen: &mut Vec<Seen>, enemies: &[Enemy], foes: &[Foe]) -> Vec<Event> {
     let mut events = vec![];
@@ -90,19 +112,7 @@ impl Play {
             self.show.reset(s);
             self.seen.clear();
         }
-        for (e, old) in w.enemies.iter().zip(&mut self.seen) {
-            let at = vec2(e.body.mid(), e.body.y);
-            if e.hp > 0 && cue::dread(e).is_some_and(cue::thumps) {
-                events.push(Event::Dread(at));
-            }
-            if !e.parries() {
-                old.glinted = false;
-            } else if !old.glinted && cue::glint(e, w.player.body, w.route.ground(&s.map)).is_some()
-            {
-                old.glinted = true;
-                events.push(Event::Glint(at));
-            }
-        }
+        warnings(&mut self.seen, w, &mut events);
         // 소리는 규칙이 내던 것만 낸다.
         for e in cast(&mut self.seen, &w.enemies, &s.foes) {
             self.show.feel(e);
@@ -230,6 +240,46 @@ impl Play {
 mod tests {
     use super::*;
     use crate::{enemy::Pattern, hook::foe::Mood, input::Actions, scene::Scene, tuning::Tuning};
+    #[test]
+    fn one_chime_per_swipe_even_as_the_gate_opens() {
+        let mut w = World::story();
+        w.player.body.x = 2240.;
+        w.player.body.y = 2112.;
+        let mut watch = Enemy::at(Kind::Patrol, vec2(2320., 2160.));
+        watch.posted = true;
+        watch.face = -1.;
+        watch.phase = Phase::Tell;
+        watch.age = 17;
+        w.enemies = vec![watch];
+        let mut seen = vec![Seen::default()];
+        let mut events = vec![];
+        warnings(&mut seen, &w, &mut events);
+        assert_eq!(events.len(), 1);
+        w.enemies.insert(0, Enemy::gatekeeper(vec2(3080., 2160.)));
+        warnings(&mut seen, &w, &mut events);
+        assert!(seen[1].glinted && !seen[0].glinted);
+        for x in [2297.92, 2302.42, 2306.92, 2311.42] {
+            w.player.body.x = x;
+            assert_eq!(
+                cue::glint(&w.enemies[1], w.player.body, w.route.ground(&w.line.map)),
+                None
+            );
+            warnings(&mut seen, &w, &mut events);
+        }
+        assert_eq!(events.len(), 1);
+        w.enemies[1].phase = Phase::Recover;
+        warnings(&mut seen, &w, &mut events);
+        w.enemies[1].phase = Phase::Tell;
+        w.player.body.x = 2240.;
+        warnings(&mut seen, &w, &mut events);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, Event::Glint(_)))
+                .count(),
+            2
+        );
+    }
     /// 규칙이 아프게 하기 시작하는 틱에 추도 바닥에 닿는다.
     #[test]
     fn the_weight_lands_on_the_tick_that_hurts() {
