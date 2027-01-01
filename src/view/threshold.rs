@@ -1295,7 +1295,7 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         prop(5, x, stall.y - 148., 190., 1.);
         prop(6, x - 42., stall.y - 30., 90., 1.);
         if w.route.side_paths() {
-            prop_to(16, x + 36., stall.y - 50., 106., 1., true, WHITE);
+            prop_to(16, x + 56., stall.y - 50., 106., 1., true, WHITE);
             prop(17, x - 42., stall.y - 68., 52., 1.);
         }
     }
