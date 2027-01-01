@@ -459,6 +459,11 @@ impl World {
     pub fn awaiting_report(&self) -> bool {
         self.route.continuous && self.telling() && self.route.news == HEARD + 1
     }
+    /// 사고가 일어난 것만으로는 접수되지 않는다. 일기와 창구가 같은 기록을 본다.
+    pub fn report_filed(&self) -> bool {
+        let r = &self.route;
+        r.continuous && r.room.open() && r.chapter >= Filed && !self.telling()
+    }
     pub fn telling(&self) -> bool {
         let r = &self.route;
         r.room == Room::City && r.chapter == Filed && r.news > HEARD

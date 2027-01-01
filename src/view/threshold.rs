@@ -429,7 +429,7 @@ fn desk(f: &Frame, foot: Vec2) {
         false,
     );
     tag(foot - vec2(22., 21.));
-    if f.world.route.works_open() && f.world.route.finds.drained {
+    if f.world.report_filed() {
         let c = foot + vec2(16., -64.);
         draw_rectangle(c.x - 21., c.y - 28., 42., 48., EDGE);
         draw_rectangle(
