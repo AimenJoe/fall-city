@@ -69,6 +69,13 @@ pub(super) fn frame(view: Rect, edge: bool) {
         ] {
             place(COLUMN, x, bottom, height / 352., false);
         }
+        place(COLUMN, 660., 2040., 80. / 352., false);
+        // 48~49열의 천장 보는 시장 처마 보행로의 두 현수점에 이어진다.
+        // 여객선과 마찬가지로 양쪽 받침을 대칭으로 걸고 통과 가능한 중앙은 비운다.
+        for (x, mirror) in [(1926., true), (1994., false)] {
+            place(COLUMN, x, 1440., 240. / 352., mirror);
+            place(BRACKET, x, 1410., 0.30, mirror);
+        }
         return;
     }
     for (x, mirror) in [(36., false), (812., true)] {
@@ -91,6 +98,10 @@ pub(super) fn frame(view: Rect, edge: bool) {
     ] {
         place(COLUMN, x, y, h / 352., false);
     }
+    // 인방 양쪽 받침은 아래의 파손 경계를 비운다.
+    for mirror in [false, true] {
+        place(BRACKET, 660., 2019., 0.17, mirror);
+    }
     // 동쪽 승강기 점검단의 실제 아랫면을 보에 연결한다.
     for (x, mirror) in [(880., false), (960., true)] {
         place(BRACKET, x, 1239., 0.214, mirror);
@@ -105,6 +116,9 @@ pub(super) fn frame(view: Rect, edge: bool) {
         place(COLUMN, x, foot, (foot - y) / 352., mirror);
         place(BRACKET, x, y + 70., 0.2, mirror);
     }
+    // 가로보는 지도 가판대와 직물층이 함께 쓴다.
+    place(COLUMN, 2070., y, (y - 1900.) / 352., false);
+    place(BRACKET, 2070., 1940., 0.12, false);
     // 점검교의 난간은 실제 건널 수 있는 일곱 칸과 같은 폭이다.
     for x in [1270., 1410.] {
         place(RAIL, x, 1480., 140. / 349., false);

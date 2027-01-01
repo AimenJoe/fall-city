@@ -80,7 +80,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         }
         if edge && left.y < 2160. && left.y + size.y > 1990. {
             // 거점과 하역 계단의 앞면에 난간과 같은 주철 프레임을 맞춘다.
-            for x in [1780., 1820., 1860., 1900.] {
+            for x in [1780., 1900.] {
                 part(BRACE, x, 2130., 40.);
             }
             if !w.route.finds.chart {
@@ -217,7 +217,8 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             color_u8!(204, 190, 172, 255),
         );
 
-        for x in [208., 319., 610., 721.] {
+        // 수거대 너머는 세탁소가 내려가는 빈 수직 공간이다.
+        for x in [208., 319.] {
             part(RAIL, x, 1680., 110.)
         }
         // 아래쪽 두 줄은 세탁소의 실제 견인·절단 연출에서 이어진다.
@@ -302,8 +303,10 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
     if near(1710., 2580.) {
         // 시장 지붕 아래에서 검표 문틀까지. 신호등은 통과 가능할 때에만 켜진다.
 
+        let timber = color_u8!(54, 47, 52, 255);
+        draw_line(2290., 1900., 2290., 1945., 3., timber);
         part(SIGN, 2290., 1950., 56.);
-        draw_line(2070., 1900., 2520., 1900., 8., color_u8!(54, 47, 52, 255));
+        draw_line(2070., 1900., 2520., 1900., 8., timber);
         draw_line(
             SENSOR.mid(),
             1900.,
