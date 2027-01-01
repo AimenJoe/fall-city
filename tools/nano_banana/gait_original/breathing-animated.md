@@ -1,0 +1,3 @@
+# Nano Banana 3 animated breathing
+
+Actual Gemini GIF format, 640×360, 30 distinct frames × 100ms, 3000ms, loop=0. Original SHA256 3484a3b86e2d4e3c09323458e1b80aa57661741bad894032e2b7d5e67f300f31. Prompt used approved idle and 6-pose breathing sheet. Candidate pending comparison against existing verified breathing pack; judge breathing at gameplay scale, loop and root/contact consistency, remove only background in conversion.
