@@ -146,14 +146,21 @@ with sync_playwright() as pw,picture():
  contact('down',1,96,318)
  contact('down',8,791,116);contact('move',1,101,318);contact('up',8,791,116)
  def glove(n):wait(f"(localStorage.getItem('{KEY}')||'').includes('glove={n}')")
- def conversation():
+ def conversation(outcome):
   wait('fallCityState.dialogue===1')
   tick=state()['tick']
   wait('fallCityState.read')
   assert state()['tick']==tick
+  # Capture the very first closed frame, before another input or physics tick.
+  p.evaluate("""key=>{window.closedRecord=null;function sample(){
+   if(fallCityState.dialogue)requestAnimationFrame(sample);
+   else window.closedRecord=[fallCityState.tick,localStorage.getItem(key)];
+  }requestAnimationFrame(sample)}""",KEY)
   press(666,256)
-  wait('fallCityState.dialogue===0')
- contact('up',1,101,318);conversation();glove(1)
+  wait('window.closedRecord!==null')
+  first,record=p.evaluate("closedRecord")
+  assert first==tick+1 and outcome in record,(first,tick,outcome,record)
+ contact('up',1,101,318);conversation('glove=1');glove(1)
  contact('down',1,126,318);wait('fallCityState.x>=365')
  contact('down',2,683,335);wait('fallCityState.x>=510');contact('up',2,683,335)
  wait('fallCityState.x>=555&&fallCityState.grounded');contact('up',1,126,318)
@@ -163,7 +170,7 @@ with sync_playwright() as pw,picture():
  wait('fallCityState.x<=400');contact('up',2,683,335)
  wait('fallCityState.x<=236&&fallCityState.grounded');contact('up',1,42,318)
  wait('fallCityState.vx===0')
- tap(791,116);conversation();glove(4)
+ tap(791,116);conversation('handing=1');glove(4)
  wait('fallCityState.x<=75')
  at_desk=state()['tick']
  wait(f'fallCityState.tick>{at_desk}+290')
@@ -234,7 +241,7 @@ with sync_playwright() as pw,picture():
  wait('fallCityState.x>=1430');contact('up',1,126,318)
  wait('fallCityState.vx===0')
  assert 'chapter=2' in p.evaluate("k=>localStorage.getItem(k)",KEY)
- tap(791,116);conversation();checkpoint(3)
+ tap(791,116);conversation('chapter=3');checkpoint(3)
  contact('down',1,126,318);assert state()['room']==9
  tap(709,260);wait('fallCityState.x>=1640')
  def reach_bell():

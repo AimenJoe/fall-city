@@ -94,6 +94,7 @@ impl Record {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Progress {
     claim: crate::opening::Claim,
+    handing: bool,
     report: bool,
     continuous: bool,
     slipped: bool,
@@ -122,6 +123,9 @@ impl Progress {
             } else {
                 Default::default()
             },
+            handing: r.chapter == crate::station::Chapter::Search
+                && r.opening.beat == crate::opening::Beat::Match
+                && r.opening.claim == crate::opening::Claim::Paired,
             report: r.continuous && w.telling(),
             continuous: r.continuous,
             slipped: r.slipped && r.continuous,
@@ -175,6 +179,7 @@ impl Progress {
                     _ => None,
                 }
             },
+            handing: r.on("handing"),
             report: r.on("report"),
             continuous: r.on("line"),
             slipped: r.on("slip"),
@@ -239,6 +244,9 @@ impl Progress {
             if self.claim != crate::opening::Claim::None {
                 r.set("glove", self.claim as u8);
             }
+            if self.handing || r.on("handing") {
+                r.set("handing", self.handing as u8);
+            }
             r.set("report", self.report as u8);
             r.set("slip", self.slipped as u8);
             r.set("ledger", self.finds.ledger as u8);
@@ -299,6 +307,8 @@ impl Progress {
             }
             w.route.opening.beat = if self.claim == Claim::Returned {
                 Beat::Scarf
+            } else if self.claim == Claim::Paired && self.handing {
+                Beat::Match
             } else {
                 Beat::Walk
             };
@@ -819,6 +829,9 @@ mod tests {
             assert_eq!(w.route.opening.claim, Claim::Paired);
             visit(&mut w, 228., Target::Return);
             assert_eq!(w.route.opening.beat, Beat::Match);
+            assert!(save.keep(&w));
+            w = disk.open().resume().unwrap();
+            assert_eq!(w.route.opening.beat, Beat::Match);
             for _ in 0..340 {
                 w.step(Actions::default(), Tuning::default());
             }
@@ -834,6 +847,7 @@ mod tests {
         for (_, checkpoint) in ROOMS {
             let p = Progress {
                 claim: Default::default(),
+                handing: false,
                 report: false,
                 continuous: false,
                 slipped: false,
