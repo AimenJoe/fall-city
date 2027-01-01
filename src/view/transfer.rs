@@ -116,7 +116,6 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
 
         // 동편 점검단은 승강기 윗보 위에 얹고, 맨 위 발판을 양쪽에서 받친다.
         part(SPAN, 940., 1382., 200.);
-        part(SIGNAL, 592., 1200., 38.);
         // 끊긴 계단 위쪽의 경사 난간. 하단은 내려가는 방향으로 휘었다.
         for i in 0..4 {
             let a = vec2(640. + 32. * i as f32, 1210. + 33. * i as f32);

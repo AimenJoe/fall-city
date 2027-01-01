@@ -148,17 +148,17 @@ fn pan(view: Rect, center: f32) -> f32 {
     ((view.center().x - center) * 0.09).clamp(-54., 54.)
 }
 
-// 유리 회랑 안쪽은 바깥 도시의 안개보다 가깝고, 열차와 창틀보다 멀다.
+// 회랑 기둥 뒤로 지나가는 열차는 창이 열린 구간에서만 보인다.
 pub(super) fn glass(view: Rect) {
     if view.overlaps(&OPENING) {
         GLASS.with(|t| {
             backdrop(
                 view.point(),
                 view,
-                Rect::new(40., 920., 760., 280.),
+                Rect::new(40., 920., 202., 280.),
                 t,
-                Rect::new(60. - pan(view, 420.), 8., 888., 370.),
-                color_u8!(226, 225, 220, 242),
+                Rect::new(32. - pan(view, 150.) * 0.4, 8., 268., 370.),
+                color_u8!(226, 225, 220, 255),
             )
         });
     }
@@ -206,7 +206,8 @@ fn arcade(view: Rect) {
             )
         });
     }
-    let homes = Rect::new(40., 1680., 800., 480.);
+    // 수거대와 창구는 같은 골목의 지붕과 골목길을 각각 내려다본다.
+    let homes = Rect::new(40., 1240., 800., 920.);
     if view.overlaps(&homes) {
         COURT.with(|t| {
             backdrop(
@@ -214,8 +215,8 @@ fn arcade(view: Rect) {
                 view,
                 homes,
                 t,
-                Rect::new(64. - pan(440.), 0., 875., 436.),
-                color_u8!(196, 208, 224, 232),
+                Rect::new(309. - pan(440.), 0., 384., 441.),
+                color_u8!(158, 175, 192, 242),
             )
         });
     }
@@ -362,7 +363,7 @@ pub(super) fn layer(left: Vec2, size: Vec2, near: bool) {
             if near {
                 let stone = color_u8!(137, 155, 176, 255);
                 if hall {
-                    layer(ARCH, 445., 1690., 838., 1., stone);
+                    layer(ARCH, 435., 1690., 838., 1., color_u8!(146, 162, 173, 255));
                 } else {
                     layer(ARCH, 1190., 2175., 812., 1., stone);
                 }
@@ -397,31 +398,23 @@ pub(super) fn layer(left: Vec2, size: Vec2, near: bool) {
                 }
             }
         }
-        if view.overlaps(&OPENING) {
+        if near && view.overlaps(&OPENING) {
             let mut part = |src: Rect, x: f32, y: f32, width: f32, factor: f32, tint: Color| {
                 let h = width * src.h / src.w;
                 let dx = (left.x + 200.) * (1. - factor);
                 let dst = Rect::new(x - width * 0.5 + dx, y - h, width, h);
                 append(&mut mesh, src, dst, tint, left);
             };
-            if !near {
-                part(
-                    Rect::new(4., 4., 1008., 336.),
-                    420.,
-                    1300.,
-                    1200.,
-                    SKY,
-                    WHITE,
-                );
-                part(
-                    Rect::new(612., 348., 400., 410.),
-                    414.,
-                    920. + 256. * 410. / 400.,
-                    256.,
-                    TOWER,
-                    color_u8!(225, 236, 249, 125),
-                );
-            }
+
+            part(CLOUD, 420., 1228., 1200., SKY, WHITE);
+            part(
+                WHEEL,
+                413.,
+                1275.,
+                350.,
+                TOWER,
+                color_u8!(255, 255, 255, 245),
+            );
         }
         if !mesh.indices.is_empty() {
             draw_mesh(&mesh);

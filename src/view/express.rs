@@ -1,4 +1,4 @@
-//! 중앙역 위층 창밖. 선로와 열차는 유리 회랑과 창틀 사이에 있고 월드에 몸을 만들지 않는다.
+//! 중앙역 위층 창밖. 선로와 열차는 권양탑과 유리 회랑 사이에 있고 월드에 몸을 만들지 않는다.
 use super::*;
 
 const CAR: f32 = 230.;
@@ -38,7 +38,7 @@ pub(super) fn draw(w: &World, left: Vec2, size: Vec2, alpha: f32) {
             );
         };
         for x in [0., 2. * CAR] {
-            paint(x, 0., Rect::new(0., 129., 560., 143.), 55);
+            paint(x, 0., Rect::new(0., 129., 560., 8.), 112);
         }
         if let Some(front) = nose(w.ticks, alpha) {
             for i in 0..CARS {
@@ -50,7 +50,7 @@ pub(super) fn draw(w: &World, left: Vec2, size: Vec2, alpha: f32) {
                     x,
                     -111. * CAR / 280.,
                     Rect::new(if i == 0 { 0. } else { 280. }, 0., 280., 128.),
-                    98,
+                    193,
                 );
             }
         }

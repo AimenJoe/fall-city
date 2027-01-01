@@ -250,9 +250,9 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
         }
     });
     if world.route.continuous {
-        window::glass(Rect::new(left.x, left.y, size.x, size.y));
-        express::draw(world, left, size, f.alpha);
         window::layer(left, size, true);
+        express::draw(world, left, size, f.alpha);
+        window::glass(Rect::new(left.x, left.y, size.x, size.y));
     }
     look_at((left, size));
     if world.route.continuous {

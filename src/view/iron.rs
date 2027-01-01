@@ -78,11 +78,12 @@ pub(super) fn frame(view: Rect, edge: bool) {
         }
         return;
     }
-    for (x, mirror) in [(36., false), (812., true)] {
-        place(BRACKET, x, 1042., 0.35, mirror);
-        if !mirror {
-            place(COLUMN, x, 1200., 280. / 352., false);
-        }
+    place(BRACKET, 36., 1042., 0.35, false);
+    place(COLUMN, 36., 1200., 280. / 352., false);
+    // 회랑의 마지막 보와 승강장 끝 사이로 권양탑과 급행선이 보인다.
+    place(COLUMN, 242., 1200., 280. / 352., false);
+    for (x, mirror) in [(242., false), (813., true)] {
+        place(BRACKET, x, 1102., 0.52, mirror);
     }
     place(LAMP, 131., 921., 0.22, false);
     // 위층의 이음은 채광창 끝에, 아래층 지주는 세탁소가 빠진 빈자리 밖에 둔다.
