@@ -238,14 +238,15 @@ pub(super) fn facing(f: &Frame, left: Vec2, size: Vec2) {
                         if a < x {
                             let part =
                                 Rect::new(a as f32 * 40., rect.y, (x - a) as f32 * 40., rect.h);
-                            let u = (part.x - rect.x) / rect.w * 1004.;
+                            let span = if row == 54 { 560. } else { 1004. };
+                            let u = (part.x - rect.x) / rect.w * span;
                             backdrop(
                                 Vec2::ZERO,
                                 view,
                                 part,
                                 tex,
-                                Rect::new(2. + u, 325., part.w / rect.w * 1004., 149.),
-                                color_u8!(162, 173, 194, 255),
+                                Rect::new(2. + u, 325., part.w / rect.w * span, 149.),
+                                color_u8!(108, 127, 152, 255),
                             );
                         }
                         a = x + 1;

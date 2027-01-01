@@ -508,6 +508,13 @@ fn every_word_of_the_hints_is_said() {
         w.route.lent = true;
         w.player.body.x = x;
         w.route.news = news;
+        if i == 9 {
+            // 거점 도착 알림에 모루의 말을 겹치지 않는다. 목표는 지도와 일기에만 남는다.
+            assert_eq!(station_hint(&w, &guide, &KO, 0, true), Some(("", None)));
+            assert_eq!(goal(&w, &KO), KO.thread[9]);
+            said.insert(KO.thread[9]);
+            continue;
+        }
         let line = station_hint(&w, &guide, &KO, 0, true).map_or_else(|| goal(&w, &KO), |v| v.0);
         assert_eq!(line, if i == 2 { KO.counter[9] } else { KO.thread[i] });
         said.insert(line);
@@ -617,7 +624,8 @@ fn every_word_of_the_hints_is_said() {
     assert!(station_hint(&w, &guide, &KO, 0, false).is_none());
     w.route.opening.still = 150;
     w.player.body.y = 1632.;
-    for (h, line) in KO.walk_back.into_iter().enumerate() {
+    for h in 0..3 {
+        let line = KO.walk_back;
         assert_eq!(station_hint(&w, &guide, &KO, h, false), Some((line, None)));
         said.insert(line);
     }
@@ -677,7 +685,7 @@ fn every_word_of_the_hints_is_said() {
         (1200., 1960.),
         (1200., 1960.),
         (1200., 1960.),
-        (1900., 2080.),
+        (2000., 2000.),
         (2150., 2160.),
         (1290., 2160.),
         (3000., 2160.),

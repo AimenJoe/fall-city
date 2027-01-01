@@ -572,6 +572,16 @@ pub(super) fn station_hint(
                     if o.claim.has_blue() && o.age < 180 {
                         return Some((t.glove[6], None));
                     }
+                    // 빈 승강장과 창구에선 걷기만으로 충분하다. 첫 디딤판 앞에서만 점프를 돕는다.
+                    if !hide
+                        && still > 35
+                        && (810. ..880.).contains(&x)
+                        && w.player.grounded
+                        && w.player.body.bottom() == crate::opening::GALLERY
+                        && !guide.knows(skill::JUMP)
+                    {
+                        return Some(tip(t.learn_jump[h], 1));
+                    }
                     if o.claim == Claim::Asked && still > 55 {
                         return Some((t.glove[9], None));
                     }
@@ -590,12 +600,10 @@ pub(super) fn station_hint(
                         return None;
                     }
                     if w.player.body.bottom() > 1500. && o.claim != Claim::Asked {
-                        return Some((t.walk_back[h], None));
+                        return Some((t.walk_back, None));
                     }
                     if x < 180. && !guide.knows(skill::MOVE) {
                         tip(t.learn_move[h], 5)
-                    } else if (315. ..360.).contains(&x) && !guide.knows(skill::JUMP) {
-                        tip(t.learn_jump[h], 1)
                     } else {
                         return None;
                     }
@@ -641,7 +649,6 @@ pub(super) fn station_hint(
                 Step::Attack => tip(t.learn_brick[h], 0),
                 _ => story,
             },
-            Filed if (300. ..500.).contains(&x) && !guide.knows(skill::JUMP) => cue(lines[5], 1),
             Filed if (530. ..650.).contains(&x) && w.bricked() && !guide.knows(skill::CUT) => {
                 cue(lines[5], 0)
             }
@@ -669,7 +676,7 @@ pub(super) fn station_hint(
                 }
             }
             Dodge if r.shortcut => (t.thread[11], None),
-            Dodge if r.bell.is_some() => story,
+            Dodge if r.bell.is_some() => quiet,
             Dodge if r.slipped && !hide => cue(t.thread[3], 1),
             Dodge => story,
             Echo if !r.ability && !r.gate => (t.return_device[0], None),

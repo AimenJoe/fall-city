@@ -253,7 +253,7 @@ words! {
     east:[Say;9],
     sluice: [Say;4],
     return_device: [Say; 4],
-    walk_back: Hands,
+    walk_back: Say,
     learn_move: Hands,
     learn_jump: Hands,
     learn_brick: Hands,

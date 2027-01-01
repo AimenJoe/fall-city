@@ -2,8 +2,10 @@
 use super::*;
 
 pub(super) fn covers(Cell(x, y): Cell) -> bool {
-    // 서쪽 경계 너머의 고정 벽도 같은 석재. 시장·집수장에는 적용하지 않는다.
-    ((22..=57).contains(&y) && x <= if y < 45 { 26 } else { 20 })
+    // 시장의 상부 보행로와 종을 받치는 역 하역대까지. 거리와 집수장은 기존 재료.
+    ((42..48).contains(&x) && (41..=43).contains(&y))
+        || ((44..52).contains(&x) && (49..54).contains(&y))
+        || ((22..=57).contains(&y) && x <= if y < 45 { 26 } else { 20 })
         || ((30..=42).contains(&y) && (26..=crate::opening::QUAY_END).contains(&x))
 }
 
@@ -186,7 +188,7 @@ mod tests {
             assert!(covers(c));
         }
         for c in [
-            Cell(crate::opening::QUAY_END + 1, 42),
+            Cell(crate::opening::QUAY_END + 6, 42),
             Cell(22, 51),
             Cell(18, 68),
         ] {

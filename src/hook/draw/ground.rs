@@ -80,7 +80,14 @@ impl Show {
                         let (off, tone) = self.worn(s, c);
                         surface.cell(kit.stone, c, at + off, tone);
                     }
-                    Tile::Brick => surface.cell(kit.brick, c, at, color_u8!(214, 206, 206, 255)),
+                    Tile::Brick => {
+                        let tint = if local {
+                            color_u8!(173, 193, 196, 255)
+                        } else {
+                            color_u8!(214, 206, 206, 255)
+                        };
+                        surface.cell(kit.brick, c, at, tint);
+                    }
                 }
                 if local && t == Tile::Brick {
                     masonry::fracture(at, c);

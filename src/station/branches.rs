@@ -122,10 +122,10 @@ impl World {
         if foot == 2160. && (1240. ..1360.).contains(&x) && !r.finds.ticket {
             return Some(Trap);
         }
-        if (foot == 2080. || foot == 2120.) && (1860. ..1980.).contains(&x) {
+        if foot == FABRIC.y && (x - FABRIC.x).abs() <= 68. {
             return Some(Ledger);
         }
-        if foot == 2160. && (2040. ..2200.).contains(&x) {
+        if foot == MAP_STALL.y && (x - MAP_STALL.x).abs() <= 66. {
             return Some(Fold);
         }
         if r.finds.ticket && r.finds.chart && (1010. ..1170.).contains(&x) && foot == 2080. {
@@ -483,18 +483,31 @@ mod tests {
         fixed(&w);
     }
     #[test]
-    fn market_clues_are_on_the_walkable_steps() {
+    fn street_below_the_ledger_is_a_clear_bypass() {
         let mut w = market();
         w.stand(vec2(CHIME, 2080.));
         run(&mut w, STILL, 4);
-        for (x, place) in [
-            (1870., Place::Ledger),
-            (1950., Place::Ledger),
-            (2130., Place::Fold),
-        ] {
-            walk(&mut w, x);
-            assert_eq!(w.place(), Some(place));
-        }
+        walk(&mut w, FABRIC.x);
+        assert_eq!(w.player.body.bottom(), 2120.);
+        assert_eq!(w.place(), None);
+        walk(&mut w, MAP_STALL.x);
+        assert_eq!(w.place(), Some(Place::Fold));
+        assert_eq!(w.route.finds, Finds::default());
+    }
+
+    #[test]
+    fn market_clues_are_on_separate_floors() {
+        let mut w = market();
+        w.stand(vec2(CHIME, 2080.));
+        run(&mut w, STILL, 4);
+        walk(&mut w, 1940.);
+        assert_eq!(w.place(), None);
+        change_level(&mut w, false, FABRIC.y);
+        walk(&mut w, FABRIC.x);
+        run(&mut w, STILL, 56);
+        assert_eq!(w.place(), Some(Place::Ledger));
+        walk(&mut w, MAP_STALL.x);
+        assert_eq!(w.place(), Some(Place::Fold));
         assert_eq!(w.route.finds, Finds::default());
         assert!(!w.route.shortcut);
     }
