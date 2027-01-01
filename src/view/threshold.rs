@@ -876,28 +876,8 @@ fn laundry(f: &Frame, floor: f32) {
         if fall == 0. {
             shade(x, floor, 75., 0.58);
         }
-        // 왼쪽 빨랫줄과 오른쪽 하중선 사이에 작은 수선집 한 칸만 매단다.
-        // 고정점과 사람 크기는 그대로 두고 진열대와 큰 시장 차양은 걷어낸다.
-        draw_rectangle(x + 34., y - 149., 19., 72., EDGE);
-        draw_rectangle(x + 37., y - 141., 13., 64., WOOD);
-        draw_rectangle(x + 30., y - 151., 27., 8., EDGE);
-        // 매달린 무게는 오른쪽 고정쇠로만 전해진다. 차양 위로 별도 줄을 내지 않는다.
-        draw_rectangle(x - 70., y - 90., 144., 138., EDGE);
-        draw_rectangle(x - 65., y - 79., 134., 119., TEAL);
-        // 하중선이 끊어지면 벽의 보강재도 함께 떨어진다.
+        // 오른쪽 맞춤쇠만 역 하중선에 닿는다. 왼쪽 도르래는 창틀에 남는다.
         line(vec2(x + 64., y - 44.), vec2(x + 82., y - 44.), 13., EDGE);
-        prop_to(
-            5,
-            x,
-            y - 78.,
-            163.,
-            1.,
-            false,
-            color_u8!(175, 148, 126, 255),
-        );
-        prop(2, x - 43., y + 22., 55., 1.);
-        prop(6, x + 26., y + 25., 70., 1.);
-        // 차양 뒤에서 얼굴이 사라지지 않게 창을 연 뒤 사람과 창틀을 그린다.
         let here = !open.is_some_and(|o| matches!(o.beat, Beat::Walk | Beat::Match));
         keeper(vec2(x - 4., y + 14.), time, pull, fall, here);
     }
@@ -994,12 +974,22 @@ fn scarf(p: Vec2, sway: f32) {
     draw_rectangle(p.x - 1.5, p.y - 8., 3., 12., WOOD);
 }
 pub(crate) fn laundry_window(at: Vec2, time: f32) {
-    prop(5, at.x, at.y - 116., 208., 1.);
     keeper(at, time, 0., 0., true);
-    prop(1, at.x, at.y + 8., 111., 1.);
 }
+
+// 원화의 열린 창 왼쪽 위 (48,84)를 단의 실제 작업 공간에 맞춘다.
+// 문살, 두 팔, 소매는 투명한 창 안에서 따로 움직인다.
+fn facade(at: Vec2) {
+    thread_local! {
+        static HOUSE: Texture2D = Texture2D::from_file_with_format(
+            include_bytes!("../../assets/painted/laundry.png"), Some(ImageFormat::Png));
+    }
+    HOUSE.with(|tex| draw_texture(tex, at.x - 92., at.y - 176., WHITE));
+}
+
 /// 불 켜진 창 안의 단. 집이 끌려오면 창틀을 붙들고, 떨어질 때는 두 팔을 든다.
 fn keeper(at: Vec2, time: f32, pull: f32, fall: f32, called: bool) {
+    facade(at);
     let (left, top) = (at.x - 44., at.y - 92.);
     // 단이 부르기 전에도 작업자는 보이되, 수거 창구 등은 장갑을 인도한 뒤 켜진다.
     let (base, pane, lamp) = if called {
@@ -1523,6 +1513,23 @@ mod load_tests {
         let resumed = sample(&w);
         assert_ne!(paused.0[2], resumed.0[2]);
         assert!(resumed.1[2].x < paused.1[2].x && resumed.2 < paused.2);
+    }
+    #[test]
+    fn laundry_has_an_open_window_and_solid_fasteners() {
+        let shell = Image::from_file_with_format(
+            include_bytes!("../../assets/painted/laundry.png"),
+            Some(ImageFormat::Png),
+        )
+        .unwrap();
+        assert_eq!((shell.width, shell.height), (192, 256));
+        for y in 84..176 {
+            for x in 48..136 {
+                assert_eq!(shell.get_pixel(x, y).a, 0.);
+            }
+        }
+        // Left pulley and the foot of the right brace relative to (96,162).
+        assert_eq!(shell.get_pixel(96 - 52, 162 - 34).a, 1.);
+        assert_eq!(shell.get_pixel(96 + 64, 162 - 44).a, 1.);
     }
     #[test]
     fn released_catch_only_loads_the_station_late_and_relaxes_after_the_cut() {
