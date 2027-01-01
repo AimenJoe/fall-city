@@ -16,6 +16,8 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
     thread_local! {static PARTS: Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/transfer.png"),Some(ImageFormat::Png));}
     if edge {
         window::facing(f, left, size);
+    } else {
+        iron::frame(Rect::new(left.x, left.y, size.x, size.y));
     }
     PARTS.with(|tex| {
         // 원화의 하단 중앙을 접지점으로 쓴다.
@@ -60,7 +62,6 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         }
         if edge {
             for (x, y, w) in [
-                (10., 1200., 103.),
                 (10., 1440., 81.),
                 (10., 1680., 81.),
                 (8., 1920., 78.),
@@ -382,11 +383,7 @@ fn dock(f: &Frame, part: &impl Fn(Part, f32, f32, f32), edge: bool) {
     let dark = color_u8!(44, 43, 54, 255);
     let center = BASKET - 12.;
     part(PILLAR, 1080., DOCK, 120.);
-    part(PILLAR, 1548., DOCK, 120.);
-    part(SPAN, 1314., 1580., 487.);
-    for x in [1247., 1340., 1433.] {
-        part(RAIL, x, 1480., 94.);
-    }
+    part(SPAN, 1340., 1800., 280.);
     let beam = 1260.;
     draw_line(1040., beam, 1680., beam, 11., dark);
     for x in [1210., 1470.] {
