@@ -1,0 +1,21 @@
+Attach approved idle-gemini.webp first. For armed actions add original/guide.jpg second. Add only the relevant motion strip last. Paste the shared paragraph plus one action. Use Gemini GIF mode.
+
+Create one 3-second animated GIF, 640 by 360, 30 frames, fixed orthographic right-facing side view on a flat warm off-white field. One performance only, no cuts, camera motion, zoom, floor line, contact shadow, lettering, panels, speed lines, blade trails or extra figures. Keep the small repaired cream helmet, brass ear, single warm eye, navy canvas, worn gloves, pouch and boots identical to image one. The last image supplies timing landmarks and silhouettes only. Keep character height about 210 pixels when upright, all extremities and the sword within wide margins in every frame, fixed pelvis X near center, floor at y=320. Preserve helmet width and ribcage volume, clear opposing limbs and unbroken grip. Finish without reversing the animation.
+
+01 run.png
+Unarmed running jump to the right in place. Bare neck, empty hands, no scarf, wraps, hook or sword. Start with a running foot plant. Drive from the rear toe immediately, opposite arm leading. Lift one bent knee, fold the trailing boot back, clear the ground by about 55 pixels. Float through one compact apex, then reach the forward foot down, cushion the landing and flow into the next stride at the same speed. One jump only, no cycling legs in mid-air. Preserve the running lean.
+
+02 back.png
+Armed ground backstep away from a threat on the right, still facing right throughout. Right hand holds the same sword, left forearm wrapped, red scarf collar only, no long tails or hook. Keep the tip trained forward. Recoil toward screen left, pelvis low, torso leaning back. Lift the forward boot, slide on the rear boot, brake on both feet and rise to ready. Keep a planted or skimming rear foot. No spin or airborne jump.
+
+03 dash.png
+Armed grounded burst to the right. Right hand holds the same sword, left forearm wrapped, red scarf collar only, no long tails or hook. From ready bring the grip over the hip and blade behind the body, pitch shoulder forward, drive low and fast, catch weight on the front boot and rise into a run. Keep blade behind during the burst. No attack, roll or vertical leap.
+
+04 palm.png
+One right-handed horizontal cut. Left forearm wrapped, red scarf collar only, no long tails or hook. Lead with elbow while blade trails, lift front sole slightly, plant it and rotate shoulders through the sweep, let the wrist roll so the blade wraps low past the left hip. Recover to low ready. No thrust.
+
+05 second.png
+One rising return cut from the preceding low wrap. Keep the same right-hand grip, left forearm wrap and short red scarf collar, no tails or hook. Lead from the hip, sweep up across the front, finish with the blade behind the head and hold briefly, then recover. No thrust.
+
+06 third.png
+One descending finisher from high guard behind the head. Keep the same right-hand grip, left forearm wrap and short red scarf collar, no tails or hook. Stretch tall, turn shoulders into a powerful downward sweep to the right, compress over the front boot, recover low. No extra strikes.
