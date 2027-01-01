@@ -703,6 +703,12 @@ fn every_leaf_fits_beside_its_map() {
                 f.news.book = book;
                 let board = bench.with(|m| compose(&f, m));
                 check_board(&f, &board, "journal");
+                let replay = f.items.pop().unwrap();
+                let plain = bench.with(|m| compose(&f, m));
+                check_board(&f, &plain, "journal without replay");
+                let top = [Scroll::default(); 2];
+                assert_eq!(plain.rows(top), board.rows(top)[..3]);
+                f.items.push(replay);
                 assert!(!clash(board.map, board.side.as_ref().unwrap().window()));
                 assert_eq!(
                     board.side.as_ref().unwrap().more(Scroll::default()),
