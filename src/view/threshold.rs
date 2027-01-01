@@ -255,6 +255,18 @@ fn shade(x: f32, floor: f32, half: f32, a: f32) {
     }
 }
 /// 장갑 한 짝. `turn`이 0이면 겉, 1이면 뒤집은 안감이다. 꽃은 안감에만 있고, 짝끼리 똑같다.
+/// 대화에서 확인하는 실물. 인도 동작과 같은 안감을 쓰고 도장은 실제 창구에서만 찍는다.
+pub(crate) fn compare_pair(at: Vec2, open: bool) {
+    for (side, cloth) in [(-1., Piece::Red), (1., Piece::Blue)] {
+        piece(
+            if open { Piece::Lining } else { cloth },
+            at + vec2(side * 56., 0.),
+            Vec2::splat(116.),
+            0.,
+            side < 0.,
+        );
+    }
+}
 fn mitten(p: Vec2, side: f32, cloth: Piece, turn: f32) {
     let wide = (turn * std::f32::consts::PI).cos().abs().max(0.12);
     let cloth = if turn > 0.5 { Piece::Lining } else { cloth };
@@ -655,7 +667,7 @@ fn sleeve(at: Vec2, sway: f32) {
     }
 }
 // 디자인 자료실 원화를 한 장으로 묶어, 보이는 거리만 그린다.
-fn prop(i: u8, x: f32, y: f32, size: f32, alpha: f32) {
+pub(crate) fn prop(i: u8, x: f32, y: f32, size: f32, alpha: f32) {
     prop_to(i, x, y, size, alpha, false, WHITE);
 }
 fn prop_to(i: u8, x: f32, y: f32, size: f32, alpha: f32, flip: bool, dye: Color) {

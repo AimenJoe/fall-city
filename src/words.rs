@@ -234,6 +234,7 @@ words! {
     shade: Hands,
     high: Hands,
     echo_now: Hands,
+    counter: [Say; 11],
     glove: [Say; 12],
     station: [Say; 10],
     /// 첫 장면의 나머지 말. 앞의 셋은 `station`에 있다.
