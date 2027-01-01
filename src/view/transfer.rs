@@ -6,7 +6,7 @@ include!("parts.rs");
 
 pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
     let w = f.world;
-    if !w.route.continuous || left.y > 2940. || left.x > 2580. || left.y + size.y < 1110. {
+    if !w.route.continuous || left.y > 2940. || left.x > 2580. || left.y + size.y < 910. {
         return;
     }
     thread_local! {static PARTS: Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/transfer.png"),Some(ImageFormat::Png));}
@@ -47,25 +47,28 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         if edge && left.x < 1390. && left.y + size.y > 2100. {
             pump(w, left, size, &part);
         }
+        if left.x < 1820. && left.x + size.x > 900. && left.y < 1720. && left.y + size.y > 1190. {
+            dock(f, &part, edge);
+        }
         if left.x > 1100. || left.y > 2160. {
             return;
         }
         if edge {
             for (x, y, w) in [
-                (10., 1400., 103.),
-                (10., 1680., 90.),
+                (10., 1200., 103.),
+                (10., 1440., 81.),
+                (10., 1680., 81.),
                 (8., 1920., 78.),
                 (8., 2160., 78.),
                 (180., 2000., 40.),
                 (820., 1440., 42.),
-                (1060., 1720., 94.),
             ] {
                 part(PILLAR, x, y, w);
             }
             window::bracket(left, size);
             // 실제 걸을 수 있는 모서리에만 밝은 띠를 둔다.
             for (a, b, y) in [
-                (40., 640., 1400.),
+                (40., 640., 1200.),
                 (160., 880., 1680.),
                 (880., 960., 1640.),
                 (960., 1040., 1600.),
@@ -73,21 +76,21 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
                 draw_rectangle(a, y, b - a, 7., color_u8!(115, 81, 58, 255));
                 draw_rectangle(a, y, b - a, 2., color_u8!(252, 203, 119, 255));
             }
-            part(RUBBLE, 380., 1385., 87.);
-            part(BRACE, 592., 1510., 95.);
+            part(RUBBLE, 380., 1185., 87.);
+            part(BRACE, 592., 1310., 95.);
             part(BRACE, 844., 1770., 70.);
             return;
         }
         // 창턱은 뒤쪽 아치와 분리하고 승강기 쪽 문설주는 승강장에 접지한다.
         part(PILLAR, 794., 1680., 90.);
-        part(BRACE, 757., 1471., 75.);
-        part(SEAT, 228., 1400., 64.);
-        part(SEAT, 287., 1400., 64.);
+        part(PILLAR, 794., 1402., 76.);
+        part(BRACE, 757., 1271., 75.);
+        part(SEAT, 228., 1200., 64.);
 
-        part(SIGNAL, 592., 1400., 38.);
+        part(SIGNAL, 592., 1200., 38.);
         // 끊긴 계단 위쪽의 경사 난간. 하단은 내려가는 방향으로 휘었다.
         for i in 0..4 {
-            let a = vec2(640. + 32. * i as f32, 1410. + 33. * i as f32);
+            let a = vec2(640. + 32. * i as f32, 1210. + 33. * i as f32);
             draw_line(
                 a.x,
                 a.y,
@@ -122,7 +125,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             draw_rectangle(52., y, 96., 8., color_u8!(124, 85, 50, 255));
             draw_rectangle(52., y, 96., 2., color_u8!(255, 215, 135, 255));
         }
-        part(LIFT, 966., 1600., 142.);
+
         let unloading = w
             .opening()
             .is_some_and(|o| o.beat == crate::opening::Beat::Walk && !o.claim.has_blue());
@@ -131,10 +134,10 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         } else {
             0.
         };
-        part(CARGO, 949. + sway, 1570., 42.);
-        part(PULLEY, 921., 1510., 25.);
+        part(CARGO, 949. + sway, 1486., 42.);
+        part(PULLEY, 949., 1426., 25.);
         use crate::painted::kit::{CHAIN, GEAR, LAMP};
-        for (x, y) in [(304., 1440.), (534., 1440.), (178., 1920.), (633., 1920.)] {
+        for (x, y) in [(304., 1240.), (178., 1920.), (762., 1920.)] {
             if left.x > x + 30.
                 || left.x + size.x < x - 30.
                 || left.y > y + 120.
@@ -354,4 +357,44 @@ fn pump(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) 
             draw_circle_lines(DEVICE.x, 2766., radius, 2., brass);
         }
     }
+}
+
+// 집게와 짐은 권양대에 매달리고 난간은 실제로 발이 닿는 점검교에서만 이어진다.
+fn dock(f: &Frame, part: &impl Fn(Part, f32, f32, f32), edge: bool) {
+    use crate::opening::{BASKET, DOCK};
+    if edge {
+        part(BRACE, 1228., 1545., 65.);
+        part(BRACE, 1454., 1545., 65.);
+        part(PILLAR, 1780., DOCK, 42.);
+        part(PILLAR, 1780., 1472., 42.);
+        part(PILLAR, 1780., 1344., 42.);
+        return;
+    }
+    let dark = color_u8!(44, 43, 54, 255);
+    let center = BASKET - 12.;
+    part(PILLAR, 1080., DOCK, 120.);
+    part(PILLAR, 1548., DOCK, 120.);
+    part(SPAN, 1314., 1580., 487.);
+    for x in [1247., 1340., 1433.] {
+        part(RAIL, x, 1480., 94.);
+    }
+    let beam = 1260.;
+    draw_line(1040., beam, 1760., beam, 11., dark);
+    for x in [1210., 1470.] {
+        draw_line(x, beam, x, 1480., 3., dark);
+        part(PULLEY, x, beam + 54., 23.);
+    }
+    part(LIFT, center, DOCK, 138.);
+    for x in [center - 34., center + 34.] {
+        draw_line(x, beam, x, DOCK - 130., 3., dark);
+        part(PULLEY, x, beam + 60., 25.);
+    }
+    // 빈 화물차는 바닥과 만나지 않는다. 바퀴와 하중선이 함께 흔들린다.
+    let hook = vec2(1130., beam);
+    let bottom = vec2(
+        1130. + 6. * ((f.world.ticks as f32 + f.alpha) * 0.037).sin(),
+        1416.,
+    );
+    draw_line(hook.x, hook.y, bottom.x, bottom.y, 3., dark);
+    part(CARGO, bottom.x, bottom.y + 45., 67.);
 }

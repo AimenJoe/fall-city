@@ -117,7 +117,7 @@ with sync_playwright() as pw,picture():
   sys.exit(0)
  wait('fallCityState.grounded')
  # Land alone, then cross the upper gallery and walk back below it.
- assert state()['y']==1352 and state()['x']==74 and not state()['dialogue'],state()
+ assert state()['y']==1152 and state()['x']==74 and not state()['dialogue'],state()
  assert p.evaluate('k=>localStorage.getItem(k)',KEY) is None
  contact('down',1,126,318);wait('fallCityState.x>=320')
  contact('down',2,683,335);wait('fallCityState.x>=430');contact('up',2,683,335)
@@ -125,7 +125,7 @@ with sync_playwright() as pw,picture():
  if 'latch' not in sys.argv:
   # Explore the lift, then double back without starting the guest event.
   wait('fallCityState.x>=830')
-  contact('down',2,683,335);wait('fallCityState.x>=952');contact('up',2,683,335)
+  contact('down',2,683,335);wait('fallCityState.x>=960');contact('up',2,683,335);wait('fallCityState.x>=1670')
   wait('fallCityState.grounded&&fallCityState.y===1552')
   assert not state()['dialogue']
  contact('up',1,126,318)
@@ -171,7 +171,7 @@ with sync_playwright() as pw,picture():
   contact('up',1,key,318);wait('fallCityState.vx===0&&fallCityState.grounded')
  stop_at(89);ride()
  contact('down',1,126,318);wait('fallCityState.x>=820')
- contact('down',2,683,335);wait('fallCityState.x>=951');contact('up',2,683,335)
+ contact('down',2,683,335);wait('fallCityState.x>=960');contact('up',2,683,335);wait('fallCityState.x>=1670')
  contact('up',1,126,318);wait('fallCityState.y===1552&&fallCityState.grounded&&fallCityState.vx===0')
  tap(791,116);glove(3)
  contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)
@@ -182,9 +182,11 @@ with sync_playwright() as pw,picture():
  wait(f'fallCityState.tick>{at_desk}+290')
  ride()
  stop_at(720)
- stop_at(527)
+ stop_at(544)
+ assert 486 <= state()["x"] <= 558,state()
  assert state()['y']==1632
  tap(791,116)
+ conversation('glove=4')
  wait('fallCityState.x===500')
  here=state()['x'];contact('down',1,42,318);wait(f'fallCityState.x<{here}-40');contact('up',1,42,318)
  p.wait_for_timeout(300);here=state()['x'];p.wait_for_timeout(300)

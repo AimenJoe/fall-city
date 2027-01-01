@@ -108,7 +108,7 @@ mod tests {
         );
     }
     fn go(w: &mut World, x: f32, jump: bool) {
-        for t in 0..300 {
+        for t in 0..480 {
             let dx = x - w.player.body.mid();
             let axis = if dx.abs() < 6. { 0. } else { dx.signum() };
             tick(
@@ -210,16 +210,35 @@ mod tests {
         }
     }
     #[test]
+    fn loading_dock_has_a_walkable_return_and_an_optional_upper_crossing() {
+        let mut w = World::arrival();
+        w.stand(vec2(1140., DOCK));
+        w.player.grounded = true;
+        go(&mut w, 1310., true);
+        assert_eq!(w.player.body.bottom(), 1480.);
+        assert_eq!(w.nearby(), None);
+        go(&mut w, BASKET, false);
+        assert_eq!(w.player.body.bottom(), DOCK);
+        press(&mut w, Target::Basket);
+        assert_eq!(w.route.opening.claim, Claim::Found);
+        go(&mut w, 1310., false);
+        assert_eq!(w.player.body.bottom(), DOCK);
+        go(&mut w, 1030., false);
+        assert_eq!(w.nearby(), None);
+        assert_eq!(w.player.body.bottom(), DOCK);
+    }
+
+    #[test]
     fn another_floor_or_air_cannot_collect_even_with_stale_touch() {
         let mut dock = World::arrival();
-        dock.stand(vec2(1040. - dock.player.body.w / 2., DOCK));
+        dock.stand(vec2(BASKET + 51., DOCK));
         dock.player.grounded = true;
         dock.route.opening.beat = Beat::Walk;
         assert_eq!(dock.nearby(), Some(Target::Basket));
         for (x, y, beat, target) in [
             (BASKET, 2160., Beat::Walk, Target::Basket),
             (SCARF, 2160., Beat::Scarf, Target::Grab),
-            (SCARF, 1400., Beat::Scarf, Target::Grab),
+            (SCARF, crate::opening::PLATFORM, Beat::Scarf, Target::Grab),
             (SCARF, GALLERY - 10., Beat::Scarf, Target::Grab),
         ] {
             let mut w = World::arrival();

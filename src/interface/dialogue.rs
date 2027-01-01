@@ -56,6 +56,7 @@ enum Script {
     Request,
     Recognize,
     Return,
+    Laundry,
     Cut,
     Loan,
     Ledger,
@@ -66,6 +67,7 @@ enum Speaker {
     Naru,
     Guide,
     Guest,
+    Dan,
     Mechanic,
     Smith,
     Surveyor,
@@ -95,6 +97,7 @@ impl Script {
             Target::Guest => Self::Request,
             Target::Report => Self::Report,
             Target::Return => Self::Return,
+            Target::Grab => Self::Laundry,
             Target::Mechanic if w.by_lender() => Self::Loan,
             Target::Mechanic => Self::Cut,
             Target::Ledger => Self::Ledger,
@@ -107,6 +110,7 @@ impl Script {
             Self::Report => return None,
             Self::Request | Self::Recognize => Target::Guest,
             Self::Return => Target::Return,
+            Self::Laundry => Target::Grab,
             Self::Cut | Self::Loan => Target::Mechanic,
             Self::Ledger => Target::Ledger,
             Self::Map => Target::Fold,
@@ -127,6 +131,7 @@ impl Script {
             Self::Request => &[(Guest, g[0]), (Guide, g[1]), (Guest, g[2]), (Guest, g[3])],
             Self::Recognize => &[(Guest, g[0]), (Guest, g[3])],
             Self::Return => &[(Guest, t.station[0]), (Guide, t.station[1]), (Guest, g[11])],
+            Self::Laundry => &[(Dan, t.opening[5]), (Guide, t.opening[6])],
             Self::Cut => &[(Guide, c[5]), (Mechanic, c[8]), (Mechanic, t.thread[2])],
             Self::Loan => &[(Mechanic, t.thread[12])],
             Self::Ledger => &[(Smith, c[6])],
@@ -140,6 +145,7 @@ impl Report {
     fn speech(&self, t: &Words) -> (Say, Say, Say) {
         let (person, text) = self.script.lines(t)[self.line];
         let (who, role) = match person {
+            Speaker::Dan => (t.opening[3], t.opening[4]),
             Speaker::Naru => (t.report[0], t.report[1]),
             Speaker::Guide => (t.asked[0], t.asked[1]),
             Speaker::Guest => (t.counter[0], t.asked[1]),
@@ -505,6 +511,8 @@ impl Panel {
                     },
                 )
             });
+        } else if speaker == Speaker::Dan {
+            crate::view::laundry_window(vec2(x + 123., 443.), d.age * 60.);
         } else if speaker == Speaker::Naru {
             thread_local! {static NARU:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/naru.png"),Some(ImageFormat::Png));}
             NARU.with(|tex| {
@@ -651,7 +659,9 @@ impl Panel {
 pub(super) fn dialogue_words(t: &Words) -> Vec<Say> {
     use Script::*;
     let mut lines = Vec::new();
-    for script in [Report, Request, Recognize, Return, Cut, Loan, Ledger, Map] {
+    for script in [
+        Report, Request, Recognize, Return, Laundry, Cut, Loan, Ledger, Map,
+    ] {
         for (line, (_, text)) in script.lines(t).into_iter().enumerate() {
             if text.is_empty() {
                 break;
@@ -671,6 +681,27 @@ pub(super) fn dialogue_words(t: &Words) -> Vec<Say> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_a_direct_grab_can_start_dans_conversation() {
+        use crate::opening::{Beat, GALLERY, SCARF};
+        let mut w = World::arrival();
+        w.route.opening.beat = Beat::Scarf;
+        w.route.opening.claim = Claim::Returned;
+        w.stand(vec2(SCARF, GALLERY));
+        w.player.grounded = true;
+        let grab = Actions {
+            use_near: Some(Target::Grab),
+            ..Default::default()
+        };
+        assert_eq!(Script::request(&w, Actions::default()), None);
+        assert_eq!(Script::request(&w, grab), Some(Script::Laundry));
+        assert_eq!(w.route.opening.beat, Beat::Scarf);
+        assert_eq!(Script::Laundry.result(), Some(Target::Grab));
+        w.step(grab, Default::default());
+        assert_eq!(w.route.opening.beat, Beat::Pull);
+        assert_eq!(Script::request(&w, grab), None);
+    }
+
     #[test]
     fn the_counter_accepts_a_direct_tap_or_one_deliberate_hold_only() {
         use crate::opening::Beat;
@@ -747,6 +778,7 @@ mod tests {
             (Script::Cut, 3),
             (Script::Request, 4),
             (Script::Return, 3),
+            (Script::Laundry, 2),
             (Script::Recognize, 2),
             (Script::Map, 1),
             (Script::Ledger, 1),

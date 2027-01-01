@@ -147,9 +147,12 @@ pub fn lookout(r: &Route, x: f32) -> f32 {
 /// 승강장과 수하물선은 발견 단계와 무관하다. 출입·복구와 처음 도착이 공유한다.
 fn transfer(map: &mut Map) {
     for x in 1..=20 {
-        for y in 27..46 {
-            let solid =
-                y == 35 && x < 16 || y == 42 && x >= 4 || y == 34 && x == 9 || y == 27 || x == 20;
+        for y in 22..46 {
+            let solid = y == (crate::opening::PLATFORM / TILE) as i32 && x < 16
+                || y == 42 && x >= 4
+                || y == 29 && x == 9
+                || y == 22
+                || x == 20;
             map.set(Cell(x, y), if solid { Tile::Stone } else { Tile::Air });
         }
     }
@@ -165,6 +168,20 @@ fn transfer(map: &mut Map) {
                     Tile::Air
                 },
             );
+        }
+    }
+    // 화물차가 다니는 평탄한 하역장과 그 위로 건너는 점검교.
+    // 동쪽을 먼저 둘러봐도 제자리에서 서쪽으로 돌아 나갈 수 있다.
+    for x in 26..=crate::opening::QUAY_END {
+        for y in 30..=42 {
+            let tile = if y == 30 || y >= 40 || x == crate::opening::QUAY_END {
+                Tile::Stone
+            } else if y == 37 && (30..37).contains(&x) {
+                Tile::Plank
+            } else {
+                Tile::Air
+            };
+            map.set(Cell(x, y), tile);
         }
     }
     // 서쪽 환승벽(20열)에서 시장 쪽 처마까지 이어진 지붕. 빗장 상태에 따라 생기지 않는다.
@@ -188,7 +205,10 @@ impl World {
     pub fn arrival() -> Self {
         let mut w = Self::story();
         w.route.opening.beat = crate::opening::Beat::Walk;
-        w.stand(vec2(crate::opening::INSIDE, 1200.));
+        w.stand(vec2(
+            crate::opening::INSIDE,
+            crate::opening::PLATFORM - 200.,
+        ));
         w.player.grounded = false;
         w.player.vy = 4.;
         w.line.start(&w.player);
