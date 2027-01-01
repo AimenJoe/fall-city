@@ -641,6 +641,19 @@ mod tests {
     }
     /// 저장에는 시간이 없다. 느려진 채 오래 겨눠도 적히는 것은 그대로다.
     #[test]
+    fn the_sketch_survives_an_immediate_reload_without_drain_or_witnesses() {
+        let disk = Shared::with("v=3\nline=1\nat=g\nchapter=2\nreport=1\n");
+        let mut save = disk.open();
+        let mut w = save.resume().unwrap();
+        assert!(w.awaiting_report() && !w.report_filed());
+        w.finish_report();
+        assert!(save.keep(&w));
+        let back = disk.open().resume().unwrap();
+        assert!(back.report_filed());
+        assert!(!back.route.finds.drained && !back.route.finds.ledger && !back.route.finds.fold);
+        assert_eq!(back.route.chapter, crate::station::Chapter::Filed);
+    }
+    #[test]
     fn aiming_in_slow_time_writes_the_same_save() {
         let played = |aim: bool| {
             let disk = Shared::default();

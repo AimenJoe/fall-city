@@ -79,7 +79,7 @@ impl Book {
                 Claim::Returned => Some(Glove),
             }
         };
-        let report = r.chapter >= Chapter::Filed && !w.telling();
+        let report = w.report_filed();
         Self {
             entries: [
                 glove,
@@ -190,7 +190,12 @@ mod tests {
         w.route.news = crate::station::FILED;
         assert!(w.telling());
         assert_eq!(Book::of(&w).pending(), None);
-        w.route.news = 0;
+        assert!(!w.report_filed());
+        w.route.news = crate::station::HEARD + 1;
+        assert!(w.awaiting_report() && !w.report_filed());
+        assert_eq!(Book::of(&w).pending(), None);
+        w.finish_report();
+        assert!(w.report_filed());
         assert_eq!(Book::of(&w).pending(), Some(Home));
     }
     #[test]
