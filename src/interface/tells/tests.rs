@@ -395,13 +395,20 @@ fn every_word_of_the_hints_is_said() {
     for _ in 0..1200 {
         let Some(o) = w.opening() else { break };
         let axis = match o.beat {
-            crate::opening::Beat::Pull => -1.,
+            crate::opening::Beat::Pull if o.age >= o.dan_left + 15 => -1.,
             crate::opening::Beat::Scarf if o.age > 160 => 1.,
             _ => 0.,
         };
         for h in 0..3 {
             for hide in [false, true] {
-                said.extend(station_hint(&w, &guide, &KO, h, hide).map(|v| v.0));
+                let hint = station_hint(&w, &guide, &KO, h, hide).map(|v| v.0);
+                if o.beat == crate::opening::Beat::Pull {
+                    assert_eq!(
+                        hint == Some(KO.learn_pull[h]),
+                        o.pull == 0. && o.age >= o.dan_left + 12
+                    );
+                }
+                said.extend(hint);
             }
         }
         said.insert(goal(&w, &KO));

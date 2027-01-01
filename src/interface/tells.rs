@@ -595,8 +595,12 @@ pub(super) fn station_hint(
                     beat: Beat::Pull,
                     pull,
                     still,
+                    age,
+                    dan_left,
                     ..
-                } if pull < 0.4 || still > crate::opening::STILL => (t.learn_pull[h], None),
+                } if (pull == 0. && age >= dan_left + 12) || still > crate::opening::STILL => {
+                    (t.learn_pull[h], None)
+                }
                 _ => story,
             },
             // 줄을 자르는 손과 떨어지는 집을 글로 가리지 않는다.
