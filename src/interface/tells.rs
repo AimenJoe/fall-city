@@ -515,9 +515,17 @@ pub(super) fn station_hint(
                 Fold => 8,
                 Trap => 9,
                 Bridge => 10,
+                Letters if r.transfer_left > 0 => return Some((t.thread[14], None)),
                 Letters => 11,
             };
             return Some((t.paths[n], None));
+        }
+        if r.chapter >= Dodge
+            && r.finds.transfer
+            && (975. ..1210.).contains(&x)
+            && (2000. ..=2160.).contains(&w.player.body.bottom())
+        {
+            return Some((t.thread[14], None));
         }
         return Some(match r.chapter {
             Search => match r.opening {
@@ -639,7 +647,7 @@ pub(super) fn station_hint(
                 tip(t.learn_slip[h], 2)
             }
             Dodge if !r.slipped => quiet,
-            Dodge if r.shortcut => cue(t.thread[11], 1),
+            Dodge if r.shortcut => (t.thread[11], None),
             Dodge if r.bell.is_some() && x < 1340. && !w.at_knot() => cue(t.thread[10], 1),
             // 발판 위나 매듭 곁. 위로 밀며 베어야만 닿는다.
             Dodge if r.bell.is_some() && x < 1340. && !hide => tip(t.learn_knot[h], 0),

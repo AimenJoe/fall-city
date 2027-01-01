@@ -180,6 +180,7 @@ impl Progress {
             slipped: r.on("slip"),
             finds: crate::station::Finds {
                 ledger: r.on("ledger"),
+                transfer: r.on("transfer"),
                 fold: r.on("fold"),
                 ticket: r.on("ticket"),
                 chart: r.on("chart"),
@@ -242,6 +243,7 @@ impl Progress {
             r.set("slip", self.slipped as u8);
             r.set("ledger", self.finds.ledger as u8);
             r.set("fold", self.finds.fold as u8);
+            r.set("transfer", self.finds.transfer as u8);
             r.set("ticket", self.finds.ticket as u8);
             r.set("chart", self.finds.chart as u8);
             r.set("drained", self.finds.drained as u8);
@@ -1061,6 +1063,19 @@ mod tests {
                 assert_eq!(w.route.finds, f);
                 assert!(!w.route.returning);
             }
+        }
+    }
+    #[test]
+    fn arch_stub_is_separate_from_the_evacuation_ticket() {
+        for (ticket, transfer) in [(true, false), (false, true), (true, true)] {
+            let disk = Shared::with("v=3\nline=1\nchapter=3\nat=g\nslip=1\nbell=11\n");
+            let mut save = disk.open();
+            let mut w = save.resume().unwrap();
+            w.route.shortcut = true;
+            w.route.finds.ticket = ticket;
+            w.route.finds.transfer = transfer;
+            assert!(save.keep(&w));
+            assert_eq!(disk.open().resume().unwrap().route.finds, w.route.finds);
         }
     }
     #[test]

@@ -243,11 +243,15 @@ with sync_playwright() as pw,picture():
  wait('fallCityState.grounded&&fallCityState.y<2060')
  contact('down',7,87,273);wait('fallCityState.look===-1')
  tap(779,321);wait('fallCityState.flags&2');contact('up',7,87,273)
+ wait(f"(localStorage.getItem('{KEY}')||'').includes('transfer=1')")
+ assert 'ticket=1' not in p.evaluate('k=>localStorage.getItem(k)',KEY)
  assert not state()['flags']&1
  contact('down',1,126,318);wait('fallCityState.x>=1640')
  reach_bell()
  checkpoint(4)
  p.reload();menu(1);pick('이어하기');menu(0);wait('fallCityState.room===9&&fallCityState.x>1700&&fallCityState.grounded')
+ wait(f"(localStorage.getItem('{KEY}')||'').includes('transfer=1')")
+ assert 'ticket=1' not in p.evaluate('k=>localStorage.getItem(k)',KEY)
  assert not state()['ready'] and not state()['uses']
  contact('down',1,126,318);wait('fallCityState.flags&16')
  wait('fallCityState.x>=2880');contact('up',1,126,318)

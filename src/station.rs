@@ -554,6 +554,14 @@ impl World {
             && self.player.body.bottom() >= PIPE.y
     }
     pub(crate) fn milestone(&mut self) {
+        self.route.transfer_left = self.route.transfer_left.saturating_sub(1);
+        if self.route.continuous
+            && self.route.chapter == Filed
+            && !self.telling()
+            && !self.bricked()
+        {
+            self.route.unspool = self.route.unspool.saturating_add(1).min(36);
+        }
         let interact = self.route.opening.engage == Some(18);
         self.discover(interact);
         self.draw_weight();
@@ -577,17 +585,20 @@ impl World {
                 }
                 self.events.push(Event::Lift);
             }
-            if r.chapter == Dodge
-                && r.slipped
-                && r.bell.is_some()
-                && !r.shortcut
+            if r.chapter >= Dodge
+                && r.side_paths()
+                && !r.finds.transfer
                 && p.aim < 0
                 && p.strike(self.weapon.tune(Default::default()))
                     .is_some_and(|hit| hit.overlaps(KNOT))
             {
-                r.shortcut = true;
+                r.finds.transfer = true;
+                r.transfer_left = 150;
                 self.events.push(Event::Lift);
-                self.concourse();
+                if !r.shortcut {
+                    r.shortcut = true;
+                    self.concourse();
+                }
                 return;
             }
             if r.chapter == Echo
@@ -626,7 +637,12 @@ impl World {
                 if r.continuous
                     && r.slipped
                     && r.shortcut
-                    && self.line.bell_near(p.body).is_some() =>
+                    && (self.line.bell_near(p.body).is_some()
+                        // 실제 시장 계단의 윗단, 중단, 소요 앞 하단. 종 저장·회복은 그대로 둔다.
+                        || (r.bell.is_some() && p.grounded && x>=CHIME && matches!(
+                           ((x/TILE).floor() as i32,p.body.bottom()),
+                           (44..=47,2080.) | (48..=50,2120.) | (51..=54,2160.)
+                        ))) =>
             {
                 Echo
             }

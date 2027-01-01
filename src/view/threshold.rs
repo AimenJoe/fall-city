@@ -1106,9 +1106,6 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
             if !finds.chart {
                 prop(18, 1300., 1927., 96., 1.);
             }
-            if finds.ticket && finds.chart {
-                prop(17, 1110., 2052., 58., 0.9);
-            }
         }
         if near(2150.) {
             prop(16, 2160., floor - 55., 118., 1.);
@@ -1120,17 +1117,54 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
     }
     if near(1060.) {
         prop(14, 1100., floor - 141., 290., 0.88);
+    }
+    if near(850.)
+        && !w.route.finds.transfer
+        && ((w.route.chapter == crate::station::Chapter::Filed && !w.telling() && !w.bricked())
+            || w.route.chapter >= crate::station::Chapter::Dodge)
+    {
+        // 덧문에 물려 있던 줄의 풀린 끝이 먼저 보이고, 다음 아치에 같은 두 땀이 걸려 있다.
+        let k = if w.route.chapter >= crate::station::Chapter::Dodge {
+            1.
+        } else {
+            ((w.route.unspool as f32 + f.alpha) / 36.).min(1.)
+        };
+        let slack: f32 = if w.route.shortcut {
+            15.
+        } else if w.route.side_paths() {
+            -14.
+        } else {
+            0.
+        };
+        let arch = vec2(1072., floor - 181. + slack.max(0.));
+        let loose = vec2(637. + k * 180., floor - 64. - k * 60.);
+        let bend = vec2(900., floor - 90. - k * 19. + slack);
+        for (width, c) in [(5., EDGE), (2., LIGHT)] {
+            line(loose, bend, width, c);
+            line(bend, arch, width, c);
+        }
+        caught(loose, 42., time);
+    }
+    if near(1060.) {
+        if w.route.side_paths() && w.route.finds.ticket && w.route.finds.chart {
+            prop(17, 1135., 2043., 70., 1.);
+        }
         let post = vec2(1040., floor - 216.);
-        if !w.route.shortcut {
-            sleeve(post + vec2(12., 41.), 6. * (time * 0.05).sin());
-            tag(post + vec2(52., 52.));
-            for dx in [12., 52.] {
-                line(post + vec2(dx, 0.), post + vec2(dx, 45.), 2., LIGHT);
+        if w.route.finds.transfer {
+            tag(vec2(1090., floor - 94.));
+            for dx in [30., 35.] {
+                line(post + vec2(dx, 0.), post + vec2(dx - 3., 24.), 2., WHITE);
             }
+        } else {
+            let knot = post + vec2(32., if w.route.shortcut { 50. } else { 35. });
+            line(post + vec2(32., 0.), knot, 3., LIGHT);
+            line(knot, knot + vec2(20., 16.), 2., LIGHT);
+            sleeve(knot + vec2(-12., 6.), 6. * (time * 0.05).sin());
+            tag(knot + vec2(20., 16.));
             if w.route.bell.is_some() {
                 draw_circle_lines(
                     1092.,
-                    floor - 164.,
+                    knot.y + 16.,
                     16. + (time * 0.12).sin() * 3.,
                     2.,
                     LIGHT,
