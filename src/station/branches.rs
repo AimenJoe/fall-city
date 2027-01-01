@@ -203,6 +203,43 @@ mod tests {
         assert_eq!(w.enemies[1].phase, Phase::Recover);
     }
     #[test]
+    fn gate_star_ends_where_the_forward_guard_no_longer_intersects() {
+        for age in [17, 18] {
+            for (x, possible) in [
+                (2240.32, true),
+                (2293.42, true),
+                (2293.9, true),
+                (2294., false),
+                (2297.92, false),
+            ] {
+                let mut w = market();
+                w.route.shortcut = true;
+                w.route.chapter = Echo;
+                w.station();
+                w.stand(vec2(2240., 2160.));
+                w.player.face = 1.;
+                run(&mut w, STILL, age + 1);
+                w.player.body.x = x;
+                let guard = &w.enemies[0];
+                assert_eq!(guard.age as usize, age);
+                let star = crate::cue::glint(guard, w.player.body, w.route.ground(&w.line.map));
+                assert_eq!(star.is_some(), possible, "{age} at {x}");
+                w.step(
+                    Actions {
+                        axis: 1.,
+                        dodge: true,
+                        ..STILL
+                    },
+                    Default::default(),
+                );
+                assert_eq!(w.player.dash_invul, 10);
+                run(&mut w, Actions { axis: 1., ..STILL }, 29 - age);
+                assert_eq!(w.events.contains(&Event::Parry), possible);
+                assert_eq!(w.player.hp, if possible { 6 } else { 5 });
+            }
+        }
+    }
+    #[test]
     fn swipe_can_be_parried_or_taken() {
         for parry in [false, true] {
             let mut w = market();

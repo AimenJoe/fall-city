@@ -25,6 +25,14 @@ pub fn glint(e: &Enemy, me: Aabb, ground: &dyn Ground) -> Option<u8> {
     if !e.parries() {
         return None;
     }
+    // 검표 순찰은 제자리에서 벤다. 검끝을 지나 몸 뒤로 들어온 날은 앞쪽으로 쳐낼 수 없다.
+    if e.posted && e.pattern == Pattern::Swipe {
+        let toward = e.body.mid() - me.mid();
+        let arc = e.telegraph().or_else(|| e.danger())?;
+        if toward == 0. || !arc.overlaps(crate::combat::front_guard(me, toward)) {
+            return None;
+        }
+    }
     e.due(reach(me), GLINT, ground).map(|due| GLINT - due)
 }
 /// 앞의 공격이 피하는 동안 닿는가. 그림이 검을 앞에 겨눌지 정한다. 몸이 파고드는 만큼 앞까지 본다.
