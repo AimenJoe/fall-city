@@ -1121,6 +1121,15 @@ const BREATH_CELLS: usize = 6;
 fn breath_cell(tick: u32) -> usize {
     BARE_IDLE + 1 + ((tick % super::BREATH) as usize * BREATH_CELLS / super::BREATH as usize)
 }
+// 호흡으로 대체된 예전 대기 117..128번의 빈손 칸만 재활용한다.
+const JUMP_FIRST: usize = 49;
+const AIR: [usize; 29] = [
+    0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11,
+];
+fn jump_slot(index: usize) -> Option<usize> {
+    AIR.get(index.checked_sub(67)?)
+        .map(|cell| JUMP_FIRST + cell)
+}
 fn empty_sheet() -> Image {
     let decode = |png: &[u8]| Image::from_file_with_format(png, Some(ImageFormat::Png)).unwrap();
     let mut sheet = decode(include_bytes!("../../../assets/hook/empty.png"));
@@ -1128,7 +1137,7 @@ fn empty_sheet() -> Image {
         "../../../tools/nano_banana/idle_pack/idle.png"
     ));
     let breathing = decode(include_bytes!(
-        "../../../tools/nano_banana/breathing_pack/breathing.png"
+        "../../../tools/nano_banana/motion_gif_review/selected/breathing.png"
     ));
     for (first, strip, count) in [
         (BARE_IDLE, idle, 1),
@@ -1145,6 +1154,21 @@ fn empty_sheet() -> Image {
         {
             let start = (y + row) * sheet.width() + x;
             sheet.get_image_data_mut()[start..start + src.len()].copy_from_slice(src);
+        }
+    }
+    let jump = decode(include_bytes!(
+        "../../../tools/nano_banana/jump_pack/jump.png"
+    ));
+    assert_eq!((jump.width(), jump.height()), (4 * 192, 3 * 192));
+    for i in 0..12 {
+        let dest = JUMP_FIRST + i;
+        assert_eq!(cel_map::EMPTY[dest], 117 + i);
+        for row in 0..192 {
+            let src = (i / 4 * 192 + row) * jump.width() + i % 4 * 192;
+            let start = (dest / cel_map::EMPTY_ROW * 192 + row) * sheet.width()
+                + dest % cel_map::EMPTY_ROW * 192;
+            sheet.get_image_data_mut()[start..start + 192]
+                .copy_from_slice(&jump.get_image_data()[src..src + 192]);
         }
     }
     sheet
@@ -1831,11 +1855,18 @@ fn empty_cell(sheet: Sheet, cell: usize) -> Option<usize> {
     (sheet == Sheet::Moves).then(known).flatten()
 }
 
+fn bare_slot(sheet: Sheet, cell: usize, tick: u32, jump: Option<usize>) -> Option<usize> {
+    match jump.or_else(|| empty_cell(sheet, cell)) {
+        Some(BARE_IDLE) => Some(breath_cell(tick)),
+        selected => selected,
+    }
+}
+
 impl Cel {
     pub(super) fn print(&self, imprint: Imprint, tint: Color) {
-        self.press(imprint, tint, None);
+        self.press(imprint, tint, None, None);
     }
-    fn press(&self, imprint: Imprint, tint: Color, bare_tick: Option<u32>) {
+    fn press(&self, imprint: Imprint, tint: Color, bare_tick: Option<u32>, jump: Option<usize>) {
         let unarmed = bare_tick.is_some();
         let Imprint {
             frame,
@@ -1855,13 +1886,10 @@ impl Cel {
             scale,
             swing,
         } = frame;
-        let bare = unarmed.then(|| empty_cell(sheet, cell)).flatten();
+        let bare = bare_tick.and_then(|tick| bare_slot(sheet, cell, tick, jump));
         // 발을 기준으로 새 빈손 그림만 키운다. 무기·밧줄 접점과 판정은 원래 좌표를 쓴다.
-        let clerk = unarmed && (gait.is_some() || bare == Some(BARE_IDLE));
-        let bare = match (bare, bare_tick) {
-            (Some(BARE_IDLE), Some(tick)) => Some(breath_cell(tick)),
-            _ => bare,
-        };
+        let clerk = unarmed
+            && (jump.is_some() || gait.is_some() || bare.is_some_and(|slot| slot > BARE_IDLE));
         let scale = if clerk { scale * 1.1 } else { scale };
         let (cell, cols) = if let Some(i) = gait {
             (i + 32 * usize::from(unarmed), 16)
@@ -1932,7 +1960,29 @@ impl Cel {
             pose.pass = None;
         }
         let tint = pose.tint;
-        self.press(Imprint::new(s, &pose), tint, bare_tick);
+        // 84와 85는 구형 리그에서 같은 그림이다. 속도가 고른 자세 번호를 직접 사용한다.
+        let jump = if bare_tick.is_some()
+            && h.holding.is_none()
+            && h.swing.is_none()
+            && h.down == 0
+            && h.hurt == 0
+            && !h.rolls()
+            && matches!(s.rope, Rope::Idle)
+            && pose.turn.is_none()
+            && matches!(pose.own,None | Some(24..=31|187..=191|232|233|239|286|290))
+        {
+            jump_slot(pose.index)
+        } else {
+            None
+        };
+        if jump.is_some() {
+            // 충격과 회복은 이미 그림에 들어 있다.
+            if pose.index >= 90 {
+                pose.size = Vec2::splat(1. / 1.2);
+            }
+            pose.pass = None;
+        }
+        self.press(Imprint::new(s, &pose), tint, bare_tick, jump);
         if let Some(i) = h.holding {
             let age = usize::from(s.foes[i].age);
             let beat = (age as f32 * (0.26 + 0.004 * age as f32)).sin();
@@ -2003,6 +2053,27 @@ mod tests {
     use super::*;
     use crate::hook::{draw::SwingLegs, T};
     #[test]
+    fn bare_flight_separates_descent_and_lands_for_three_then_five_ticks() {
+        assert_eq!(jump_slot(66), None);
+        assert_eq!(jump_slot(96), None);
+        for index in 67..=95 {
+            assert_eq!(
+                bare_slot(Sheet::Moves, painted_cell(index, 0), 0, jump_slot(index)),
+                jump_slot(index)
+            );
+        }
+        assert_ne!(jump_slot(84), jump_slot(85));
+        for i in 0..12 {
+            assert_eq!(
+                empty_cell(Sheet::Moves, cel_map::EMPTY[JUMP_FIRST + i]),
+                Some(BARE_IDLE)
+            );
+        }
+        let landing =
+            [90, 91, 92, 93, 94, 94, 95, 95].map(|index| jump_slot(index).unwrap() - JUMP_FIRST);
+        assert_eq!(landing, [10, 10, 10, 11, 11, 11, 11, 11]);
+    }
+    #[test]
     fn six_even_breaths_keep_the_boot_and_helmet_pixels() {
         let sheet = empty_sheet();
         let pixel = |slot: usize, x: usize, y: usize| {
@@ -2047,7 +2118,9 @@ mod tests {
             .enumerate()
         {
             let slot = i / sheet.width() / 192 * cel_map::EMPTY_ROW + i % sheet.width() / 192;
-            if !(BARE_IDLE..=BARE_IDLE + BREATH_CELLS).contains(&slot) {
+            if !(BARE_IDLE..=BARE_IDLE + BREATH_CELLS).contains(&slot)
+                && !(JUMP_FIRST..JUMP_FIRST + 12).contains(&slot)
+            {
                 assert_eq!(a, b);
             }
         }
