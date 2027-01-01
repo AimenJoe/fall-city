@@ -1115,6 +1115,31 @@ pub(super) struct Cel {
     empty: Texture2D,
 }
 
+// 기존 빈손 시트의 마지막 줄, 사용하지 않는 첫 칸에 대기 한 자세만 추가한다.
+const BARE_IDLE: usize = cel_map::EMPTY.len();
+fn empty_sheet() -> Image {
+    let decode = |png: &[u8]| Image::from_file_with_format(png, Some(ImageFormat::Png)).unwrap();
+    let mut sheet = decode(include_bytes!("../../../assets/hook/empty.png"));
+    let idle = decode(include_bytes!(
+        "../../../tools/nano_banana/idle_pack/idle.png"
+    ));
+    let x = BARE_IDLE % cel_map::EMPTY_ROW * 192;
+    let y = BARE_IDLE / cel_map::EMPTY_ROW * 192;
+    assert_eq!((idle.width, idle.height), (192, 192));
+    assert!(x + 192 <= sheet.width() && y + 192 <= sheet.height());
+    for (row, src) in idle
+        .get_image_data()
+        .as_chunks::<192>()
+        .0
+        .iter()
+        .enumerate()
+    {
+        let start = (y + row) * sheet.width() + x;
+        sheet.get_image_data_mut()[start..start + 192].copy_from_slice(src);
+    }
+    sheet
+}
+
 impl Cel {
     pub(super) fn load() -> Self {
         let load = |png: &[u8]| Texture2D::from_file_with_format(png, Some(ImageFormat::Png));
@@ -1126,7 +1151,7 @@ impl Cel {
             gait: load(include_bytes!(
                 "../../../tools/nano_banana/gait-runtime.png"
             )),
-            empty: load(include_bytes!("../../../assets/hook/empty.png")),
+            empty: Texture2D::from_image(&empty_sheet()),
         }
     }
 }
@@ -1789,6 +1814,9 @@ pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32) {
 
 /// 같은 몸짓을 빈손으로 그린 칸.
 fn empty_cell(sheet: Sheet, cell: usize) -> Option<usize> {
+    if sheet == Sheet::Moves && matches!(cell, 0..=7 | 117..=140) {
+        return Some(BARE_IDLE);
+    }
     let known = || cel_map::EMPTY.iter().position(|c| *c == cell);
     (sheet == Sheet::Moves).then(known).flatten()
 }
@@ -1856,8 +1884,8 @@ impl Cel {
                 ..Default::default()
             },
         );
-        // 빈손 보행 셀에는 투구와 얼굴이 이미 그려져 있다.
-        if !(unarmed && gait.is_some()) {
+        // 빈손 대기·보행 셀에는 투구와 얼굴이 이미 그려져 있다.
+        if bare != Some(BARE_IDLE) && !(unarmed && gait.is_some()) {
             imprint.helmet(tint);
         }
         if weapon != Weapon::Sword {
@@ -1937,6 +1965,37 @@ fn heft(cell: usize) -> f32 {
 mod tests {
     use super::*;
     use crate::hook::{draw::SwingLegs, T};
+    #[test]
+    fn idle_uses_a_spare_cell_without_replacing_interactions() {
+        let sheet = empty_sheet();
+        let old = Image::from_file_with_format(
+            include_bytes!("../../../assets/hook/empty.png"),
+            Some(ImageFormat::Png),
+        )
+        .unwrap();
+        for i in 0..32 {
+            assert_eq!(
+                empty_cell(Sheet::Moves, painted_cell(i, 0)),
+                Some(BARE_IDLE)
+            );
+        }
+        for (i, &cell) in cel_map::EMPTY.iter().enumerate() {
+            if !cel_map::CELLS[..32].contains(&cell) {
+                assert_eq!(empty_cell(Sheet::Moves, cell), Some(i));
+            }
+        }
+        for (i, (a, b)) in sheet
+            .get_image_data()
+            .iter()
+            .zip(old.get_image_data())
+            .enumerate()
+        {
+            let slot = i / sheet.width() / 192 * cel_map::EMPTY_ROW + i % sheet.width() / 192;
+            if slot != BARE_IDLE {
+                assert_eq!(a, b);
+            }
+        }
+    }
     #[test]
     fn gait_preserves_armed_rows_and_replaces_only_empty_hands() {
         let decode =
