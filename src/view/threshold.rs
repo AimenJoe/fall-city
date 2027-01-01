@@ -103,10 +103,22 @@ pub(super) fn beckon(at: Vec2, time: f32) {
 }
 /// 구멍 뚫린 유실물 표. 끈에 매달려 있다.
 fn tag(p: Vec2) {
-    draw_rectangle(p.x - 14., p.y - 9., 28., 18., EDGE);
-    draw_rectangle(p.x - 12., p.y - 7., 24., 14., LIGHT);
-    draw_rectangle(p.x - 6., p.y - 7., 3., 14., RED);
-    draw_circle(p.x + 6., p.y, 3., EDGE);
+    baggage_tag(p, 1.);
+}
+pub(super) fn baggage_tag(p: Vec2, scale: f32) {
+    let panel = |x: f32, y: f32, w: f32, h: f32, color| {
+        draw_rectangle(
+            p.x + x * scale,
+            p.y + y * scale,
+            w * scale,
+            h * scale,
+            color,
+        );
+    };
+    panel(-14., -9., 28., 18., EDGE);
+    panel(-12., -7., 24., 14., LIGHT);
+    panel(-6., -7., 3., 14., RED);
+    draw_circle(p.x + 6. * scale, p.y, 3. * scale, EDGE);
 }
 /// 다음에 할 곳을 땅에 그려 둔 표시.
 pub(super) fn lesson(f: &Frame) {

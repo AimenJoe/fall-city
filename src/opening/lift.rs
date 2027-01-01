@@ -278,6 +278,26 @@ mod tests {
     }
 
     #[test]
+    fn visible_blue_fingers_are_in_reach_from_the_left_on_the_quay_only() {
+        let mut w = World::arrival();
+        w.route.opening.beat = Beat::Walk;
+        for (x, y, grounded) in [
+            (BASKET - 66., DOCK, true),
+            (BASKET - 65., DOCK, false),
+            (BASKET - 65., 1600., true),
+        ] {
+            w.stand(vec2(x, y));
+            w.player.grounded = grounded;
+            assert_ne!(w.nearby(), Some(Target::Basket));
+        }
+        w.stand(vec2(BASKET - 65., DOCK));
+        w.player.grounded = true;
+        press(&mut w, Target::Basket);
+        assert_eq!(w.route.opening.claim, Claim::Found);
+        assert_ne!(w.nearby(), Some(Target::Basket));
+    }
+
+    #[test]
     fn another_floor_or_air_cannot_collect_even_with_stale_touch() {
         let mut dock = World::arrival();
         dock.stand(vec2(BASKET + 51., DOCK));
