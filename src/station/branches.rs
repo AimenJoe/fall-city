@@ -25,6 +25,16 @@ pub enum Place {
 /// (첫 열, 끝 열 제외, 높이). 충돌과 받침대 그림이 공유한다.
 const GANTRY: [(i32, i32, i32); 2] = [(34, 39, 51), (39, 42, 52)];
 impl Route {
+    /// 개방 순간의 기존 카운트다운만 읽는다. 저장에서 돌아오면 이미 정차해 있다.
+    pub(crate) fn freight_rise(&self, alpha: f32) -> f32 {
+        if !self.continuous || !self.gate || self.ability || self.chapter != Echo {
+            return 0.;
+        }
+        let elapsed = f32::from(OPENED.saturating_sub(self.news)) + alpha;
+        let t = ((elapsed - 4.) / 64.).clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    }
+
     // 매듭을 풀면 권양기에 매달린 한 장만 걸린다. 다락 빗장은 전체 운반대를 연다.
     pub fn gantry(&self) -> &'static [(i32, i32, i32)] {
         if !self.side_paths() {
@@ -175,6 +185,42 @@ impl World {
 mod tests {
     use super::*;
     use crate::open_tests::{run, STILL};
+    #[test]
+    fn one_lift_per_gate_even_without_the_two_market_witnesses() {
+        for (ticket, chart) in [(true, false), (false, true), (true, true)] {
+            let mut w = market();
+            w.route.chapter = Echo;
+            w.route.shortcut = true;
+            w.route.finds.ticket = ticket;
+            w.route.finds.chart = chart;
+            w.station();
+            assert_eq!(w.route.freight_rise(0.), 0.);
+            w.stand(vec2(SENSOR.mid(), 2160.));
+            run(&mut w, STILL, 1);
+            assert!(w.route.gate && !w.route.ability && !w.route.lending());
+            assert_eq!(w.route.freight_rise(0.), 0.);
+            assert_eq!(w.line.map.get(Cell(63, 53)), Tile::Air);
+            w.stand(vec2(2090., 2160.));
+            let mut last = 0.;
+            for _ in 0..75 {
+                let half = w.route.freight_rise(0.5);
+                run(&mut w, STILL, 1);
+                let now = w.route.freight_rise(0.);
+                assert!(last <= half && half <= now && now <= 1.);
+                assert_eq!(w.line.map.get(Cell(GAP.start, 54)), Tile::Stone);
+                last = now;
+            }
+            assert_eq!(last, 1.);
+            w.stand(vec2(SENSOR.mid(), 2160.));
+            run(&mut w, STILL, 1);
+            assert_eq!(w.route.freight_rise(0.), 1.);
+            w.route.chapter = Hook;
+            assert_eq!(w.route.freight_rise(0.), 0.);
+            w.route.chapter = Echo;
+            w.route.ability = true;
+            assert_eq!(w.route.freight_rise(0.), 0.);
+        }
+    }
     #[test]
     fn one_watch_at_the_gate_then_a_different_warning() {
         use crate::{

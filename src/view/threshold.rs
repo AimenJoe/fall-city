@@ -814,7 +814,7 @@ fn load_line(floor: f32, pull: f32, age: f32, fall: f32, (released, lit): (f32, 
 }
 
 /// 빗장 너머에 남은 옷과 같은 두 땀. 플레이 안내를 꺼도 사건의 흔적은 남는다.
-fn caught(at: Vec2, length: f32, time: f32) {
+pub(super) fn caught(at: Vec2, length: f32, time: f32) {
     let tip = at + vec2(length, -length * 0.34 + 4. * (time * 0.08).sin());
     let fold = at.lerp(tip, 0.52) + vec2(0., 4.);
     for (width, c) in [(16., EDGE), (12., LINEN)] {
