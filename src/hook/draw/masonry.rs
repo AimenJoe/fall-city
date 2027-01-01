@@ -49,6 +49,10 @@ fn station_texture() -> Texture2D {
             *c = limestone(*c);
         }
     }
+    // 중앙역 시트 오른쪽 아래의 빈 여백. 테두리도 타일과 같은 텍스처로 묶는다.
+    for row in pixels.chunks_exact_mut(width).rev().take(4) {
+        row[width - 4..].fill([255; 4]);
+    }
     Texture2D::from_image(&image)
 }
 
@@ -93,6 +97,24 @@ impl Show {
     }
 }
 impl Surface<'_> {
+    pub(super) fn edge(&self, x: f32, y: f32, w: f32, h: f32, tint: Color) {
+        draw_texture_ex(
+            self.texture,
+            x,
+            y,
+            tint,
+            DrawTextureParams {
+                dest_size: Some(vec2(w, h)),
+                source: Some(Rect::new(
+                    self.texture.width() - 3.,
+                    self.texture.height() - 3.,
+                    2.,
+                    2.,
+                )),
+                ..Default::default()
+            },
+        );
+    }
     pub(super) fn strip(&self, p: Part, at: Vec2) {
         let k = self.scale;
         draw_texture_ex(
