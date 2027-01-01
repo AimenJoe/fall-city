@@ -52,6 +52,17 @@ fn keep_walk(speed: f32, was_walking: bool) -> bool {
     // 스틱 한 픽셀의 흔들림으로 두 자세를 왕복하지 않는다.
     speed < if was_walking { 2.9 } else { 2.3 }
 }
+fn striding(vx: f32, walk: bool) -> bool {
+    vx.abs() > 0.8 || (walk && vx.abs() > 0.08)
+}
+// 착지 후 보폭이 한 번이라도 나오면 정지할 때 뒤늦게 웅크리지 않는다.
+fn recover(left: u8, unarmed: bool, vx: f32, walk: bool) -> u8 {
+    if unarmed && striding(vx, walk) {
+        0
+    } else {
+        left
+    }
+}
 fn walking(s: &Stage, was_walking: bool) -> bool {
     let h = &s.hero;
     h.ground
@@ -203,6 +214,7 @@ pub struct Show {
     pub hauling: Option<f32>,
     /// 아직 칼을 쥐지 않았다.
     unarmed: bool,
+    forward_jump: bool,
     /// 되짚어 가는 동안 입은 지난 모습.
     film: Option<Imprint>,
     ease: ease::Ease,
@@ -479,6 +491,7 @@ impl Show {
             bare: false,
             hauling: None,
             unarmed: false,
+            forward_jump: false,
             film: None,
             ease: ease::Ease::default(),
             aims: Default::default(),
@@ -610,6 +623,7 @@ impl Show {
         self.halt = 0;
         self.drag = 0;
         self.pace = 0.;
+        self.forward_jump = false;
         self.skid = 0;
         self.dusk = 0.;
         self.dash = (0, 0);
@@ -773,7 +787,14 @@ impl Show {
         self.held = h.holding.is_some();
         // 던지고 나면 등의 검을 뽑아 앞으로 내린다.
         let threw = std::mem::replace(&mut self.threw, h.thrown > 0) && h.thrown == 0 && still;
+        // 이륙할 때만 직전 달리기와 진행 방향을 읽는다. 공중 반전은 좌우만 뒤집는다.
+        if h.ground || !self.unarmed {
+            self.forward_jump = false;
+        } else if self.pace > 0. {
+            self.forward_jump = !self.walk && self.pace >= 2.3 && h.v.y < 0. && h.v.x * h.face > 0.;
+        }
         self.walk = walking(s, self.walk);
+        self.landing = recover(self.landing, self.unarmed, h.v.x, self.walk);
         if h.ground {
             self.travel = (self.travel + ground_distance(s, self.walk)) % (HAUL * 3.);
         }
@@ -1670,6 +1691,16 @@ impl Show {
 #[cfg(test)]
 mod touch_tests {
     use super::*;
+    #[test]
+    fn a_running_landing_cannot_crouch_again_after_stopping() {
+        for vx in [-4.5, 4.5, 0.3] {
+            let consumed = recover(8, true, vx, true);
+            assert_eq!(recover(consumed, true, 0., true), 0);
+            assert_eq!(recover(8, false, vx, true), 8);
+        }
+        assert_eq!(recover(8, true, 0., true), 8);
+    }
+
     #[test]
     fn analog_jitter_keeps_the_last_gait_until_a_deliberate_change() {
         let mut walk = true;

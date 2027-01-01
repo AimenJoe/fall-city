@@ -1,0 +1,954 @@
+{
+  "name": "forward",
+  "width": 768,
+  "height": 576,
+  "cols": 4,
+  "cell": [
+    192,
+    192
+  ],
+  "pivot": [
+    96,
+    151
+  ],
+  "alpha": "straight",
+  "atlasSHA256": "95b2fa84f3668a5654a2f802f442504829a07be15b0f1d92be92a0624d29a57b",
+  "source": "2a98d8edefb825b36d3d058c30f251da76fb0ca2f757643011729c5c2f0cb6bc",
+  "delay": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+  ],
+  "survey": [
+    {
+      "i": 0,
+      "top": 132,
+      "bottom": 343,
+      "height": 212,
+      "hat": 44,
+      "rgba": "922e1548a9654c937980429fa448e317c0d06fd5c2ca9f6abc10a4e0eef37eef"
+    },
+    {
+      "i": 1,
+      "top": 131,
+      "bottom": 343,
+      "height": 213,
+      "hat": 44,
+      "rgba": "bcde717f111b3aad4b93156da4d92fcdea34edd69e82cf032a03dff706fc0018"
+    },
+    {
+      "i": 2,
+      "top": 132,
+      "bottom": 343,
+      "height": 212,
+      "hat": 45,
+      "rgba": "c9879d1fe7c42acf81911e5bf8bad00288efad3a6cdce65d2457f211897f56e0"
+    },
+    {
+      "i": 3,
+      "top": 135,
+      "bottom": 343,
+      "height": 209,
+      "hat": 47,
+      "rgba": "eb1bbfec2559391fc56245d7bc57b41d2f62344aa4537ad3d2404c38b04ed159"
+    },
+    {
+      "i": 4,
+      "top": 134,
+      "bottom": 340,
+      "height": 207,
+      "hat": 48,
+      "rgba": "4a78b7cba6a100d414a19484cbd0f1b8661b8a60e8d78b179e78ca9c6333da04"
+    },
+    {
+      "i": 5,
+      "top": 120,
+      "bottom": 339,
+      "height": 220,
+      "hat": 51,
+      "rgba": "c2a9ab59f997e568f92f9a4f9899e69e0c1b254c367665ace03a85ebb5d14d48"
+    },
+    {
+      "i": 6,
+      "top": 85,
+      "bottom": 338,
+      "height": 254,
+      "hat": 54,
+      "rgba": "d783be8bb7b5c6fb9faef9cb93aa83d9911efeafe6d1a1e884d9003b6420ca3e"
+    },
+    {
+      "i": 7,
+      "top": 67,
+      "bottom": 337,
+      "height": 271,
+      "hat": 55,
+      "rgba": "b5dc5b287ba6641330b35965b3bbce701e3ad7e264e66eaa0cd6813aafb44754"
+    },
+    {
+      "i": 8,
+      "top": 56,
+      "bottom": 337,
+      "height": 282,
+      "hat": 57,
+      "rgba": "923e20e3012aade6cc5c325384243c9eb6aaa470733a0d825dd1bee1369da5b4"
+    },
+    {
+      "i": 9,
+      "top": 52,
+      "bottom": 337,
+      "height": 286,
+      "hat": 57,
+      "rgba": "5552802ca9e337d9644e9e62dbf0ff72bf167e0950723091fa3f0028ea01895b"
+    },
+    {
+      "i": 10,
+      "top": 48,
+      "bottom": 337,
+      "height": 290,
+      "hat": 56,
+      "rgba": "c16480e60a3ee11eef0869074c7fb4a706f161a8dc9b628b39887265d92b1320"
+    },
+    {
+      "i": 11,
+      "top": 45,
+      "bottom": 337,
+      "height": 293,
+      "hat": 56,
+      "rgba": "dca08d41b49c9840fc2a0ff618d34608b23970559dbbb73d90f7e8a341e5e5bb"
+    },
+    {
+      "i": 12,
+      "top": 46,
+      "bottom": 337,
+      "height": 292,
+      "hat": 57,
+      "rgba": "c0a21d28dc938c812cf414db4e371da2059f660f3f32b72d2d7d817aaba277f2"
+    },
+    {
+      "i": 13,
+      "top": 52,
+      "bottom": 337,
+      "height": 286,
+      "hat": 57,
+      "rgba": "cafd93d7a405d501b2a4baa42387a01a00bfbe18ac882d3cce8ea7ed3c63fb13"
+    },
+    {
+      "i": 14,
+      "top": 59,
+      "bottom": 337,
+      "height": 279,
+      "hat": 57,
+      "rgba": "25a38e70f03257e610d057b26557efaca61a3937ba383ee0b665d5aa42a239a8"
+    },
+    {
+      "i": 15,
+      "top": 71,
+      "bottom": 339,
+      "height": 269,
+      "hat": 57,
+      "rgba": "fc4e5ea4d33e15928c5e8fea791ac1d1c7148d6ca7adcac992472034c33a2659"
+    },
+    {
+      "i": 16,
+      "top": 89,
+      "bottom": 340,
+      "height": 252,
+      "hat": 57,
+      "rgba": "86a87dc2ecb441e2fbdac5f5c11e46567d7c6347aac4ad0b063df0b18111f386"
+    },
+    {
+      "i": 17,
+      "top": 90,
+      "bottom": 340,
+      "height": 251,
+      "hat": 58,
+      "rgba": "cb9d0bb2c6a222815232ea794af2ce2fc759998a807427f75cd4998231a9d30e"
+    },
+    {
+      "i": 18,
+      "top": 88,
+      "bottom": 339,
+      "height": 252,
+      "hat": 58,
+      "rgba": "1b81c8cc7cc3a5696dad3ee1d2dc043ab0d245c5092ae1a7683d8f89414f4e56"
+    },
+    {
+      "i": 19,
+      "top": 85,
+      "bottom": 339,
+      "height": 255,
+      "hat": 57,
+      "rgba": "3607607a6aefe13bfd40fbc740d2684926c39bc2922c03cb856ec133a8de3825"
+    },
+    {
+      "i": 20,
+      "top": 79,
+      "bottom": 338,
+      "height": 260,
+      "hat": 57,
+      "rgba": "35ea6c274373afbaa5ef57a7b1422b96f76b3a396ca302493e5579fac01505c5"
+    },
+    {
+      "i": 21,
+      "top": 69,
+      "bottom": 338,
+      "height": 270,
+      "hat": 58,
+      "rgba": "b1b2a9c571f20d1bb53b75ede10d20a545d05b58289cb1419a5c2dc005af55c8"
+    },
+    {
+      "i": 22,
+      "top": 64,
+      "bottom": 337,
+      "height": 274,
+      "hat": 57,
+      "rgba": "d12768633d1055f9e63e0328f618b122a967ff70794bdd0ea6afd0c67ee3d998"
+    },
+    {
+      "i": 23,
+      "top": 60,
+      "bottom": 337,
+      "height": 278,
+      "hat": 58,
+      "rgba": "d118c99949845849cad0d5dc7dffd2d6c73dacc1501f4c685719bb5650890693"
+    },
+    {
+      "i": 24,
+      "top": 60,
+      "bottom": 337,
+      "height": 278,
+      "hat": 57,
+      "rgba": "c9cd474363c85dead6b0ba19295b85758b267b62db1d1aae22101ed3360aabda"
+    },
+    {
+      "i": 25,
+      "top": 62,
+      "bottom": 337,
+      "height": 276,
+      "hat": 58,
+      "rgba": "2aebd9abf795b32fc0de29a12a0600db13b883626610e1231400d7c0b55b5db3"
+    },
+    {
+      "i": 26,
+      "top": 69,
+      "bottom": 337,
+      "height": 269,
+      "hat": 58,
+      "rgba": "d5c9448791934f9cc9a9626f9eac5699711d859c7f60f2f3cbad7af013779fc9"
+    },
+    {
+      "i": 27,
+      "top": 75,
+      "bottom": 337,
+      "height": 263,
+      "hat": 58,
+      "rgba": "2dc8b256dc97b67f925e3cd81e34bb0e1b15e2d20a84c65b815df1e4c886eb43"
+    },
+    {
+      "i": 28,
+      "top": 76,
+      "bottom": 337,
+      "height": 262,
+      "hat": 58,
+      "rgba": "3759d3e3a62de0910c5935c6a3e4e1ab4fcd19c188f33c96564ed7908e763487"
+    },
+    {
+      "i": 29,
+      "top": 72,
+      "bottom": 337,
+      "height": 266,
+      "hat": 57,
+      "rgba": "fb25b0983fe5dfda49089680705b5aa5a385b0829cd73896cdfadef2f6b2ac2c"
+    }
+  ],
+  "hz": 60,
+  "frames": [
+    {
+      "index": 0,
+      "sourceIndex": 6,
+      "poseInclusive": [
+        67,
+        68
+      ],
+      "beltSource": [
+        311,
+        191
+      ],
+      "crop": [
+        136,
+        73,
+        350,
+        350
+      ],
+      "scale": 0.2742857142857143,
+      "origin": [
+        48,
+        78
+      ],
+      "beltY": 110.4,
+      "body": [
+        80,
+        81,
+        116,
+        150
+      ],
+      "helmet": [
+        96,
+        81,
+        109,
+        89
+      ],
+      "legs": [
+        80,
+        130,
+        100,
+        150
+      ],
+      "atlas": [
+        0,
+        0,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        79,
+        81,
+        117,
+        151
+      ],
+      "rgbaSHA256": "0103df8bc1829222acfbbcd1043a706904ef903d911d69e4dbbd9dcfbd536972"
+    },
+    {
+      "index": 1,
+      "sourceIndex": 7,
+      "poseInclusive": [
+        69,
+        71
+      ],
+      "beltSource": [
+        310,
+        176
+      ],
+      "crop": [
+        126,
+        55,
+        368,
+        368
+      ],
+      "scale": 0.2608695652173913,
+      "origin": [
+        48,
+        77
+      ],
+      "beltY": 108.6,
+      "body": [
+        77,
+        80,
+        116,
+        150
+      ],
+      "helmet": [
+        96,
+        80,
+        109,
+        88
+      ],
+      "legs": [
+        77,
+        130,
+        103,
+        150
+      ],
+      "atlas": [
+        192,
+        0,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        76,
+        80,
+        117,
+        150
+      ],
+      "rgbaSHA256": "076a9f4ba842c87b0a101f54180a9a3c37869c9ed3301ceeead18fb6769989cd"
+    },
+    {
+      "index": 2,
+      "sourceIndex": 8,
+      "poseInclusive": [
+        72,
+        74
+      ],
+      "beltSource": [
+        310,
+        167
+      ],
+      "crop": [
+        126,
+        44,
+        368,
+        368
+      ],
+      "scale": 0.2608695652173913,
+      "origin": [
+        48,
+        78
+      ],
+      "beltY": 110.1,
+      "body": [
+        73,
+        81,
+        116,
+        150
+      ],
+      "helmet": [
+        96,
+        81,
+        109,
+        89
+      ],
+      "legs": [
+        73,
+        130,
+        106,
+        150
+      ],
+      "atlas": [
+        384,
+        0,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        73,
+        81,
+        117,
+        150
+      ],
+      "rgbaSHA256": "012f84411874d604c26b2c4d54fdbe2777341edb3563803aa0d8f61c6de42959"
+    },
+    {
+      "index": 3,
+      "sourceIndex": 9,
+      "poseInclusive": [
+        75,
+        76
+      ],
+      "beltSource": [
+        310,
+        162
+      ],
+      "crop": [
+        127,
+        40,
+        367,
+        367
+      ],
+      "scale": 0.2615803814713896,
+      "origin": [
+        48,
+        78
+      ],
+      "beltY": 109.9,
+      "body": [
+        72,
+        81,
+        116,
+        149
+      ],
+      "helmet": [
+        95,
+        81,
+        108,
+        89
+      ],
+      "legs": [
+        72,
+        130,
+        107,
+        149
+      ],
+      "atlas": [
+        576,
+        0,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        71,
+        81,
+        117,
+        149
+      ],
+      "rgbaSHA256": "03ac5de564dc1f8dfdad86669aed4dd31bcefb1b09448aca48b6a16e8d1e8aeb"
+    },
+    {
+      "index": 4,
+      "sourceIndex": 10,
+      "poseInclusive": [
+        77,
+        79
+      ],
+      "beltSource": [
+        310,
+        159
+      ],
+      "crop": [
+        128,
+        36,
+        365,
+        365
+      ],
+      "scale": 0.26301369863013696,
+      "origin": [
+        48,
+        78
+      ],
+      "beltY": 110.4,
+      "body": [
+        71,
+        81,
+        116,
+        147
+      ],
+      "helmet": [
+        95,
+        81,
+        108,
+        89
+      ],
+      "legs": [
+        71,
+        130,
+        108,
+        147
+      ],
+      "atlas": [
+        0,
+        192,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        70,
+        81,
+        117,
+        147
+      ],
+      "rgbaSHA256": "b37f44145234fe0af27568b9497c735a89f06581ab928cac2f0900787ce351cc"
+    },
+    {
+      "index": 5,
+      "sourceIndex": 11,
+      "poseInclusive": [
+        80,
+        81
+      ],
+      "beltSource": [
+        310,
+        157
+      ],
+      "crop": [
+        127,
+        33,
+        367,
+        367
+      ],
+      "scale": 0.2615803814713896,
+      "origin": [
+        48,
+        78
+      ],
+      "beltY": 110.4,
+      "body": [
+        70,
+        81,
+        116,
+        143
+      ],
+      "helmet": [
+        94,
+        81,
+        108,
+        89
+      ],
+      "legs": [
+        70,
+        130,
+        112,
+        143
+      ],
+      "atlas": [
+        192,
+        192,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        70,
+        81,
+        117,
+        143
+      ],
+      "rgbaSHA256": "ee96c6bf21e0660448ad3c2bd7f6f6cdb6673fc087cd09620613ce1656fec026"
+    },
+    {
+      "index": 6,
+      "sourceIndex": 12,
+      "poseInclusive": [
+        82,
+        83
+      ],
+      "beltSource": [
+        310,
+        158
+      ],
+      "crop": [
+        125,
+        34,
+        370,
+        370
+      ],
+      "scale": 0.2594594594594595,
+      "origin": [
+        48,
+        78
+      ],
+      "beltY": 110.2,
+      "body": [
+        70,
+        81,
+        116,
+        142
+      ],
+      "helmet": [
+        94,
+        81,
+        107,
+        89
+      ],
+      "legs": [
+        70,
+        130,
+        115,
+        142
+      ],
+      "atlas": [
+        384,
+        192,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        69,
+        81,
+        117,
+        143
+      ],
+      "rgbaSHA256": "0b5a91723cc621983ba76f50d1e99cf47ffd136a6f223aa7264b785c26fdbb32"
+    },
+    {
+      "index": 7,
+      "sourceIndex": 13,
+      "poseInclusive": [
+        84,
+        84
+      ],
+      "beltSource": [
+        310,
+        163
+      ],
+      "crop": [
+        126,
+        40,
+        368,
+        368
+      ],
+      "scale": 0.2608695652173913,
+      "origin": [
+        48,
+        78
+      ],
+      "beltY": 110.1,
+      "body": [
+        69,
+        81,
+        118,
+        148
+      ],
+      "helmet": [
+        94,
+        81,
+        107,
+        89
+      ],
+      "legs": [
+        69,
+        130,
+        118,
+        148
+      ],
+      "atlas": [
+        576,
+        192,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        68,
+        81,
+        118,
+        148
+      ],
+      "rgbaSHA256": "b28090b1b83a03ace64ed22f8226e849ae331c5f980c140b56d6c4126d361e92"
+    },
+    {
+      "index": 8,
+      "sourceIndex": 14,
+      "poseInclusive": [
+        85,
+        86
+      ],
+      "beltSource": [
+        310,
+        172
+      ],
+      "crop": [
+        124,
+        47,
+        372,
+        372
+      ],
+      "scale": 0.25806451612903225,
+      "origin": [
+        48,
+        78
+      ],
+      "beltY": 110.3,
+      "body": [
+        69,
+        81,
+        116,
+        149
+      ],
+      "helmet": [
+        93,
+        81,
+        107,
+        89
+      ],
+      "legs": [
+        69,
+        130,
+        116,
+        149
+      ],
+      "atlas": [
+        0,
+        384,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        68,
+        81,
+        116,
+        150
+      ],
+      "rgbaSHA256": "be0dafb9f0f0bded60c5ef71e8f21d7a07067876687575b179fb4c5419740ab2"
+    },
+    {
+      "index": 9,
+      "sourceIndex": 15,
+      "poseInclusive": [
+        87,
+        89
+      ],
+      "beltSource": [
+        310,
+        183
+      ],
+      "crop": [
+        125,
+        59,
+        370,
+        370
+      ],
+      "scale": 0.2594594594594595,
+      "origin": [
+        48,
+        78
+      ],
+      "beltY": 110.2,
+      "body": [
+        69,
+        81,
+        116,
+        150
+      ],
+      "helmet": [
+        93,
+        81,
+        107,
+        89
+      ],
+      "legs": [
+        69,
+        130,
+        114,
+        150
+      ],
+      "atlas": [
+        192,
+        384,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        68,
+        81,
+        116,
+        150
+      ],
+      "rgbaSHA256": "bd7a05c270f19406d8e6d2b2fac5ba97d6255800b114ca11a4bfad3c9b2c287b"
+    },
+    {
+      "index": 10,
+      "sourceIndex": 16,
+      "poseInclusive": [
+        90,
+        92
+      ],
+      "beltSource": [
+        312,
+        200
+      ],
+      "crop": [
+        128,
+        77,
+        368,
+        368
+      ],
+      "scale": 0.2608695652173913,
+      "origin": [
+        48,
+        82
+      ],
+      "beltY": 114.1,
+      "body": [
+        75,
+        85,
+        115,
+        150
+      ],
+      "helmet": [
+        94,
+        85,
+        108,
+        93
+      ],
+      "legs": [
+        75,
+        130,
+        107,
+        150
+      ],
+      "atlas": [
+        384,
+        384,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        74,
+        85,
+        115,
+        150
+      ],
+      "rgbaSHA256": "0471ec20186d00fc57da939c0557723cc81e591e69f0511faaac2e0aa7284395"
+    },
+    {
+      "index": 11,
+      "sourceIndex": 19,
+      "poseInclusive": [
+        93,
+        95
+      ],
+      "beltSource": [
+        316,
+        200
+      ],
+      "crop": [
+        129,
+        73,
+        375,
+        375
+      ],
+      "scale": 0.256,
+      "origin": [
+        48,
+        83
+      ],
+      "beltY": 115.5,
+      "body": [
+        80,
+        86,
+        108,
+        150
+      ],
+      "helmet": [
+        95,
+        86,
+        108,
+        94
+      ],
+      "legs": [
+        80,
+        130,
+        106,
+        150
+      ],
+      "atlas": [
+        576,
+        384,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        79,
+        85,
+        109,
+        151
+      ],
+      "rgbaSHA256": "585350887325db9241da7f9ccddc5a6bf91fe3586830510e3f23a30df7208b79"
+    }
+  ]
+}

@@ -81,7 +81,7 @@ impl Show {
             208 + 11_usize.saturating_sub(self.recoil.into()) * 15 / 11
         } else if !h.ground {
             self.air(s)
-        } else if h.v.x.abs() > 0.8 || (self.walk && h.v.x.abs() > 0.08) {
+        } else if striding(h.v.x, self.walk) {
             32 + self.stride_frame(s, alpha, STRIDE)
         } else if self.landing > 0 {
             // Compress into the last jump pose, then extend from the crouch.
@@ -146,8 +146,12 @@ impl Show {
         self.parry.draw(chest, cel::point(s, &pose), h.face, |p| {
             above(s, chest.y, p)
         });
-        self.cel
-            .draw(s, &self.clamp, pose, self.unarmed.then_some(self.idle));
+        self.cel.draw(
+            s,
+            &self.clamp,
+            pose,
+            self.unarmed.then_some((self.idle, self.forward_jump)),
+        );
         self.near(s, foot);
         if self.wake > 0 {
             self.gathers(foot, alpha);
