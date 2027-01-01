@@ -25,7 +25,8 @@ impl Show {
     /// 주인공을 따라가는 화면의 왼쪽 위와 크기. 빠를수록 조금 넓게 본다.
     pub fn view(&self, s: &Stage, screen: Vec2, alpha: f32) -> (Vec2, Vec2) {
         self.screen.set(screen);
-        let size = screen / self.lens.zoom;
+        let zoom = self.lens.scale(alpha);
+        let size = screen / zoom;
         let hero = mix(s.hero.was, s.hero.at, alpha);
         let (near, far) = self.edges(s, size, hero.y);
         let mid = hero + BODY * 0.5;
@@ -37,7 +38,7 @@ impl Show {
             let (was, now) = self.aside;
             c.x = (c.x + was + (now - was) * alpha).min(far.x.max(c.x));
             // 화면 효과까지 더한 자리에서 엄지가 가리는 만큼을 비킨다.
-            let zoom = self.lens.zoom;
+
             let x = (mid.x - c.x) * zoom + screen.x * 0.5;
             c.x += crate::interface::hook_shift(x, screen.x) / zoom;
         }
