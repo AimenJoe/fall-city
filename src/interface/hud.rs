@@ -399,7 +399,15 @@ fn keycap(g: &Gauge, act: usize, r: Rect, b: &mut Brush) {
     } else {
         b.ring(p, 23., glow, WHITE);
     }
-    if g.touch {
+    if g.touch && act == 2 {
+        // 안내는 좌우 공용이다. 실제 회피 방향은 조작 버튼에서만 표시한다.
+        for side in [-1., 1.] {
+            let tip = p + vec2(side * 13., 0.);
+            for y in [-9., 9.] {
+                b.line(tip, tip + vec2(-side * 7., y), 2.5, WHITE);
+            }
+        }
+    } else if g.touch {
         for s in emblem(act, WHITE) {
             b.put(s.moved(p, 0.62));
         }
