@@ -1115,27 +1115,37 @@ pub(super) struct Cel {
     empty: Texture2D,
 }
 
-// 기존 빈손 시트의 마지막 줄, 사용하지 않는 첫 칸에 대기 한 자세만 추가한다.
+// 기존 빈손 시트의 마지막 줄, 기준 자세와 호흡 여섯 칸을 나란히 둔다.
 const BARE_IDLE: usize = cel_map::EMPTY.len();
+const BREATH_CELLS: usize = 6;
+fn breath_cell(tick: u32) -> usize {
+    BARE_IDLE + 1 + ((tick % super::BREATH) as usize * BREATH_CELLS / super::BREATH as usize)
+}
 fn empty_sheet() -> Image {
     let decode = |png: &[u8]| Image::from_file_with_format(png, Some(ImageFormat::Png)).unwrap();
     let mut sheet = decode(include_bytes!("../../../assets/hook/empty.png"));
     let idle = decode(include_bytes!(
         "../../../tools/nano_banana/idle_pack/idle.png"
     ));
-    let x = BARE_IDLE % cel_map::EMPTY_ROW * 192;
-    let y = BARE_IDLE / cel_map::EMPTY_ROW * 192;
-    assert_eq!((idle.width, idle.height), (192, 192));
-    assert!(x + 192 <= sheet.width() && y + 192 <= sheet.height());
-    for (row, src) in idle
-        .get_image_data()
-        .as_chunks::<192>()
-        .0
-        .iter()
-        .enumerate()
-    {
-        let start = (y + row) * sheet.width() + x;
-        sheet.get_image_data_mut()[start..start + 192].copy_from_slice(src);
+    let breathing = decode(include_bytes!(
+        "../../../tools/nano_banana/breathing_pack/breathing.png"
+    ));
+    for (first, strip, count) in [
+        (BARE_IDLE, idle, 1),
+        (BARE_IDLE + 1, breathing, BREATH_CELLS),
+    ] {
+        let x = first % cel_map::EMPTY_ROW * 192;
+        let y = first / cel_map::EMPTY_ROW * 192;
+        assert_eq!((strip.width(), strip.height()), (192 * count, 192));
+        assert!(x + strip.width() <= sheet.width() && y + 192 <= sheet.height());
+        for (row, src) in strip
+            .get_image_data()
+            .chunks_exact(strip.width())
+            .enumerate()
+        {
+            let start = (y + row) * sheet.width() + x;
+            sheet.get_image_data_mut()[start..start + src.len()].copy_from_slice(src);
+        }
     }
     sheet
 }
@@ -1823,9 +1833,10 @@ fn empty_cell(sheet: Sheet, cell: usize) -> Option<usize> {
 
 impl Cel {
     pub(super) fn print(&self, imprint: Imprint, tint: Color) {
-        self.press(imprint, tint, false);
+        self.press(imprint, tint, None);
     }
-    fn press(&self, imprint: Imprint, tint: Color, unarmed: bool) {
+    fn press(&self, imprint: Imprint, tint: Color, bare_tick: Option<u32>) {
+        let unarmed = bare_tick.is_some();
         let Imprint {
             frame,
             weapon,
@@ -1847,6 +1858,10 @@ impl Cel {
         let bare = unarmed.then(|| empty_cell(sheet, cell)).flatten();
         // 발을 기준으로 새 빈손 그림만 키운다. 무기·밧줄 접점과 판정은 원래 좌표를 쓴다.
         let clerk = unarmed && (gait.is_some() || bare == Some(BARE_IDLE));
+        let bare = match (bare, bare_tick) {
+            (Some(BARE_IDLE), Some(tick)) => Some(breath_cell(tick)),
+            _ => bare,
+        };
         let scale = if clerk { scale * 1.1 } else { scale };
         let (cell, cols) = if let Some(i) = gait {
             (i + 32 * usize::from(unarmed), 16)
@@ -1895,11 +1910,17 @@ impl Cel {
             imprint.equipment(tint);
         }
     }
-    pub(super) fn draw(&self, s: &Stage, clamp: &Texture2D, mut pose: Pose, unarmed: bool) {
+    pub(super) fn draw(
+        &self,
+        s: &Stage,
+        clamp: &Texture2D,
+        mut pose: Pose,
+        bare_tick: Option<u32>,
+    ) {
         let h = &s.hero;
         // 빈손 출발·제동 중에 검을 넘기는 옛 체형이 한두 틱 끼어들지 않게 한다.
         // 전환 시간과 발의 궤적은 두고, 그리기 직전의 사본에서만 칸을 고른다.
-        if unarmed
+        if bare_tick.is_some()
             && pose.index < 64
             && h.ground
             && h.holding.is_none()
@@ -1911,7 +1932,7 @@ impl Cel {
             pose.pass = None;
         }
         let tint = pose.tint;
-        self.press(Imprint::new(s, &pose), tint, unarmed);
+        self.press(Imprint::new(s, &pose), tint, bare_tick);
         if let Some(i) = h.holding {
             let age = usize::from(s.foes[i].age);
             let beat = (age as f32 * (0.26 + 0.004 * age as f32)).sin();
@@ -1982,7 +2003,26 @@ mod tests {
     use super::*;
     use crate::hook::{draw::SwingLegs, T};
     #[test]
-    fn idle_uses_a_spare_cell_without_replacing_interactions() {
+    fn six_even_breaths_keep_the_boot_and_helmet_pixels() {
+        let sheet = empty_sheet();
+        let pixel = |slot: usize, x: usize, y: usize| {
+            sheet.get_image_data()[(slot / cel_map::EMPTY_ROW * 192 + y) * sheet.width()
+                + slot % cel_map::EMPTY_ROW * 192
+                + x]
+        };
+        for tick in 0..216 {
+            assert_eq!(breath_cell(tick), BARE_IDLE + 1 + (tick as usize / 18) % 6);
+        }
+        for slot in BARE_IDLE + 1..=BARE_IDLE + BREATH_CELLS {
+            for y in (0..94).chain(124..192) {
+                for x in 0..192 {
+                    assert_eq!(pixel(slot, x, y), pixel(BARE_IDLE, x, y));
+                }
+            }
+        }
+    }
+    #[test]
+    fn idle_uses_spare_cells_without_replacing_interactions() {
         let sheet = empty_sheet();
         let old = Image::from_file_with_format(
             include_bytes!("../../../assets/hook/empty.png"),
@@ -2007,7 +2047,7 @@ mod tests {
             .enumerate()
         {
             let slot = i / sheet.width() / 192 * cel_map::EMPTY_ROW + i % sheet.width() / 192;
-            if slot != BARE_IDLE {
+            if !(BARE_IDLE..=BARE_IDLE + BREATH_CELLS).contains(&slot) {
                 assert_eq!(a, b);
             }
         }
