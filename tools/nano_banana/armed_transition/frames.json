@@ -1,0 +1,256 @@
+{
+  "source": "../gait_original/armed-transition-C229-C186-gemini.webp",
+  "sourceSHA256": "28e381868de6bbfc79d8acf9f5f26de504f8a0951e68b32b02bb8d855be0aca2",
+  "atlasSHA256": "dbc6f895306c16ac39d349cdb571bdefda60cd799c867dbc7c89ab54844d0150",
+  "rgbaSHA256": "0e28be000c6396132c97ca710623b3d3e78d280a9c8910aff3d3ef36e553037f",
+  "status": "QA only, not approved for runtime",
+  "size": [
+    384,
+    192
+  ],
+  "pivot": [
+    96,
+    151
+  ],
+  "scale": 0.12,
+  "alpha": "straight RGBA8",
+  "coordinates": "top left, x right, y down. Hand-picked source landmarks, not collision data.",
+  "poses": [
+    {
+      "cel": 229,
+      "rect": [
+        0,
+        0,
+        192,
+        192
+      ],
+      "source": {
+        "cel": 229,
+        "span": [
+          100,
+          575
+        ],
+        "root": [
+          350,
+          673
+        ],
+        "crown": [
+          413,
+          126
+        ],
+        "ear": [
+          395,
+          194
+        ],
+        "collar": [
+          368,
+          220
+        ],
+        "belt": [
+          353,
+          388
+        ],
+        "wrist": [
+          250,
+          386
+        ],
+        "grip": [
+          245,
+          415
+        ],
+        "tip": [
+          435,
+          554
+        ],
+        "rearSole": [
+          195,
+          670
+        ],
+        "frontSole": [
+          449,
+          673
+        ]
+      },
+      "cell": {
+        "root": [
+          96,
+          151
+        ],
+        "crown": [
+          103.56,
+          85.36
+        ],
+        "ear": [
+          101.4,
+          93.52
+        ],
+        "collar": [
+          98.16,
+          96.64
+        ],
+        "belt": [
+          96.36,
+          116.8
+        ],
+        "wrist": [
+          84,
+          116.56
+        ],
+        "grip": [
+          83.4,
+          120.04
+        ],
+        "tip": [
+          106.2,
+          136.72
+        ],
+        "rearSole": [
+          77.4,
+          150.64
+        ],
+        "frontSole": [
+          107.88,
+          151
+        ]
+      },
+      "neckOffset": [
+        2.16,
+        -54.36
+      ],
+      "grip042": [
+        -30,
+        -74,
+        24,
+        -34
+      ],
+      "angleDown": 36.19,
+      "gripToTip": 28.25,
+      "bounds128": [
+        71,
+        85,
+        119,
+        151
+      ],
+      "count128": 1221,
+      "maxBelow": 6
+    },
+    {
+      "cel": 186,
+      "rect": [
+        192,
+        0,
+        192,
+        192
+      ],
+      "source": {
+        "cel": 186,
+        "span": [
+          835,
+          1199
+        ],
+        "root": [
+          1012,
+          681
+        ],
+        "crown": [
+          1030,
+          95
+        ],
+        "ear": [
+          1014,
+          162
+        ],
+        "collar": [
+          986,
+          196
+        ],
+        "belt": [
+          1011,
+          361
+        ],
+        "wrist": [
+          923,
+          393
+        ],
+        "grip": [
+          926,
+          422
+        ],
+        "tip": [
+          1196,
+          524
+        ],
+        "rearSole": [
+          918,
+          681
+        ],
+        "frontSole": [
+          1121,
+          669
+        ]
+      },
+      "cell": {
+        "root": [
+          96,
+          151
+        ],
+        "crown": [
+          98.16,
+          80.68
+        ],
+        "ear": [
+          96.24,
+          88.72
+        ],
+        "collar": [
+          92.88,
+          92.8
+        ],
+        "belt": [
+          95.88,
+          112.6
+        ],
+        "wrist": [
+          85.32,
+          116.44
+        ],
+        "grip": [
+          85.68,
+          119.92
+        ],
+        "tip": [
+          118.08,
+          132.16
+        ],
+        "rearSole": [
+          84.72,
+          151
+        ],
+        "frontSole": [
+          109.08,
+          149.56
+        ]
+      },
+      "neckOffset": [
+        -3.12,
+        -58.2
+      ],
+      "grip042": [
+        -25,
+        -74,
+        53,
+        -45
+      ],
+      "angleDown": 20.7,
+      "gripToTip": 34.63,
+      "bounds128": [
+        79,
+        81,
+        118,
+        151
+      ],
+      "count128": 1207,
+      "maxBelow": 26
+    }
+  ]
+}
