@@ -775,7 +775,17 @@ fn nearby_tap_commits_once_and_cannot_follow_a_departure() {
     w.player.vx = 140.;
     run(&mut w, talk, 1);
     assert_eq!(w.route.opening.claim, crate::opening::Claim::Asked);
+    assert_eq!(w.nearby(), None);
+    let again = Actions {
+        use_near: Some(Target::Guest),
+        ..STILL
+    };
+    run(&mut w, again, usize::from(crate::opening::RESPONSE) - 1);
+    assert_eq!(w.nearby(), None);
+    run(&mut w, STILL, 1);
     assert_eq!(w.nearby(), Some(Target::Guest));
+    run(&mut w, again, 1);
+    assert_eq!(w.route.opening.age, 0);
     let mut w = World::new(Scene::Explore);
     w.player.body.x = TO_CITY - 14.;
     run(&mut w, STILL, 3);
