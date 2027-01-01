@@ -1,0 +1,400 @@
+{
+  "name": "breathing",
+  "width": 1152,
+  "height": 192,
+  "cols": 6,
+  "cell": [
+    192,
+    192
+  ],
+  "pivot": [
+    96,
+    151
+  ],
+  "alpha": "straight",
+  "atlasSHA256": "5b697ef46cc13762e8cb9c338392be2875e88acc38138cb4f61ed2a3cb423977",
+  "source": "08cdfed05987e76fd75b2ace1443a95774934211832bc5cb2decc86e74cedf0a",
+  "idle": "43d4f8281b0038e78b2ffcbc0bf2b965b79a04f0e8c7284c568a3f89ea06dded",
+  "ticks": 108,
+  "hz": 60,
+  "frames": [
+    {
+      "index": 0,
+      "crop": {
+        "left": 214,
+        "top": 21,
+        "width": 135,
+        "height": 351
+      },
+      "beginTick": 0,
+      "endExclusive": 18,
+      "rawBody": [
+        88,
+        78,
+        108,
+        150
+      ],
+      "rawHelm": [
+        91,
+        78,
+        104,
+        84
+      ],
+      "body": [
+        88,
+        79,
+        108,
+        150
+      ],
+      "chest": [
+        88,
+        98,
+        102,
+        105
+      ],
+      "soleNear": [
+        89,
+        139,
+        98,
+        150
+      ],
+      "soleFar": [
+        101,
+        139,
+        108,
+        150
+      ],
+      "meanChestWidth": 13.953,
+      "nextAlphaL1": 4.925,
+      "nextPremultRgbL1": 6.078,
+      "atlas": [
+        0,
+        0,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        87,
+        78,
+        109,
+        150
+      ],
+      "rgbaSHA256": "6a0a2d7723218471b7c42b48831776ba22cd3b4aa2a523cde2085d42cbcfa18c"
+    },
+    {
+      "index": 1,
+      "crop": {
+        "left": 595,
+        "top": 21,
+        "width": 135,
+        "height": 351
+      },
+      "beginTick": 18,
+      "endExclusive": 36,
+      "rawBody": [
+        88,
+        78,
+        108,
+        150
+      ],
+      "rawHelm": [
+        91,
+        78,
+        104,
+        84
+      ],
+      "body": [
+        88,
+        79,
+        108,
+        150
+      ],
+      "chest": [
+        88,
+        98,
+        102,
+        105
+      ],
+      "soleNear": [
+        89,
+        139,
+        98,
+        150
+      ],
+      "soleFar": [
+        101,
+        139,
+        108,
+        150
+      ],
+      "meanChestWidth": 14,
+      "nextAlphaL1": 17.059,
+      "nextPremultRgbL1": 13.792,
+      "atlas": [
+        192,
+        0,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        87,
+        78,
+        109,
+        150
+      ],
+      "rgbaSHA256": "1638b099f5caa314e57731e3245212e198afbefcd6101e7afa95628057e0ce88"
+    },
+    {
+      "index": 2,
+      "crop": {
+        "left": 975,
+        "top": 21,
+        "width": 135,
+        "height": 351
+      },
+      "beginTick": 36,
+      "endExclusive": 54,
+      "rawBody": [
+        88,
+        78,
+        108,
+        150
+      ],
+      "rawHelm": [
+        91,
+        78,
+        104,
+        84
+      ],
+      "body": [
+        88,
+        79,
+        108,
+        150
+      ],
+      "chest": [
+        88,
+        98,
+        102,
+        105
+      ],
+      "soleNear": [
+        89,
+        139,
+        98,
+        150
+      ],
+      "soleFar": [
+        101,
+        139,
+        108,
+        150
+      ],
+      "meanChestWidth": 14.821,
+      "nextAlphaL1": 2.898,
+      "nextPremultRgbL1": 6.126,
+      "atlas": [
+        384,
+        0,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        87,
+        78,
+        109,
+        150
+      ],
+      "rgbaSHA256": "43c99336a952cc9be99e711edceaf43faf10f0637460a4d0e0afef78102c69db"
+    },
+    {
+      "index": 3,
+      "crop": {
+        "left": 214,
+        "top": 381,
+        "width": 135,
+        "height": 351
+      },
+      "beginTick": 54,
+      "endExclusive": 72,
+      "rawBody": [
+        88,
+        78,
+        108,
+        150
+      ],
+      "rawHelm": [
+        91,
+        78,
+        104,
+        84
+      ],
+      "body": [
+        88,
+        79,
+        108,
+        150
+      ],
+      "chest": [
+        88,
+        98,
+        102,
+        105
+      ],
+      "soleNear": [
+        89,
+        139,
+        98,
+        150
+      ],
+      "soleFar": [
+        101,
+        139,
+        108,
+        150
+      ],
+      "meanChestWidth": 14.872,
+      "nextAlphaL1": 20.188,
+      "nextPremultRgbL1": 15.182,
+      "atlas": [
+        576,
+        0,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        87,
+        78,
+        109,
+        150
+      ],
+      "rgbaSHA256": "ffa67d3e6dbe3b0f8d31c8f96ad3c8381282601f05374ddf86ae9b4fb2de8184"
+    },
+    {
+      "index": 4,
+      "crop": {
+        "left": 595,
+        "top": 381,
+        "width": 135,
+        "height": 351
+      },
+      "beginTick": 72,
+      "endExclusive": 90,
+      "rawBody": [
+        88,
+        79,
+        108,
+        150
+      ],
+      "rawHelm": [
+        91,
+        79,
+        104,
+        84
+      ],
+      "body": [
+        88,
+        79,
+        108,
+        150
+      ],
+      "chest": [
+        89,
+        98,
+        102,
+        105
+      ],
+      "soleNear": [
+        89,
+        139,
+        98,
+        150
+      ],
+      "soleFar": [
+        101,
+        139,
+        108,
+        150
+      ],
+      "meanChestWidth": 13.953,
+      "nextAlphaL1": 8.325,
+      "nextPremultRgbL1": 8.115,
+      "atlas": [
+        768,
+        0,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        87,
+        78,
+        109,
+        150
+      ],
+      "rgbaSHA256": "c5f9d0e80c19b82b708535e634c838b5594fe1031288a845a275feaf870391c6"
+    },
+    {
+      "index": 5,
+      "crop": {
+        "left": 975,
+        "top": 381,
+        "width": 135,
+        "height": 351
+      },
+      "beginTick": 90,
+      "endExclusive": 108,
+      "rawBody": [
+        88,
+        79,
+        108,
+        150
+      ],
+      "rawHelm": [
+        91,
+        79,
+        104,
+        84
+      ],
+      "body": [
+        88,
+        79,
+        108,
+        150
+      ],
+      "chest": [
+        88,
+        98,
+        102,
+        105
+      ],
+      "soleNear": [
+        89,
+        139,
+        98,
+        150
+      ],
+      "soleFar": [
+        101,
+        139,
+        108,
+        150
+      ],
+      "meanChestWidth": 13.94,
+      "nextAlphaL1": 4.573,
+      "nextPremultRgbL1": 6.611,
+      "atlas": [
+        960,
+        0,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        87,
+        78,
+        109,
+        150
+      ],
+      "rgbaSHA256": "2a4b6806fc289472b2d13f29c541071ed47572005f4cd7eb38e0debd5a1c898f"
+    }
+  ]
+}

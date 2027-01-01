@@ -1,0 +1,738 @@
+{
+  "name": "jump",
+  "width": 768,
+  "height": 576,
+  "cols": 4,
+  "cell": [
+    192,
+    192
+  ],
+  "pivot": [
+    96,
+    151
+  ],
+  "alpha": "straight",
+  "atlasSHA256": "7e30ba4be66b887732295d711f331874554a5d9ab824461f1c82e071679398ce",
+  "source": "0697503c82d78988940fba7f347044f09d159690684f5283cc465b7a11289bd7",
+  "hz": 60,
+  "landingPoses": [
+    90,
+    91,
+    92,
+    93,
+    94,
+    94,
+    95,
+    95
+  ],
+  "frames": [
+    {
+      "index": 0,
+      "poseInclusive": [
+        67,
+        68
+      ],
+      "crop": {
+        "left": 102,
+        "top": 37,
+        "width": 196,
+        "height": 266
+      },
+      "beltSource": [
+        200,
+        163
+      ],
+      "beltCell": [
+        96,
+        112
+      ],
+      "body": [
+        82,
+        82,
+        113,
+        145
+      ],
+      "helmet": [
+        96,
+        82,
+        110,
+        90
+      ],
+      "lowerLeft": [
+        86,
+        137,
+        93,
+        145
+      ],
+      "lowerRight": [
+        100,
+        137,
+        110,
+        143
+      ],
+      "farBootShiftSource": 0,
+      "atlas": [
+        0,
+        0,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        81,
+        81,
+        114,
+        146
+      ],
+      "rgbaSHA256": "4dc393584a2732306bcbb66c80264229b1f70c697ce7a4e4a423b1eb869808cb"
+    },
+    {
+      "index": 1,
+      "poseInclusive": [
+        69,
+        71
+      ],
+      "crop": {
+        "left": 348,
+        "top": 27,
+        "width": 196,
+        "height": 266
+      },
+      "beltSource": [
+        446,
+        153
+      ],
+      "beltCell": [
+        96,
+        112
+      ],
+      "body": [
+        79,
+        82,
+        116,
+        148
+      ],
+      "helmet": [
+        95,
+        82,
+        109,
+        90
+      ],
+      "lowerLeft": [
+        83,
+        137,
+        98,
+        148
+      ],
+      "lowerRight": [
+        99,
+        137,
+        105,
+        142
+      ],
+      "farBootShiftSource": 0,
+      "atlas": [
+        192,
+        0,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        78,
+        81,
+        117,
+        148
+      ],
+      "rgbaSHA256": "48a4af895912b6ba3503eb720b01bb22821cb079d6cb8eb89fbed6f853161679"
+    },
+    {
+      "index": 2,
+      "poseInclusive": [
+        72,
+        74
+      ],
+      "crop": {
+        "left": 595,
+        "top": 14,
+        "width": 196,
+        "height": 266
+      },
+      "beltSource": [
+        693,
+        140
+      ],
+      "beltCell": [
+        96,
+        112
+      ],
+      "body": [
+        78,
+        82,
+        116,
+        145
+      ],
+      "helmet": [
+        94,
+        82,
+        109,
+        90
+      ],
+      "lowerLeft": [
+        84,
+        137,
+        98,
+        145
+      ],
+      "lowerRight": [
+        99,
+        137,
+        103,
+        142
+      ],
+      "farBootShiftSource": 0,
+      "atlas": [
+        384,
+        0,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        78,
+        81,
+        116,
+        146
+      ],
+      "rgbaSHA256": "ccc9f5abc4e6d37f30a3e3124b4de2c1e06c5b7f368ae79240462ccfd46c647c"
+    },
+    {
+      "index": 3,
+      "poseInclusive": [
+        75,
+        76
+      ],
+      "crop": {
+        "left": 841,
+        "top": 13,
+        "width": 196,
+        "height": 266
+      },
+      "beltSource": [
+        939,
+        139
+      ],
+      "beltCell": [
+        96,
+        112
+      ],
+      "body": [
+        78,
+        82,
+        116,
+        146
+      ],
+      "helmet": [
+        94,
+        82,
+        108,
+        90
+      ],
+      "lowerLeft": [
+        85,
+        137,
+        98,
+        146
+      ],
+      "lowerRight": [
+        99,
+        137,
+        102,
+        142
+      ],
+      "farBootShiftSource": 0,
+      "atlas": [
+        576,
+        0,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        78,
+        81,
+        116,
+        146
+      ],
+      "rgbaSHA256": "c5627d44b3a921c0fb5ce69b7347c4e624ed53d42e24d12c173a6d535b12892e"
+    },
+    {
+      "index": 4,
+      "poseInclusive": [
+        77,
+        79
+      ],
+      "crop": {
+        "left": 102,
+        "top": 290,
+        "width": 196,
+        "height": 266
+      },
+      "beltSource": [
+        200,
+        416
+      ],
+      "beltCell": [
+        96,
+        112
+      ],
+      "body": [
+        77,
+        82,
+        118,
+        144
+      ],
+      "helmet": [
+        96,
+        82,
+        110,
+        90
+      ],
+      "lowerLeft": [
+        87,
+        137,
+        92,
+        144
+      ],
+      "lowerRight": [
+        100,
+        137,
+        104,
+        141
+      ],
+      "farBootShiftSource": 0,
+      "atlas": [
+        0,
+        192,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        77,
+        82,
+        119,
+        145
+      ],
+      "rgbaSHA256": "cfe75e54492ac3f04eb6a82bb243dbcbadc5df3e242043fe5b10ee9f773ba7d2"
+    },
+    {
+      "index": 5,
+      "poseInclusive": [
+        80,
+        81
+      ],
+      "crop": {
+        "left": 348,
+        "top": 299,
+        "width": 196,
+        "height": 266
+      },
+      "beltSource": [
+        446,
+        425
+      ],
+      "beltCell": [
+        96,
+        112
+      ],
+      "body": [
+        78,
+        82,
+        116,
+        147
+      ],
+      "helmet": [
+        95,
+        82,
+        109,
+        90
+      ],
+      "lowerLeft": [
+        87,
+        137,
+        98,
+        147
+      ],
+      "lowerRight": [
+        99,
+        137,
+        106,
+        143
+      ],
+      "farBootShiftSource": 0,
+      "atlas": [
+        192,
+        192,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        78,
+        81,
+        117,
+        148
+      ],
+      "rgbaSHA256": "4bd2d8a4186382ca07e97fa062fc2d1b8277bba3b2962a84a4008023e6e4261a"
+    },
+    {
+      "index": 6,
+      "poseInclusive": [
+        82,
+        83
+      ],
+      "crop": {
+        "left": 594,
+        "top": 306,
+        "width": 196,
+        "height": 266
+      },
+      "beltSource": [
+        692,
+        432
+      ],
+      "beltCell": [
+        96,
+        112
+      ],
+      "body": [
+        78,
+        82,
+        115,
+        149
+      ],
+      "helmet": [
+        94,
+        82,
+        109,
+        90
+      ],
+      "lowerLeft": [
+        90,
+        137,
+        97,
+        149
+      ],
+      "lowerRight": [
+        100,
+        137,
+        108,
+        145
+      ],
+      "farBootShiftSource": 0,
+      "atlas": [
+        384,
+        192,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        78,
+        81,
+        116,
+        150
+      ],
+      "rgbaSHA256": "8decb4c9fee44666be4bee17ea6a1c0dfcebb6de6743f51498e652e2a6370a43"
+    },
+    {
+      "index": 7,
+      "poseInclusive": [
+        84,
+        84
+      ],
+      "crop": {
+        "left": 837,
+        "top": 309,
+        "width": 196,
+        "height": 266
+      },
+      "beltSource": [
+        935,
+        435
+      ],
+      "beltCell": [
+        96,
+        112
+      ],
+      "body": [
+        79,
+        82,
+        114,
+        150
+      ],
+      "helmet": [
+        95,
+        82,
+        109,
+        90
+      ],
+      "lowerLeft": [
+        91,
+        137,
+        98,
+        150
+      ],
+      "lowerRight": [
+        101,
+        137,
+        110,
+        146
+      ],
+      "farBootShiftSource": 0,
+      "atlas": [
+        576,
+        192,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        79,
+        81,
+        115,
+        150
+      ],
+      "rgbaSHA256": "8d29eb9e0ee287acfb016ce52534f86a33858a6663fdb43e3cedc2dbbc3fb3c6"
+    },
+    {
+      "index": 8,
+      "poseInclusive": [
+        85,
+        86
+      ],
+      "crop": {
+        "left": 102,
+        "top": 576,
+        "width": 196,
+        "height": 266
+      },
+      "beltSource": [
+        200,
+        702
+      ],
+      "beltCell": [
+        96,
+        112
+      ],
+      "body": [
+        81,
+        82,
+        114,
+        150
+      ],
+      "helmet": [
+        95,
+        82,
+        109,
+        90
+      ],
+      "lowerLeft": [
+        90,
+        137,
+        97,
+        150
+      ],
+      "lowerRight": [
+        100,
+        137,
+        109,
+        146
+      ],
+      "farBootShiftSource": 0,
+      "atlas": [
+        0,
+        384,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        80,
+        81,
+        114,
+        150
+      ],
+      "rgbaSHA256": "52a201ecabd4f37dc7503808d3c0112e90dfeee3ca2bb2097361547a7987149e"
+    },
+    {
+      "index": 9,
+      "poseInclusive": [
+        87,
+        89
+      ],
+      "crop": {
+        "left": 349,
+        "top": 596,
+        "width": 196,
+        "height": 266
+      },
+      "beltSource": [
+        447,
+        722
+      ],
+      "beltCell": [
+        96,
+        114
+      ],
+      "body": [
+        81,
+        84,
+        113,
+        147
+      ],
+      "helmet": [
+        95,
+        84,
+        109,
+        92
+      ],
+      "lowerLeft": [
+        86,
+        137,
+        94,
+        147
+      ],
+      "lowerRight": [
+        100,
+        137,
+        110,
+        145
+      ],
+      "farBootShiftSource": 0,
+      "atlas": [
+        192,
+        384,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        81,
+        83,
+        114,
+        148
+      ],
+      "rgbaSHA256": "5efc83eab854d80d33058c2fa1a55802f8859966d98b3e806e1aeab5ffc18b0a"
+    },
+    {
+      "index": 10,
+      "poseInclusive": [
+        90,
+        92
+      ],
+      "crop": {
+        "left": 588,
+        "top": 619,
+        "width": 196,
+        "height": 266
+      },
+      "beltSource": [
+        686,
+        745
+      ],
+      "beltCell": [
+        96,
+        123
+      ],
+      "body": [
+        81,
+        96,
+        117,
+        150
+      ],
+      "helmet": [
+        98,
+        96,
+        112,
+        104
+      ],
+      "lowerLeft": [
+        87,
+        137,
+        98,
+        150
+      ],
+      "lowerRight": [
+        99,
+        137,
+        111,
+        150
+      ],
+      "farBootShiftSource": 9,
+      "atlas": [
+        384,
+        384,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        81,
+        95,
+        117,
+        150
+      ],
+      "rgbaSHA256": "e89a76751ae282756f6d4fda9a15e49ca73424a9be30cf1e493a072d753fb294"
+    },
+    {
+      "index": 11,
+      "poseInclusive": [
+        93,
+        95
+      ],
+      "crop": {
+        "left": 840,
+        "top": 594,
+        "width": 196,
+        "height": 266
+      },
+      "beltSource": [
+        938,
+        720
+      ],
+      "beltCell": [
+        96,
+        116
+      ],
+      "body": [
+        83,
+        86,
+        111,
+        150
+      ],
+      "helmet": [
+        94,
+        86,
+        109,
+        94
+      ],
+      "lowerLeft": [
+        85,
+        137,
+        94,
+        150
+      ],
+      "lowerRight": [
+        99,
+        137,
+        109,
+        150
+      ],
+      "farBootShiftSource": 9,
+      "atlas": [
+        576,
+        384,
+        192,
+        192
+      ],
+      "alphaInclusive": [
+        82,
+        86,
+        112,
+        150
+      ],
+      "rgbaSHA256": "eb7b37ef9f6ad15b2a9621c1dc5b438997e6e0d5abc8b85435684d164d28afcf"
+    }
+  ]
+}

@@ -113,7 +113,7 @@ impl Show {
         );
         self.cloth
             .draw(foot, cel::collar(s, &pose).0, alpha, pose.tint);
-        self.cel.draw(s, &self.clamp, pose, false);
+        self.cel.draw(s, &self.clamp, pose, None);
     }
     pub(super) fn hero(&self, s: &Stage, alpha: f32) {
         let h = &s.hero;
@@ -146,7 +146,8 @@ impl Show {
         self.parry.draw(chest, cel::point(s, &pose), h.face, |p| {
             above(s, chest.y, p)
         });
-        self.cel.draw(s, &self.clamp, pose, self.unarmed);
+        self.cel
+            .draw(s, &self.clamp, pose, self.unarmed.then_some(self.idle));
         self.near(s, foot);
         if self.wake > 0 {
             self.gathers(foot, alpha);
