@@ -84,6 +84,8 @@ pub struct Route {
     pub slipped: bool,
     /// 증기 앞 한 번의 막힘. None은 접근 전, Some(0)은 같은 자리에서 안내가 끝난 뒤.
     pub steam_help: Option<u8>,
+    /// 첫 덧문이 열린 뒤 줄이 풀리는 시간. 모양만 바꾸므로 저장하지 않는다.
+    pub unspool: u8,
     pub finds: crate::station::Finds,
     pub room: Room,
     pub ability: bool,

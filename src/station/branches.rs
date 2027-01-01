@@ -5,6 +5,7 @@ use super::*;
 pub struct Finds {
     pub ledger: bool,
     pub fold: bool,
+    pub transfer: bool,
     pub ticket: bool,
     pub chart: bool,
     pub drained: bool,
@@ -277,6 +278,63 @@ mod tests {
         w.stand(vec2(1530., 2160.));
         run(&mut w, STILL, 5);
         w
+    }
+    #[test]
+    fn returning_from_the_press_can_still_recover_the_transfer_without_resetting_the_gate() {
+        let mut w = market();
+        w.route.finds.ticket = true;
+        w.route.shortcut = true;
+        w.route.chapter = Echo;
+        w.station();
+        w.stand(vec2(1090., 2080.));
+        run(&mut w, STILL, 3);
+        assert!(!w.route.finds.transfer);
+        let age = w.enemies[0].age;
+        w.step(
+            Actions {
+                vertical: -1,
+                aim: -1,
+                attack: true,
+                ..STILL
+            },
+            Default::default(),
+        );
+        run(&mut w, STILL, 16);
+        assert!(w.route.finds.transfer && w.route.finds.ticket && !w.route.finds.chart);
+        assert_eq!(w.route.chapter, Echo);
+        assert!(!w.route.gate);
+        assert!(w.enemies[0].age >= age + 16);
+    }
+    #[test]
+    fn landing_east_of_the_market_bell_counts_only_after_a_return_route() {
+        for (bell, solved, slip, expected) in [
+            (false, true, true, Dodge),
+            (true, false, true, Dodge),
+            (true, true, false, Dodge),
+            (true, true, true, Echo),
+        ] {
+            let mut w = market();
+            w.route.shortcut = solved;
+            w.route.finds.chart = solved;
+            w.route.slipped = slip;
+            if !bell {
+                w.route.bell = None;
+            }
+            w.stand(vec2(1891., 2080.));
+            w.player.hp = 4;
+            assert_eq!(w.line.bell_near(w.player.body), None);
+            w.player.grounded = false;
+            w.milestone();
+            assert_eq!(w.route.chapter, Dodge);
+            w.player.grounded = true;
+            w.milestone();
+            assert_eq!(w.route.chapter, expected);
+            w.route.news = 12;
+            w.milestone();
+            assert_eq!(w.route.news, 12);
+            assert_eq!(w.player.hp, 4);
+            assert!(!w.route.gate && !w.route.ability);
+        }
     }
     #[test]
     fn roof_is_fixed_before_steam_bell_and_reentry() {

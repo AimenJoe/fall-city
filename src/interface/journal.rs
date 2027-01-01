@@ -19,6 +19,7 @@ pub(super) enum Entry {
     Mirror,
     Tag,
     Parcel,
+    Transfer,
     Missing,
     Blue,
     Pair,
@@ -36,6 +37,7 @@ impl Entry {
             Self::Glove | Self::Pair | Self::Blue => vec2(DESK, 2160.),
             Self::Missing => vec2(BASKET - 70., 2160.),
             Self::Home => vec2(SCARF, 2160.),
+            Self::Transfer => vec2(crate::station::KNOT.mid(), 2080.),
             Self::Ticket => vec2(1090., 2280.),
             Self::Chart => vec2(1300., 1960.),
             Self::Drain => crate::station::pump::WEIGHT.mid(),
@@ -54,7 +56,7 @@ impl Entry {
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub(super) struct Book {
     // 지도 화면의 읽기 전용 스냅샷. 미발견 사건은 페이지 자체가 없다.
-    entries: [Option<Entry>; 10],
+    entries: [Option<Entry>; 11],
     pub page: Option<usize>,
     evidence: [bool; 2],
 }
@@ -82,6 +84,7 @@ impl Book {
             entries: [
                 glove,
                 report.then_some(Home),
+                r.finds.transfer.then_some(Transfer),
                 r.finds.ticket.then_some(Ticket),
                 r.finds.chart.then_some(Chart),
                 r.gate.then_some(Gate),

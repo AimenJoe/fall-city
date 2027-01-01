@@ -554,6 +554,13 @@ impl World {
             && self.player.body.bottom() >= PIPE.y
     }
     pub(crate) fn milestone(&mut self) {
+        if self.route.continuous
+            && self.route.chapter == Filed
+            && !self.telling()
+            && !self.bricked()
+        {
+            self.route.unspool = self.route.unspool.saturating_add(1).min(36);
+        }
         let interact = self.route.opening.engage == Some(18);
         self.discover(interact);
         self.draw_weight();
@@ -577,17 +584,19 @@ impl World {
                 }
                 self.events.push(Event::Lift);
             }
-            if r.chapter == Dodge
-                && r.slipped
-                && r.bell.is_some()
-                && !r.shortcut
+            if r.chapter >= Dodge
+                && r.side_paths()
+                && !r.finds.transfer
                 && p.aim < 0
                 && p.strike(self.weapon.tune(Default::default()))
                     .is_some_and(|hit| hit.overlaps(KNOT))
             {
-                r.shortcut = true;
+                r.finds.transfer = true;
                 self.events.push(Event::Lift);
-                self.concourse();
+                if !r.shortcut {
+                    r.shortcut = true;
+                    self.concourse();
+                }
                 return;
             }
             if r.chapter == Echo
@@ -626,7 +635,12 @@ impl World {
                 if r.continuous
                     && r.slipped
                     && r.shortcut
-                    && self.line.bell_near(p.body).is_some() =>
+                    && (self.line.bell_near(p.body).is_some()
+                        // 44..48열 시장 단. 종을 뛰어넘어도 귀환이다. 저장·회복은 종에서만.
+                        || (r.bell.is_some()
+                            && p.grounded
+                            && p.body.bottom() == 52. * TILE
+                            && (CHIME..48. * TILE).contains(&x))) =>
             {
                 Echo
             }

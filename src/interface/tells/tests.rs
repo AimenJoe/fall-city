@@ -497,6 +497,12 @@ fn every_word_of_the_hints_is_said() {
         assert_eq!(line, KO.thread[i]);
         said.insert(line);
     }
+    w.player.body.x = 1080.;
+    w.route.finds.transfer = true;
+    let stub = station_hint(&w, &guide, &KO, 0, true).unwrap().0;
+    assert_eq!(stub, KO.thread[14]);
+    said.insert(stub);
+    w.route.finds.transfer = false;
     // 신호소 발판 위. 위로 밀며 베라는 말이 장치마다 나온다. 바닥에서는 올라가라고 한다.
     w.route.chapter = Ch::Dodge;
     (w.route.slipped, w.route.bell, w.route.shortcut) = (true, Some(11), false);
