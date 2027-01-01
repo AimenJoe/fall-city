@@ -56,6 +56,27 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         if left.x < 1820. && left.x + size.x > 900. && left.y < 1720. && left.y + size.y > 1190. {
             dock(f, &part, edge);
         }
+        if !edge
+            && left.x < 1920.
+            && left.x + size.x > 1680.
+            && left.y < 1780.
+            && left.y + size.y > 1440.
+        {
+            // 시장 위 점검 계단의 바깥 끝을 실제 48열 상부 보에서 매단다.
+            // 발을 디딜 수 있는 밝은 선은 계속 기존 일방 발판에서만 그린다.
+            let steel = color_u8!(51, 61, 74, 255);
+            draw_line(1930., 1436., 1910., 1650., 4., steel);
+            draw_line(1680., 1776., 1910., 1650., 7., steel);
+            for (x, y) in [
+                (1700., 1726.),
+                (1768., 1726.),
+                (1810., 1686.),
+                (1858., 1686.),
+                (1892., 1646.),
+            ] {
+                draw_line(x, y, x, 1776. - (x - 1680.) * 126. / 230., 4., steel);
+            }
+        }
         if left.x > 1100. || left.y > 2160. {
             return;
         }
@@ -133,6 +154,18 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         part(CARGO, 949. + sway, 1486., 42.);
         part(PULLEY, 949., 1426., 25.);
         use crate::painted::kit::{CHAIN, GEAR, LAMP};
+        // 창구 위의 돌 두 칸은 승강로 보에서 매단 평형추다.
+        // 위층 바닥 아랫면(43행)에서 돌 윗면(46행)까지만 줄을 보인다.
+        if left.y < 1840. && left.y + size.y > 1720. && left.x < 440. {
+            for x in [372., 428.] {
+                CHAIN.draw(
+                    vec2(x, 1720.),
+                    0.,
+                    Vec2::splat(122. / CHAIN.drop()),
+                    color_u8!(144, 157, 175, 255),
+                );
+            }
+        }
         for (x, y) in [(304., 1240.), (762., 1920.)] {
             if left.x > x + 30.
                 || left.x + size.x < x - 30.
@@ -188,6 +221,15 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
         pipe(PIPE.mid(), 1834., PIPE.mid(), 2158.);
         for y in [1852., 1978., 2096.] {
             draw_rectangle(PIPE.mid() - 11., y - 5., 22., 10., iron);
+        }
+        // 다락 빗장을 열면 접히는 관받침. 남아 있는 두 칸만 급기관에 고정한다.
+        for row in [50, 51] {
+            let shoe = crate::hook::Cell(37, row);
+            if w.line.map.get(shoe) == crate::hook::Tile::Stone {
+                let y = shoe.mid().y;
+                pipe(PIPE.mid(), y - 20., shoe.mid().x, y);
+                part(BRACE, PIPE.mid() + 13., y + 16., 31.);
+            }
         }
         part(MOTOR, 1528., 2160., 100.);
         // 1층 통로와 아래 인쇄실은 같은 운반대의 양 끝이다.
@@ -349,10 +391,6 @@ fn dock(f: &Frame, part: &impl Fn(Part, f32, f32, f32), edge: bool) {
     if edge {
         part(BRACE, 1228., 1545., 65.);
         part(BRACE, 1454., 1545., 65.);
-        // The ends of the projecting service shafts stand on the market roof.
-        for (x, y) in [(1960., 1440.), (2200., 1320.)] {
-            part(BRACE, x, y + 52., 84.);
-        }
         return;
     }
     let dark = color_u8!(44, 43, 54, 255);
