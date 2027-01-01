@@ -1,5 +1,6 @@
 //! 직접 말을 건 인물과 나루의 신고. 연타하던 손이 읽기 전에 넘기지 못하게 줄마다 잠깐 누름을 받지 않는다.
 //! 한 번의 누름으로 한 줄을 완성하거나 다음 줄로 넘어간다.
+mod paper;
 use super::*;
 use crate::text::{caption, Told};
 
@@ -463,6 +464,12 @@ impl Panel {
                 BRASS,
             );
             self.claim(vec2(self.width * 0.5 + 250., 200.));
+        }
+        let item = vec2(self.width * 0.5 + 194., 169.);
+        match d.script {
+            Script::Ledger => paper::ledger(item, d.age),
+            Script::Map => paper::chart(item, d.age),
+            _ => (),
         }
         if d.script == Script::Return {
             crate::view::compare_pair(vec2(self.width * 0.5 + 235., 213.), d.line > 0);
