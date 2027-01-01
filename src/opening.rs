@@ -33,8 +33,8 @@ pub struct Opening {
     pub roster: bool,
     pub inspected: bool,
     pub note: u16,
-    /// 접수할 때만 서로 얼굴이 보이도록 손님이 비키는 방향.
-    pub aside: f32,
+    /// 손님이 비키는 걸음의 이전·현재 위치. 접수 판정은 창구에 고정한다.
+    aside: (f32, f32),
     /// 이 박자가 시작하고 지난 틱.
     pub age: u16,
     /// 줄을 당긴 몫(0~1).
@@ -80,13 +80,27 @@ impl Opening {
     fn turn(&mut self, beat: Beat) {
         (self.beat, self.age) = (beat, 0);
     }
+    fn make_room(&mut self, dx: f32, stopped: bool) {
+        let last = self.aside.1;
+        // 지나가는 사람을 따라가지 않는다. 가운데서 조금 움직여도 방향을 유지한다.
+        let goal = if stopped && dx.abs() < 60. {
+            let side = if dx.abs() < 10. && last != 0. {
+                last.signum()
+            } else if dx > 0. {
+                -1.
+            } else {
+                1.
+            };
+            side * ((60. - dx.abs()) / 20.).min(1.)
+        } else {
+            0.
+        };
+        self.aside = (last, last + (goal - last).clamp(-0.1, 0.1));
+    }
     pub fn greeting(&self, alpha: f32) -> f32 {
-        if self.beat != Beat::Walk || self.claim != Claim::Asked {
-            return 0.;
-        }
-        let t = self.note as f32 - alpha;
-        let u = ((240. - t).min(t) / 16.).clamp(0., 1.);
-        self.aside * u * u * (3. - 2. * u)
+        let (prev, now) = self.aside;
+        let u = prev + (now - prev) * alpha;
+        u * u.abs() * (3. - 2. * u.abs())
     }
     /// 줄을 쥐고 물러선 자리.
     pub fn stood(&self) -> f32 {
@@ -217,6 +231,11 @@ impl World {
         let a = self.pending;
         let mut held = false;
         let target = self.nearby();
+        let p = &self.player;
+        o.make_room(
+            p.body.mid() - GUEST,
+            o.beat == Beat::Walk && p.body.bottom() == self.line.map.start.y && p.vx.abs() < 0.5,
+        );
         match o.beat {
             Beat::Walk => {
                 self.pending.attack = false;
@@ -249,7 +268,6 @@ impl World {
                         Some(Target::Guest) => {
                             o.claim = Claim::Asked;
                             p.face = if p.body.mid() > GUEST { -1. } else { 1. };
-                            o.aside = p.face;
                         }
                         _ => {}
                     }
@@ -402,16 +420,17 @@ mod arrival_tests {
     #[test]
     fn guest_steps_aside_then_returns_to_the_counter() {
         for aside in [-1., 1.] {
-            let mut o = Opening {
-                beat: Beat::Walk,
-                claim: Claim::Asked,
-                aside,
-                ..Default::default()
-            };
-            for (tick, expected) in [(240, 0.), (224, aside), (16, aside), (0, 0.)] {
-                o.note = tick;
-                assert_eq!(o.greeting(0.), expected);
+            let mut o = Opening::default();
+            for _ in 0..10 {
+                o.make_room(-12. * aside, true);
             }
+            assert_eq!(o.greeting(1.), aside);
+            o.make_room(2. * aside, true);
+            assert_eq!(o.greeting(1.), aside);
+            for _ in 0..10 {
+                o.make_room(0., false);
+            }
+            assert_eq!(o.greeting(1.), 0.);
         }
     }
     #[test]

@@ -32,8 +32,23 @@ impl Show {
                         let mut p = kit.plank;
                         p.x += x.rem_euclid(2) as f32 * 96.;
                         p.w = 96.;
+                        let board = |part: Part, pos: Vec2| {
+                            surface.strip(part, pos);
+                            if local {
+                                // 얇은 황동 윗선만 휨을 따라간다. 아래는 비워 둔다.
+                                let width = part.w / DENSE;
+                                draw_rectangle(pos.x, pos.y, width, 5., INK);
+                                draw_rectangle(
+                                    pos.x,
+                                    pos.y,
+                                    width,
+                                    2.8,
+                                    color_u8!(255, 211, 125, 255),
+                                );
+                            }
+                        };
                         if !self.props.bent() {
-                            surface.strip(p, at);
+                            board(p, at);
                             continue;
                         }
                         // 밟힌 자리가 휜다. 네 쪽으로 나눠 조금씩 내려 그린다.
@@ -41,7 +56,7 @@ impl Show {
                         for i in 0..4 {
                             let q = at + vec2(i as f32 * 10., 0.);
                             let sag = self.props.sag(q + vec2(5., 0.), alpha);
-                            surface.strip(p, q + vec2(0., sag));
+                            board(p, q + vec2(0., sag));
                             p.x += 24.;
                         }
                     }
