@@ -679,9 +679,9 @@ fn every_word_of_the_hints_is_said() {
     w.player.grounded = true;
     for (i, (x, y)) in [
         (1280., 2280.),
-        (1090., 2280.),
-        (1090., 2280.),
-        (1090., 2280.),
+        (crate::station::PRESS.x, crate::station::PRESS.y),
+        (crate::station::PRESS.x, crate::station::PRESS.y),
+        (crate::station::PRESS.x, crate::station::PRESS.y),
         (1200., 1960.),
         (1200., 1960.),
         (1200., 1960.),

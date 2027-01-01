@@ -1301,8 +1301,6 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         }
         if near(1160.) {
             let finds = w.route.finds;
-            prop(19, 1190., 2225., 115., 0.85);
-            prop_to(18, 1090., 2245., 80., 1., finds.ticket, WHITE);
             prop(17, 1180., 1900., 120., 1.);
             if !finds.chart {
                 prop(18, 1300., 1927., 96., 1.);
@@ -1313,7 +1311,43 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         }
     }
     if near(1060.) {
-        prop(14, 1100., floor - 141., 290., 0.88);
+        prop_to(
+            14,
+            1100.,
+            floor - 129.,
+            260.,
+            0.85,
+            false,
+            color_u8!(176, 194, 206, 255),
+        );
+    }
+    if near(1000.) && left.y + size.y > 2150. {
+        // 같은 종이 길이 인쇄기에서 서쪽 발권대로 이어진다. 손잡이를 당긴 뒤에만 표가 나온다.
+        let press = crate::station::PRESS;
+        let out = w.route.finds.ticket;
+        let a = press - vec2(0., 64.);
+        let b = vec2(1152., a.y);
+        let fold = a.lerp(b, 0.5) + vec2(0., 16.);
+        for (width, c) in [(13., EDGE), (8., color_u8!(187, 159, 126, 255))] {
+            line(a, fold, width, c);
+            line(fold, b, width, c);
+        }
+        for (i, (from, to)) in [(a, fold), (fold, b)].into_iter().enumerate() {
+            for j in 0..4 {
+                let n = (j as f32 + 0.4) / 4.;
+                let q = from.lerp(to, n);
+                line(q - vec2(0., 3.), q + vec2(0., 3.), 2., WOOD);
+            }
+            if i == 0 {
+                draw_circle(to.x, to.y + 5., 7., EDGE);
+                draw_circle(to.x, to.y + 5., 3., WOOD);
+            }
+        }
+        prop(19, 1190., 2225., 115., 0.85);
+        prop_to(18, press.x, press.y - 35., 80., 1., out, WHITE);
+        if out {
+            tag(a - vec2(25., 0.));
+        }
     }
     if near(850.) && !w.route.finds.transfer && laundry_age(f) >= SNAG + SLIDE {
         // 덧문에 물려 있던 줄의 풀린 끝이 먼저 보이고, 다음 아치에 같은 두 땀이 걸려 있다.
@@ -1364,7 +1398,7 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         }
         prop(8, 1195., floor - 101., 74., 1.);
         for i in 0..5 {
-            if w.route.side_paths() && (i >= 3 || i == 0 && w.route.finds.ticket) {
+            if w.route.side_paths() && i >= 3 {
                 continue;
             }
             let x = 1040. + i as f32 * 64.;

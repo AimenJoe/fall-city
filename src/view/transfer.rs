@@ -48,7 +48,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             color_u8!(182, 187, 185, 255)
         };
         let part = |p, x, y, width| painted(p, x, y, width, tint);
-        if !edge && left.x + size.x > 900. && left.y + size.y > 1760. {
+        if !edge && left.x + size.x > 760. && left.y + size.y > 1760. {
             district(w, left, size, &part);
             freight(f, left, size, &part);
         }
@@ -238,7 +238,7 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
         station::{PIPE, SENSOR},
     };
     let near = |a, b| left.x < b && left.x + size.x > a;
-    if near(900., 1720.) {
+    if near(760., 1720.) {
         // 창구 쪽 분류대에서 동쪽 정비관까지 이어지는 두 개의 급기관.
         let iron = color_u8!(43, 53, 65, 255);
         let pipe = |x, y, a, b| {
@@ -266,13 +266,21 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
         part(BRACE, 989., 2019., 75.);
         part(BRACE, 1312., 2019., 75.);
         part(PULLEY, 1285., 1884., 36.);
-        part(PILLAR, 1050., 2280., 39.);
+        // 반출구 양옆의 사슬을 따라 인쇄실 손잡이가 거리로 연결된다.
+        let outlet = crate::station::PRESS;
+        part(SEAT, outlet.x, outlet.y, 38.);
+        part(MOTOR, 1152., outlet.y, 51.);
+        part(SEAT, 1190., outlet.y, 41.);
+        for x in [outlet.x - 58., outlet.x + 58.] {
+            part(PILLAR, x, outlet.y, 28.);
+            part(BRACE, x, 2214., 48.);
+        }
         part(PILLAR, 1350., 2280., 39.);
         part(CARGO, 1331., 2280., 45.);
 
         if w.route.side_paths() {
             if w.route.finds.ticket {
-                part(SIGNAL, 1054., 2160., 32.);
+                part(SIGNAL, outlet.x - 55., 2160., 32.);
             }
             let decks = w.route.gantry();
             if !w.route.finds.chart {

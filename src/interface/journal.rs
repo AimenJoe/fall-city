@@ -39,7 +39,7 @@ impl Entry {
             Self::Missing => vec2(BASKET - 50., crate::opening::DOCK),
             Self::Home | Self::Pickup => vec2(SCARF, crate::opening::GALLERY),
             Self::Transfer => vec2(crate::station::KNOT.mid(), 2080.),
-            Self::Ticket => vec2(1090., 2280.),
+            Self::Ticket => crate::station::PRESS,
             Self::Chart => vec2(1300., 1960.),
             Self::Drain => crate::station::pump::WEIGHT.mid(),
             Self::Mirror | Self::Tag => vec2(crate::station::east::WINCH, 2800.),

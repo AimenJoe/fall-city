@@ -1142,7 +1142,10 @@ mod tests {
             let back = disk.open().resume().unwrap();
             assert_eq!(back.route.finds, w.route.finds);
             use crate::hook::{Cell, Tile};
-            assert_eq!(back.line.map.get(Cell(26, 54)) == Tile::Plank, ticket);
+            for x in crate::station::OUTLET {
+                assert_eq!(back.line.map.get(Cell(x, 54)) == Tile::Plank, ticket);
+            }
+            assert_eq!(back.line.map.get(Cell(26, 54)), Tile::Stone);
             assert_eq!(back.line.map.get(Cell(32, 52)) == Tile::Plank, chart);
             assert!(!back.route.ability && !back.route.permits(4));
         }

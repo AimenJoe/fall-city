@@ -478,7 +478,8 @@ impl Panel {
                 Type::serif(23),
                 BRASS,
             );
-            self.claim(vec2(self.width * 0.5 + 250., 200.));
+            // 왼쪽 창구에 접수표를 두어 오른쪽 덧문과 빨래를 가리지 않는다.
+            self.claim(vec2(self.width * 0.5 - 250., 200.));
         }
         let item = vec2(self.width * 0.5 + 194., 169.);
         match d.script {

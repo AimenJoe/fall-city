@@ -57,8 +57,12 @@ impl Route {
         let f = self.finds;
         // 인쇄실의 입구는 동쪽 널판. 안에서 서쪽 철문을 열면 바로 신호소로 나온다.
         for x in 26..34 {
-            let open = x >= 31 || x <= 27 && f.ticket;
-            map.set(Cell(x, 54), if open { Tile::Plank } else { Tile::Stone });
+            map.set(Cell(x, 54), if x >= 31 { Tile::Plank } else { Tile::Stone });
+        }
+        if f.ticket {
+            for x in OUTLET {
+                map.set(Cell(x, 54), Tile::Plank);
+            }
         }
         if f.chart {
             // 빗장이 풀리면 운반대와 함께 관받침을 접는다.
@@ -105,7 +109,7 @@ impl World {
         let b = self.player.body;
         let x = b.mid();
         let foot = b.bottom();
-        if foot == 2280. && (1040. ..1360.).contains(&x) {
+        if foot == PRESS.y && PRESS_BAY.contains(&((x / TILE).floor() as i32)) {
             return Some(Press);
         }
         if foot == 1960. && (920. ..1360.).contains(&x) {
@@ -135,7 +139,7 @@ impl World {
     }
     pub fn press_lever(&self) -> bool {
         self.place() == Some(Place::Press)
-            && self.player.body.mid() < 1150.
+            && (self.player.body.mid() - PRESS.x).abs() <= 48.
             && !self.route.finds.ticket
     }
     pub(crate) fn market_target(&self) -> Option<crate::opening::Target> {
@@ -468,7 +472,7 @@ mod tests {
             for x in 23..34 {
                 assert_eq!(w.line.map.get(Cell(x, 49)), Tile::Plank);
             }
-            for x in 26..34 {
+            for x in 31..34 {
                 assert_eq!(w.line.map.get(Cell(x, 57)), Tile::Stone);
             }
         };
@@ -758,6 +762,11 @@ mod tests {
                     walk(&mut w, 1310.);
                     change_level(&mut w, true, 2280.);
                     walk(&mut w, 1100.);
+                    assert!(!w.press_lever());
+                    for x in OUTLET {
+                        assert_eq!(w.line.map.get(Cell(x, 54)), Tile::Stone);
+                    }
+                    walk(&mut w, PRESS.x);
                     assert!(w.press_lever());
                     run(
                         &mut w,
@@ -768,6 +777,13 @@ mod tests {
                         18,
                     );
                     assert!(w.route.finds.ticket);
+                    for x in OUTLET {
+                        assert_eq!(w.line.map.get(Cell(x, 54)), Tile::Plank);
+                    }
+                    change_level(&mut w, false, 2160.);
+                    assert!(!w.press_lever());
+                    change_level(&mut w, true, PRESS.y);
+                    assert!(!w.press_lever());
                     change_level(&mut w, false, 2160.);
                 } else {
                     walk(&mut w, 1110.);
