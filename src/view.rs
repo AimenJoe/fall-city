@@ -1,6 +1,7 @@
 //! 월드를 읽어 한 프레임을 그린다. 여기서는 규칙의 값을 바꾸지 않는다.
 mod east;
 mod express;
+mod terminal;
 mod threshold;
 mod transfer;
 use crate::{
@@ -237,6 +238,7 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     left.y += f.look * 52.;
     look_at((Vec2::ZERO, size));
     show.far(&world.line, &f.panel.sky, (left, size), || {
+        terminal::sky(f, left, size);
         express::draw(world, left, size, f.alpha)
     });
     look_at((left, size));

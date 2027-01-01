@@ -1,6 +1,6 @@
 //! 여객선과 창구 사이. 중앙역 위층의 실제 단과 선로를 구분한다.
 use super::*;
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Part(f32, f32, f32, f32);
 include!("parts.rs");
 
@@ -11,8 +11,11 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
     }
     thread_local! {static PARTS: Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/transfer.png"),Some(ImageFormat::Png));}
     PARTS.with(|tex| {
+        if edge {
+            terminal::masonry(f, left, size, tex);
+        }
         // 원화의 하단 중앙을 접지점으로 쓴다.
-        let part = |Part(u, v, a, b): Part, x: f32, y: f32, width: f32| {
+        let part = |item @ Part(u, v, a, b): Part, x: f32, y: f32, width: f32| {
             let height = width * b / a;
             let start = vec2(x - width * 0.5, y - height);
             if start.x > left.x + size.x
@@ -28,6 +31,9 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
                 start.y,
                 if edge {
                     color_u8!(212, 212, 203, 255)
+                } else if x < 1100. && y < 1995. && (item == SPAN || item == PILLAR || item == RAIL)
+                {
+                    color_u8!(113, 146, 175, 178)
                 } else {
                     color_u8!(136, 166, 187, 255)
                 },
@@ -48,36 +54,34 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             return;
         }
         if edge {
-            // 실제 걸을 수 있는 모서리에만 밝은 띠를 둔다.
-            for (a, b, y) in [
-                (40., 240., 1400.),
-                (360., 640., 1400.),
-                (160., 880., 1680.),
-                (880., 960., 1640.),
-                (960., 1040., 1600.),
-            ] {
-                draw_rectangle(a, y, b - a, 7., color_u8!(115, 81, 58, 255));
-                draw_rectangle(a, y, b - a, 2., color_u8!(252, 203, 119, 255));
-            }
             part(RUBBLE, 380., 1385., 87.);
             part(BRACE, 592., 1510., 95.);
             part(BRACE, 844., 1770., 70.);
             return;
         }
         // 대기석의 기둥이 대합실 아치의 받침으로 이어진다.
-        for x in [65., 308., 553.] {
-            part(PILLAR, x, 1400., 90.);
-            part(PILLAR, x, 1680., 57.);
+        // 큰 채광창의 양 끝은 바닥이 끊기지 않은 부재에 앉힌다.
+        part(SPAN, 344., 1476., 606.);
+        // 승강기의 벽은 아래로 열린 아치를 통해 하역장의 지붕까지 내려간다.
+        for x in [159., 481., 691.] {
+            part(SPAN, x, 1577., 211.);
         }
-        for x in [187., 431.] {
-            part(SPAN, x, 1615., 248.)
+        for x in [62., 250., 390., 583., 785.] {
+            part(PILLAR, x, 1680., 52.);
         }
+        part(SPAN, 930., 1500., 248.);
+        part(PILLAR, 814., 1680., 81.);
+        part(PILLAR, 1043., 1590., 63.);
+        for x in [62., 618.] {
+            part(PILLAR, x, 1400., 77.);
+        }
+
         for x in [149., 458., 552.] {
             part(RAIL, x, 1400., 96.)
         }
         // 교대 승강기. 안개가 풀릴 때 길잡이의 발과 같은 속도로 정차한다.
-        if let Some(o) = w.opening() {
-            let y = if o.age < 30 {
+        {
+            let y = if w.opening().is_some_and(|o| o.age < 30) {
                 w.seen_body(f.alpha).bottom().min(1400.)
             } else {
                 1400.
@@ -114,6 +118,14 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             wire(x, 1390., x, 1750.)
         }
         wire(455., 1580., 960., 1458.);
+        // 운반 바구니는 대합실 뒤편 선로에서 왕복한다. 발판은 아니다.
+        let phase = ((w.ticks % 720) as f32 + f.alpha) * std::f32::consts::TAU / 720.;
+        let t = 0.50 - 0.32 * phase.cos();
+        let x = 455. + 505. * t;
+        let y = 1580. - 122. * t;
+        wire(x, y, x, y + 39.);
+        part(PULLEY, x, y + 29., 13.);
+        part(CARGO, x, y + 74., 31.);
         // 승강기 레일을 받치는 들보와 파손된 벽 끝의 버팀대.
         for y in [1370., 1382.] {
             wire(812., y, 1072., y);
@@ -131,8 +143,11 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         for x in [208., 319., 610., 721.] {
             part(RAIL, x, 1680., 110.)
         }
-        for x in [206., 520., 840.] {
-            part(PILLAR, x, 1930., 82.)
+        for x in [330., 650., 970.] {
+            part(SPAN, x, 1925., 322.);
+        }
+        for x in [174., 490., 810., 1130.] {
+            part(PILLAR, x, 1990., 89.)
         }
         // 창구의 창틀은 환승참 기둥에서 이어진다. 가운데는 집이 떨어질 공간이다.
         for x in [178., 634.] {

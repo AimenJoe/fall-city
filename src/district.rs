@@ -97,7 +97,7 @@ impl Turn {
 }
 
 pub struct Scene {
-    sheet: Texture2D,
+    pub(crate) sheet: Texture2D,
     material: Option<Material>,
     grid: RefCell<Mesh>,
     turn: Cell<Turn>,

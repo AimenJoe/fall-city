@@ -33,6 +33,8 @@ pub struct Opening {
     pub roster: bool,
     pub inspected: bool,
     pub note: u16,
+    /// 접수할 때만 서로 얼굴이 보이도록 손님이 비키는 방향.
+    pub aside: f32,
     /// 이 박자가 시작하고 지난 틱.
     pub age: u16,
     /// 줄을 당긴 몫(0~1).
@@ -77,6 +79,14 @@ pub fn strain(pull: f32) -> f32 {
 impl Opening {
     fn turn(&mut self, beat: Beat) {
         (self.beat, self.age) = (beat, 0);
+    }
+    pub fn greeting(&self, alpha: f32) -> f32 {
+        if self.beat != Beat::Walk || self.claim != Claim::Asked {
+            return 0.;
+        }
+        let t = self.note as f32 - alpha;
+        let u = ((240. - t).min(t) / 16.).clamp(0., 1.);
+        self.aside * u * u * (3. - 2. * u)
     }
     /// 줄을 쥐고 물러선 자리.
     pub fn stood(&self) -> f32 {
@@ -223,7 +233,10 @@ impl World {
                     o.engage = None;
                     o.note = 240;
                     match target {
-                        Some(Target::Roster) => o.roster = true,
+                        Some(Target::Roster) => {
+                            o.roster = true;
+                            self.events.push(Event::Lift);
+                        }
                         Some(Target::Freight) if o.claim == Claim::Asked => {
                             o.claim = Claim::Found;
                             self.events.push(Event::Unlock);
@@ -235,7 +248,8 @@ impl World {
                         }
                         Some(Target::Guest) => {
                             o.claim = Claim::Asked;
-                            p.face = 1.;
+                            p.face = if p.body.mid() > GUEST { -1. } else { 1. };
+                            o.aside = p.face;
                         }
                         _ => {}
                     }
@@ -385,6 +399,21 @@ mod arrival_tests {
         }
     }
 
+    #[test]
+    fn guest_steps_aside_then_returns_to_the_counter() {
+        for aside in [-1., 1.] {
+            let mut o = Opening {
+                beat: Beat::Walk,
+                claim: Claim::Asked,
+                aside,
+                ..Default::default()
+            };
+            for (tick, expected) in [(240, 0.), (224, aside), (16, aside), (0, 0.)] {
+                o.note = tick;
+                assert_eq!(o.greeting(0.), expected);
+            }
+        }
+    }
     #[test]
     fn arrivals_cross_the_upper_gallery_on_foot() {
         let mut w = World::arrival();

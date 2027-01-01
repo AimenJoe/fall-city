@@ -116,7 +116,7 @@ pub struct Panel {
     nav: [bool; 2],
     pub sky: Texture2D,
     pub courier: Texture2D,
-    district: crate::district::Scene,
+    pub(crate) district: crate::district::Scene,
     letters: Letters,
     /// 마지막으로 놓은 메뉴와 놀이 중의 글. 놓을 것이 그대로면 다시 쓴다.
     kept: Kept<board::Facts, Board>,

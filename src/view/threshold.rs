@@ -417,11 +417,15 @@ fn guest(f: &Frame, home: Vec2) {
     if gone >= 1. {
         return;
     }
+    let aside = o.greeting(f.alpha);
     let walk = (gone / 0.35).min(1.);
     let up = ((gone - 0.35) / 0.65).max(0.);
     let at = vec2(
-        GUEST + (home.x - GUEST) * walk,
-        home.y - 26. * up - 3. * (gone * 28.).sin().abs(),
+        GUEST + (home.x - GUEST) * walk + aside * 50.,
+        home.y
+            - 26. * up
+            - 3. * (gone * 28.).sin().abs()
+            - 3. * (aside * std::f32::consts::PI).sin().abs(),
     );
     let size = 89. * (1. - 0.3 * up);
     if up == 0. {
@@ -433,7 +437,7 @@ fn guest(f: &Frame, home: Vec2) {
         at.y - size * 0.42,
         size,
         1. - up * up,
-        true,
+        aside >= 0.,
         WHITE,
     );
 }
