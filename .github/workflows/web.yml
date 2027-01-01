@@ -28,7 +28,7 @@ jobs:
           python -m http.server 8382 --bind 127.0.0.1 --directory dist &
           trap 'kill $(jobs -p)' EXIT
           python tests/release.py http://127.0.0.1:8389/
-          python tests/mobile.py
+          python tests/dev_smoke.py http://127.0.0.1:8382/
           python tests/desktop.py
           for flavor in production dev; do python tests/pwa.py out/*"$flavor"*.zip; done
       - name: Keep the screen where a play test stopped
