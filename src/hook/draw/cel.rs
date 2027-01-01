@@ -1115,6 +1115,31 @@ pub(super) struct Cel {
     empty: Texture2D,
 }
 
+// 기존 빈손 시트의 마지막 줄, 사용하지 않는 첫 칸에 대기 한 자세만 추가한다.
+const BARE_IDLE: usize = cel_map::EMPTY.len();
+fn empty_sheet() -> Image {
+    let decode = |png: &[u8]| Image::from_file_with_format(png, Some(ImageFormat::Png)).unwrap();
+    let mut sheet = decode(include_bytes!("../../../assets/hook/empty.png"));
+    let idle = decode(include_bytes!(
+        "../../../tools/nano_banana/idle_pack/idle.png"
+    ));
+    let x = BARE_IDLE % cel_map::EMPTY_ROW * 192;
+    let y = BARE_IDLE / cel_map::EMPTY_ROW * 192;
+    assert_eq!((idle.width, idle.height), (192, 192));
+    assert!(x + 192 <= sheet.width() && y + 192 <= sheet.height());
+    for (row, src) in idle
+        .get_image_data()
+        .as_chunks::<192>()
+        .0
+        .iter()
+        .enumerate()
+    {
+        let start = (y + row) * sheet.width() + x;
+        sheet.get_image_data_mut()[start..start + 192].copy_from_slice(src);
+    }
+    sheet
+}
+
 impl Cel {
     pub(super) fn load() -> Self {
         let load = |png: &[u8]| Texture2D::from_file_with_format(png, Some(ImageFormat::Png));
@@ -1123,8 +1148,10 @@ impl Cel {
             arc: load(include_bytes!("../../../assets/hook/arc.png")),
             palm: load(include_bytes!("../../../assets/hook/palm.png")),
             followups: load(include_bytes!("../../../assets/hook/followups.png")),
-            gait: load(include_bytes!("../../../assets/hook/gait.png")),
-            empty: load(include_bytes!("../../../assets/hook/empty.png")),
+            gait: load(include_bytes!(
+                "../../../tools/nano_banana/gait-runtime.png"
+            )),
+            empty: Texture2D::from_image(&empty_sheet()),
         }
     }
 }
@@ -1787,6 +1814,9 @@ pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32) {
 
 /// 같은 몸짓을 빈손으로 그린 칸.
 fn empty_cell(sheet: Sheet, cell: usize) -> Option<usize> {
+    if sheet == Sheet::Moves && matches!(cell, 0..=7 | 117..=140) {
+        return Some(BARE_IDLE);
+    }
     let known = || cel_map::EMPTY.iter().position(|c| *c == cell);
     (sheet == Sheet::Moves).then(known).flatten()
 }
@@ -1815,6 +1845,9 @@ impl Cel {
             swing,
         } = frame;
         let bare = unarmed.then(|| empty_cell(sheet, cell)).flatten();
+        // 발을 기준으로 새 빈손 그림만 키운다. 무기·밧줄 접점과 판정은 원래 좌표를 쓴다.
+        let clerk = unarmed && (gait.is_some() || bare == Some(BARE_IDLE));
+        let scale = if clerk { scale * 1.1 } else { scale };
         let (cell, cols) = if let Some(i) = gait {
             (i + 32 * usize::from(unarmed), 16)
         } else {
@@ -1854,13 +1887,29 @@ impl Cel {
                 ..Default::default()
             },
         );
-        imprint.helmet(tint);
+        // 빈손 대기·보행 셀에는 투구와 얼굴이 이미 그려져 있다.
+        if !clerk {
+            imprint.helmet(tint);
+        }
         if weapon != Weapon::Sword {
             imprint.equipment(tint);
         }
     }
-    pub(super) fn draw(&self, s: &Stage, clamp: &Texture2D, pose: Pose, unarmed: bool) {
+    pub(super) fn draw(&self, s: &Stage, clamp: &Texture2D, mut pose: Pose, unarmed: bool) {
         let h = &s.hero;
+        // 빈손 출발·제동 중에 검을 넘기는 옛 체형이 한두 틱 끼어들지 않게 한다.
+        // 전환 시간과 발의 궤적은 두고, 그리기 직전의 사본에서만 칸을 고른다.
+        if unarmed
+            && pose.index < 64
+            && h.ground
+            && h.holding.is_none()
+            && h.swing.is_none()
+            && matches!(s.rope, Rope::Idle)
+            && matches!(pose.own, None | Some(30 | 31 | 112..=115 | 172..=174 | 183..=186 | 239))
+        {
+            pose.own = None;
+            pose.pass = None;
+        }
         let tint = pose.tint;
         self.press(Imprint::new(s, &pose), tint, unarmed);
         if let Some(i) = h.holding {
@@ -1932,6 +1981,55 @@ fn heft(cell: usize) -> f32 {
 mod tests {
     use super::*;
     use crate::hook::{draw::SwingLegs, T};
+    #[test]
+    fn idle_uses_a_spare_cell_without_replacing_interactions() {
+        let sheet = empty_sheet();
+        let old = Image::from_file_with_format(
+            include_bytes!("../../../assets/hook/empty.png"),
+            Some(ImageFormat::Png),
+        )
+        .unwrap();
+        for i in 0..32 {
+            assert_eq!(
+                empty_cell(Sheet::Moves, painted_cell(i, 0)),
+                Some(BARE_IDLE)
+            );
+        }
+        for (i, &cell) in cel_map::EMPTY.iter().enumerate() {
+            if !cel_map::CELLS[..32].contains(&cell) {
+                assert_eq!(empty_cell(Sheet::Moves, cell), Some(i));
+            }
+        }
+        for (i, (a, b)) in sheet
+            .get_image_data()
+            .iter()
+            .zip(old.get_image_data())
+            .enumerate()
+        {
+            let slot = i / sheet.width() / 192 * cel_map::EMPTY_ROW + i % sheet.width() / 192;
+            if slot != BARE_IDLE {
+                assert_eq!(a, b);
+            }
+        }
+    }
+    #[test]
+    fn gait_preserves_armed_rows_and_replaces_only_empty_hands() {
+        let decode =
+            |png: &[u8]| Image::from_file_with_format(png, Some(ImageFormat::Png)).unwrap();
+        let game = decode(include_bytes!(
+            "../../../tools/nano_banana/gait-runtime.png"
+        ));
+        let old = decode(include_bytes!("../../../assets/hook/gait.png"));
+        let bare = decode(include_bytes!(
+            "../../../tools/nano_banana/gait_pack/gait-bare.png"
+        ));
+        assert_eq!((game.width, game.height), (192 * 16, 192 * 4));
+        assert_eq!((old.width, old.height), (game.width, game.height));
+        assert_eq!((bare.width, bare.height), (game.width, game.height / 2));
+        let (armed, empty) = game.bytes.split_at(bare.bytes.len());
+        assert!(armed == &old.bytes[..armed.len()]);
+        assert!(empty == bare.bytes);
+    }
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
