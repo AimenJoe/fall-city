@@ -33,9 +33,8 @@ impl Entry {
     }
     pub fn at(self) -> Vec2 {
         let foot = match self {
-            Self::Glove | Self::Pair => vec2(DESK, 2160.),
+            Self::Glove | Self::Pair | Self::Blue => vec2(DESK, 2160.),
             Self::Missing => vec2(BASKET - 70., 2160.),
-            Self::Blue => vec2(BASKET, 2160.),
             Self::Home => vec2(SCARF, 2160.),
             Self::Ticket => vec2(1090., 2280.),
             Self::Chart => vec2(1300., 1960.),
@@ -169,6 +168,9 @@ mod tests {
     }
     #[test]
     fn a_stamp_is_not_a_report() {
+        assert_eq!(Blue.at(), Pair.at());
+        assert_eq!(Pair.at(), Glove.at());
+        assert_ne!(Missing.at(), Blue.at());
         let mut w = World::arrival();
         assert_eq!(Book::of(&w).len(), 0);
         for (claim, entry) in [
