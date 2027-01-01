@@ -530,6 +530,10 @@ fn every_word_of_the_hints_is_said() {
             assert_eq!(&line, expected);
             said.insert(line);
         }
+        w.route.opening.claim = Claim::Found;
+        w.route.opening.age = crate::opening::RESPONSE;
+        said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);
+        w.route.opening.claim = Claim::Asked;
         w.stand(vec2(360., 2160.));
         w.route.opening.still = 60;
         said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);

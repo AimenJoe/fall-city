@@ -776,6 +776,30 @@ mod tests {
                     assert!(w.nearby().is_none());
                 } else {
                     visit(&mut w, 228., Target::Guest);
+                    if first {
+                        for _ in 0..600 {
+                            assert_eq!(w.nearby(), None);
+                            w.step(
+                                Actions {
+                                    use_near: Some(Target::Return),
+                                    vertical: -1,
+                                    ..Default::default()
+                                },
+                                Tuning::default(),
+                            );
+                        }
+                        for _ in 0..30 {
+                            w.step(
+                                Actions {
+                                    vertical: -1,
+                                    ..Default::default()
+                                },
+                                Tuning::default(),
+                            );
+                        }
+                        assert_eq!(w.route.opening.beat, Beat::Walk);
+                        assert_eq!(w.nearby(), Some(Target::Return));
+                    }
                 }
                 let claim = w.route.opening.claim;
                 assert!(save.keep(&w));
