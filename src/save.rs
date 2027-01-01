@@ -292,6 +292,9 @@ impl Progress {
         if self.continuous && self.chapter == crate::station::Chapter::Search {
             use crate::opening::{Beat, Claim, INSIDE};
             w.route.opening.claim = self.claim;
+            if self.claim != Claim::None {
+                w.route.opening.signal_age = u16::MAX;
+            }
             w.route.opening.beat = if self.claim == Claim::Returned {
                 Beat::Scarf
             } else {

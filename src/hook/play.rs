@@ -133,6 +133,11 @@ impl Play {
                 self.sounds.play(e);
             }
         }
+        if !quiet {
+            if let Some(o) = w.opening() {
+                self.sounds.laundry(o);
+            }
+        }
         self.show.bare = w.opening().is_some();
         self.show.arms(!w.unarmed());
         self.show.hauling = w

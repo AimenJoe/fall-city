@@ -710,7 +710,7 @@ fn brake_shift(pull: f32, age: f32) -> f32 {
     let release = ((age - CUT) / 10.).clamp(0., 1.);
     14. * load * (1. - release).powi(2)
 }
-fn load_line(floor: f32, pull: f32, age: f32, fall: f32) {
+fn load_line(floor: f32, pull: f32, age: f32, fall: f32, (released, lit): (f32, bool)) {
     let [wall, bend, hook] = load_points(floor, pull);
     let shift = brake_shift(pull, age);
     let shoe = wall + vec2(-shift, 0.);
@@ -735,7 +735,23 @@ fn load_line(floor: f32, pull: f32, age: f32, fall: f32) {
         }
     }
     let catch = wall + vec2(0., 66.);
-    let tip = catch + vec2(-11., -23.);
+    let tip = catch + vec2(-30. + 25. * released, -5. - 26. * released);
+    // 마지막 박자에 받침이 내려가고 톱니 밑의 빈틈이 남는다.
+    let seat = catch + vec2(-33., 18. + 27. * released);
+    for (width, c) in [(13., EDGE), (7., WOOD)] {
+        line(seat - vec2(16., 0.), seat + vec2(16., 0.), width, c);
+        line(seat + vec2(16., 0.), catch, width, c);
+    }
+    // 역의 바닥 끝 보강판이 줄에 딸려가고 절단과 함께 멎는다. 윗면의 충돌선은 불변.
+    let base = vec2(post.x - shift, floor + 12.);
+    for (width, c) in [(12., EDGE), (6., WOOD)] {
+        line(post, base, width, c);
+        line(base - vec2(36., 0.), base + vec2(19., 0.), width, c);
+    }
+    for i in 0..3 {
+        let p = base - vec2(31. - i as f32 * 17., 0.);
+        draw_circle(p.x, p.y, 4., LIGHT);
+    }
     for (width, dye) in [(12., EDGE), (7., WOOD)] {
         line(post, catch, width, dye);
         line(catch, tip, width, dye);
@@ -760,6 +776,10 @@ fn load_line(floor: f32, pull: f32, age: f32, fall: f32) {
     };
     rivet(shoe);
     rivet(catch);
+    if lit {
+        draw_circle(catch.x, catch.y, 8., LINEN);
+        draw_circle_lines(catch.x, catch.y, 13., 3., LIGHT);
+    }
     if age < CUT {
         rivet(hook);
     }
@@ -850,15 +870,22 @@ fn laundry(f: &Frame, floor: f32) {
             // 벽 안쪽의 어두운 띠. 밖으로 내밀거나 윗면이 밝으면 디딜 발판으로 보인다.
             draw_rectangle(x - 92., y + dy, 184., 12., EDGE);
         }
-        keeper(vec2(x + 40., y), time, pull, fall);
         prop(5, x, y - 96., 234., 1.);
         prop(2, x - 61., y + 31., 76., 1.);
         prop(6, x + 23., y + 34., 103., 1.);
         prop(1, x + 23., y - 12., 102., 1.);
         prop(0, x - 49., y - 47., 90., 1.);
+        // 차양 뒤에서 얼굴이 사라지지 않게 창을 연 뒤 사람과 창틀을 그린다.
+        keeper(vec2(x - 4., y + 14.), time, pull, fall);
     }
     if r.continuous {
-        load_line(floor, pull, age, fall);
+        load_line(
+            floor,
+            pull,
+            age,
+            fall,
+            crate::opening::latch_motion(open, f.alpha),
+        );
     }
     // 빨랫줄. 당기는 동안에는 손에서 창까지 팽팽하고, 잘리면 창구 쪽에 늘어진다.
     let window = vec2(x - 52., y - 34.);
@@ -881,7 +908,6 @@ fn laundry(f: &Frame, floor: f32) {
             slack(start, hand, 26.);
             slack(hand, window, 4. * (1. - o.pull));
             scarf(hand, 3. * (o.pull * 12.).sin());
-            sleeve(window + vec2(-8., 4.), sway);
         }
         Some(o) => {
             slack(start, window, 18.);
@@ -897,14 +923,12 @@ fn laundry(f: &Frame, floor: f32) {
                     dart(p - vec2(0., 30. + 4. * (time * 0.09).sin()), Vec2::Y, 1.);
                 }
             }
-            sleeve(window + vec2(-8., 4.), sway);
         }
         None if age < 65. => {
             let snag = haul(r.opening, floor)[2];
             slack(start, snag, 14.);
             slack(snag, window, 2. + fall * 18.);
             scarf(snag, 3. * 12_f32.sin());
-            sleeve(window + vec2(-8., 4.), sway);
         }
         None => {
             let end = start + vec2(15. + 10. * (age * 0.1).sin(), 102.);
@@ -981,6 +1005,15 @@ fn keeper(at: Vec2, time: f32, pull: f32, fall: f32) {
         line(elbow, hand, 6., dark);
         draw_circle(elbow.x, elbow.y, 3.5, dark);
         draw_circle(hand.x, hand.y, 4., dark);
+    }
+    if fall == 0. {
+        let cloth = vec2(at.x - 14., at.y - 46. - 7. * (time * 0.08).sin());
+        sleeve(cloth, 2. * (time * 0.08).cos());
+        line(neck - vec2(10., -6.), cloth, 6., dark);
+    }
+    for dy in [0., 92.] {
+        line(vec2(left, top + dy), vec2(left + 88., top + dy), 7., EDGE);
+        line(vec2(left, top + dy), vec2(left + 88., top + dy), 3., WOOD);
     }
     // 창살.
     line(vec2(left + 88., top), vec2(left + 88., at.y), 4., EDGE);
