@@ -103,7 +103,10 @@ pub fn frame(f: Frame) {
     }
     set_camera(&screen);
     let aimed = mark.map(|seen| on_panel(&f, seen, world.line.aim().at));
-    let mut sheet = panel.sheet(world, aimed, way);
+    let paper = street
+        .filter(|_| panel.touch && world.route.continuous && world.route.side_paths())
+        .map(|seen| on_panel(&f, seen, crate::station::MAP_STALL + vec2(26., -62.)));
+    let mut sheet = panel.sheet(world, aimed, way, paper);
     if let Some(seen) = street.filter(|_| world.route.continuous && panel.page == Page::Play) {
         panel.street_words(&mut sheet, |x, y| on_panel(&f, seen, vec2(x, y)));
     }

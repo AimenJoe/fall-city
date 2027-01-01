@@ -53,7 +53,11 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         if edge && left.x < 1390. && left.y + size.y > 2100. {
             pump(w, left, size, &part);
         }
-        if left.x < 1820. && left.x + size.x > 900. && left.y < 1720. && left.y + size.y > 1190. {
+        if left.x < crate::opening::BASKET + 100.
+            && left.x + size.x > 900.
+            && left.y < 1720.
+            && left.y + size.y > 1190.
+        {
             dock(f, &part, edge);
         }
         if !edge
@@ -67,7 +71,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
                 part(RAIL, x, 1720., 120.);
             }
             for x in [1700., 1900.] {
-                draw_line(x, 1436., x, 1720., 4., color_u8!(50, 58, 76, 255));
+                draw_line(x, 1520., x, 1720., 4., color_u8!(50, 58, 76, 255));
                 part(BRACE, x, 1771., 52.);
             }
             part(BRACE, 1900., 1680., 40.);
@@ -418,15 +422,15 @@ fn dock(f: &Frame, part: &impl Fn(Part, f32, f32, f32), edge: bool) {
     use crate::opening::{BASKET, DOCK};
     if edge {
         part(BRACE, 1228., 1545., 65.);
-        part(BRACE, 1454., 1545., 65.);
+        part(BRACE, 1534., 1545., 65.);
         return;
     }
     let dark = color_u8!(44, 43, 54, 255);
     let center = BASKET - 12.;
     part(SPAN, 1340., 1800., 280.);
     let beam = 1260.;
-    draw_line(1040., beam, 1680., beam, 11., dark);
-    for x in [1210., 1470.] {
+    draw_line(1040., beam, center + 76., beam, 11., dark);
+    for x in [1210., 1550.] {
         draw_line(x, beam, x, 1480., 3., dark);
         part(PULLEY, x, beam + 54., 23.);
     }

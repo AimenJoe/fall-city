@@ -57,6 +57,8 @@ pub(super) struct Gauge {
     pub first_move: bool,
     /// 버튼 밑에 드는 조준 표시의 자리.
     pub aimed: Option<Vec2>,
+    /// 소요가 펼친 지도의 화면상 중심. 실제 키 위치나 판정에는 쓰지 않는다.
+    pub paper: Option<Vec2>,
     pub lead: Option<Lead>,
     /// 안내의 장과, 다른 글의 장을 넘기는 시계.
     pub page: usize,
@@ -274,7 +276,13 @@ fn touch(g: &Gauge, key: Option<usize>, pulse: f32, i: usize, out: &mut Sheet) {
     let back = if g.held[i] {
         color_u8!(41, 103, 117, 240)
     } else {
-        Color::new(0.02, 0.07, 0.12, 0.46)
+        let overlap = if act == DODGE && g.cooldown == 0 && key != Some(act) && !g.first_aims {
+            g.paper
+                .map_or(0., |q| ((r + 24. - p.distance(q)) / 24.).clamp(0., 1.))
+        } else {
+            0.
+        };
+        Color::new(0.02, 0.07, 0.12, 0.46 - 0.36 * overlap)
     };
     b.disc(p, r, back);
     // 버튼 위에 겨눈 자리의 집중 고리가 얹히면 빛을 거둔다. 고리 둘이 겹치면 둘 다 안 읽힌다.

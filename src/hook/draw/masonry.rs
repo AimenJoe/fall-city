@@ -3,10 +3,15 @@ use super::*;
 
 pub(super) fn covers(Cell(x, y): Cell) -> bool {
     // 시장의 상부 보행로와 종을 받치는 역 하역대까지. 거리와 집수장은 기존 재료.
-    ((42..48).contains(&x) && (41..=43).contains(&y))
+    ((26..=60).contains(&x) && (26..30).contains(&y))
+        || ((64..66).contains(&x) && (27..40).contains(&y))
+        || ((66..70).contains(&x) && (y == 34 || y == 42))
+        || ((42..48).contains(&x) && (41..=43).contains(&y))
         || ((44..52).contains(&x) && (49..54).contains(&y))
         || ((22..=57).contains(&y) && x <= if y < 45 { 26 } else { 20 })
-        || ((30..=42).contains(&y) && (26..=crate::opening::QUAY_END).contains(&x))
+        || ((30..=42).contains(&y) && (26..=crate::opening::QUAY_START).contains(&x))
+        || ((30..=37).contains(&y)
+            && (crate::opening::QUAY_START..=crate::opening::QUAY_END).contains(&x))
 }
 
 pub(super) struct Kit {
@@ -184,11 +189,23 @@ mod tests {
     }
     #[test]
     fn only_station_replaces_the_common_geometry() {
-        for c in [Cell(1, 30), Cell(25, 40), Cell(9, 51), Cell(16, 53)] {
+        for c in [
+            Cell(1, 30),
+            Cell(25, 40),
+            Cell(9, 51),
+            Cell(16, 53),
+            Cell(crate::opening::QUAY_END, 37),
+            Cell(66, 34),
+            Cell(66, 42),
+        ] {
             assert!(covers(c));
         }
         for c in [
-            Cell(crate::opening::QUAY_END + 6, 42),
+            // 시장 지붕 밖의 빈 칸과 하역장 동쪽 경계. 외벽의 두 점검판 사이도 비운다.
+            Cell(48, 42),
+            Cell(crate::opening::QUAY_END + 1, 37),
+            Cell(66, 41),
+            Cell(70, 42),
             Cell(22, 51),
             Cell(18, 68),
         ] {

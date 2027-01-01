@@ -108,7 +108,7 @@ mod tests {
         );
     }
     fn go(w: &mut World, x: f32, jump: bool) {
-        for t in 0..480 {
+        for t in 0..640 {
             let dx = x - w.player.body.mid();
             let axis = if dx.abs() < 6. { 0. } else { dx.signum() };
             tick(
@@ -141,6 +141,8 @@ mod tests {
             go(&mut w, 335., false);
             go(&mut w, 804., true);
             if first {
+                go(&mut w, 1620., true);
+                assert_eq!(w.player.body.bottom(), 1600.);
                 go(&mut w, BASKET, true);
                 assert_eq!(w.player.body.bottom(), DOCK);
                 press(&mut w, Target::Basket);
@@ -159,6 +161,8 @@ mod tests {
                 assert_eq!(w.player.body.bottom(), 2160.);
                 rise(&mut w);
                 go(&mut w, 844., false);
+                go(&mut w, 1620., true);
+                assert_eq!(w.player.body.bottom(), 1600.);
                 go(&mut w, BASKET, true);
                 press(&mut w, Target::Basket);
                 go(&mut w, 64., false);
@@ -250,20 +254,27 @@ mod tests {
     #[test]
     fn loading_dock_has_a_walkable_return_and_an_optional_upper_crossing() {
         let mut w = World::arrival();
-        w.stand(vec2(1140., DOCK));
+        w.stand(vec2(1140., 1600.));
         w.player.grounded = true;
         go(&mut w, 1310., true);
-        assert_eq!(w.player.body.bottom(), 1480.);
+        assert_eq!(w.player.body.bottom(), DOCK);
         assert_eq!(w.nearby(), None);
-        go(&mut w, BASKET, false);
+        go(&mut w, 1500., false);
+        go(&mut w, BASKET, true);
         assert_eq!(w.player.body.bottom(), DOCK);
         press(&mut w, Target::Basket);
         assert_eq!(w.route.opening.claim, Claim::Found);
         go(&mut w, 1310., false);
-        assert_eq!(w.player.body.bottom(), DOCK);
+        assert_eq!(w.player.body.bottom(), 1600.);
         go(&mut w, 1030., false);
         assert_eq!(w.nearby(), None);
+        assert_eq!(w.player.body.bottom(), 1600.);
+        go(&mut w, 1665., false);
+        assert_eq!(w.player.body.bottom(), 1600.);
+        assert_eq!(w.nearby(), None);
+        go(&mut w, BASKET, true);
         assert_eq!(w.player.body.bottom(), DOCK);
+        assert_eq!(w.nearby(), None);
     }
 
     #[test]
