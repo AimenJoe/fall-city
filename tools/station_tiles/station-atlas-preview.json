@@ -1,0 +1,155 @@
+{
+  "source": "station-source.png",
+  "source_sha256": "d82742cbeb2297f101b6c891e5e46dae02dcd5f2d721ac1a5370db76b0e7c841",
+  "status": "central station trial",
+  "world_cell": 40,
+  "tex_cell": 96,
+  "size": [
+    1024,
+    800
+  ],
+  "extrusion_px": 2,
+  "parts": {
+    "STONE": {
+      "rect": [
+        4,
+        4,
+        384,
+        384
+      ],
+      "pivot": [
+        0,
+        0
+      ]
+    },
+    "BRICK": {
+      "rect": [
+        396,
+        4,
+        384,
+        384
+      ],
+      "pivot": [
+        0,
+        0
+      ]
+    },
+    "BACK": {
+      "rect": [
+        4,
+        396,
+        384,
+        384
+      ],
+      "pivot": [
+        0,
+        0
+      ]
+    },
+    "CAP_STONE": {
+      "rect": [
+        396,
+        396,
+        384,
+        34
+      ],
+      "pivot": [
+        0,
+        0
+      ]
+    },
+    "CAP_BRICK": {
+      "rect": [
+        396,
+        438,
+        384,
+        34
+      ],
+      "pivot": [
+        0,
+        0
+      ]
+    },
+    "PILLAR": {
+      "rect": [
+        396,
+        480,
+        192,
+        96
+      ],
+      "pivot": [
+        0,
+        0
+      ]
+    },
+    "PLANK": {
+      "rect": [
+        396,
+        584,
+        192,
+        40
+      ],
+      "pivot": [
+        0,
+        0
+      ]
+    }
+  },
+  "seam_rgb_mae": {
+    "STONE": {
+      "0": {
+        "before": 59.45,
+        "after": 0.0
+      },
+      "1": {
+        "before": 10.18,
+        "after": 0.0
+      }
+    },
+    "BRICK": {
+      "0": {
+        "before": 42.61,
+        "after": 0.0
+      },
+      "1": {
+        "before": 13.03,
+        "after": 0.0
+      }
+    },
+    "BACK": {
+      "0": {
+        "before": 25.42,
+        "after": 0.0
+      },
+      "1": {
+        "before": 8.11,
+        "after": 0.0
+      }
+    },
+    "CAP_STONE": {
+      "1": {
+        "before": 19.33,
+        "after": 0.0
+      }
+    },
+    "CAP_BRICK": {
+      "1": {
+        "before": 14.72,
+        "after": 0.0
+      }
+    },
+    "PLANK": {
+      "1": {
+        "before": 12.77,
+        "after": 0.0
+      }
+    }
+  },
+  "notes": [
+    "No changes to Tile physics or collision.",
+    "BACK is decorative noncolliding region-specific material.",
+    "STONE/BRICK sampled 4x4 cyclic in existing cell code; plank and pillar 2 variants.",
+    "Cap/plank horizontally continuous; PILLAR crack is not tileable vertical decoration.",
+    "Color contrast and real platform rendering need browser and iPhone checks."
+  ]
+}

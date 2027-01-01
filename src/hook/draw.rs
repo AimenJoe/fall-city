@@ -178,6 +178,7 @@ use light::{Crescent, Trail};
 mod body;
 mod feel;
 mod ground;
+mod masonry;
 mod sight;
 use bits::{Bit, Bits, Kind as Spray, Look};
 use cel::Cel;
@@ -314,6 +315,7 @@ pub struct Show {
 
     /// 원본과 반으로 줄인 것. 화면이 성기면 줄인 쪽이 덜 지글거린다.
     art: [Texture2D; 2],
+    station_tiles: std::cell::OnceCell<Texture2D>,
     bits: Bits,
     /// 던져져 날던 적마다 앞 틱의 가운데와 빠르기.
     flung: Vec<(Vec2, Vec2)>,
@@ -543,6 +545,7 @@ impl Show {
             roped: false,
             flinch: ease::Flinch::default(),
             art,
+            station_tiles: Default::default(),
             bits: Bits::default(),
             flung: vec![],
             stood: vec![],
@@ -1397,42 +1400,8 @@ impl Show {
             },
         );
     }
-    /// 칸 하나. 무늬가 네 칸마다 이어진다.
     fn cell(&self, p: Part, c: Cell, at: Vec2, tint: Color) {
-        let u = c.0.rem_euclid(4) as f32 * 96.;
-        let v = c.1.rem_euclid(4) as f32 * 96.;
-        let (art, k) = self.sheet();
-        draw_texture_ex(
-            art,
-            at.x,
-            at.y,
-            tint,
-            DrawTextureParams {
-                dest_size: Some(Vec2::splat(TILE + 0.3)),
-                source: Some(Rect::new(
-                    (p.x + u + 0.5) * k,
-                    (p.y + v + 0.5) * k,
-                    95. * k,
-                    95. * k,
-                )),
-                ..Default::default()
-            },
-        );
-    }
-    fn cap(&self, p: Part, c: Cell, at: Vec2, tint: Color) {
-        let u = c.0.rem_euclid(4) as f32 * 96.;
-        let (art, k) = self.sheet();
-        draw_texture_ex(
-            art,
-            at.x - 0.2,
-            at.y - 4.,
-            tint,
-            DrawTextureParams {
-                dest_size: Some(vec2(TILE + 0.5, p.h / DENSE)),
-                source: Some(Rect::new((p.x + u) * k, p.y * k, 96. * k, p.h * k)),
-                ..Default::default()
-            },
-        );
+        self.surface(false).cell(p, c, at, tint)
     }
     /// 화면 가운데가 갈 수 있는 끝. 터치에서는 아래 버튼만큼 더 내려다본다.
     fn edges(&self, s: &Stage, size: Vec2, hero: f32) -> (Vec2, Vec2) {
@@ -1448,7 +1417,7 @@ impl Show {
         (near, far.max(near))
     }
     pub fn street(&self, s: &Stage, alpha: f32) {
-        self.tiles(s, Cell(0, 12), Cell(23, 12), alpha);
+        self.tiles(s, Cell(0, 12), Cell(23, 12), alpha, false);
         for w in &self.wrecks {
             self.wreck(w, 1.);
         }
