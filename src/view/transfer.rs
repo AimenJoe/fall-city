@@ -509,27 +509,6 @@ fn freight(f: &Frame, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn carriage_hoists_before_traversing_and_returns_without_a_jump() {
-        let start = carriage(0.);
-        let end = carriage(300.);
-        assert_eq!(start, carriage(600.));
-        assert_eq!(start.x, carriage(40.).x);
-        assert_eq!(end.x, carriage(260.).x);
-        assert!(start.x < end.x);
-        for tick in 0..600 {
-            let load = carriage(tick as f32);
-            assert!(load.y < crate::opening::DOCK - 80.);
-            if load.x != carriage(tick as f32 + 1.).x {
-                assert_eq!(load.y, carriage(40.).y);
-            }
-        }
-    }
-}
-
 // 승강기 원화의 마룻장과 놋쇠 이음쇠. 위아래 칸 중 베고 남은 판만 보인다.
 fn shutter(tex: &Texture2D, panels: [bool; 2]) {
     let plank = |source: Rect, at: Vec2, size: Vec2, turn: f32, tint: Color| {
@@ -583,5 +562,26 @@ fn shutter(tex: &Texture2D, panels: [bool; 2]) {
             0.,
             WHITE,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn carriage_hoists_before_traversing_and_returns_without_a_jump() {
+        let start = carriage(0.);
+        let end = carriage(300.);
+        assert_eq!(start, carriage(600.));
+        assert_eq!(start.x, carriage(40.).x);
+        assert_eq!(end.x, carriage(260.).x);
+        assert!(start.x < end.x);
+        for tick in 0..600 {
+            let load = carriage(tick as f32);
+            assert!(load.y < crate::opening::DOCK - 80.);
+            if load.x != carriage(tick as f32 + 1.).x {
+                assert_eq!(load.y, carriage(40.).y);
+            }
+        }
     }
 }
