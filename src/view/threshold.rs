@@ -703,8 +703,54 @@ fn load_points(floor: f32, pull: f32) -> [Vec2; 3] {
     [wall, bend, hook]
 }
 
-fn load_line(floor: f32, pull: f32, age: f32, fall: f32) {
+/// 고정 테의 이를 벗어난 걸쇠와 하중을 받는 역 쪽 완충기.
+/// 집의 이동과 똑같이 손을 놓으면 멈추고, 절단 후에는 역 쪽만 복귀한다.
+fn brake_shift(pull: f32, age: f32) -> f32 {
+    let load = ((pull - 0.55) / 0.45).clamp(0., 1.);
+    let release = ((age - CUT) / 10.).clamp(0., 1.);
+    14. * load * (1. - release).powi(2)
+}
+fn load_line(floor: f32, pull: f32, age: f32, fall: f32, (released, lit): (f32, bool)) {
     let [wall, bend, hook] = load_points(floor, pull);
+    let shift = brake_shift(pull, age);
+    let shoe = wall + vec2(-shift, 0.);
+    let post = wall + vec2(44., 0.);
+    // 황동 축은 역 기둥에 고정. 당겨진 완충기의 붉은 띠가 끊는 순간 사라진다.
+    for (width, dye) in [(16., EDGE), (10., WOOD)] {
+        line(post, shoe, width, dye);
+        line(post - vec2(0., 19.), post + vec2(0., 21.), width, dye);
+    }
+    line(wall, shoe, 8., RED);
+    for j in 1..=3 {
+        let p = wall + vec2(10. * j as f32, 0.);
+        line(p - vec2(0., 7.), p + vec2(0., 7.), 4., EDGE);
+    }
+    // 풀린 걸쇠 아래로 집과 함께 미끄러지는 톱니. 바닥과 닿지 않는 세로 고정부.
+    if fall < 0.5 {
+        let moving = hook + vec2(48. * fall, 420. * fall * fall);
+        for j in 0..3 {
+            let p = moving + vec2(4., 16. + 10. * j as f32);
+            line(p, p + vec2(11., -3.), 7., EDGE);
+            line(p, p + vec2(10., -3.), 3., WOOD);
+        }
+    }
+    let catch = wall + vec2(0., 66.);
+    let tip = catch + vec2(-30. + 25. * released, -5. - 26. * released);
+    // 마지막 박자에 받침이 내려가고 톱니 밑의 빈틈이 남는다.
+    let seat = catch + vec2(-33., 18. + 27. * released);
+    for (width, c) in [(13., EDGE), (7., WOOD)] {
+        line(seat - vec2(16., 0.), seat + vec2(16., 0.), width, c);
+        line(seat + vec2(16., 0.), catch, width, c);
+    }
+    // 기둥은 배경, 받침과 리벳만 충돌면 바로 아래 앞쪽에 놓는다.
+    let base = vec2(post.x - brake_shift(pull, 0.), floor);
+    line(post, base, 12., EDGE);
+    line(post, base, 6., WOOD);
+    for (width, dye) in [(12., EDGE), (7., WOOD)] {
+        line(post, catch, width, dye);
+        line(catch, tip, width, dye);
+    }
+    line(tip, tip + vec2(-7., 3.), 5., LIGHT);
     let section = |a, b| {
         line(a, b, 9., EDGE);
         line(a, b, 5., WOOD);
@@ -712,7 +758,7 @@ fn load_line(floor: f32, pull: f32, age: f32, fall: f32) {
     };
     let open = ((age - CUT) / 12.).clamp(0., 1.);
     let end = bend.lerp(wall + vec2(-13., 57.), open);
-    section(wall, end);
+    section(shoe, end);
     if fall < 0.54 {
         let shift = vec2(48. * fall, 420. * fall * fall);
         section(hook + shift, bend.lerp(hook + vec2(28., -8.), open) + shift);
@@ -722,7 +768,12 @@ fn load_line(floor: f32, pull: f32, age: f32, fall: f32) {
         draw_circle(p.x, p.y, 5., WOOD);
         draw_circle(p.x, p.y, 2., LIGHT);
     };
-    rivet(wall);
+    rivet(shoe);
+    rivet(catch);
+    if lit {
+        draw_circle(catch.x, catch.y, 8., LINEN);
+        draw_circle_lines(catch.x, catch.y, 13., 3., LIGHT);
+    }
     if age < CUT {
         rivet(hook);
     }
@@ -813,15 +864,22 @@ fn laundry(f: &Frame, floor: f32) {
             // 벽 안쪽의 어두운 띠. 밖으로 내밀거나 윗면이 밝으면 디딜 발판으로 보인다.
             draw_rectangle(x - 92., y + dy, 184., 12., EDGE);
         }
-        keeper(vec2(x + 40., y), time, pull, fall);
         prop(5, x, y - 96., 234., 1.);
         prop(2, x - 61., y + 31., 76., 1.);
         prop(6, x + 23., y + 34., 103., 1.);
         prop(1, x + 23., y - 12., 102., 1.);
         prop(0, x - 49., y - 47., 90., 1.);
+        // 차양 뒤에서 얼굴이 사라지지 않게 창을 연 뒤 사람과 창틀을 그린다.
+        keeper(vec2(x - 4., y + 14.), time, pull, fall);
     }
     if r.continuous {
-        load_line(floor, pull, age, fall);
+        load_line(
+            floor,
+            pull,
+            age,
+            fall,
+            crate::opening::latch_motion(open, f.alpha),
+        );
     }
     // 빨랫줄. 당기는 동안에는 손에서 창까지 팽팽하고, 잘리면 창구 쪽에 늘어진다.
     let window = vec2(x - 52., y - 34.);
@@ -830,6 +888,13 @@ fn laundry(f: &Frame, floor: f32) {
         line(a, mid, 2., LIGHT);
         line(mid, b, 2., LIGHT);
     };
+    if open.is_some() || age < 65. {
+        // 가는 줄의 도르래는 굵은 하중선보다 작고, 당긴 거리로만 돈다.
+        draw_circle(window.x, window.y, 10., EDGE);
+        draw_circle_lines(window.x, window.y, 9., 3., LIGHT);
+        let spoke = Vec2::from_angle(pull * 11.) * 6.;
+        line(window - spoke, window + spoke, 2.5, WOOD);
+    }
     let sway = 5. * (time * 0.07).sin();
     match open {
         Some(o) if o.beat == Beat::Pull => {
@@ -837,7 +902,6 @@ fn laundry(f: &Frame, floor: f32) {
             slack(start, hand, 26.);
             slack(hand, window, 4. * (1. - o.pull));
             scarf(hand, 3. * (o.pull * 12.).sin());
-            sleeve(window + vec2(-8., 4.), sway);
         }
         Some(o) => {
             slack(start, window, 18.);
@@ -853,14 +917,12 @@ fn laundry(f: &Frame, floor: f32) {
                     dart(p - vec2(0., 30. + 4. * (time * 0.09).sin()), Vec2::Y, 1.);
                 }
             }
-            sleeve(window + vec2(-8., 4.), sway);
         }
         None if age < 65. => {
             let snag = haul(r.opening, floor)[2];
             slack(start, snag, 14.);
             slack(snag, window, 2. + fall * 18.);
             scarf(snag, 3. * 12_f32.sin());
-            sleeve(window + vec2(-8., 4.), sway);
         }
         None => {
             let end = start + vec2(15. + 10. * (age * 0.1).sin(), 102.);
@@ -937,6 +999,15 @@ fn keeper(at: Vec2, time: f32, pull: f32, fall: f32) {
         line(elbow, hand, 6., dark);
         draw_circle(elbow.x, elbow.y, 3.5, dark);
         draw_circle(hand.x, hand.y, 4., dark);
+    }
+    if fall == 0. {
+        let cloth = vec2(at.x - 14., at.y - 46. - 7. * (time * 0.08).sin());
+        sleeve(cloth, 2. * (time * 0.08).cos());
+        line(neck - vec2(10., -6.), cloth, 6., dark);
+    }
+    for dy in [0., 92.] {
+        line(vec2(left, top + dy), vec2(left + 88., top + dy), 7., EDGE);
+        line(vec2(left, top + dy), vec2(left + 88., top + dy), 3., WOOD);
     }
     // 창살.
     line(vec2(left + 88., top), vec2(left + 88., at.y), 4., EDGE);
@@ -1177,6 +1248,21 @@ fn loan(f: &Frame, floor: f32) {
 }
 /// 기둥을 지나는 동안 발과 목도리가 서로 다른 시각에 가려진다.
 pub(super) fn foreground(f: &Frame) {
+    // 절단 뒤 완충기만 되돌아오고 역 바닥은 마지막 위치에서 멎는다.
+    if f.world.route.chapter <= crate::station::Chapter::Filed {
+        let floor = f.world.line.map.start.y;
+        let pull = f.world.opening().map_or(1., |o| o.pull);
+        let x = load_points(floor, pull)[0].x + 44.;
+        let at = vec2(x - brake_shift(pull, 0.), floor + 15.);
+        draw_rectangle(x - 54., floor + 2., 74., 25., EDGE);
+        draw_rectangle(at.x - 36., at.y - 9., 52., 18., WOOD);
+        draw_rectangle(at.x - 36., at.y - 9., 52., 3., LIGHT);
+        for dx in [-28., -10., 8.] {
+            draw_circle(at.x + dx, at.y, 5., EDGE);
+            draw_circle(at.x + dx, at.y, 3., LIGHT);
+        }
+    }
+
     if let Some(o) = f
         .world
         .opening()
@@ -1263,6 +1349,14 @@ mod load_tests {
         let resumed = sample(&w);
         assert_ne!(paused.0[2], resumed.0[2]);
         assert!(resumed.1[2].x < paused.1[2].x && resumed.2 < paused.2);
+    }
+    #[test]
+    fn released_catch_only_loads_the_station_late_and_relaxes_after_the_cut() {
+        assert_eq!(brake_shift(0.5, 0.), 0.);
+        assert!(brake_shift(0.8, 0.) > 0.);
+        assert_eq!(brake_shift(1., 0.), brake_shift(1., CUT));
+        assert!(brake_shift(1., CUT + 1.) < brake_shift(1., CUT));
+        assert_eq!(brake_shift(1., CUT + 10.), 0.);
     }
     #[test]
     fn brake_is_fixed_while_the_house_moves_and_the_line_tightens() {

@@ -401,8 +401,16 @@ fn opening(w: &World, t: &Words) -> Say {
             beat: Beat::Scarf, ..
         } => t.opening[0],
         Opening {
-            beat: Beat::Pull, ..
-        } => t.opening[1],
+            beat: Beat::Pull,
+            pull,
+            ..
+        } => {
+            if pull > 0. {
+                t.opening[1]
+            } else {
+                ""
+            }
+        }
     }
 }
 /// 현장에서만 들리는 말과 다음에 갈 곳.
@@ -523,6 +531,13 @@ pub(super) fn station_hint(
                     if w.nearby() == Some(Target::Basket) {
                         return Some((t.glove[4], None));
                     }
+                    if o.claim.has_blue()
+                        && !o.speaking
+                        && (48..168).contains(&o.age)
+                        && (120. ..650.).contains(&x)
+                    {
+                        return Some((t.opening[2], None));
+                    }
                     if w.at_guest() && o.claim != Claim::None {
                         if o.speaking
                             && o.age >= crate::opening::RESPONSE
@@ -577,13 +592,23 @@ pub(super) fn station_hint(
                     age,
                     ..
                 } if age > 150 && !hide && !guide.knows(skill::MOVE) => tip(t.learn_move[h], 5),
+                Opening {
+                    beat: Beat::Pull,
+                    age,
+                    dan_left,
+                    ..
+                } if age < dan_left => (t.opening[0], None),
                 // 이 줄을 당겨야 이야기가 이어진다. 조작 안내를 꺼도 남는다.
                 Opening {
                     beat: Beat::Pull,
                     pull,
                     still,
+                    age,
+                    dan_left,
                     ..
-                } if pull < 0.4 || still > crate::opening::STILL => (t.learn_pull[h], None),
+                } if (pull == 0. && age >= dan_left + 12) || still > crate::opening::STILL => {
+                    (t.learn_pull[h], None)
+                }
                 _ => story,
             },
             // 줄을 자르는 손과 떨어지는 집을 글로 가리지 않는다.

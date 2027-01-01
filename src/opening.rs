@@ -28,6 +28,8 @@ pub struct Opening {
     pub speaking: bool,
     /// 이 박자가 시작하고 지난 틱.
     pub age: u16,
+    pub signal_age: u16,
+    pub dan_left: u16,
     /// 줄을 당긴 몫(0~1).
     pub pull: f32,
     /// 당기지 않고 줄만 쥐고 선 틱.
@@ -53,6 +55,26 @@ pub const OUT: f32 = DESK + 62.;
 pub const STILL: u16 = 180;
 /// 줄이 잘리는 때. 집이 떨어지는 동안이고, 줄을 다 당긴 뒤로 지난 틱이다.
 pub const CUT: u16 = 44;
+/// 같은 박자에서 램프와 금속음이 시작한다. 마지막 긴 박자에만 걸쇠가 빠진다.
+pub const SIGNAL: [(u16, u16); 3] = [(6, 7), (18, 7), (30, 18)];
+pub fn latch_motion(o: Option<Opening>, alpha: f32) -> (f32, bool) {
+    let Some(o) = o else { return (1., false) };
+    let age = o.signal_age;
+    let lit = SIGNAL
+        .iter()
+        .any(|&(start, len)| (start..start + len).contains(&age));
+    let t = (age as f32 + alpha - SIGNAL[2].0 as f32) / 16.;
+    (
+        if t >= 0. {
+            t.min(1.)
+        } else if lit {
+            0.14
+        } else {
+            0.
+        },
+        lit,
+    )
+}
 pub const DOWN: u16 = CUT + 53;
 /// 목도리가 걸린 자리.
 pub const SCARF: f32 = 330.;
@@ -220,6 +242,12 @@ impl World {
             return false;
         };
         o.age = o.age.saturating_add(1);
+        // 창구 층에 처음 발을 디딘 순간부터 센다. 대화와 왕복은 이 시계를 되돌리지 않는다.
+        if o.signal_age > 0
+            || (self.player.grounded && self.player.body.bottom() == self.line.map.start.y)
+        {
+            o.signal_age = o.signal_age.saturating_add(1);
+        }
         let a = self.pending;
         let mut held = false;
         match o.beat {
@@ -314,6 +342,8 @@ impl World {
                     p.vx = p.vx.min(0.);
                     if p.grounded {
                         // 걷던 몸은 손이 줄에 닿은 그 자리에서 멎는다.
+                        o.still = 0; // 창구 대기 시간은 줄을 쥔 시간에 포함하지 않는다.
+                        o.dan_left = 120u16.saturating_sub(o.age);
                         o.from = p.body.mid();
                         o.turn(Beat::Pull);
                         self.pending = Actions::default();
@@ -430,6 +460,39 @@ mod arrival_tests {
         }
     }
 
+    #[test]
+    fn the_latch_opens_before_the_player_touches_the_line() {
+        let at = |age| {
+            latch_motion(
+                Some(Opening {
+                    beat: Beat::Walk,
+                    signal_age: age,
+                    ..Default::default()
+                }),
+                0.,
+            )
+        };
+        assert_eq!(at(14), (0., false));
+        assert_eq!(at(18), (0.14, true));
+        assert_eq!(at(27), (0., false));
+        assert_eq!(at(47), (1., true));
+        assert_eq!(at(48), (1., false));
+        let mut w = World::arrival();
+        w.stand(vec2(228., 2160.));
+        w.player.grounded = true;
+        for _ in 0..48 {
+            w.step(Actions::default(), Default::default());
+        }
+        assert_eq!(latch_motion(w.opening(), 0.), (1., false));
+        w.step(
+            Actions {
+                use_near: Some(Target::Guest),
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        assert_eq!(latch_motion(w.opening(), 0.), (1., false));
+    }
     #[test]
     fn the_guest_makes_room_without_moving_the_return_target() {
         for x in [206., 240., 257., 274.] {
