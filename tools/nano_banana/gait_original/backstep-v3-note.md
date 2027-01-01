@@ -1,0 +1,3 @@
+# Backstep v3 review candidate
+
+Nano Banana GIF 640×360, 30 frames, 100ms each. SHA256 a0853c55fd9e916f32db7f33a85b0c188d8a66f9da60e00fe8b095d0e8e9a509. Input `motion_reference/back.png` and `armed-wide-reference.png`. Camera/size improved, sword raises and lowers during retreat, but foreground stance remains forward-braced rather than original low leaned-back/skimming rear boot and raised front boot. Do not treat this as final; independent QA should compare to C62–69 and select only poses that satisfy contact, grip and body direction. If no usable candidate, generate close-up key pose reference (original silhouette enlarged) before retrying actual GIF. Keep original runtime retreat 10 ticks, no vertical jump introduced.
