@@ -92,6 +92,7 @@ impl Script {
         Some(match target {
             Target::Guest if w.route.opening.claim == Claim::Found => Self::Recognize,
             Target::Guest => Self::Request,
+            Target::Report => Self::Report,
             Target::Return => Self::Return,
             Target::Mechanic if w.by_lender() => Self::Loan,
             Target::Mechanic => Self::Cut,

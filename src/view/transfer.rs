@@ -100,8 +100,26 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             part(PULLEY, x, 1410., 19.);
         }
         part(BRACE, 851., 1460., 90.);
+        if let Some(o) = w.opening() {
+            let y = o.ride.height(w.seen_body(f.alpha).bottom());
+            for x in [58., 142.] {
+                wire(x, 1530., x, 2160.);
+                part(PULLEY, x, 1545., 24.);
+            }
+            part(LIFT, 100., y, 96.);
+            draw_rectangle(52., y, 96., 8., color_u8!(124, 85, 50, 255));
+            draw_rectangle(52., y, 96., 2., color_u8!(255, 215, 135, 255));
+        }
         part(LIFT, 966., 1600., 142.);
-        part(CARGO, 975., 1594., 48.);
+        let unloading = w
+            .opening()
+            .is_some_and(|o| o.beat == crate::opening::Beat::Walk && !o.claim.has_blue());
+        let sway = if unloading {
+            2.5 * ((w.ticks as f32 + f.alpha) * 0.065).sin()
+        } else {
+            0.
+        };
+        part(CARGO, 949. + sway, 1570., 42.);
         part(PULLEY, 921., 1510., 25.);
         part(MOTOR, 455., 1680., 121.);
         part(SIGN, 288., 1584., 70.);

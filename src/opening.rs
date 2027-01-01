@@ -7,6 +7,8 @@ use crate::{
     world::{Event, World},
 };
 use macroquad::math::vec2;
+mod lift;
+use lift::Ride;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Beat {
@@ -22,6 +24,7 @@ pub enum Beat {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Opening {
     pub beat: Beat,
+    pub ride: Ride,
     pub claim: Claim,
     /// 대화 중 손님이 창구로 걸어간 거리. 이동과 저장은 대사 재생에 의존하지 않는다.
     pub aside: f32,
@@ -77,12 +80,13 @@ pub fn latch_motion(o: Option<Opening>, alpha: f32) -> (f32, bool) {
 }
 pub const DOWN: u16 = CUT + 53;
 /// 목도리가 걸린 자리.
-pub const SCARF: f32 = 330.;
+pub const SCARF: f32 = 540.;
+pub const GALLERY: f32 = 1680.;
+pub const OFFSET: f32 = SCARF - 330.;
 /// 다 당기면 물러선 거리와, 그만큼 끌려온 집.
 pub const BACK: f32 = 112.;
 pub const DRAG: f32 = 86.;
-/// 손이 목도리에 닿는 거리.
-const GRASP: f32 = 26.;
+const GRIP: f32 = SCARF - 26.;
 /// 한 틱에 물러서는 걸음.
 const STEP: f32 = 0.9;
 
@@ -108,6 +112,10 @@ impl Opening {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
     Basket,
+    Report,
+    Grab,
+    Lower,
+    Lift,
     Return,
     Guest,
     Mechanic,
@@ -122,7 +130,8 @@ pub enum Target {
 }
 /// 대화 종료 직후 같은 자리에 남은 손가락을 다시 받지 않는다.
 pub const RESPONSE: u16 = 18;
-pub const BASKET: f32 = 570.;
+pub const BASKET: f32 = 975.;
+pub const DOCK: f32 = 1600.;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Claim {
@@ -148,10 +157,34 @@ impl World {
             || p.hurt != 0
             || p.attack_age.is_some()
             || p.dash != 0
-            || self.telling()
             || self.route.hoist.is_some()
         {
             return None;
+        }
+        if self.telling() {
+            return (self.awaiting_report()
+                && p.body.bottom() == 2160.
+                && (120.0..=336.).contains(&p.body.mid()))
+            .then_some(Report);
+        }
+        if let Some(o) = self.opening() {
+            if o.beat == Beat::Scarf
+                && p.body.bottom() == GALLERY
+                && (SCARF - 40.0..=SCARF + 32.).contains(&p.body.mid())
+                && p.vx.abs() < 0.1
+            {
+                return Some(Grab);
+            }
+            if o.ride.carrying() {
+                return (o.ride == Ride::AtGallery).then_some(Lower);
+            }
+            if matches!(o.beat, Beat::Walk | Beat::Scarf)
+                && p.body.bottom() == 2160.
+                && o.ride == Ride::Parked
+                && (54.0..=116.).contains(&p.body.mid())
+            {
+                return Some(Lift);
+            }
         }
         if self.at_guest() {
             let o = self.route.opening;
@@ -166,8 +199,8 @@ impl World {
         } else if self
             .opening()
             .is_some_and(|o| o.beat == Beat::Walk && !o.claim.has_blue())
-            && p.body.bottom() == self.line.map.start.y
-            && (p.body.mid() - BASKET).abs() < 64.
+            && p.body.bottom() == DOCK
+            && (BASKET - 15.0..=BASKET + 51.).contains(&p.body.mid())
         {
             Some(Basket)
         } else if self.by_mechanic() || self.by_lender() {
@@ -256,13 +289,15 @@ impl World {
             return false;
         };
         o.age = o.age.saturating_add(1);
-        // 창구 층에 처음 발을 디딘 순간부터 센다. 대화와 왕복은 이 시계를 되돌리지 않는다.
-        if o.signal_age > 0
-            || (self.player.grounded && self.player.body.bottom() == self.line.map.start.y)
-        {
+        // 중층에 처음 발을 디딘 순간부터 센다. 대화와 왕복은 이 시계를 되돌리지 않는다.
+        if o.signal_age > 0 || (self.player.grounded && self.player.body.bottom() >= GALLERY) {
             o.signal_age = o.signal_age.saturating_add(1);
         }
         let a = self.pending;
+        if self.ride_station(&mut o, a) {
+            self.route.opening = o;
+            return true;
+        }
         let mut held = false;
         match o.beat {
             Beat::Walk => {
@@ -345,23 +380,27 @@ impl World {
             }
             Beat::Scarf => {
                 self.pending.attack = false;
-                let p = &mut self.player;
-                // 손이 닿을 만큼 다가서면 잡는다. 지나쳐 가지는 못한다.
-                if p.body.mid() >= SCARF - GRASP {
-                    p.body.x = p.body.x.min(SCARF - p.body.w * 0.5);
-                    self.pending.axis = self.pending.axis.min(0.);
-                    p.vx = p.vx.min(0.);
-                    if p.grounded {
-                        // 걷던 몸은 손이 줄에 닿은 그 자리에서 멎는다.
-                        o.still = 0; // 창구 대기 시간은 줄을 쥔 시간에 포함하지 않는다.
-                        o.dan_left = 120u16.saturating_sub(o.age);
-                        o.from = p.body.mid();
-                        o.turn(Beat::Pull);
-                        self.pending = Actions::default();
-                    }
+                if o.engage == Some(18) && self.nearby() == Some(Target::Grab) {
+                    let p = &mut self.player;
+                    p.face = 1.;
+                    o.still = 0;
+                    o.dan_left = 0;
+                    o.from = p.body.mid();
+                    o.turn(Beat::Pull);
+                    self.pending = Default::default();
+                    held = true;
                 }
             }
             Beat::Pull => {
+                if o.from != GRIP {
+                    o.from += (GRIP - o.from).clamp(-4., 4.);
+                    self.player.body.x = o.from - self.player.body.w * 0.5;
+                    self.player.face = 1.;
+                    self.pending = Default::default();
+                    self.route.opening = o;
+                    return true;
+                }
+
                 held = true;
                 // 이 틱은 줄의 규칙을 거치지 않으므로, 지난 틱에 울린 것을 여기서 비운다.
                 self.line.events.clear();
@@ -376,7 +415,7 @@ impl World {
                 p.body.x = o.stood() - p.body.w * 0.5;
                 (p.vx, p.vy, p.face, p.grounded) = (if on { -STEP } else { 0. }, 0., 1., true);
                 // 돌을 긁으며 끌려온다. 뒤로 갈수록 크게 울린다.
-                let house = vec2(400. - DRAG * o.pull, p.body.bottom());
+                let house = vec2(OFFSET + 400. - DRAG * o.pull, p.body.bottom());
                 for (at, jolt) in [(0.1, 0.25), (0.35, 0.35), (0.6, 0.5), (0.85, 0.7)] {
                     if before < at && o.pull >= at {
                         self.line.events.push(Scene::Crash(house, jolt));
@@ -411,11 +450,11 @@ impl World {
         if !self.telling() || !self.route.continuous {
             return;
         }
-        let floor = self.line.map.start.y;
+        let floor = GALLERY;
         let age = crate::station::FILED - self.route.news;
         for (at, up, jolt) in [(CUT, 210., 0.5), (CUT + 22, 0., 0.9), (CUT + 40, 0., 1.)] {
             if age == at {
-                let p = vec2(455. - DRAG, floor - up);
+                let p = vec2(OFFSET + 455. - DRAG, floor - up);
                 self.line.events.push(Scene::Crash(p, jolt));
             }
         }
@@ -427,9 +466,11 @@ impl World {
     /// 이 장면에서 듣지 않는 조작인가. 버튼을 흐리게 두어, 켜져 있는데 안 듣는 일이 없게 한다.
     pub fn deaf(&self, act: usize) -> bool {
         match self.opening().map(|o| o.beat) {
-            Some(Beat::Walk | Beat::Scarf) => act == 0,
+            Some(Beat::Walk | Beat::Scarf) => act == 0 || self.route.opening.ride.carrying(),
             Some(_) => true,
-            None => self.route.continuous && self.telling(),
+            None => {
+                self.route.continuous && self.telling() && (!self.awaiting_report() || act == 0)
+            }
         }
     }
 }
@@ -530,7 +571,7 @@ mod arrival_tests {
             if p.grounded && p.body.bottom() == 1400. {
                 landed = true;
             }
-            if p.grounded && p.body.bottom() == 1680. {
+            if p.grounded && p.body.bottom() == GALLERY {
                 turned = true;
             }
             let a = Actions {
@@ -576,7 +617,7 @@ mod arrival_tests {
             (w.route.opening.beat, w.player.body.mid())
         };
         let (beat, x) = go(1., -1, 120);
-        assert!(beat == Beat::Walk && x > SCARF);
+        assert!(beat == Beat::Walk && x > GUEST);
         assert!((0..150).any(|_| go(-1., 0, 1).1 <= 230.));
         assert_eq!(go(0., 0, 60).0, Beat::Walk);
         assert_eq!(go(0., -1, 17).0, Beat::Walk);
@@ -589,10 +630,22 @@ mod arrival_tests {
 #[cfg(test)]
 pub(crate) fn dragged() -> World {
     let mut w = World::story();
-    for _ in 0..900 {
+    for _ in 0..1100 {
         let Some(o) = w.opening() else { break };
         let a = Actions {
-            axis: if o.beat == Beat::Pull { -1. } else { 1. },
+            axis: if o.beat == Beat::Pull {
+                -1.
+            } else if o.beat == Beat::Scarf
+                && w.player.body.bottom() == GALLERY
+                && w.player.body.mid() < 506.
+            {
+                1.
+            } else {
+                0.
+            },
+            use_near: w
+                .nearby()
+                .filter(|t| matches!(t, Target::Lift | Target::Grab)),
             ..Default::default()
         };
         w.step(a, Default::default());
@@ -624,7 +677,15 @@ mod tests {
         assert_eq!(w.opening().unwrap().beat, Beat::Scarf);
         go(&mut w, still, 300);
         assert_eq!(w.opening().unwrap().beat, Beat::Scarf);
-        go(&mut w, right, 150);
+        w.stand(vec2(514., GALLERY));
+        go(
+            &mut w,
+            Actions {
+                use_near: Some(Target::Grab),
+                ..Default::default()
+            },
+            1,
+        );
         assert_eq!(w.opening().unwrap().beat, Beat::Pull);
         go(&mut w, still, 200);
         assert_eq!(w.opening().unwrap().pull, 0.);
@@ -651,7 +712,15 @@ mod tests {
                 let mut w = World::story();
                 go(&mut w, right, 100);
                 go(&mut w, Actions::default(), 200);
-                go(&mut w, right, 150);
+                w.stand(vec2(514., GALLERY));
+                go(
+                    &mut w,
+                    Actions {
+                        use_near: Some(Target::Grab),
+                        ..Default::default()
+                    },
+                    1,
+                );
                 go(&mut w, left, 124);
                 let end = w.opening().unwrap().from - BACK;
                 let mut latch = crate::input::Latch::default();
@@ -681,7 +750,7 @@ mod tests {
     fn the_house_falls_with_three_blows() {
         let mut w = dragged();
         let mut blows = vec![];
-        while w.telling() {
+        while !w.awaiting_report() {
             assert!(w.unarmed() && w.deaf(0) && w.deaf(1));
             go(&mut w, Actions::default(), 1);
             blows.extend(w.line.events.iter().filter_map(|e| match e {
@@ -693,6 +762,7 @@ mod tests {
         assert_eq!(when, [CUT, CUT + 22, CUT + 40]);
         assert!(blows.windows(2).all(|b| b[0].1 < b[1].1));
         // 신고를 들은 손은 칼을 쥐고, 버튼도 다시 듣는다.
+        w.finish_report();
         assert!(!w.unarmed() && !w.deaf(0) && !w.deaf(1));
     }
     /// 반쯤 당기고 멈춘 손에는 당기라는 말이 다시 나온다.
@@ -700,9 +770,16 @@ mod tests {
     fn a_hand_that_stops_halfway_is_counted() {
         let mut w = World::story();
         let still = Actions::default();
-        while w.opening().is_some_and(|o| o.beat != Beat::Pull) {
-            go(&mut w, Actions { axis: 1., ..still }, 1);
-        }
+        go(&mut w, still, 310);
+        w.stand(vec2(514., GALLERY));
+        go(
+            &mut w,
+            Actions {
+                use_near: Some(Target::Grab),
+                ..still
+            },
+            1,
+        );
         go(&mut w, Actions { axis: -1., ..still }, 70);
         let o = w.opening().unwrap();
         assert!(o.pull > 0.4 && o.still == 0);
@@ -711,25 +788,23 @@ mod tests {
         go(&mut w, Actions { axis: -1., ..still }, 1);
         assert_eq!(w.opening().unwrap().still, 0);
     }
-    /// 연타하는 손도 줄마다 반 초는 본다. 뛰어서 목도리를 넘어가지 못한다.
     #[test]
-    fn a_mashing_hand_reaches_the_rope_without_passing_it() {
+    fn crossing_collection_does_not_grab_the_line() {
         let mut w = World::story();
-        let mut ticks = 0;
-        while w.opening().is_some_and(|o| o.beat != Beat::Pull) {
-            let a = Actions {
+        go(&mut w, Default::default(), 300);
+        w.stand(vec2(420., GALLERY));
+        go(
+            &mut w,
+            Actions {
                 axis: 1.,
-                jump: ticks % 7 == 0,
-                jump_held: true,
-                attack: ticks % 5 == 0,
-                dodge: ticks % 11 == 0,
                 ..Default::default()
-            };
-            w.step(a, Tuning::default());
-            assert!(w.player.body.mid() <= SCARF + 9., "{}", w.player.body.mid());
-            ticks += 1;
-            assert!(ticks < 900);
-        }
-        assert!(ticks > 3 * i32::from(HOLD));
+            },
+            65,
+        );
+        assert!(w.player.body.mid() > SCARF);
+        assert_eq!(w.opening().unwrap().beat, Beat::Scarf);
+        w.stand(vec2(514., GALLERY));
+        go(&mut w, Default::default(), 200);
+        assert_eq!(w.nearby(), Some(Target::Grab));
     }
 }

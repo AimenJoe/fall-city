@@ -82,13 +82,6 @@ async fn main() {
     loop {
         let (mut a, mut ui) = input.poll();
         let filing = panel.page == Page::Play && world.route.continuous && world.telling();
-        if filing && world.route.news <= 175 && !panel.report.open {
-            panel.start_report();
-            panel.clear();
-            latch = Latch::default();
-            world.pending = Default::default();
-            acc = 0.;
-        }
         let reading = panel.report.open;
         let steer = a.axis;
         let old = panel.page;
@@ -107,7 +100,7 @@ async fn main() {
         } else {
             None
         };
-        if filing {
+        if filing && !world.awaiting_report() {
             a = Default::default();
             panel.clear();
             latch = Default::default();

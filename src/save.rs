@@ -316,7 +316,7 @@ impl Progress {
             w.line.start(&w.player);
         }
         if self.report && self.continuous && self.chapter == crate::station::Chapter::Filed {
-            w.route.news = crate::station::FILED;
+            w.route.news = crate::station::HEARD + 1;
             w.station();
         }
         w
@@ -770,7 +770,14 @@ mod tests {
     fn glove_orders_resume_once_and_require_return() {
         use crate::opening::{Beat, Claim, Target};
         let visit = |w: &mut World, x, target| {
-            w.stand(macroquad::math::vec2(x, 2160.));
+            w.stand(macroquad::math::vec2(
+                x,
+                if target == Target::Basket {
+                    1600.
+                } else {
+                    2160.
+                },
+            ));
             w.player.grounded = true;
             assert_eq!(w.nearby(), Some(target));
             w.step(
@@ -787,7 +794,7 @@ mod tests {
             let mut w = World::arrival();
             for basket in [first, !first] {
                 if basket {
-                    visit(&mut w, 569.5, Target::Basket);
+                    visit(&mut w, 975., Target::Basket);
                     assert!(w.nearby().is_none());
                 } else {
                     visit(&mut w, 228., Target::Guest);
@@ -839,7 +846,7 @@ mod tests {
             assert!(save.keep(&w));
             w = disk.open().resume().unwrap();
             assert_eq!(w.route.opening.beat, Beat::Scarf);
-            assert_eq!(w.nearby(), None);
+            assert_eq!(w.nearby(), Some(Target::Lift));
         }
     }
     #[test]

@@ -100,13 +100,20 @@ with sync_playwright() as p,picture('desktop') as watch:
     # A saved run resumes by keyboard, and practice never touches it.
     page.set_viewport_size({"width":960,"height":540})
     def saved(): return page.evaluate("localStorage.getItem('fallcity.dev.save')")
+    def ticks(n):
+        tick=state()["tick"];wait(f"fallCityState.tick>{tick+n}")
     def reopen(text):
         page.evaluate("t=>localStorage.setItem('fallcity.dev.save',t)",text)
         page.reload();wait("fallCityState.menu===1");page.locator("#glcanvas").focus()
     run="ability=1\nat=d\ndeaths=2\ngate=1\nseen=abcdf\nchapter=5\nv=3\nwon=bc\n"
     # The counter report handles keyboard and gamepad before combat input.
     reopen("v=3\nchapter=2\nline=1\nreport=1\nat=g\n")
-    press("Enter");wait("fallCityState.dialogue===1&&fallCityState.read")
+    press("Enter");wait("fallCityState.menu===0&&fallCityState.grounded")
+    ticks(30);assert not state()['dialogue']
+    if state()["x"]<110:
+        page.keyboard.down("d");wait("fallCityState.x>=175");page.keyboard.up("d")
+    page.keyboard.down("ArrowUp");wait("fallCityState.dialogue===1");page.keyboard.up("ArrowUp")
+    wait("fallCityState.read")
     press("Enter");wait("fallCityState.dialogue===2&&fallCityState.read")
     press("ArrowUp");wait("fallCityState.dialogue===1&&fallCityState.read")
     page.evaluate("padButtons[0]=true");wait("fallCityState.dialogue===2")
@@ -129,8 +136,6 @@ with sync_playwright() as p,picture('desktop') as watch:
     assert saved()==run,saved()
     print("resume and separate practice",state())
     # Resuming with left already held stays in the corridor until the key is released once.
-    def ticks(n):
-        tick=state()["tick"];wait(f"fallCityState.tick>{tick+n}")
     reopen("ability=1\nat=a\ngate=1\nseen=abcdef\nshortcut=1\nchapter=5\nv=3\nwon=bcd\n")
     page.keyboard.down("a");press("Enter");wait("fallCityState.menu===0&&fallCityState.x===0")
     ticks(40);assert state()["room"]==2,state()
