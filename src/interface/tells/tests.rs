@@ -454,7 +454,7 @@ fn every_word_of_the_hints_is_said() {
     for (i, (ch, x, news)) in [
         (Ch::Filed, 220., 210),
         (Ch::Filed, 1050., 0),
-        (Ch::Dodge, 1300., 300),
+        (Ch::Dodge, 1300., 90),
         (Ch::Dodge, 1600., 0),
         (Ch::Echo, 2000., 0),
         (Ch::Echo, 2390., 0),
@@ -999,31 +999,69 @@ fn ol_only_speaks_on_the_actual_return() {
 }
 
 #[test]
-fn steam_separates_voice_prompt_and_crossing() {
-    let mut w = World::story();
-    w.route.chapter = Chapter::Filed;
-    w.station();
-    w.stand(vec2(1400., 2160.));
-    w.player.grounded = true;
-    w.engage(Actions {
-        use_near: Some(crate::opening::Target::Mechanic),
-        ..STILL
-    });
-    w.milestone();
-    let hint = |w: &World, h, hide| station_hint(w, &Guide::default(), &KO, h, hide);
-    assert_eq!(hint(&w, 0, false), Some((KO.thread[2], None)));
-    for _ in 0..100 {
-        w.travel(STILL, 0.);
+fn steam_help_tracks_failed_approaches_not_time_since_talking() {
+    use crate::open_tests::run;
+    let right = Actions { axis: 1., ..STILL };
+    let left = Actions { axis: -1., ..STILL };
+    for delay in [0, 400] {
+        let mut w = World::story();
+        w.route.chapter = Chapter::Filed;
+        w.station();
+        w.stand(vec2(1302., 2160.));
+        w.player.grounded = true;
+        run(
+            &mut w,
+            Actions {
+                use_near: Some(crate::opening::Target::Mechanic),
+                ..STILL
+            },
+            1,
+        );
+        let hint = |w: &World, h, hide| station_hint(w, &Guide::default(), &KO, h, hide);
+        let quiet = Some(("", None));
+        let help = Some((KO.learn_slip[0], Some(2)));
+        assert_eq!(hint(&w, 0, false), Some((KO.thread[2], None)));
+        if delay > 0 {
+            run(&mut w, left, 38);
+            run(&mut w, STILL, delay);
+            assert_eq!(hint(&w, 0, false), quiet);
+        }
+        for _ in 0..110 {
+            if w.route.steam_help.is_some() {
+                break;
+            }
+            assert_ne!(hint(&w, 0, false), help);
+            run(&mut w, right, 1);
+        }
+        assert_eq!((w.player.body.x, w.player.body.y), (1432., 2112.));
+        for (h, line) in KO.learn_slip.into_iter().enumerate() {
+            assert_eq!(hint(&w, h, false), Some((line, Some(2))));
+            assert_eq!(hint(&w, h, true), quiet);
+            let mut expert = Guide::default();
+            expert.learned = skill::EVADE;
+            assert_eq!(station_hint(&w, &expert, &KO, h, false), quiet);
+        }
+        run(&mut w, STILL, 180);
+        assert_eq!(hint(&w, 0, false), help);
+        run(&mut w, right, 360);
+        assert_eq!(hint(&w, 0, false), quiet);
+        run(&mut w, left, 2);
+        run(&mut w, right, 10);
+        assert_eq!(hint(&w, 0, false), quiet);
+        run(&mut w, left, 30);
+        assert_eq!(w.route.steam_help, None);
+        run(&mut w, right, 45);
+        assert_eq!(w.player.body.x, 1432.);
+        assert_eq!(hint(&w, 0, false), help);
+        run(
+            &mut w,
+            Actions {
+                dodge: true,
+                ..right
+            },
+            1,
+        );
+        assert!(w.route.slipped && w.route.steam_help.is_none());
+        assert_eq!(hint(&w, 0, false), Some((KO.station[7], None)));
     }
-    for (h, line) in KO.learn_slip.into_iter().enumerate() {
-        assert_eq!(hint(&w, h, false), Some((line, Some(2))));
-        assert_eq!(hint(&w, h, true), Some(("", None)));
-    }
-    for _ in 0..467 {
-        w.travel(STILL, 0.);
-    }
-    assert_eq!(hint(&w, 0, false), Some(("", None)));
-    w.route.slipped = true;
-    w.route.news = 150;
-    assert_eq!(hint(&w, 0, false), Some((KO.station[7], None)));
 }

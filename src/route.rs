@@ -82,6 +82,8 @@ pub struct Route {
     pub news: u16,
     /// 시장의 증기를 회피로 지났다. 그 뒤로는 새지 않는다.
     pub slipped: bool,
+    /// 증기 앞 한 번의 막힘. None은 접근 전, Some(0)은 같은 자리에서 안내가 끝난 뒤.
+    pub steam_help: Option<u8>,
     pub finds: crate::station::Finds,
     pub room: Room,
     pub ability: bool,
@@ -355,6 +357,7 @@ impl World {
         let r = &mut self.route;
         r.room = room;
         r.news = 0;
+        r.steam_help = None;
         r.notice = 0;
         r.spent = false;
         r.held = 0.;

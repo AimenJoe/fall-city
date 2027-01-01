@@ -206,6 +206,7 @@ impl World {
     /// 첫 거리와 넓은 도시의 경계는 실제 벽이다. 되살아날 때도 같은 길을 만든다.
     pub(crate) fn station(&mut self) {
         self.route.returning = false;
+        self.route.steam_help = None;
         let chapter = self.route.chapter;
         if self.route.continuous {
             self.concourse();
@@ -468,15 +469,35 @@ impl World {
     /// 회피한 몸만 지난다. 한 번 지나면 증기가 멎어 돌아올 때 다시 묻지 않는다.
     pub(crate) fn steam(&mut self, was: Aabb) {
         let jet = if self.route.room.open() { PIPE } else { STEAM };
+        let city_pipe = self.route.continuous
+            && self.route.room == Room::City
+            && self.route.chapter == Dodge
+            && !self.route.slipped;
+        if city_pipe {
+            if !self.by_pipe() {
+                self.route.news = 0;
+            }
+            // 접촉을 푼 직후에는 경계에 맞닿을 뿐 겹치지 않는다. 한 칸 물러나야 다시 알린다.
+            if self.player.body.right() <= PIPE.x - TILE || self.player.body.bottom() < PIPE.y {
+                self.route.steam_help = None;
+            } else if let Some(left) = &mut self.route.steam_help {
+                *left = left.saturating_sub(1);
+            }
+        }
         if !self.steamed() || !self.player.body.overlaps(jet) {
             return;
         }
         let p = &mut self.player;
         if p.dash > 0 && p.evade != Evade::Lunge {
+            self.route.steam_help = None;
             self.route.slipped = true;
             self.route.news = 150;
             self.events.push(Event::Unlock);
             return;
+        }
+        if city_pipe {
+            self.route.news = 0; // 막혔을 때는 올의 첫말보다 조작 안내가 우선이다.
+            self.route.steam_help.get_or_insert(210);
         }
         p.body.x = if was.mid() < jet.mid() {
             jet.x - p.body.w
@@ -613,8 +634,8 @@ impl World {
         };
         r.chapter = next;
         r.news = match next {
-            // 증기를 지난 뒤에야 배웠다고 알린다.
-            Dodge if learn => 300,
+            // 올의 첫말만 대화 시점에 시작한다.
+            Dodge if learn => 90,
             Dodge => 0,
             Hook => HOOK_NOTICE,
             _ => 180,

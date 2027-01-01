@@ -575,11 +575,10 @@ pub(super) fn station_hint(
                 cue(lines[5], 0)
             }
             Filed => story,
-            Dodge if !r.slipped && r.news > 210 && w.by_pipe() => story,
+            Dodge if !r.slipped && r.news > 0 && w.by_pipe() => story,
             Dodge
                 if !r.slipped
-                    && r.news > 0
-                    && w.by_pipe()
+                    && r.steam_help.is_some_and(|left| left > 0)
                     && !hide
                     && !guide.knows(skill::EVADE) =>
             {
