@@ -115,6 +115,9 @@ impl Player {
             0.
         }
     }
+    pub(crate) fn clear_jump_buffer(&mut self) {
+        self.jump_buffer = 0;
+    }
     pub fn drop_through(&mut self) {
         self.body.y += 1.;
         self.grounded = false;

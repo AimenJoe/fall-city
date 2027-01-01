@@ -20,7 +20,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
     iron::frame(Rect::new(left.x, left.y, size.x, size.y), edge);
     PARTS.with(|tex| {
         // 원화의 하단 중앙을 접지점으로 쓴다.
-        let part = |Part(u, v, a, b): Part, x: f32, y: f32, width: f32| {
+        let painted = |Part(u, v, a, b): Part, x: f32, y: f32, width: f32, tint: Color| {
             let height = width * b / a;
             let start = vec2(x - width * 0.5, y - height);
             if start.x > left.x + size.x
@@ -34,11 +34,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
                 tex,
                 start.x,
                 start.y,
-                if edge {
-                    color_u8!(212, 212, 203, 255)
-                } else {
-                    color_u8!(182, 187, 185, 255)
-                },
+                tint,
                 DrawTextureParams {
                     source: Some(Rect::new(u, v, a, b)),
                     dest_size: Some(vec2(width, height)),
@@ -46,6 +42,12 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
                 },
             );
         };
+        let tint = if edge {
+            color_u8!(212, 212, 203, 255)
+        } else {
+            color_u8!(182, 187, 185, 255)
+        };
+        let part = |p, x, y, width| painted(p, x, y, width, tint);
         if !edge && left.x + size.x > 900. && left.y + size.y > 1760. {
             district(w, left, size, &part);
             freight(f, left, size, &part);
@@ -58,7 +60,23 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             && left.y < 1720.
             && left.y + size.y > 1190.
         {
-            dock(f, &part, edge);
+            dock(&part, edge);
+            if !edge {
+                // 이송 중인 짐은 보행로보다 한 겹 뒤에 있다. 실제 바구니와 발판은 선명하게 남긴다.
+                let load = carriage((f.world.ticks % 600) as f32 + f.alpha);
+                let distant = color_u8!(139, 159, 178, 175);
+                draw_line(
+                    load.x,
+                    BEAM,
+                    load.x,
+                    load.y - 55.,
+                    3.,
+                    color_u8!(44, 43, 54, 175),
+                );
+                painted(MOTOR, load.x, BEAM + 15., 32., distant);
+                painted(CARGO, load.x, load.y, 49., distant);
+                super::threshold::baggage_tag(load - vec2(4., 18.), 0.60, distant.a);
+            }
         }
         if !edge
             && left.x < 1920.
@@ -418,7 +436,8 @@ fn pump(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) 
 }
 
 // 집게와 짐은 권양대에 매달리고 난간은 실제로 발이 닿는 점검교에서만 이어진다.
-fn dock(f: &Frame, part: &impl Fn(Part, f32, f32, f32), edge: bool) {
+const BEAM: f32 = 1260.;
+fn dock(part: &impl Fn(Part, f32, f32, f32), edge: bool) {
     use crate::opening::{BASKET, DOCK};
     if edge {
         part(BRACE, 1228., 1545., 65.);
@@ -428,7 +447,7 @@ fn dock(f: &Frame, part: &impl Fn(Part, f32, f32, f32), edge: bool) {
     let dark = color_u8!(44, 43, 54, 255);
     let center = BASKET - 12.;
     part(SPAN, 1340., 1800., 280.);
-    let beam = 1260.;
+    let beam = BEAM;
     draw_line(1040., beam, center + 76., beam, 11., dark);
     for x in [1210., 1550.] {
         draw_line(x, beam, x, 1480., 3., dark);
@@ -439,12 +458,6 @@ fn dock(f: &Frame, part: &impl Fn(Part, f32, f32, f32), edge: bool) {
         draw_line(x, beam, x, DOCK - 130., 3., dark);
         part(PULLEY, x, beam + 60., 25.);
     }
-    // 점검교에서 받아 하역기 쪽으로 옮긴다. 멈춘 세계에서는 화물도 멈춘다.
-    let load = carriage((f.world.ticks % 600) as f32 + f.alpha);
-    draw_line(load.x, beam, load.x, load.y - 55., 3., dark);
-    part(MOTOR, load.x, beam + 15., 32.);
-    part(CARGO, load.x, load.y, 49.);
-    super::threshold::baggage_tag(load - vec2(4., 18.), 0.60);
 }
 
 fn carriage(tick: f32) -> Vec2 {

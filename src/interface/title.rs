@@ -59,6 +59,7 @@ pub struct Scene {
     stage: World,
     /// 줄이 걸린 자리. 놓은 뒤에도 화면은 여기서 떨어지기 시작한다.
     hold: Vec2,
+    released: Option<Vec2>,
     part: f32,
     time: f32,
 }
@@ -98,6 +99,7 @@ impl Scene {
             puff: puff(),
             stage: hung(),
             hold: vec2(480., 200.),
+            released: None,
             part: 0.,
             time: 0.,
         }
@@ -105,6 +107,7 @@ impl Scene {
     /// 처음으로 돌아가 다시 매달린다.
     pub fn reset(&mut self) {
         self.stage = hung();
+        self.released = None;
         self.part = 0.;
     }
     /// 매달린 몸은 게임과 같은 틱으로 움직인다. `fall`은 놓은 뒤 흐른 시간이다.
@@ -130,7 +133,7 @@ impl Scene {
         let n = w.ticks;
         // 바람에 밀리는 만큼만 천천히 흔들린다.
         let sway = if calm { 0. } else { (n as f32 * 0.024).sin() };
-        let mut a = Actions {
+        let a = Actions {
             hook_held: (4..8).contains(&n),
             hook: n == 4,
             lean: if n < 9 { vec2(0., -1.) } else { Vec2::ZERO },
@@ -141,11 +144,18 @@ impl Scene {
             },
             ..Default::default()
         };
-        a.jump = fall.is_some() && w.line.hanging();
+        // 타이틀에서는 뛰어오르지 않고 손만 놓는다. 마지막 흔들림 위치를 보존한다.
+        if fall.is_some() && self.released.is_none() {
+            self.released = Some(w.line.hero.at - self.hold);
+            w.line.rope = crate::hook::Rope::Idle;
+            w.player.vy = w.player.vy.max(0.);
+        }
+        let facing = w.line.hero.face;
         w.step(a, Tuning::default());
         // 늘 도시 쪽을 바라본다. 흔들릴 때마다 돌아서면 부산하다.
-        w.player.face = if fall.is_some() { 1. } else { -1. };
+        w.player.face = if fall.is_some() { facing } else { -1. };
         if fall.is_some() {
+            w.line.hero.face = facing;
             // 방의 바닥은 여기서는 없다. 화면이 따라 내려가므로 몸은 그 자리에서 계속 떨어진다.
             w.player.body.y = w.player.body.y.min(300.);
         }
@@ -285,7 +295,7 @@ impl Scene {
                 );
             }
         }
-        self.hero(panel, show, post(PEG), fall);
+        self.hero(panel, show, post(PEG) - vec2(0., close), fall);
         // 위로 흐르는 불티. 떨어지는 쪽이 도시라는 것을 가장 조용히 말한다.
         for i in 0..46 {
             let n = i as f32;
@@ -315,18 +325,12 @@ impl Scene {
         let tall = tall(panel.width);
         let size = vec2(panel.width, tall);
         let edge = vec2(0., (540. - tall) * 0.5);
-        // 놓은 뒤에는 역의 카메라로 멀어진다. 터치 화면의 엄지 여백까지 맞춘다.
-        let k = ((fall - 0.48) / 0.48).clamp(0., 1.);
-        let k = k * k * (3. - 2. * k);
-        let body = vec2(self.stage.player.body.mid(), self.stage.player.body.y + 20.);
-        let scale = 1. + (scale(panel.width) - 1.) * (1. - k);
-        let hung = peg - self.hold * scale;
-        let mut x = crate::route::TO_HALL;
-        if panel.touch {
-            x -= super::hook_shift(x, panel.width);
-        }
-        let goal = vec2(x, 148. + 116. * fall * fall) - body * scale;
-        let shift = if fall > 0. { hung.lerp(goal, k) } else { hung };
+        // 기둥은 위로 지나가지만 몸은 놓은 자리에서 안개 속으로 내려간다.
+        let scale = scale(panel.width);
+        let shift = match self.released {
+            Some(offset) => drop_position(peg + offset * scale, fall) - line.hero.at * scale,
+            None => peg - self.hold * scale,
+        };
         let from = (edge - shift) / scale;
         let view = Rect::new(from.x, from.y, size.x / scale, size.y / scale);
         let mut camera = Camera2D::from_display_rect(view);
@@ -405,5 +409,28 @@ impl Scene {
             1400.,
             tint(MURK, left * left * (3. - 2. * left)),
         );
+    }
+}
+
+fn drop_position(start: Vec2, fall: f32) -> Vec2 {
+    start + vec2(-95., 520.) * fall.powi(2)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_preserves_swing_position_and_descends_into_fog() {
+        for start in [vec2(720., 116.), vec2(930., 240.)] {
+            let mut last = drop_position(start, 0.);
+            assert_eq!(last, start);
+            for tick in 1..=43 {
+                let at = drop_position(start, tick as f32 / (60. * FALL));
+                assert!(at.y > last.y && at.x <= last.x);
+                last = at;
+            }
+            assert!(last.y > start.y + 280.);
+        }
     }
 }
