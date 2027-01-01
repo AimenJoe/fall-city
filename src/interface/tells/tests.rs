@@ -551,6 +551,11 @@ fn every_word_of_the_hints_is_said() {
         );
         assert_eq!(w.route.opening.claim, Claim::Paired);
         said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);
+        w.route.opening.age = 60;
+        let line = station_hint(&w, &guide, &KO, 0, true).unwrap().0;
+        assert_eq!(line, KO.opening[2]);
+        said.insert(line);
+        w.route.opening.age = 180;
         w.stand(vec2(228., 2160.));
         w.player.grounded = true;
         said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);

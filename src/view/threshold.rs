@@ -742,16 +742,10 @@ fn load_line(floor: f32, pull: f32, age: f32, fall: f32, (released, lit): (f32, 
         line(seat - vec2(16., 0.), seat + vec2(16., 0.), width, c);
         line(seat + vec2(16., 0.), catch, width, c);
     }
-    // 역의 바닥 끝 보강판이 줄에 딸려가고 절단과 함께 멎는다. 윗면의 충돌선은 불변.
-    let base = vec2(post.x - shift, floor + 12.);
-    for (width, c) in [(12., EDGE), (6., WOOD)] {
-        line(post, base, width, c);
-        line(base - vec2(36., 0.), base + vec2(19., 0.), width, c);
-    }
-    for i in 0..3 {
-        let p = base - vec2(31. - i as f32 * 17., 0.);
-        draw_circle(p.x, p.y, 4., LIGHT);
-    }
+    // 기둥은 배경, 받침과 리벳만 충돌면 바로 아래 앞쪽에 놓는다.
+    let base = vec2(post.x - brake_shift(pull, 0.), floor);
+    line(post, base, 12., EDGE);
+    line(post, base, 6., WOOD);
     for (width, dye) in [(12., EDGE), (7., WOOD)] {
         line(post, catch, width, dye);
         line(catch, tip, width, dye);
@@ -1254,6 +1248,21 @@ fn loan(f: &Frame, floor: f32) {
 }
 /// 기둥을 지나는 동안 발과 목도리가 서로 다른 시각에 가려진다.
 pub(super) fn foreground(f: &Frame) {
+    // 절단 뒤 완충기만 되돌아오고 역 바닥은 마지막 위치에서 멎는다.
+    if f.world.route.chapter <= crate::station::Chapter::Filed {
+        let floor = f.world.line.map.start.y;
+        let pull = f.world.opening().map_or(1., |o| o.pull);
+        let x = load_points(floor, pull)[0].x + 44.;
+        let at = vec2(x - brake_shift(pull, 0.), floor + 15.);
+        draw_rectangle(x - 54., floor + 2., 74., 25., EDGE);
+        draw_rectangle(at.x - 36., at.y - 9., 52., 18., WOOD);
+        draw_rectangle(at.x - 36., at.y - 9., 52., 3., LIGHT);
+        for dx in [-28., -10., 8.] {
+            draw_circle(at.x + dx, at.y, 5., EDGE);
+            draw_circle(at.x + dx, at.y, 3., LIGHT);
+        }
+    }
+
     if let Some(o) = f
         .world
         .opening()

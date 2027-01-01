@@ -398,16 +398,8 @@ fn opening(w: &World, t: &Words) -> Say {
             beat: Beat::Match, ..
         } => t.station[2],
         Opening {
-            beat: Beat::Scarf,
-            age,
-            ..
-        } => {
-            if age < 96 {
-                t.opening[2]
-            } else {
-                t.opening[0]
-            }
-        }
+            beat: Beat::Scarf, ..
+        } => t.opening[0],
         Opening {
             beat: Beat::Pull, ..
         } => t.opening[1],
@@ -531,6 +523,13 @@ pub(super) fn station_hint(
                     if w.nearby() == Some(Target::Basket) {
                         return Some((t.glove[4], None));
                     }
+                    if o.claim.has_blue()
+                        && !o.speaking
+                        && (48..168).contains(&o.age)
+                        && (120. ..650.).contains(&x)
+                    {
+                        return Some((t.opening[2], None));
+                    }
                     if w.at_guest() && o.claim != Claim::None {
                         if o.speaking
                             && o.age >= crate::opening::RESPONSE
@@ -585,6 +584,12 @@ pub(super) fn station_hint(
                     age,
                     ..
                 } if age > 150 && !hide && !guide.knows(skill::MOVE) => tip(t.learn_move[h], 5),
+                Opening {
+                    beat: Beat::Pull,
+                    age,
+                    dan_left,
+                    ..
+                } if age < dan_left => (t.opening[0], None),
                 // 이 줄을 당겨야 이야기가 이어진다. 조작 안내를 꺼도 남는다.
                 Opening {
                     beat: Beat::Pull,

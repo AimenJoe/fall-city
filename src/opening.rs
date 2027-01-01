@@ -29,6 +29,7 @@ pub struct Opening {
     /// 이 박자가 시작하고 지난 틱.
     pub age: u16,
     pub signal_age: u16,
+    pub dan_left: u16,
     /// 줄을 당긴 몫(0~1).
     pub pull: f32,
     /// 당기지 않고 줄만 쥐고 선 틱.
@@ -341,6 +342,7 @@ impl World {
                     p.vx = p.vx.min(0.);
                     if p.grounded {
                         // 걷던 몸은 손이 줄에 닿은 그 자리에서 멎는다.
+                        o.dan_left = 120u16.saturating_sub(o.age);
                         o.from = p.body.mid();
                         o.turn(Beat::Pull);
                         self.pending = Actions::default();
