@@ -130,7 +130,9 @@ impl News {
             station: r.continuous
                 && (r.chapter < crate::station::Chapter::Hook || (me.x < 85. && me.y < 74.)),
             place: whereat(w, r.room, t),
-            goal: if r.continuous && r.room.open() {
+            goal: if book.pending() == Some(super::journal::Entry::Pickup) {
+                t.opening[7]
+            } else if r.continuous && r.room.open() {
                 book.pending()
                     .or_else(|| book.latest())
                     .map_or("", |e| t.subjects[e.index()])

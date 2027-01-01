@@ -197,7 +197,14 @@ with sync_playwright() as pw,picture():
  contact('up',1,42,318)
  # Let the whole accident play. No modal appears until we reach Naru and ask.
  end=state()['tick'];wait(f'fallCityState.tick>{end}+340')
- assert state()['y']==1632 and not state()['dialogue']
+ # Sample position and dialogue atomically. The last fall frame may still
+ # be in flight. Require a settled gallery landing within one second.
+ post=state()
+ assert not post['dialogue'],post
+ if not post['grounded']:
+  wait(f"fallCityState.grounded||fallCityState.dialogue||fallCityState.tick>={post['tick']}+60")
+ settled=state()
+ assert settled['grounded'] and settled['y']==1632 and not settled['dialogue'],(post,settled)
  contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)
  stop_at(195)
  assert not state()['dialogue']
