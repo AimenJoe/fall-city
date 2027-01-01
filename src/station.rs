@@ -540,7 +540,10 @@ impl World {
     }
     /// 첫 거리의 벽돌이 아직 길을 막는가.
     pub fn bricked(&self) -> bool {
-        (52..54).any(|y| self.line.map.get(Cell(16, y)) == Tile::Brick)
+        self.shutter_panels().into_iter().any(|closed| closed)
+    }
+    pub(crate) fn shutter_panels(&self) -> [bool; 2] {
+        [52, 53].map(|y| self.line.map.get(Cell(16, y)) == Tile::Brick)
     }
     /// 시장의 증기가 아직 길을 막는가.
     pub fn steamed(&self) -> bool {
