@@ -32,6 +32,6 @@ async function main(){
   anchors.push({physicalCell:i,xywh:[x,y,192,192],sourceGripTip:pair,angleDownDegrees:+(Math.atan2(p[3]-p[1],p[2]-p[0])*180/Math.PI).toFixed(2)})
  }
  await save('Motion-C31-C186.png',await sharp({create:{width:1536,height:896,channels:3,background:'#f4f3ee'}}).composite(layers).png().toBuffer())
- await save('anchors.json',JSON.stringify({cell:192,foot:[96,151],identityCrop:rect,referencePivot:[[384,736],[1152,736]],old:anchors,neutral:[92.62,117.62,114.62,121.92],proposedGripTip:{C31:[98,118,114.6,132.5],C186:[95,118.5,115.2,127.4]},proposalOnly:true},null,2)+'\n')
+ await save('anchors.json',JSON.stringify({cell:192,foot:[96,151],identityCrop:rect,referencePivot:[[384,736],[1152,736]],old:anchors,neutral:[92.62,117.62,114.62,121.92],proposedGripTip:{C31:[98,118,114.6,132.5],C186:[96.3,120,116.5,129.1]},proposalOnly:true},null,2)+'\n')
 }
 main().catch(e=>{console.error(e);process.exitCode=1})
