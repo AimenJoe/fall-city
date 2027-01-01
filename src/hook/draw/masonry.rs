@@ -189,11 +189,23 @@ mod tests {
     }
     #[test]
     fn only_station_replaces_the_common_geometry() {
-        for c in [Cell(1, 30), Cell(25, 40), Cell(9, 51), Cell(16, 53)] {
+        for c in [
+            Cell(1, 30),
+            Cell(25, 40),
+            Cell(9, 51),
+            Cell(16, 53),
+            Cell(crate::opening::QUAY_END, 37),
+            Cell(66, 34),
+            Cell(66, 42),
+        ] {
             assert!(covers(c));
         }
         for c in [
-            Cell(crate::opening::QUAY_END + 6, 42),
+            // 시장 지붕 밖의 빈 칸과 하역장 동쪽 경계. 외벽의 두 점검판 사이도 비운다.
+            Cell(48, 42),
+            Cell(crate::opening::QUAY_END + 1, 37),
+            Cell(66, 41),
+            Cell(70, 42),
             Cell(22, 51),
             Cell(18, 68),
         ] {
