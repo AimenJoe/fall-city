@@ -21,13 +21,13 @@ pub(super) fn draw(w: &World, left: Vec2, size: Vec2, alpha: f32) {
     TRAIN.with(|tex| {
         let dir = Vec2::from_angle(SLOPE);
         let origin = vec2(0., 1300.) - left;
-        let paint = |x: f32, y: f32, src: Rect| {
+        let paint = |x: f32, y: f32, src: Rect, opacity: u8| {
             let p = origin + dir * x + dir.perp() * y;
             draw_texture_ex(
                 tex,
                 p.x,
                 p.y,
-                color_u8!(180, 202, 212, 55),
+                color_u8!(180, 202, 212, opacity),
                 DrawTextureParams {
                     dest_size: Some(src.size() * (CAR / 280.)),
                     source: Some(src),
@@ -38,7 +38,7 @@ pub(super) fn draw(w: &World, left: Vec2, size: Vec2, alpha: f32) {
             );
         };
         for x in [0., 2. * CAR] {
-            paint(x, 0., Rect::new(0., 129., 560., 143.));
+            paint(x, 0., Rect::new(0., 129., 560., 143.), 55);
         }
         if let Some(front) = nose(w.ticks, alpha) {
             for i in 0..CARS {
@@ -50,6 +50,7 @@ pub(super) fn draw(w: &World, left: Vec2, size: Vec2, alpha: f32) {
                     x,
                     -111. * CAR / 280.,
                     Rect::new(if i == 0 { 0. } else { 280. }, 0., 280., 128.),
+                    98,
                 );
             }
         }

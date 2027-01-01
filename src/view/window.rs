@@ -2,6 +2,9 @@
 use super::*;
 use std::cell::RefCell;
 
+// 원화의 배치 기준은 유지하고, 창이 보이는 1000 단위에서 하늘이 왼쪽을 덮도록 한다.
+const SKY: f32 = 0.80;
+const TOWER: f32 = 0.90;
 const OPENING: Rect = Rect::new(40., 1120., 760., 316.);
 const FADE: f32 = 1380.;
 const END: f32 = 1436.;
@@ -81,7 +84,7 @@ pub(super) fn layer(left: Vec2, size: Vec2, near: bool) {
                 420.,
                 1500.,
                 1200.,
-                0.92,
+                SKY,
                 WHITE,
             );
             part(
@@ -89,7 +92,7 @@ pub(super) fn layer(left: Vec2, size: Vec2, near: bool) {
                 414.,
                 1450.,
                 372.,
-                0.86,
+                TOWER,
                 color_u8!(242, 244, 249, 207),
             );
         }
@@ -108,10 +111,11 @@ mod tests {
             texture: None,
         };
         let sky = Rect::new(4., 4., 1008., 336.);
-        for dx in [0., 16., 64.] {
+        for camera in [0., 200., 1000.] {
+            let dx = camera * (1. - SKY);
             m.vertices.clear();
             m.indices.clear();
-            let left = vec2(-200. + dx * 12.5, 1099.);
+            let left = vec2(-200. + camera, 1099.);
             let dst = Rect::new(-180. + dx, 1100., 1200., 400.);
             append(&mut m, sky, dst, WHITE, left);
             assert_eq!(m.indices.len(), 12);
