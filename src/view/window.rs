@@ -9,6 +9,47 @@ const OPENING: Rect = Rect::new(40., 1120., 760., 316.);
 const FADE: f32 = 1380.;
 const END: f32 = 1436.;
 
+const HALL: Rect = Rect::new(40., 1400., 1080., 280.);
+const STREET: Rect = Rect::new(40., 1680., 2460., 480.);
+const CLOUD: Rect = Rect::new(4., 4., 1008., 336.);
+const WHEEL: Rect = Rect::new(612., 348., 400., 410.);
+const ARCH: Rect = Rect::new(4., 348., 600., 377.);
+
+/// Lower windows end in the stone floor. Fade the sky at the jambs so
+/// the city beyond stays visible through the broken outer walls.
+fn bay(mesh: &mut Mesh, left: Vec2, area: Rect, src: Rect, dst: Rect, tint: Color) {
+    let Some(r) = dst.intersect(area) else { return };
+    let fade = |x: f32| ((x - area.x).min(area.right() - x) / 96.).clamp(0., 1.);
+    let mut start = r.x;
+    for end in [area.x + 96., area.right() - 96., r.right()] {
+        let end = end.min(r.right());
+        if start >= end {
+            continue;
+        }
+        let first = mesh.vertices.len() as u16;
+        for y in [r.y, r.bottom()] {
+            for x in [start, end] {
+                let uv =
+                    (src.point() + (vec2(x, y) - dst.point()) / dst.size() * src.size()) / 1024.;
+                mesh.vertices.push(Vertex::new(
+                    x - left.x,
+                    y - left.y,
+                    0.,
+                    uv.x,
+                    uv.y,
+                    Color {
+                        a: tint.a * fade(x),
+                        ..tint
+                    },
+                ));
+            }
+        }
+        mesh.indices
+            .extend([first, first + 1, first + 2, first + 2, first + 1, first + 3]);
+        start = end;
+    }
+}
+
 fn append(mesh: &mut Mesh, src: Rect, dst: Rect, tint: Color, left: Vec2) {
     let Some(r) = dst.intersect(OPENING) else {
         return;
@@ -41,8 +82,8 @@ fn append(mesh: &mut Mesh, src: Rect, dst: Rect, tint: Color, left: Vec2) {
 
 thread_local! {
     static WINDOW: RefCell<Mesh> = RefCell::new(Mesh {
-        vertices: Vec::with_capacity(18),
-        indices: Vec::with_capacity(36),
+        vertices: Vec::with_capacity(100),
+        indices: Vec::with_capacity(156),
         texture: Some(Texture2D::from_file_with_format(
             include_bytes!("../../tools/nano_banana/station-runtime.png"),
             Some(ImageFormat::Png),
@@ -72,64 +113,285 @@ pub(super) fn bracket(left: Vec2, size: Vec2) {
     });
 }
 
+// Passenger glazing and the two inhabited courts are recessed behind the rail.
+// Preserve the open sky over the sorting plant. Camera movement shifts the
+// source within the overscan, never the actual end of a wall.
+thread_local! {
+    static GLASS: Texture2D = Texture2D::from_file_with_format(
+        include_bytes!("../../assets/painted/arcade.png"), Some(ImageFormat::Png));
+    static COURT: Texture2D = Texture2D::from_file_with_format(
+        include_bytes!("../../assets/painted/courts.png"), Some(ImageFormat::Png));
+}
+fn backdrop(origin: Vec2, view: Rect, plane: Rect, tex: &Texture2D, src: Rect, tint: Color) {
+    let Some(r) = view.intersect(plane) else {
+        return;
+    };
+    let scale = src.size() / plane.size();
+    let uv = src.point() + (r.point() - plane.point()) * scale;
+    draw_texture_ex(
+        tex,
+        r.x - origin.x,
+        r.y - origin.y,
+        tint,
+        DrawTextureParams {
+            source: Some(Rect::new(uv.x, uv.y, r.w * scale.x, r.h * scale.y)),
+            dest_size: Some(r.size()),
+            ..Default::default()
+        },
+    );
+}
+
+fn arcade(view: Rect) {
+    let pan = |center: f32| ((view.center().x - center) * 0.09).clamp(-54., 54.);
+    if view.overlaps(&OPENING) {
+        GLASS.with(|t| {
+            backdrop(
+                view.point(),
+                view,
+                Rect::new(40., 1120., 760., 280.),
+                t,
+                Rect::new(60. - pan(420.), 8., 888., 370.),
+                color_u8!(253, 249, 240, 246),
+            )
+        });
+    }
+    for (rect, src, tint) in [
+        (
+            Rect::new(40., 1680., 800., 480.),
+            Rect::new(64. - pan(440.), 0., 875., 436.),
+            color_u8!(196, 208, 224, 232),
+        ),
+        (
+            Rect::new(1680., 1800., 840., 360.),
+            Rect::new(64. - pan(2100.), 57., 880., 375.),
+            color_u8!(167, 188, 208, 224),
+        ),
+    ] {
+        if view.overlaps(&rect) {
+            COURT.with(|t| backdrop(view.point(), view, rect, t, src, tint));
+        }
+    }
+}
+
+// These fasciae dress *solid* runs only. Caps, cracks, planks and gameplay
+// edges remain independent. Split on a missing cell rather than painting
+// across a return lift, the drain or the opening in the freight track.
+pub(super) fn facing(f: &Frame, left: Vec2, size: Vec2) {
+    use crate::hook::{Cell, Tile};
+    let map = &f.world.line.map;
+    let view = Rect::new(left.x, left.y, size.x, size.y);
+    let visible = |rect: Rect| view.overlaps(&rect);
+    let enamel = color_u8!(252, 242, 234, 255);
+    GLASS.with(|t| {
+        if left.x < 40. {
+            for y in [1080., 1400., 1680., 2160.] {
+                let h = if y == 1400. {
+                    280.
+                } else if y == 1680. {
+                    480.
+                } else {
+                    320.
+                };
+                let wall = Rect::new(-570., y, 610., h);
+                if visible(wall) {
+                    backdrop(
+                        Vec2::ZERO,
+                        view,
+                        wall,
+                        t,
+                        Rect::new(24., 379., 290., 105.),
+                        WHITE,
+                    );
+                }
+            }
+        }
+        for (a, b, y) in [
+            (1, 16, 35),
+            (4, 22, 42),
+            (21, 42, 45),
+            (17, 26, 52),
+            (34, 63, 54),
+            (3, 26, 54),
+            (28, 36, 57),
+        ] {
+            let top = y as f32 * 40. + 9.;
+            if top > view.bottom() || top + 28. < left.y {
+                continue;
+            }
+            let mut first = a;
+            for x in a..=b {
+                if x == b || map.get(Cell(x, y)) != Tile::Stone {
+                    if first < x {
+                        let w = (x - first) as f32 * 40.;
+                        backdrop(
+                            Vec2::ZERO,
+                            view,
+                            Rect::new(first as f32 * 40. + 2., top, w - 4., 28.),
+                            t,
+                            Rect::new(3., 379., w * 0.84, 104.),
+                            enamel,
+                        );
+                    }
+                    first = x + 1;
+                }
+            }
+        }
+    });
+}
 pub(super) fn layer(left: Vec2, size: Vec2, near: bool) {
-    if !OPENING.overlaps(&Rect::new(left.x, left.y, size.x, size.y)) {
+    let view = Rect::new(left.x, left.y, size.x, size.y);
+    if ![OPENING, HALL, STREET].iter().any(|a| a.overlaps(&view)) {
         return;
     }
     WINDOW.with(|cache| {
         let mut mesh = cache.borrow_mut();
         mesh.vertices.clear();
         mesh.indices.clear();
-        let mut part = |src: Rect, x: f32, y: f32, width: f32, factor: f32, tint: Color| {
-            let h = width * src.h / src.w;
-            let dx = (left.x + 200.) * (1. - factor);
-            let dst = Rect::new(x - width * 0.5 + dx, y - h, width, h);
-            append(&mut mesh, src, dst, tint, left);
-        };
-        if near {
-            part(
-                Rect::new(4., 348., 600., 377.),
-                418.,
-                1640.,
-                1180.,
-                1.,
-                WHITE,
-            );
-            for x in [474., 564.] {
+        for area in [HALL, STREET] {
+            if !view.overlaps(&area) {
+                continue;
+            }
+            let hall = area == HALL;
+            let mut layer = |src: Rect, x: f32, bottom: f32, width: f32, rate: f32, tint: Color| {
+                let h = width * src.h / src.w.abs();
+                let dx = (left.x + 440. - x) * (1. - rate);
+                let dst = Rect::new(x + dx - width * 0.5, bottom - h, width, h);
+                if view.overlaps(&dst) {
+                    bay(&mut mesh, left, area, src, dst, tint);
+                }
+            };
+            if near {
+                let stone = color_u8!(174, 183, 195, 255);
+                if hall {
+                    layer(ARCH, 431., 1690., 698., 1., stone);
+                } else {
+                    layer(ARCH, 1190., 2175., 812., 1., stone);
+                }
+            } else if hall {
+                layer(
+                    CLOUD,
+                    552.,
+                    1705.,
+                    1430.,
+                    SKY,
+                    color_u8!(235, 238, 248, 222),
+                );
+                layer(
+                    WHEEL,
+                    209.,
+                    1692.,
+                    236.,
+                    TOWER,
+                    color_u8!(226, 230, 244, 188),
+                );
+            } else {
+                // Use a mirrored pair with the same translation at the join.
+                let dx = (left.x + 440. - 1250.) * (1. - SKY);
+                for (src, x) in [
+                    (CLOUD, 410.),
+                    (Rect::new(CLOUD.right(), CLOUD.y, -CLOUD.w, CLOUD.h), 2090.),
+                ] {
+                    layer(src, x + dx, 2216., 1680., 1., color_u8!(225, 231, 239, 214));
+                }
+                for x in [525., 1780.] {
+                    layer(WHEEL, x, 2174., 385., TOWER, color_u8!(215, 226, 246, 178));
+                }
+            }
+        }
+        if view.overlaps(&OPENING) {
+            let mut part = |src: Rect, x: f32, y: f32, width: f32, factor: f32, tint: Color| {
+                let h = width * src.h / src.w;
+                let dx = (left.x + 200.) * (1. - factor);
+                let dst = Rect::new(x - width * 0.5 + dx, y - h, width, h);
+                append(&mut mesh, src, dst, tint, left);
+            };
+            if near {
                 part(
-                    Rect::new(352., 733., 168., 110.),
-                    x,
-                    1400.,
-                    90.,
+                    Rect::new(4., 348., 600., 377.),
+                    418.,
+                    1640.,
+                    1180.,
                     1.,
-                    color_u8!(161, 182, 197, 228),
+                    WHITE,
+                );
+                for x in [474., 564.] {
+                    part(
+                        Rect::new(352., 733., 168., 110.),
+                        x,
+                        1400.,
+                        90.,
+                        1.,
+                        color_u8!(161, 182, 197, 228),
+                    );
+                }
+            } else {
+                part(
+                    Rect::new(4., 4., 1008., 336.),
+                    420.,
+                    1500.,
+                    1200.,
+                    SKY,
+                    WHITE,
+                );
+                part(
+                    Rect::new(612., 348., 400., 410.),
+                    414.,
+                    1120. + 256. * 410. / 400.,
+                    256.,
+                    TOWER,
+                    color_u8!(225, 236, 249, 125),
                 );
             }
-        } else {
-            part(
-                Rect::new(4., 4., 1008., 336.),
-                420.,
-                1500.,
-                1200.,
-                SKY,
-                WHITE,
-            );
-            part(
-                Rect::new(612., 348., 400., 410.),
-                414.,
-                1120. + 256. * 410. / 400.,
-                256.,
-                TOWER,
-                color_u8!(225, 236, 249, 125),
-            );
         }
-        draw_mesh(&mesh);
+        if !mesh.indices.is_empty() {
+            draw_mesh(&mesh);
+        }
+        if !near {
+            arcade(view);
+        }
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn recessed_bays_keep_source_uvs_inside_their_own_floor() {
+        let mut m = Mesh {
+            vertices: vec![],
+            indices: vec![],
+            texture: None,
+        };
+        for area in [HALL, STREET] {
+            for src in [
+                CLOUD,
+                Rect::new(CLOUD.right(), CLOUD.y, -CLOUD.w, CLOUD.h),
+                ARCH,
+                WHEEL,
+            ] {
+                let left = area.point() - vec2(13., 17.);
+                let dst = Rect::new(area.x - 40., area.y - 100., area.w + 140., area.h + 175.);
+                m.vertices.clear();
+                m.indices.clear();
+                bay(&mut m, left, area, src, dst, WHITE);
+                assert_eq!(m.indices.len(), 18);
+                for v in &m.vertices {
+                    let p = v.position.truncate() + left;
+                    assert!(p.y == area.y || p.y == area.bottom());
+                    assert_eq!(
+                        v.color[3],
+                        if p.x == area.x || p.x == area.right() {
+                            0
+                        } else {
+                            255
+                        }
+                    );
+                    let source = (v.uv * 1024. - src.point()) / src.size();
+                    assert!((dst.point() + source * dst.size()).distance(p) < 0.001);
+                }
+            }
+        }
+    }
     #[test]
     fn window_clips_uv_and_fades_before_the_lower_floor() {
         let side = Rect::new(40., 1406., 600., 34.);

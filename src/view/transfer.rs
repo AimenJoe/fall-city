@@ -10,6 +10,9 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         return;
     }
     thread_local! {static PARTS: Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/transfer.png"),Some(ImageFormat::Png));}
+    if edge {
+        window::facing(f, left, size);
+    }
     PARTS.with(|tex| {
         // 원화의 하단 중앙을 접지점으로 쓴다.
         let part = |Part(u, v, a, b): Part, x: f32, y: f32, width: f32| {
@@ -29,7 +32,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
                 if edge {
                     color_u8!(212, 212, 203, 255)
                 } else {
-                    color_u8!(136, 166, 187, 255)
+                    color_u8!(182, 187, 185, 255)
                 },
                 DrawTextureParams {
                     source: Some(Rect::new(u, v, a, b)),
@@ -48,6 +51,17 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             return;
         }
         if edge {
+            for (x, y, w) in [
+                (10., 1400., 103.),
+                (10., 1680., 90.),
+                (8., 1920., 78.),
+                (8., 2160., 78.),
+                (180., 2000., 40.),
+                (820., 1440., 42.),
+                (1060., 1720., 94.),
+            ] {
+                part(PILLAR, x, y, w);
+            }
             window::bracket(left, size);
             // 실제 걸을 수 있는 모서리에만 밝은 띠를 둔다.
             for (a, b, y) in [
@@ -64,14 +78,12 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             part(BRACE, 844., 1770., 70.);
             return;
         }
-        // 대기석의 기둥이 대합실 아치의 받침으로 이어진다.
-        for x in [65., 308., 553.] {
-            part(PILLAR, x, 1680., 57.);
-        }
-        for x in [187., 431.] {
-            part(SPAN, x, 1615., 248.)
-        }
-        part(SEAT, 228., 1400., 50.);
+        // 창턱은 뒤쪽 아치와 분리하고 승강기 쪽 문설주는 승강장에 접지한다.
+        part(PILLAR, 794., 1680., 90.);
+        part(BRACE, 757., 1471., 75.);
+        part(SEAT, 228., 1400., 64.);
+        part(SEAT, 287., 1400., 64.);
+
         part(SIGNAL, 592., 1400., 38.);
         // 끊긴 계단 위쪽의 경사 난간. 하단은 내려가는 방향으로 휘었다.
         for i in 0..4 {
@@ -121,21 +133,41 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         };
         part(CARGO, 949. + sway, 1570., 42.);
         part(PULLEY, 921., 1510., 25.);
+        use crate::painted::kit::{CHAIN, GEAR, LAMP};
+        for (x, y) in [(304., 1440.), (534., 1440.), (178., 1920.), (633., 1920.)] {
+            if left.x > x + 30.
+                || left.x + size.x < x - 30.
+                || left.y > y + 120.
+                || left.y + size.y < y
+            {
+                continue;
+            }
+            CHAIN.draw(
+                vec2(x, y),
+                0.,
+                Vec2::splat(1.4),
+                color_u8!(161, 174, 192, 255),
+            );
+            LAMP.draw(vec2(x, y + 66.), 0., Vec2::splat(1.75), WHITE);
+        }
         part(MOTOR, 455., 1680., 121.);
-        part(SIGN, 288., 1584., 70.);
+        GEAR.draw(
+            vec2(455., 1626.),
+            w.opening()
+                .map_or(0., |o| o.ride.height(w.seen_body(f.alpha).bottom()) * 0.01),
+            Vec2::splat(0.73),
+            color_u8!(204, 190, 172, 255),
+        );
+
         for x in [208., 319., 610., 721.] {
             part(RAIL, x, 1680., 110.)
         }
-        for x in [206., 520., 840.] {
-            part(PILLAR, x, 1930., 82.)
+        // 창구 좌우의 지주. 가운데는 세탁소가 떨어지는 길이다.
+        for x in [159., 812.] {
+            part(PILLAR, x, 2160., 83.);
+            part(PILLAR, x, 1914., 76.);
         }
-        // 창구의 창틀은 환승참 기둥에서 이어진다. 가운데는 집이 떨어질 공간이다.
-        for x in [178., 634.] {
-            part(PILLAR, x, 2160., 70.);
-        }
-        part(SPAN, 296., 2075., 234.);
-        part(SPAN, 524., 2075., 234.);
-        part(SIGN, 123., 2020., 72.);
+
         // 아래쪽 두 줄은 세탁소의 실제 견인·절단 연출에서 이어진다.
         for x in [426.65, 483.35] {
             part(PULLEY, x, 1760., 23.)
@@ -174,7 +206,7 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
         part(PILLAR, 1050., 2280., 39.);
         part(PILLAR, 1350., 2280., 39.);
         part(CARGO, 1331., 2280., 45.);
-        part(SIGN, 1090., 2240., 54.);
+
         if w.route.side_paths() {
             if w.route.finds.ticket {
                 part(SIGNAL, 1054., 2160., 32.);
@@ -211,6 +243,7 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
     if near(1710., 2580.) {
         // 시장 지붕 아래에서 검표 문틀까지. 신호등은 통과 가능할 때에만 켜진다.
         part(PILLAR, 1860., 2080., 63.);
+        part(SIGN, 1860., 1940., 61.);
         part(SPAN, 2028., 2080., 289.);
         part(PILLAR, 2190., 2160., 93.);
         part(CARGO, 2245., 2160., 51.);
@@ -224,7 +257,7 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
             5.,
             color_u8!(54, 47, 52, 255),
         );
-        part(SIGN, SENSOR.mid(), 1985., 91.);
+        crate::painted::kit::LAMP.draw(vec2(SENSOR.mid(), 1940.), 0., Vec2::splat(1.6), WHITE);
         if w.route.gate {
             part(SIGNAL, 2500., 2060., 48.);
         }
