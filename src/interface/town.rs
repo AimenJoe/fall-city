@@ -392,10 +392,17 @@ impl Panel {
             .unwrap_or((1., whole * 0.5));
         let leaf = self.news.book.current();
         let (zoom, at) = if let Some(entry) = leaf {
-            let scale = (frame.w / 40.).min(frame.h / 26.);
+            let mut center = entry.at();
+            let mut width: f32 = 40.;
+            if entry == super::journal::Entry::Home {
+                let far = self.news.book.clues().map(|p| p.x).fold(center.x, f32::max);
+                width = width.max(far - center.x + 14.);
+                center.x = (center.x + far) * 0.5;
+            }
+            let scale = (frame.w / width).min(frame.h / 26.);
             let scale = scale.max(frame.w / whole.x).max(frame.h / whole.y);
             let half = frame.size() * 0.5 / scale;
-            (scale / s, entry.at().clamp(half, whole - half))
+            (scale / s, center.clamp(half, whole - half))
         } else if self.news.station && !near {
             let zoom = (whole.x / 91.).min(whole.y / 36.);
             (
@@ -446,6 +453,20 @@ impl Panel {
                 },
             );
             self.ghost(&lens);
+        }
+        if leaf.is_none() || leaf == Some(super::journal::Entry::Home) {
+            let mut pen = Pen::new();
+            for clue in self.news.book.clues() {
+                let p = lens.mark(clue, 20.) - vec2(0., 13.);
+                let ink = lens.tone(color_u8!(120, 240, 224, 255), 1.);
+                let dx = vec2(6., 0.);
+                let dy = vec2(0., 8.);
+                pen.fill(&[p - dx, p - dy, p + dx, p + dy], lens.tone(NIGHT, 1.));
+                pen.fill(
+                    &[p - dx * 0.65, p - dy * 0.65, p + dx * 0.65, p + dy * 0.65],
+                    ink,
+                );
+            }
         }
         if let Some(entry) = leaf {
             flag(&lens, entry);

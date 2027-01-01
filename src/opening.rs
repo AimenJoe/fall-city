@@ -89,6 +89,8 @@ pub enum Target {
     Bag,
     Send,
     Door,
+    Ledger,
+    Fold,
 }
 impl World {
     /// 터치 표시와 틱에서 같은 거리·층·사건 조건을 검사한다.
@@ -115,6 +117,8 @@ impl World {
             Some(target)
         } else if self.press_lever() {
             Some(Lever)
+        } else if let Some(clue) = self.market_target() {
+            Some(clue)
         } else if self.route.gate_armed() && self.route.can_enter(&p.body, &self.line) {
             Some(Door)
         } else {

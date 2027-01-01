@@ -3,6 +3,8 @@ use super::*;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Finds {
+    pub ledger: bool,
+    pub fold: bool,
     pub ticket: bool,
     pub chart: bool,
     pub drained: bool,
@@ -113,7 +115,23 @@ impl World {
             && self.player.body.mid() < 1150.
             && !self.route.finds.ticket
     }
+    pub(crate) fn market_target(&self) -> Option<crate::opening::Target> {
+        use crate::opening::Target;
+        match self.place()? {
+            Place::Ledger if !self.route.finds.ledger => Some(Target::Ledger),
+            Place::Fold if !self.route.finds.fold => Some(Target::Fold),
+            _ => None,
+        }
+    }
     pub(super) fn discover(&mut self, interact: bool) {
+        if interact {
+            use crate::opening::Target;
+            match self.market_target() {
+                Some(Target::Ledger) => self.route.finds.ledger = true,
+                Some(Target::Fold) => self.route.finds.fold = true,
+                _ => {}
+            }
+        }
         let print = interact && self.press_lever();
         let attic = !self.route.finds.chart
             && self.place() == Some(Place::Attic)

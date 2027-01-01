@@ -446,7 +446,7 @@ pub(super) fn compose(f: &Facts, m: &Loom) -> Board {
                     ),
                     m.serif(t.subjects[entry as usize], 32, Tone::Cream),
                     spot(94., 2., Part::Rule(ink)),
-                    m.body(t.notes[entry as usize], 26, Tone::White),
+                    m.body(book.note(entry, t), 26, Tone::White),
                 ],
             );
             let width = (f.wide() * 0.5).min(500.);

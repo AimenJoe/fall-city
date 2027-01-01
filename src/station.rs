@@ -205,6 +205,7 @@ impl World {
     }
     /// 첫 거리와 넓은 도시의 경계는 실제 벽이다. 되살아날 때도 같은 길을 만든다.
     pub(crate) fn station(&mut self) {
+        self.route.returning = false;
         let chapter = self.route.chapter;
         if self.route.continuous {
             self.concourse();
@@ -396,6 +397,7 @@ impl World {
             return;
         }
         self.route.lent = true;
+        self.route.returning = true;
         self.route.news = 150;
         self.line.rope = Rope::Idle;
         self.line.focus.cancel();
@@ -522,6 +524,10 @@ impl World {
         self.route.news = HEARD;
         self.milestone();
     }
+    pub(crate) fn by_pipe(&self) -> bool {
+        (1230. ..PIPE.right()).contains(&self.player.body.mid())
+            && self.player.body.bottom() >= PIPE.y
+    }
     pub(crate) fn milestone(&mut self) {
         let interact = self.route.opening.engage == Some(18);
         self.discover(interact);
@@ -608,6 +614,7 @@ impl World {
         r.chapter = next;
         r.news = match next {
             // 증기를 지난 뒤에야 배웠다고 알린다.
+            Dodge if learn => 300,
             Dodge => 0,
             Hook => HOOK_NOTICE,
             _ => 180,

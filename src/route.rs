@@ -70,8 +70,10 @@ impl Trail {
 #[derive(Default, Clone, Debug)]
 pub struct Route {
     pub continuous: bool,
-    /// 빌린 갈고리로 문지기 앞의 틈을 건너고 돌려주었다.
+    /// 검표 후 화물칸이 들어왔다. 도보와 실제 대여 종료 모두 포함한다.
     pub lent: bool,
+    /// 실제 대여가 끝난 순간의 발화. 도보 검표나 이어하기에서는 발생하지 않는다.
+    pub returning: bool,
     /// 줄로 감아올리는 중이면 어느 쪽 끝인가.
     pub hoist: Option<crate::station::Hoist>,
     pub chapter: crate::station::Chapter,
@@ -596,6 +598,7 @@ impl World {
             self.refuge();
             if self.route.continuous {
                 self.route.news = self.route.news.saturating_sub(1);
+                self.route.returning &= self.route.news > 0;
                 self.house_falls();
                 self.milestone();
                 return;

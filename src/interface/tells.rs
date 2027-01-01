@@ -355,6 +355,7 @@ pub(super) fn use_label(target: crate::opening::Target, t: &Words) -> Say {
         Winch => 4,
         Bag => 5,
         Send => 6,
+        Ledger | Fold => 7,
     }]
 }
 pub(super) fn touch_hint(target: crate::opening::Target, t: &Words, line: Say) -> Say {
@@ -366,6 +367,8 @@ pub(super) fn touch_hint(target: crate::opening::Target, t: &Words, line: Say) -
         Winch if line == t.east[1] => t.near_name[4],
         Bag if line == t.east[4] => t.near_name[5],
         Send if line == t.east[6] => t.near_name[6],
+        Ledger if line == t.inspect[2] => t.inspect[0],
+        Fold if line == t.inspect[3] => t.inspect[1],
         Lever if line == t.paths[1] => t.near_name[3],
         _ => line,
     }
@@ -494,6 +497,8 @@ pub(super) fn station_hint(
                 Press => usize::from(w.press_lever()),
                 Attic if r.finds.chart => 5 + usize::from(r.finds.ticket),
                 Attic => 4,
+                Ledger if !r.finds.ledger => return Some((t.inspect[2], None)),
+                Fold if !r.finds.fold => return Some((t.inspect[3], None)),
                 Ledger => 7,
                 Fold => 8,
                 Trap => 9,
@@ -570,9 +575,17 @@ pub(super) fn station_hint(
                 cue(lines[5], 0)
             }
             Filed => story,
-            Dodge if !r.slipped && x > 1360. && !hide && !guide.knows(skill::EVADE) => {
+            Dodge if !r.slipped && r.news > 210 && w.by_pipe() => story,
+            Dodge
+                if !r.slipped
+                    && r.news > 0
+                    && w.by_pipe()
+                    && !hide
+                    && !guide.knows(skill::EVADE) =>
+            {
                 tip(t.learn_slip[h], 2)
             }
+            Dodge if !r.slipped => quiet,
             Dodge if r.shortcut => cue(t.thread[11], 1),
             Dodge if r.bell.is_some() && x < 1340. && !w.at_knot() => cue(t.thread[10], 1),
             // 발판 위나 매듭 곁. 위로 밀며 베어야만 닿는다.
@@ -592,7 +605,7 @@ pub(super) fn station_hint(
             // 올이 다 내려온 뒤에 말한다.
             Echo if r.lending() && r.news > crate::station::LANDED => return None,
             Echo if r.lending() => (t.thread[12], None),
-            Echo if r.lent && r.news > 0 => (t.thread[13], None),
+            Echo if r.returning && r.news > 0 => (t.thread[13], None),
             Echo if r.news > 100 => tell(8),
             Echo if !r.gate && x > 2280. && w.echo.ready() && !hide => tip(t.learn_echo[h], 3),
             Echo if r.gate && x > 2640. => return None,

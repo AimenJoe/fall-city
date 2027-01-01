@@ -46,6 +46,7 @@ pub(super) struct Book {
     // 지도 화면의 읽기 전용 스냅샷. 미발견 사건은 페이지 자체가 없다.
     entries: [Option<Entry>; 10],
     pub page: Option<usize>,
+    evidence: [bool; 2],
 }
 impl Book {
     pub fn of(w: &World) -> Self {
@@ -72,8 +73,23 @@ impl Book {
                 (r.finds.east >= East::Bag).then_some(Tag),
                 (r.finds.east == East::Sent).then_some(Parcel),
             ],
+            evidence: [report && r.finds.ledger, report && r.finds.fold],
             page: None,
         }
+    }
+    pub fn note(self, entry: Entry, t: &crate::words::Words) -> &'static str {
+        match (entry, self.evidence) {
+            (Entry::Home, [true, false]) => t.evidence[0],
+            (Entry::Home, [false, true]) => t.evidence[1],
+            (Entry::Home, [true, true]) => t.evidence[2],
+            _ => t.notes[entry as usize],
+        }
+    }
+    pub fn clues(self) -> impl Iterator<Item = Vec2> {
+        self.evidence
+            .into_iter()
+            .zip([vec2(1920., 2080.), vec2(2120., 2160.)])
+            .filter_map(|(seen, p)| seen.then_some(p / TILE))
     }
     pub fn len(self) -> usize {
         self.entries.iter().flatten().count()
@@ -108,6 +124,27 @@ impl Book {
 mod tests {
     use super::*;
     use Entry::*;
+    #[test]
+    fn only_the_home_page_changes_as_witnesses_are_found() {
+        let mut w = World::story();
+        w.route.chapter = Chapter::Dodge;
+        let t = &crate::words::KO;
+        for (ledger, fold, note) in [
+            (false, false, t.notes[1]),
+            (true, false, t.evidence[0]),
+            (false, true, t.evidence[1]),
+            (true, true, t.evidence[2]),
+        ] {
+            w.route.finds.ledger = ledger;
+            w.route.finds.fold = fold;
+            let b = Book::of(&w);
+            assert_eq!(b.len(), 2);
+            assert_eq!(b.pending(), Some(Home));
+            assert_eq!(b.note(Home, t), note);
+            assert_eq!(b.note(Glove, t), t.notes[0]);
+            assert_eq!(b.clues().count(), usize::from(ledger) + usize::from(fold));
+        }
+    }
     #[test]
     fn a_stamp_is_not_a_report() {
         let mut w = World::arrival();

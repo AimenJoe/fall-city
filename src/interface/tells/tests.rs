@@ -454,7 +454,7 @@ fn every_word_of_the_hints_is_said() {
     for (i, (ch, x, news)) in [
         (Ch::Filed, 220., 210),
         (Ch::Filed, 1050., 0),
-        (Ch::Dodge, 1300., 0),
+        (Ch::Dodge, 1300., 300),
         (Ch::Dodge, 1600., 0),
         (Ch::Echo, 2000., 0),
         (Ch::Echo, 2390., 0),
@@ -470,6 +470,7 @@ fn every_word_of_the_hints_is_said() {
     {
         w.route.chapter = ch;
         w.route.slipped = i >= 3;
+        w.player.body.y = 2112.;
         w.route.bell = (i >= 9).then_some(11);
         w.route.shortcut = i == 11;
         w.route.gate = (6..9).contains(&i);
@@ -499,6 +500,7 @@ fn every_word_of_the_hints_is_said() {
     w.route.chapter = Ch::Echo;
     w.route.gate = true;
     for (lent, news, line) in [(false, 0, KO.thread[12]), (true, 100, KO.thread[13])] {
+        w.route.returning = lent;
         (w.route.lent, w.route.news, w.player.body.x) = (lent, news, 2450.);
         assert_eq!(station_hint(&w, &guide, &KO, 0, true), Some((line, None)));
         said.insert(line);
@@ -586,9 +588,26 @@ fn every_word_of_the_hints_is_said() {
     {
         w.route.finds.ticket = matches!(i, 2 | 3 | 6 | 11);
         w.route.finds.chart = matches!(i, 3 | 5 | 6 | 11);
+        w.route.finds.ledger = false;
+        w.route.finds.fold = false;
         w.route.boss = i == 10;
         w.route.chapter = if i == 10 { Ch::Hook } else { Ch::Dodge };
         w.stand(macroquad::math::vec2(x, y));
+        if matches!(i, 7 | 8) {
+            let target = w.nearby().unwrap();
+            let label = station_hint(&w, &guide, &KO, 0, false).unwrap().0;
+            said.extend([
+                label,
+                super::use_label(target, &KO),
+                super::touch_hint(target, &KO, label),
+            ]);
+            w.engage(Actions {
+                use_near: Some(target),
+                ..STILL
+            });
+            w.milestone();
+            assert!(!w.route.shortcut);
+        }
         let line = station_hint(&w, &guide, &KO, 0, false).unwrap().0;
         assert_eq!(line, KO.paths[i]);
         if i == 1 {
@@ -943,4 +962,68 @@ fn first_signals_take_the_route_line_only_during_danger() {
         w.enemies.iter_mut().for_each(|e| e.hp = 0);
         assert_ne!(read(&w, false).map(|h| h.0), Some(line));
     }
+}
+
+#[test]
+fn ol_only_speaks_on_the_actual_return() {
+    let speaks = |w: &World| {
+        station_hint(w, &Guide::default(), &KO, 0, true).is_some_and(|(s, _)| s == KO.thread[13])
+    };
+    for loan in [false, true] {
+        let mut w = World::story();
+        w.route.chapter = Chapter::Echo;
+        w.route.ability = loan;
+        w.route.shortcut = true;
+        w.route.gate = loan;
+        w.station();
+        w.stand(vec2(if loan { 2940. } else { 2400. }, 2160.));
+        w.player.grounded = true;
+        w.milestone();
+        w.give_back();
+        assert!(w.route.gate && w.route.lent);
+        let mut starts = 0;
+        let mut previous = false;
+        for _ in 0..240 {
+            let now = speaks(&w);
+            starts += usize::from(now && !previous);
+            previous = now;
+            w.give_back();
+            w.travel(STILL, 0.);
+        }
+        assert_eq!(starts, usize::from(loan));
+        assert!(!previous);
+        w.station();
+        w.route.news = 100;
+        assert!(!speaks(&w));
+    }
+}
+
+#[test]
+fn steam_separates_voice_prompt_and_crossing() {
+    let mut w = World::story();
+    w.route.chapter = Chapter::Filed;
+    w.station();
+    w.stand(vec2(1400., 2160.));
+    w.player.grounded = true;
+    w.engage(Actions {
+        use_near: Some(crate::opening::Target::Mechanic),
+        ..STILL
+    });
+    w.milestone();
+    let hint = |w: &World, h, hide| station_hint(w, &Guide::default(), &KO, h, hide);
+    assert_eq!(hint(&w, 0, false), Some((KO.thread[2], None)));
+    for _ in 0..100 {
+        w.travel(STILL, 0.);
+    }
+    for (h, line) in KO.learn_slip.into_iter().enumerate() {
+        assert_eq!(hint(&w, h, false), Some((line, Some(2))));
+        assert_eq!(hint(&w, h, true), Some(("", None)));
+    }
+    for _ in 0..467 {
+        w.travel(STILL, 0.);
+    }
+    assert_eq!(hint(&w, 0, false), Some(("", None)));
+    w.route.slipped = true;
+    w.route.news = 150;
+    assert_eq!(hint(&w, 0, false), Some((KO.station[7], None)));
 }

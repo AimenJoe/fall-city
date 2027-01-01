@@ -163,6 +163,8 @@ impl Progress {
             continuous: r.on("line"),
             slipped: r.on("slip"),
             finds: crate::station::Finds {
+                ledger: r.on("ledger"),
+                fold: r.on("fold"),
                 ticket: r.on("ticket"),
                 chart: r.on("chart"),
                 drained: r.on("drained"),
@@ -219,6 +221,8 @@ impl Progress {
             r.set("line", 1);
             r.set("report", self.report as u8);
             r.set("slip", self.slipped as u8);
+            r.set("ledger", self.finds.ledger as u8);
+            r.set("fold", self.finds.fold as u8);
             r.set("ticket", self.finds.ticket as u8);
             r.set("chart", self.finds.chart as u8);
             r.set("drained", self.finds.drained as u8);
@@ -900,6 +904,56 @@ mod tests {
         w.stand(vec2(46., 54.) * TILE);
         w.step(Actions::default(), Tuning::default());
         assert!(!again(&w));
+    }
+    #[test]
+    fn market_questions_survive_both_orders_without_opening_a_shortcut() {
+        use crate::{
+            input::Actions,
+            open_tests::{run, STILL},
+            opening::Target::{Fold, Ledger},
+        };
+        for reverse in [false, true] {
+            let disk = Shared::with("v=3\nline=1\nchapter=3\nat=g\nslip=1\nbell=11\n");
+            let mut markets = [(Ledger, 1920., 2080.), (Fold, 2120., 2160.)];
+            if reverse {
+                markets.reverse();
+            }
+            let mut save = disk.open();
+            let mut w = save.resume().unwrap();
+            for (i, (target, x, y)) in markets.into_iter().enumerate() {
+                w.stand(macroquad::math::vec2(x, y));
+                w.player.grounded = true;
+                run(&mut w, STILL, 3);
+                assert_eq!(w.nearby(), Some(target));
+                let before = w.route.finds;
+                run(
+                    &mut w,
+                    Actions {
+                        use_near: Some(if target == Ledger { Fold } else { Ledger }),
+                        ..STILL
+                    },
+                    1,
+                );
+                assert_eq!(w.route.finds, before);
+                run(
+                    &mut w,
+                    Actions {
+                        use_near: Some(target),
+                        ..STILL
+                    },
+                    3,
+                );
+                assert!(w.nearby().is_none());
+                let f = w.route.finds;
+                assert_eq!((f.ledger, f.fold), (!reverse || i == 1, reverse || i == 1));
+                assert!(!f.ticket && !f.chart && !w.route.shortcut);
+                assert!(save.keep(&w));
+                save = disk.open();
+                w = save.resume().unwrap();
+                assert_eq!(w.route.finds, f);
+                assert!(!w.route.returning);
+            }
+        }
     }
     #[test]
     fn signal_post_shortcuts_survive_a_return_to_market() {
