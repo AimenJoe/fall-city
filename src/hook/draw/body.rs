@@ -146,8 +146,12 @@ impl Show {
         self.parry.draw(chest, cel::point(s, &pose), h.face, |p| {
             above(s, chest.y, p)
         });
-        self.cel
-            .draw(s, &self.clamp, pose, self.unarmed.then_some(self.idle));
+        self.cel.draw(
+            s,
+            &self.clamp,
+            pose,
+            self.unarmed.then_some((self.idle, self.forward_jump)),
+        );
         self.near(s, foot);
         if self.wake > 0 {
             self.gathers(foot, alpha);

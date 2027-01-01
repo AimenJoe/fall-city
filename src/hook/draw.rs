@@ -203,6 +203,7 @@ pub struct Show {
     pub hauling: Option<f32>,
     /// 아직 칼을 쥐지 않았다.
     unarmed: bool,
+    forward_jump: bool,
     /// 되짚어 가는 동안 입은 지난 모습.
     film: Option<Imprint>,
     ease: ease::Ease,
@@ -479,6 +480,7 @@ impl Show {
             bare: false,
             hauling: None,
             unarmed: false,
+            forward_jump: false,
             film: None,
             ease: ease::Ease::default(),
             aims: Default::default(),
@@ -610,6 +612,7 @@ impl Show {
         self.halt = 0;
         self.drag = 0;
         self.pace = 0.;
+        self.forward_jump = false;
         self.skid = 0;
         self.dusk = 0.;
         self.dash = (0, 0);
@@ -773,6 +776,12 @@ impl Show {
         self.held = h.holding.is_some();
         // 던지고 나면 등의 검을 뽑아 앞으로 내린다.
         let threw = std::mem::replace(&mut self.threw, h.thrown > 0) && h.thrown == 0 && still;
+        // 이륙할 때만 직전 달리기와 진행 방향을 읽는다. 공중 반전은 좌우만 뒤집는다.
+        if h.ground || !self.unarmed {
+            self.forward_jump = false;
+        } else if self.pace > 0. {
+            self.forward_jump = !self.walk && self.pace >= 2.3 && h.v.y < 0. && h.v.x * h.face > 0.;
+        }
         self.walk = walking(s, self.walk);
         if h.ground {
             self.travel = (self.travel + ground_distance(s, self.walk)) % (HAUL * 3.);

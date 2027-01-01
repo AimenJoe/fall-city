@@ -1123,6 +1123,7 @@ fn breath_cell(tick: u32) -> usize {
 }
 // 호흡으로 대체된 예전 대기 117..128번의 빈손 칸만 재활용한다.
 const JUMP_FIRST: usize = 49;
+const FORWARD_FIRST: usize = JUMP_FIRST + 12;
 const AIR: [usize; 29] = [
     0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11,
 ];
@@ -1136,6 +1137,14 @@ fn bare_air(index: usize, turn: Option<usize>) -> Option<usize> {
         None | Some(197 | 198) => jump_slot(index),
         _ => None,
     }
+}
+fn flight_slot(index: usize, turn: Option<usize>, forward: bool) -> Option<usize> {
+    let slot = bare_air(index, turn)?;
+    Some(if forward && index < 90 {
+        FORWARD_FIRST + (slot - JUMP_FIRST)
+    } else {
+        slot
+    })
 }
 fn empty_sheet() -> Image {
     let decode = |png: &[u8]| Image::from_file_with_format(png, Some(ImageFormat::Png)).unwrap();
@@ -1163,19 +1172,37 @@ fn empty_sheet() -> Image {
             sheet.get_image_data_mut()[start..start + src.len()].copy_from_slice(src);
         }
     }
-    let jump = decode(include_bytes!(
-        "../../../tools/nano_banana/jump_standing_v3/jump.png"
-    ));
-    assert_eq!((jump.width(), jump.height()), (4 * 192, 3 * 192));
-    for i in 0..12 {
-        let dest = JUMP_FIRST + i;
-        assert_eq!(cel_map::EMPTY[dest], 117 + i);
-        for row in 0..192 {
-            let src = (i / 4 * 192 + row) * jump.width() + i % 4 * 192;
-            let start = (dest / cel_map::EMPTY_ROW * 192 + row) * sheet.width()
-                + dest % cel_map::EMPTY_ROW * 192;
-            sheet.get_image_data_mut()[start..start + 192]
-                .copy_from_slice(&jump.get_image_data()[src..src + 192]);
+    // 이전 대기 117~138은 호흡으로 대체되어 같은 시트에 두 점프를 함께 넣을 수 있다.
+    for (base, count, jump) in [
+        (
+            JUMP_FIRST,
+            12,
+            decode(include_bytes!(
+                "../../../tools/nano_banana/jump_standing_v3/jump.png"
+            )),
+        ),
+        (
+            FORWARD_FIRST,
+            10,
+            decode(include_bytes!(
+                "../../../tools/nano_banana/action_gif/forward.png"
+            )),
+        ),
+    ] {
+        assert_eq!((jump.width(), jump.height()), (4 * 192, 3 * 192));
+        for i in 0..count {
+            let dest = base + i;
+            assert_eq!(
+                empty_cell(Sheet::Moves, cel_map::EMPTY[dest]),
+                Some(BARE_IDLE)
+            );
+            for row in 0..192 {
+                let src = (i / 4 * 192 + row) * jump.width() + i % 4 * 192;
+                let start = (dest / cel_map::EMPTY_ROW * 192 + row) * sheet.width()
+                    + dest % cel_map::EMPTY_ROW * 192;
+                sheet.get_image_data_mut()[start..start + 192]
+                    .copy_from_slice(&jump.get_image_data()[src..src + 192]);
+            }
         }
     }
     sheet
@@ -1950,8 +1977,9 @@ impl Cel {
         s: &Stage,
         clamp: &Texture2D,
         mut pose: Pose,
-        bare_tick: Option<u32>,
+        bare_motion: Option<(u32, bool)>,
     ) {
+        let bare_tick = bare_motion.map(|m| m.0);
         let h = &s.hero;
         // 빈손 출발·제동 중에 검을 넘기는 옛 체형이 한두 틱 끼어들지 않게 한다.
         // 전환 시간과 발의 궤적은 두고, 그리기 직전의 사본에서만 칸을 고른다.
@@ -1977,7 +2005,7 @@ impl Cel {
             && matches!(s.rope, Rope::Idle)
             && matches!(pose.own,None | Some(24..=31|187..=191|232|233|239|286|290))
         {
-            bare_air(pose.index, pose.turn)
+            flight_slot(pose.index, pose.turn, bare_motion.is_some_and(|m| m.1))
         } else {
             None
         };
@@ -2058,6 +2086,18 @@ fn heft(cell: usize) -> f32 {
 mod tests {
     use super::*;
     use crate::hook::{draw::SwingLegs, T};
+    #[test]
+    fn running_takeoff_only_changes_the_ten_air_frames() {
+        for index in 67..=95 {
+            for turn in [None, Some(197), Some(198)] {
+                let a = flight_slot(index, turn, false).unwrap();
+                assert_eq!(
+                    flight_slot(index, turn, true),
+                    Some(if index < 90 { a + 12 } else { a })
+                );
+            }
+        }
+    }
     #[test]
     fn both_halves_of_an_air_turn_keep_the_flight_sheet() {
         for index in 67..=89 {
@@ -2140,7 +2180,7 @@ mod tests {
         {
             let slot = i / sheet.width() / 192 * cel_map::EMPTY_ROW + i % sheet.width() / 192;
             if !(BARE_IDLE..=BARE_IDLE + BREATH_CELLS).contains(&slot)
-                && !(JUMP_FIRST..JUMP_FIRST + 12).contains(&slot)
+                && !(JUMP_FIRST..FORWARD_FIRST + 10).contains(&slot)
             {
                 assert_eq!(a, b);
             }
