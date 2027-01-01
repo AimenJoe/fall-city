@@ -22,7 +22,7 @@ impl Fitting {
     }
 }
 pub(super) fn frame(view: Rect, edge: bool) {
-    if !view.overlaps(&Rect::new(-20., 910., 2650., 1260.)) {
+    if !view.overlaps(&Rect::new(-20., 910., 2840., 1260.)) {
         return;
     }
     thread_local! {
@@ -58,8 +58,8 @@ pub(super) fn frame(view: Rect, edge: bool) {
         for (x, bottom, height) in [
             (820., 1200., 280.),
             (820., 1440., 240.),
-            (1700., 1400., 200.),
-            (1700., 1600., 200.),
+            (1700., 1600., 120.),
+            (2600., 1600., 400.),
             (180., 1860., 140.),
             (180., 2000., 140.),
             (18., 1440., 240.),
@@ -70,12 +70,6 @@ pub(super) fn frame(view: Rect, edge: bool) {
             place(COLUMN, x, bottom, height / 352., false);
         }
         place(COLUMN, 660., 2040., 80. / 352., false);
-        // 48~49열의 천장 보는 시장 처마 보행로의 두 현수점에 이어진다.
-        // 여객선과 마찬가지로 양쪽 받침을 대칭으로 걸고 통과 가능한 중앙은 비운다.
-        for (x, mirror) in [(1926., true), (1994., false)] {
-            place(COLUMN, x, 1440., 240. / 352., mirror);
-            place(BRACKET, x, 1410., 0.30, mirror);
-        }
         return;
     }
     place(BRACKET, 36., 1042., 0.35, false);
@@ -85,7 +79,7 @@ pub(super) fn frame(view: Rect, edge: bool) {
     for (x, mirror) in [(242., false), (813., true)] {
         place(BRACKET, x, 1102., 0.52, mirror);
     }
-    place(LAMP, 131., 921., 0.22, false);
+    place(LAMP, 174., 921., 0.22, false);
     // 위층의 이음은 채광창 끝에, 아래층 지주는 세탁소가 빠진 빈자리 밖에 둔다.
     for (x, y, h) in [
         (799., 1680., 240.),
@@ -110,7 +104,11 @@ pub(super) fn frame(view: Rect, edge: bool) {
     place(BRACKET, 1680., 1876., 0.32, false);
     // 검표 전선이 걸린 시장 쪽 지지각. 나루와 안내판의 높이를 비운다.
     place(BRACKET, 2520., 1900., 0.4, true);
-    place(COLUMN, 1518., 1600., 340. / 352., false);
+
+    // 동쪽 외벽의 점검발판은 하역 회랑 안쪽과 분리되어 있다.
+    place(COLUMN, 2600., 1720., 120. / 352., false);
+    place(BRACKET, 2640., 1500., 0.40, false);
+    place(RAIL, 2720., 1360., 160. / 349., false);
     // 천막 아래까지 지나갈 수 있도록 직물 가게를 서로 다른 높이의 두 보에 얹는다.
     let y = crate::station::FABRIC.y;
     for (x, foot, mirror) in [(1930., 2120., false), (2070., 2160., true)] {
@@ -120,13 +118,33 @@ pub(super) fn frame(view: Rect, edge: bool) {
     // 가로보는 지도 가판대와 직물층이 함께 쓴다.
     place(COLUMN, 2070., y, (y - 1900.) / 352., false);
     place(BRACKET, 2070., 1940., 0.12, false);
-    // 점검교의 난간은 실제 건널 수 있는 일곱 칸과 같은 폭이다.
-    for x in [1270., 1410.] {
-        place(RAIL, x, 1480., 140. / 349., false);
+    // 아래 분류로에서 올려다보이는 점검교는 동쪽 하역 회랑과 수평을 이룬다.
+    use crate::opening::{BRIDGE_END, BRIDGE_START, DOCK, QUAY_END, QUAY_START};
+    let west = BRIDGE_START as f32 * crate::hook::TILE;
+    let join = BRIDGE_END as f32 * crate::hook::TILE;
+    let east = QUAY_END as f32 * crate::hook::TILE;
+    for n in 0..3 {
+        let width = (join - west) / 3.;
+        place(
+            RAIL,
+            west + (n as f32 + 0.5) * width,
+            DOCK,
+            width / 349.,
+            false,
+        );
     }
-    for (x, mirror) in [(1200., false), (1480., true)] {
-        place(BRACKET, x, 1550., 0.20, mirror);
+    for (x, mirror) in [(west, false), (join, true)] {
+        place(BRACKET, x, DOCK + 70., 0.20, mirror);
         place(COLUMN, x, 1600., 120. / 352., mirror);
+    }
+    let mouth = QUAY_START as f32 * crate::hook::TILE;
+    for (x, mirror) in [(mouth, false), (east, true)] {
+        place(COLUMN, x, DOCK, (DOCK - 1240.) / 352., mirror);
+        place(BRACKET, x, 1360., 0.35, mirror);
+    }
+    // 시장 처마 위에는 회랑을 지탱하는 보의 아래쪽만 보인다.
+    for (x, mirror) in [(mouth + 40., false), (east, true)] {
+        place(BRACKET, x, DOCK + 164., 0.36, mirror);
     }
 }
 

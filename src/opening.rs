@@ -132,9 +132,12 @@ pub enum Target {
 /// 대화 종료 직후 같은 자리에 남은 손가락을 다시 받지 않는다.
 pub const RESPONSE: u16 = 18;
 /// 하역장 동쪽 벽은 장갑을 찾을 때 지나쳐 버리지 않도록 짐칸 바로 뒤에 선다.
-pub const QUAY_END: i32 = 42;
+pub const QUAY_END: i32 = 60;
+pub const QUAY_START: i32 = 42;
+pub const BRIDGE_END: i32 = QUAY_START - 3;
+pub const BRIDGE_START: i32 = 30;
 pub const BASKET: f32 = QUAY_END as f32 * crate::hook::TILE - 65.;
-pub const DOCK: f32 = 1600.;
+pub const DOCK: f32 = 1480.;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Claim {

@@ -795,7 +795,7 @@ mod tests {
             w.stand(macroquad::math::vec2(
                 x,
                 if target == Target::Basket {
-                    1600.
+                    crate::opening::DOCK
                 } else {
                     2160.
                 },

@@ -867,7 +867,13 @@ impl Panel {
         }
     }
     /// 놀이 화면의 자리표. `aimed`는 버튼 밑에 드는 조준 표시, `lead`는 다음 종이 있는 쪽이다.
-    pub fn sheet(&self, w: &World, aimed: Option<Vec2>, lead: Option<Lead>) -> Sheet {
+    pub fn sheet(
+        &self,
+        w: &World,
+        aimed: Option<Vec2>,
+        lead: Option<Lead>,
+        paper: Option<Vec2>,
+    ) -> Sheet {
         if self.report.open {
             return Sheet::default();
         }
@@ -897,6 +903,7 @@ impl Panel {
             first_aims: tells::first_aims(w),
             first_move: self.guide.step(w) == crate::guide::Step::Move,
             aimed,
+            paper,
             lead,
             page: self.reader.page(pages),
             clock: self.clock,

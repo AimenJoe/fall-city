@@ -1129,11 +1129,10 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         shade(bin.x, floor, 30., 0.8);
         if let Some(o) = w.opening().filter(|o| o.beat == crate::opening::Beat::Walk) {
             if !o.claim.has_blue() {
-                // 점검교에서는 바구니 안쪽이 보인다. 안감 확인과 습득은
-                // 아래층에서 직접 조사할 때만 일어난다.
+                // 하역기 앞에서만 파란 손끝을 본다. 안감은 직접 조사해 확인한다.
                 let feet = w.seen_body(f.alpha);
                 let above = ((floor - feet.bottom()) / 120.).clamp(0., 1.);
-                let approach = ((feet.mid() - 1180.) / 200.).clamp(0., 1.);
+                let approach = ((feet.mid() - (bin.x - 400.)) / 200.).clamp(0., 1.);
                 mitten(
                     bin - vec2(56., 61. + 14. * above * approach),
                     1.,

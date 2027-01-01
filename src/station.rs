@@ -173,19 +173,30 @@ fn transfer(map: &mut Map) {
             );
         }
     }
-    // 화물차가 다니는 평탄한 하역장과 그 위로 건너는 점검교.
-    // 동쪽을 먼저 둘러봐도 제자리에서 서쪽으로 돌아 나갈 수 있다.
-    for x in 26..=crate::opening::QUAY_END {
+    // 낮은 분류로에서 바로 올라타거나 끝까지 걸어간 뒤 뛰어오른다.
+    // 동쪽의 화물 회랑은 시장 처마와 연결되지 않는 독립된 층이다.
+    use crate::opening::{BRIDGE_END, BRIDGE_START, DOCK, QUAY_END, QUAY_START};
+    let deck = (DOCK / TILE) as i32;
+    for x in 26..QUAY_START {
         for y in 30..=42 {
-            let tile = if y == 30 || y >= 40 || x == crate::opening::QUAY_END {
+            let tile = if y == 30 || y >= 40 {
                 Tile::Stone
-            } else if y == 37 && (30..37).contains(&x) {
+            } else if y == deck && (BRIDGE_START..BRIDGE_END).contains(&x) {
                 Tile::Plank
             } else {
                 Tile::Air
             };
             map.set(Cell(x, y), tile);
         }
+    }
+    for x in QUAY_START..=QUAY_END {
+        for y in 30..=deck {
+            let solid = y == 30 || y == deck || x == QUAY_END;
+            map.set(Cell(x, y), if solid { Tile::Stone } else { Tile::Air });
+        }
+    }
+    for y in deck + 1..=40 {
+        map.set(Cell(QUAY_START, y), Tile::Stone);
     }
     // 하역장 오른쪽은 시장으로 내려가는 지붕 보행로다. 끊어진 널을
     // 한 줄로 잇고 동쪽 마지막 한 단에서 위로 이어진다.

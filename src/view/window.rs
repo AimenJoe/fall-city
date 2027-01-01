@@ -157,7 +157,7 @@ pub(super) fn glass(view: Rect) {
                 view,
                 Rect::new(40., 920., 202., 280.),
                 t,
-                Rect::new(32. - pan(view, 150.) * 0.4, 8., 268., 370.),
+                Rect::new(319. - pan(view, 150.) * 0.1, 154., 150., 224.),
                 color_u8!(226, 225, 220, 255),
             )
         });
@@ -178,7 +178,21 @@ fn arcade(view: Rect) {
             )
         });
     }
-    let freight = Rect::new(1680., 1200., 800., 560.);
+    // 수하물선 천장 위의 채광층은 맞은편 외벽까지 이어진다.
+    let clerestory = Rect::new(1680., 920., 1360., 280.);
+    if view.overlaps(&clerestory) {
+        GLASS.with(|t| {
+            backdrop(
+                view.point(),
+                view,
+                clerestory,
+                t,
+                Rect::new(248. - pan(2360.), 18., 704., 146.),
+                color_u8!(175, 190, 208, 255),
+            )
+        });
+    }
+    let freight = Rect::new(1680., 1200., 1360., 560.);
     if view.overlaps(&freight) {
         COURT.with(|t| {
             backdrop(
@@ -186,7 +200,7 @@ fn arcade(view: Rect) {
                 view,
                 freight,
                 t,
-                Rect::new(120. - pan(2120.), 0., 680., 528.),
+                Rect::new(60. - pan(2360.), 72., 838., 350.),
                 color_u8!(160, 179, 202, 255),
             )
         });
@@ -215,7 +229,7 @@ fn arcade(view: Rect) {
                 view,
                 homes,
                 t,
-                Rect::new(309. - pan(440.), 0., 384., 441.),
+                Rect::new(255. - pan(440.), 0., 474., 536.),
                 color_u8!(158, 175, 192, 242),
             )
         });
@@ -282,6 +296,27 @@ pub(super) fn facing(f: &Frame, left: Vec2, size: Vec2) {
         if left.x < 40. {
             for y in [880., 1200., 1680., 2160.] {
                 let h = if y == 1200. || y == 1680. { 480. } else { 320. };
+                // 서쪽 벽의 상부는 채광창이다. 아래 불투명 난간과 끝 기둥은
+                // 통행 범위를 그대로 보여 주며 렌즈는 건드리지 않는다.
+                if y == 880. {
+                    backdrop(
+                        Vec2::ZERO,
+                        view,
+                        Rect::new(-340., 920., 340., 200.),
+                        t,
+                        Rect::new(32., 16., 242., 150.),
+                        color_u8!(150, 164, 184, 255),
+                    );
+                    backdrop(
+                        Vec2::ZERO,
+                        view,
+                        Rect::new(-340., 1120., 340., 80.),
+                        t,
+                        Rect::new(24., 379., 392., 104.),
+                        WHITE,
+                    );
+                    continue;
+                }
                 let wall = Rect::new(-570., y, 610., h);
                 if visible(wall) {
                     backdrop(
@@ -299,7 +334,9 @@ pub(super) fn facing(f: &Frame, left: Vec2, size: Vec2) {
             (1, 16, 30),
             (4, 22, 42),
             (24, 44, 40),
-            (26, 44, 30),
+            (26, 42, 30),
+            (42, 61, 30),
+            (42, 61, 37),
             (21, 42, 45),
             (12, 21, 48),
             (14, 20, 47),
@@ -410,8 +447,8 @@ pub(super) fn layer(left: Vec2, size: Vec2, near: bool) {
             part(
                 WHEEL,
                 413.,
-                1275.,
-                350.,
+                1227.,
+                300.,
                 TOWER,
                 color_u8!(255, 255, 255, 245),
             );

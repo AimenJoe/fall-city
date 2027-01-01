@@ -3,10 +3,15 @@ use super::*;
 
 pub(super) fn covers(Cell(x, y): Cell) -> bool {
     // 시장의 상부 보행로와 종을 받치는 역 하역대까지. 거리와 집수장은 기존 재료.
-    ((42..48).contains(&x) && (41..=43).contains(&y))
+    ((26..=60).contains(&x) && (26..30).contains(&y))
+        || ((64..66).contains(&x) && (27..40).contains(&y))
+        || ((66..70).contains(&x) && (y == 34 || y == 42))
+        || ((42..48).contains(&x) && (41..=43).contains(&y))
         || ((44..52).contains(&x) && (49..54).contains(&y))
         || ((22..=57).contains(&y) && x <= if y < 45 { 26 } else { 20 })
-        || ((30..=42).contains(&y) && (26..=crate::opening::QUAY_END).contains(&x))
+        || ((30..=42).contains(&y) && (26..=crate::opening::QUAY_START).contains(&x))
+        || ((30..=37).contains(&y)
+            && (crate::opening::QUAY_START..=crate::opening::QUAY_END).contains(&x))
 }
 
 pub(super) struct Kit {

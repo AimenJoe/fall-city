@@ -34,6 +34,7 @@ fn gauge(width: f32) -> Gauge {
         first_aims: false,
         first_move: true,
         aimed: None,
+        paper: None,
         lead: None,
         page: 0,
         clock: 0.,
@@ -237,5 +238,37 @@ fn life_and_rewind_read_by_shape_without_colour() {
                 .count(),
             2 + usize::from(charge > 0.)
         );
+    }
+}
+
+#[test]
+fn market_paper_only_clears_the_idle_dodge_plate() {
+    let mut g = gauge(844. * 540. / 390.);
+    g.cooldown = 0;
+    for swapped in [false, true] {
+        g.swapped = swapped;
+        let i = (0..5).find(|&i| action(swapped, i) == DODGE).unwrap();
+        let (center, radius) = button(g.width, g.large, i);
+        let opacity = |g: &Gauge| {
+            let mut out = Sheet::default();
+            touch(g, None, 0., i, &mut out);
+            let seat = &out.seats()[0];
+            assert!(matches!(seat.shape, Shape::Disc(p,r) if p == center && r == radius+3.));
+            let Stroke::Disc(p, r, c) = seat.ink[0] else {
+                panic!()
+            };
+            assert_eq!((p, r), (center, radius));
+            c.a
+        };
+        g.paper = None;
+        let normal = opacity(&g);
+        g.paper = Some(center);
+        assert!(opacity(&g) < normal);
+        g.held[i] = true;
+        assert!(opacity(&g) > normal);
+        g.held[i] = false;
+        g.cooldown = 12;
+        assert_eq!(opacity(&g), normal);
+        g.cooldown = 0;
     }
 }

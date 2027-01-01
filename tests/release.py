@@ -123,10 +123,14 @@ with sync_playwright() as pw,picture():
  wait('fallCityState.x>=430&&fallCityState.grounded&&fallCityState.y===1152')
  wait('fallCityState.y===1632&&fallCityState.grounded')
  if 'latch' not in sys.argv:
-  # Explore the lift, then double back without starting the guest event.
+  # Take the lower sorting lane, then jump at the end to inspect the quay.
   wait('fallCityState.x>=830')
-  contact('down',2,683,335);wait('fallCityState.x>=960');contact('up',2,683,335);wait('fallCityState.x>=1590')
-  wait('fallCityState.grounded&&fallCityState.y===1552')
+  contact('down',2,683,335);wait('fallCityState.x>=960');contact('up',2,683,335)
+  wait('fallCityState.grounded&&fallCityState.x>=1530')
+  contact('down',2,683,335);wait('fallCityState.x>=1740');contact('up',2,683,335)
+  wait('fallCityState.grounded&&fallCityState.y===1432&&fallCityState.x>=1810')
+  wait('fallCityState.x>=2325')
+  wait('fallCityState.grounded&&fallCityState.y===1432')
   assert not state()['dialogue']
  contact('up',1,126,318)
  contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)
@@ -170,9 +174,16 @@ with sync_playwright() as pw,picture():
   contact('down',1,key,318);wait('fallCityState.x'+('<=' if left else '>=')+str(x))
   contact('up',1,key,318);wait('fallCityState.vx===0&&fallCityState.grounded')
  stop_at(89);ride()
+ # Take the upper inspection walk directly on the return visit.
  contact('down',1,126,318);wait('fallCityState.x>=820')
- contact('down',2,683,335);wait('fallCityState.x>=960');contact('up',2,683,335);wait('fallCityState.x>=1590')
- contact('up',1,126,318);wait('fallCityState.y===1552&&fallCityState.grounded&&fallCityState.vx===0')
+ contact('down',2,683,335);wait('fallCityState.x>=960');contact('up',2,683,335)
+ wait('fallCityState.grounded&&fallCityState.x>=1130')
+ contact('down',2,683,335);wait('fallCityState.x>=1310');contact('up',2,683,335)
+ wait('fallCityState.grounded&&fallCityState.y===1432&&fallCityState.x>=1480')
+ contact('down',2,683,335);wait('fallCityState.x>=1710');contact('up',2,683,335)
+ wait('fallCityState.grounded&&fallCityState.y===1432&&fallCityState.x>=1810')
+ wait('fallCityState.x>=2325')
+ contact('up',1,126,318);wait('fallCityState.y===1432&&fallCityState.grounded&&fallCityState.vx===0')
  tap(791,116);glove(3)
  contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)
  stop_at(195)
