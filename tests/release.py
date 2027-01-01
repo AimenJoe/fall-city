@@ -125,7 +125,7 @@ with sync_playwright() as pw,picture():
  if 'latch' not in sys.argv:
   # Explore the lift, then double back without starting the guest event.
   wait('fallCityState.x>=830')
-  contact('down',2,683,335);wait('fallCityState.x>=960');contact('up',2,683,335);wait('fallCityState.x>=1670')
+  contact('down',2,683,335);wait('fallCityState.x>=960');contact('up',2,683,335);wait('fallCityState.x>=1590')
   wait('fallCityState.grounded&&fallCityState.y===1552')
   assert not state()['dialogue']
  contact('up',1,126,318)
@@ -171,7 +171,7 @@ with sync_playwright() as pw,picture():
   contact('up',1,key,318);wait('fallCityState.vx===0&&fallCityState.grounded')
  stop_at(89);ride()
  contact('down',1,126,318);wait('fallCityState.x>=820')
- contact('down',2,683,335);wait('fallCityState.x>=960');contact('up',2,683,335);wait('fallCityState.x>=1670')
+ contact('down',2,683,335);wait('fallCityState.x>=960');contact('up',2,683,335);wait('fallCityState.x>=1590')
  contact('up',1,126,318);wait('fallCityState.y===1552&&fallCityState.grounded&&fallCityState.vx===0')
  tap(791,116);glove(3)
  contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)

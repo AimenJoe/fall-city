@@ -9,7 +9,7 @@ const OPENING: Rect = Rect::new(40., 920., 760., 316.);
 const FADE: f32 = 1180.;
 const END: f32 = 1236.;
 
-const HALL: Rect = Rect::new(40., 1200., 1720., 480.);
+const HALL: Rect = Rect::new(40., 1200., 1640., 480.);
 const STREET: Rect = Rect::new(40., 1680., 2460., 480.);
 const CLOUD: Rect = Rect::new(4., 4., 1008., 336.);
 const WHEEL: Rect = Rect::new(612., 348., 400., 410.);
@@ -157,7 +157,7 @@ fn arcade(view: Rect) {
             )
         });
     }
-    let freight = Rect::new(1760., 1200., 720., 560.);
+    let freight = Rect::new(1680., 1200., 800., 560.);
     if view.overlaps(&freight) {
         COURT.with(|t| {
             backdrop(

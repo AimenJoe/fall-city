@@ -369,12 +369,12 @@ fn dock(f: &Frame, part: &impl Fn(Part, f32, f32, f32), edge: bool) {
     if edge {
         part(BRACE, 1228., 1545., 65.);
         part(BRACE, 1454., 1545., 65.);
-        part(PILLAR, 1780., DOCK, 42.);
-        part(PILLAR, 1780., 1472., 42.);
-        part(PILLAR, 1780., 1344., 42.);
+        part(PILLAR, 1700., DOCK, 42.);
+        part(PILLAR, 1700., 1472., 42.);
+        part(PILLAR, 1700., 1344., 42.);
         // The ends of the projecting service shafts stand on the market roof.
-        for (x, y) in [(1920., 1480.), (2120., 1320.)] {
-            part(PILLAR, x, 1760., 94.);
+        for (x, y) in [(1960., 1440.), (2200., 1320.)] {
+            part(PILLAR, x, 1808., 122.);
             part(BRACE, x, y + 52., 84.);
         }
         return;
@@ -388,7 +388,7 @@ fn dock(f: &Frame, part: &impl Fn(Part, f32, f32, f32), edge: bool) {
         part(RAIL, x, 1480., 94.);
     }
     let beam = 1260.;
-    draw_line(1040., beam, 1760., beam, 11., dark);
+    draw_line(1040., beam, 1680., beam, 11., dark);
     for x in [1210., 1470.] {
         draw_line(x, beam, x, 1480., 3., dark);
         part(PULLEY, x, beam + 54., 23.);
