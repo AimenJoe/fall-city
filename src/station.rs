@@ -10,7 +10,7 @@ use crate::{
     route::{Room, Route},
     world::{Event, World},
 };
-pub use branches::{Finds, Place, GANTRY};
+pub use branches::{Finds, Place};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
@@ -31,6 +31,7 @@ use Chapter::*;
 pub const CHIME: f32 = 1780.;
 /// 넓은 화면에서도 이만큼 떨어지면 보이지 않는다.
 const VISTA: f32 = 900.;
+pub const TRANSFER_TICKS: u8 = 150;
 pub const KNOT: Aabb = Aabb::new(1030., 1980., 120., 38.);
 pub const PIPE: Aabb = Aabb::new(1460., 1720., 28., 440.);
 pub const SENSOR: Aabb = Aabb::new(2310., 2152., 190., 8.);
@@ -438,6 +439,12 @@ impl World {
     pub fn lent_here(&self) -> bool {
         self.route.lending() && self.player.body.x >= BORROW
     }
+    pub fn pending_transfer_here(&self) -> bool {
+        self.route.side_paths()
+            && !self.route.finds.transfer
+            && (975. ..1340.).contains(&self.player.body.mid())
+            && (2000. ..=2160.).contains(&self.player.body.bottom())
+    }
     /// 신호소의 매듭을 벨 수 있는 자리인가. 발판 위에 섰거나 매듭 아래에서 뛰었다.
     pub fn at_knot(&self) -> bool {
         let p = &self.player;
@@ -593,11 +600,13 @@ impl World {
                     .is_some_and(|hit| hit.overlaps(KNOT))
             {
                 r.finds.transfer = true;
-                r.transfer_left = 150;
+                r.transfer_left = TRANSFER_TICKS;
                 self.events.push(Event::Lift);
                 if !r.shortcut {
                     r.shortcut = true;
                     self.concourse();
+                } else {
+                    r.paths(&mut self.line.map);
                 }
                 return;
             }

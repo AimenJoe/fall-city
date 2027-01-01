@@ -23,8 +23,20 @@ pub enum Place {
 }
 /// 다락에서 빗장을 벗기면 종이 운반대가 배관 위 두 단을 잇는다.
 /// (첫 열, 끝 열 제외, 높이). 충돌과 받침대 그림이 공유한다.
-pub const GANTRY: [(i32, i32, i32); 2] = [(34, 39, 51), (39, 42, 52)];
+const GANTRY: [(i32, i32, i32); 2] = [(34, 39, 51), (39, 42, 52)];
 impl Route {
+    // 매듭을 풀면 권양기에 매달린 한 장만 걸린다. 다락 빗장은 전체 운반대를 연다.
+    pub fn gantry(&self) -> &'static [(i32, i32, i32)] {
+        if !self.side_paths() {
+            &[]
+        } else if self.finds.chart {
+            &GANTRY
+        } else if self.finds.transfer {
+            &[(34, 37, 51)]
+        } else {
+            &[]
+        }
+    }
     pub fn side_paths(&self) -> bool {
         self.continuous && self.room.open() && self.slipped && self.bell.is_some()
     }
@@ -45,13 +57,13 @@ impl Route {
             }
             // 시장 쪽에서 뛰어올 때 다락 끝에 한 칸의 착지 여유를 둔다.
             map.set(Cell(34, 49), Tile::Plank);
-            for (start, end, y) in GANTRY {
-                for x in start..end {
-                    map.set(Cell(x, y), Tile::Plank);
-                }
-            }
             for x in 31..34 {
                 map.set(Cell(x, 52), Tile::Plank);
+            }
+        }
+        for &(start, end, y) in self.gantry() {
+            for x in start..end {
+                map.set(Cell(x, y), Tile::Plank);
             }
         }
         if self.chapter == Hook && self.boss {
@@ -338,6 +350,7 @@ mod tests {
         );
         run(&mut w, STILL, 16);
         assert!(w.route.finds.transfer && w.route.finds.ticket && !w.route.finds.chart);
+        assert_eq!(w.line.map.get(Cell(35, 51)), Tile::Plank);
         assert_eq!(w.route.chapter, Echo);
         assert!(!w.route.gate);
         assert!(w.enemies[0].age >= age + 16);
@@ -555,6 +568,66 @@ mod tests {
         for y in [2760., 2640., 2520., 2400., 2280., 2160.] {
             change_level(&mut w, false, y);
         }
+    }
+
+    #[test]
+    fn sleeve_releases_only_the_hoist_board_before_the_attic() {
+        let mut w = market();
+        w.stand(vec2(1090., 2080.));
+        run(&mut w, STILL, 4);
+        assert_eq!(w.line.map.get(Cell(35, 51)), Tile::Air);
+        run(
+            &mut w,
+            Actions {
+                vertical: -1,
+                aim: -1,
+                attack: true,
+                ..STILL
+            },
+            1,
+        );
+        run(&mut w, STILL, 30);
+        assert!(w.route.finds.transfer && !w.route.finds.chart && !w.route.finds.ticket);
+        for x in 34..37 {
+            assert_eq!(w.line.map.get(Cell(x, 51)), Tile::Plank);
+        }
+        assert_ne!(w.line.map.get(Cell(39, 52)), Tile::Plank);
+        walk(&mut w, 1189.);
+        let jump = Actions {
+            axis: 1.,
+            jump: true,
+            jump_held: true,
+            ..STILL
+        };
+        run(&mut w, jump, 1);
+        run(
+            &mut w,
+            Actions {
+                jump: false,
+                ..jump
+            },
+            43,
+        );
+        run(&mut w, STILL, 20);
+        assert_eq!(w.player.body.bottom(), 2040., "{:?}", w.player.body);
+        walk(&mut w, 1440.);
+        run(&mut w, jump, 1);
+        run(
+            &mut w,
+            Actions {
+                jump: false,
+                ..jump
+            },
+            43,
+        );
+        run(&mut w, STILL, 24);
+        assert!(
+            w.player.body.mid() > 1580. && w.player.grounded,
+            "{:?}",
+            w.player.body
+        );
+        w.respawn();
+        assert_eq!(w.line.map.get(Cell(35, 51)), Tile::Plank);
     }
 
     #[test]
