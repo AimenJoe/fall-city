@@ -37,6 +37,7 @@ pub const MAP_STALL: Vec2 = vec2(2180., 2160.);
 const VISTA: f32 = 900.;
 pub const TRANSFER_TICKS: u8 = 150;
 // 검표구 반대편에서 열차표를 뽑으면 머리 위 반출구의 빗장도 풀린다.
+const PRESS_BAY: std::ops::Range<i32> = 19..34;
 pub const PRESS: Vec2 = vec2(860., 2280.);
 pub const OUTLET: std::ops::Range<i32> = 20..23;
 pub const KNOT: Aabb = Aabb::new(1030., 1980., 120., 38.);
@@ -246,7 +247,7 @@ fn transfer(map: &mut Map) {
         map.set(Cell(x, 49), Tile::Plank);
     }
     // 시장 하역구에서 역쪽 발권대까지. 바로 아래 집수장 점검로는 관통하지 않는다.
-    for x in 19..34 {
+    for x in PRESS_BAY {
         for y in 55..57 {
             map.set(Cell(x, y), Tile::Air);
         }
@@ -947,7 +948,9 @@ mod tests {
         use crate::open_tests::Dice;
         let far = |w: &World| {
             let b = w.player.body;
-            let in_press = w.route.side_paths() && b.x >= 26. * TILE && b.right() <= 34. * TILE;
+            let in_press = w.route.side_paths()
+                && b.x >= PRESS_BAY.start as f32 * TILE
+                && b.right() <= PRESS_BAY.end as f32 * TILE;
             b.bottom() > (if in_press { 57. } else { 54. }) * TILE + 1.
                 || b.y < 45. * TILE
                 || b.right()

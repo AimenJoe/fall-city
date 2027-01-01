@@ -109,7 +109,7 @@ impl World {
         let b = self.player.body;
         let x = b.mid();
         let foot = b.bottom();
-        if foot == PRESS.y && (760. ..1360.).contains(&x) {
+        if foot == PRESS.y && PRESS_BAY.contains(&((x / TILE).floor() as i32)) {
             return Some(Press);
         }
         if foot == 1960. && (920. ..1360.).contains(&x) {
