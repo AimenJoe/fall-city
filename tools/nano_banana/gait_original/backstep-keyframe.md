@@ -1,0 +1,3 @@
+# Backstep keyframe
+
+Nano Banana 3 still image from approved character and enlarged C63/C65 comparison (`art/nano-forward-action` 01969bf36381e6fdc8cdbe0790e99c781be61a02 `tools/nano_banana/action_gif/refs/back.png`). SHA256 95c677ab2a964c8e9db3194c313b5c2f66fc0137cb3f6d4981bcdc96ba514df9. Real back-lean silhouette, right boot lifted, sword directed upward and right. Review grip and scale before using as motion reference. Gemini displayed generation limit reset 17:53 KST; do not bypass. After reset, animate from ready into this recoil/slide and brake/return with the sword up and right; retain original engine pose timing.
