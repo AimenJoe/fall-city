@@ -48,6 +48,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             return;
         }
         if edge {
+            window::bracket(left, size);
             // 실제 걸을 수 있는 모서리에만 밝은 띠를 둔다.
             for (a, b, y) in [
                 (40., 640., 1400.),

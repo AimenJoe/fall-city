@@ -1,4 +1,4 @@
-//! 중앙역 위층 창. tools/station_slice/station.json의 원화 좌표와 월드 좌표를 분리한다.
+//! 중앙역 위층 창. tools/nano_banana/placement.json의 원화 좌표와 월드 좌표를 분리한다.
 use super::*;
 use std::cell::RefCell;
 
@@ -39,15 +39,42 @@ fn append(mesh: &mut Mesh, src: Rect, dst: Rect, tint: Color, left: Vec2) {
     }
 }
 
+thread_local! {
+    static WINDOW: RefCell<Mesh> = RefCell::new(Mesh {
+        vertices: Vec::with_capacity(18),
+        indices: Vec::with_capacity(36),
+        texture: Some(Texture2D::from_file_with_format(
+            include_bytes!("../../tools/nano_banana/station-runtime.png"),
+            Some(ImageFormat::Png),
+        )),
+    });
+}
+
+const BRACKET: Rect = Rect::new(244., 1406., 32., 32. * 87. / 84.);
+/// 불투명한 승강장 옆면만 사용한다. y1400~1406의 황동선은 이 위에 덧그린다.
+pub(super) fn bracket(left: Vec2, size: Vec2) {
+    if !BRACKET.overlaps(&Rect::new(left.x, left.y, size.x, size.y)) {
+        return;
+    }
+    WINDOW.with(|cache| {
+        let m = cache.borrow();
+        draw_texture_ex(
+            m.texture.as_ref().unwrap(),
+            BRACKET.x,
+            BRACKET.y,
+            WHITE,
+            DrawTextureParams {
+                source: Some(Rect::new(612., 766., 84., 87.)),
+                dest_size: Some(BRACKET.size()),
+                ..Default::default()
+            },
+        );
+    });
+}
+
 pub(super) fn layer(left: Vec2, size: Vec2, near: bool) {
     if !OPENING.overlaps(&Rect::new(left.x, left.y, size.x, size.y)) {
         return;
-    }
-    thread_local! {
-        static WINDOW: RefCell<Mesh> = RefCell::new(Mesh {
-            vertices:Vec::with_capacity(18),indices:Vec::with_capacity(36),
-            texture:Some(Texture2D::from_file_with_format(include_bytes!("../../tools/station_slice/station.png"),Some(ImageFormat::Png))),
-        });
     }
     WINDOW.with(|cache| {
         let mut mesh = cache.borrow_mut();
@@ -88,12 +115,12 @@ pub(super) fn layer(left: Vec2, size: Vec2, near: bool) {
                 WHITE,
             );
             part(
-                Rect::new(612., 348., 407., 277.),
+                Rect::new(612., 348., 400., 410.),
                 414.,
-                1450.,
-                372.,
+                1120. + 256. * 410. / 400.,
+                256.,
                 TOWER,
-                color_u8!(242, 244, 249, 207),
+                color_u8!(225, 236, 249, 125),
             );
         }
         draw_mesh(&mesh);
@@ -105,6 +132,9 @@ mod tests {
     use super::*;
     #[test]
     fn window_clips_uv_and_fades_before_the_lower_floor() {
+        let side = Rect::new(40., 1406., 600., 34.);
+        assert!(side.contains(BRACKET.point()));
+        assert!(side.contains(BRACKET.point() + BRACKET.size()));
         let mut m = Mesh {
             vertices: vec![],
             indices: vec![],
