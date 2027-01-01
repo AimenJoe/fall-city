@@ -399,12 +399,12 @@ fn every_word_of_the_hints_is_said() {
             crate::opening::Beat::Scarf if o.age > 160 => 1.,
             _ => 0.,
         };
-        for h in 0..3 {
+        for (h, pull_hint) in KO.learn_pull.into_iter().enumerate() {
             for hide in [false, true] {
                 let hint = station_hint(&w, &guide, &KO, h, hide).map(|v| v.0);
                 if o.beat == crate::opening::Beat::Pull {
                     assert_eq!(
-                        hint == Some(KO.learn_pull[h]),
+                        hint == Some(pull_hint),
                         o.pull == 0. && o.age >= o.dan_left + 12
                     );
                 }
