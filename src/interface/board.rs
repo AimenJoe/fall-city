@@ -805,7 +805,7 @@ fn lesson(f: &Facts, m: &Loom, wide: f32) -> Knot {
 /// 맨 아래에 늘 보이는 칸들.
 fn footing(f: &Facts, m: &Loom) -> Pane<Part> {
     let journal = f.page == Page::Map && f.news.book.page.is_some();
-    let width = if f.page == Page::Map && f.items.len() == 3 && !journal {
+    let width = if f.page == Page::Map && (f.items.len() == 3 || journal) {
         ((f.wide() - 106.) / 3.).min(330.)
     } else {
         330.
@@ -818,7 +818,12 @@ fn footing(f: &Facts, m: &Loom) -> Pane<Part> {
         rows.push(spot(width, 62., Part::Blank));
     }
     let node = shelf(Side::Left, vec2(50., 4.), rows);
-    let pane = Pane::whole(&node, vec2(f.left, 0.), f.wide(), m.ruler);
+    let available = if journal {
+        f.wide().min(width * 3. + 106.)
+    } else {
+        f.wide()
+    };
+    let pane = Pane::whole(&node, vec2(f.left, 0.), available, m.ruler);
     let y = 514. - pane.size().y;
     pane.moved(vec2(0., y))
 }

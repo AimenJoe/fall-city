@@ -349,7 +349,7 @@ impl Panel {
             Back => self.open(self.parent),
             Sound => self.quiet = !self.quiet,
             Near => self.town.turn(),
-            Replay => self.start_report(),
+            Replay(record) => self.replay(record),
             Leaf(by) => {
                 self.town.settle();
                 self.news.book.turn(by);
@@ -920,7 +920,7 @@ impl Panel {
             self.turned(&self.loom());
         } else if self.page == Play {
             self.lay(sheet, |s| !s.item.wordy());
-        } else {
+        } else if !self.report.open {
             self.menu(w);
         }
     }
@@ -935,7 +935,7 @@ impl Panel {
             paint::flag(true, a.shape.bounds());
             paint::flag(true, b.shape.bounds());
         }
-        if self.page == Play {
+        if self.page == Play || self.report.open {
             self.after();
         }
     }

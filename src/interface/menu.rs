@@ -238,7 +238,7 @@ pub(super) enum Go {
     /// 도시 지도를 지금 자리 둘레로 키우거나 도로 줄인다.
     Near,
     Leaf(i32),
-    Replay,
+    Replay(super::journal::Record),
     Sound,
     Tips,
     /// 첫 거리의 안내를 모두 아는 것으로 친다.
@@ -347,8 +347,14 @@ impl Panel {
                         (Go::Leaf(1), t.leaf[1], false),
                     ]);
                 }
-                if self.news.book.current() == Some(super::journal::Entry::Home) {
-                    pages.push((Go::Replay, t.replay_report, false));
+                for record in self.news.book.records() {
+                    use super::journal::Record::*;
+                    let name = match record {
+                        Report => t.replay_report,
+                        Ledger => t.inspect[0],
+                        Fold => t.inspect[1],
+                    };
+                    pages.push((Go::Replay(record), name, false));
                 }
                 return pages;
             }
@@ -469,7 +475,7 @@ impl Panel {
         let note = match self.go(i) {
             None => return,
             Some(
-                Go::Replay
+                Go::Replay(_)
                 | Go::Leaf(_)
                 | Go::Near
                 | Go::Sound
