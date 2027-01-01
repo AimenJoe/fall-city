@@ -17,7 +17,11 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
     if edge {
         window::facing(f, left, size);
     }
-    iron::frame(Rect::new(left.x, left.y, size.x, size.y), edge);
+    let view = Rect::new(left.x, left.y, size.x, size.y);
+    iron::frame(view, edge);
+    if edge {
+        threshold::runoff(f, view);
+    }
     PARTS.with(|tex| {
         // 원화의 하단 중앙을 접지점으로 쓴다.
         let painted = |Part(u, v, a, b): Part, x: f32, y: f32, width: f32, tint: Color| {
@@ -268,7 +272,7 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
         part(PULLEY, 1285., 1884., 36.);
         // 반출구 양옆의 사슬을 따라 인쇄실 손잡이가 거리로 연결된다.
         let outlet = crate::station::PRESS;
-        part(SEAT, outlet.x, outlet.y, 38.);
+        part(SEAT, outlet.x - 20., outlet.y, 38.);
         part(MOTOR, 1152., outlet.y, 51.);
         part(SEAT, 1190., outlet.y, 41.);
         for x in [outlet.x - 58., outlet.x + 58.] {
