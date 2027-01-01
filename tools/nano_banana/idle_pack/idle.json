@@ -1,0 +1,83 @@
+{
+  "sourceSha256": "c1331d179784f50065c55bfebb380c75cbc706518f59a7a98ace7f766e6dbaeb",
+  "cellSha256": "43d4f8281b0038e78b2ffcbc0bf2b965b79a04f0e8c7284c568a3f89ea06dded",
+  "cell": [
+    192,
+    192
+  ],
+  "foot": [
+    96,
+    151
+  ],
+  "below": 41,
+  "crop": [
+    516,
+    31,
+    276,
+    690
+  ],
+  "resize": [
+    30,
+    75
+  ],
+  "paste": [
+    81,
+    76
+  ],
+  "scale": 0.10869565217391304,
+  "farBootDownSourcePx": 13,
+  "uncorrected": {
+    "body": [
+      88,
+      79,
+      108,
+      150
+    ],
+    "nearBoot": [
+      89,
+      139,
+      98,
+      150
+    ],
+    "farBoot": [
+      101,
+      139,
+      108,
+      148
+    ],
+    "helm": [
+      91,
+      79,
+      103,
+      84
+    ]
+  },
+  "corrected": {
+    "body": [
+      88,
+      79,
+      108,
+      150
+    ],
+    "nearBoot": [
+      89,
+      139,
+      98,
+      150
+    ],
+    "farBoot": [
+      101,
+      139,
+      108,
+      150
+    ],
+    "helm": [
+      91,
+      79,
+      103,
+      84
+    ]
+  },
+  "bounds": "inclusive at alpha >=128",
+  "changedPixels": 260
+}
