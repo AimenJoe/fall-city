@@ -396,6 +396,29 @@ pub(super) fn before(f: &Frame, home: Vec2) {
         desk(f, vec2(crate::opening::DESK, home.y));
     }
 }
+/// 나루가 신고서에 그리는 집과 창구에 남겨 둔 그림은 같은 선이다.
+type Strokes<const N: usize> = [(Vec2, Vec2); N];
+pub(crate) fn report_sketch(c: Vec2, scale: f32) -> (Strokes<8>, Strokes<4>) {
+    let at = |x: f32, y: f32| c + vec2(x, y) * scale;
+    let house = [
+        (at(-46., 36.), at(-46., -10.)),
+        (at(-46., -10.), at(0., -40.)),
+        (at(0., -40.), at(46., -10.)),
+        (at(46., -10.), at(46., 36.)),
+        (at(46., 36.), at(-46., 36.)),
+        (at(24., -26.), at(24., -64.)),
+        (at(24., -64.), at(38., -64.)),
+        (at(38., -64.), at(38., -16.)),
+    ];
+    let window = [
+        (at(-30., 2.), at(-4., 2.)),
+        (at(-4., 2.), at(-4., 26.)),
+        (at(-4., 26.), at(-30., 26.)),
+        (at(-30., 26.), at(-30., 2.)),
+    ];
+
+    (house, window)
+}
 fn desk(f: &Frame, foot: Vec2) {
     shade(foot.x, foot.y, 54., 1.);
     piece(
@@ -406,6 +429,22 @@ fn desk(f: &Frame, foot: Vec2) {
         false,
     );
     tag(foot - vec2(22., 21.));
+    if f.world.route.works_open() && f.world.route.finds.drained {
+        let c = foot + vec2(16., -64.);
+        draw_rectangle(c.x - 21., c.y - 28., 42., 48., EDGE);
+        draw_rectangle(
+            c.x - 19.,
+            c.y - 26.,
+            38.,
+            44.,
+            color_u8!(243, 229, 198, 255),
+        );
+        let (house, window) = report_sketch(c, 0.34);
+        for (a, b) in house.into_iter().chain(window) {
+            line(a, b, 2.3, EDGE);
+        }
+        draw_circle(c.x - 5.8, c.y + 5.4, 2.6, RED);
+    }
     if let Some(o) = f.world.opening() {
         pairing(o, f.alpha, foot - vec2(0., 44.));
     }
@@ -1115,6 +1154,28 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
     }
     let time = w.ticks as f32 + f.alpha;
     if w.route.side_paths() {
+        // 종이 운반대를 올린 뒤 남은 빨래집게와 천. 재진입해도 줄의 끝은 권양기에 남는다.
+        if near(1550.) {
+            let pulley = vec2(1396., 1920.);
+            let peg = vec2(crate::station::CHIME - 48., 1960.);
+            let bend = pulley.lerp(peg, 0.5) + vec2(0., 24.);
+            for (width, c) in [(4., EDGE), (1.6, WOOD)] {
+                line(pulley, bend, width, c);
+                line(bend, peg, width, c);
+            }
+            for (i, point) in [bend.lerp(peg, 0.86), bend, pulley.lerp(bend, 0.13)]
+                .into_iter()
+                .enumerate()
+            {
+                let tip = point + vec2(-4., 10.);
+                if i != 1 {
+                    caught(tip, -34., time + i as f32 * 7.);
+                }
+                for (width, c) in [(8., EDGE), (4., LIGHT)] {
+                    line(point + vec2(3., -6.), tip, width, c);
+                }
+            }
+        }
         if near(1160.) {
             let finds = w.route.finds;
             prop(19, 1190., 2225., 115., 0.85);
