@@ -599,17 +599,23 @@ fn platform(f: &Frame, floor: f32) {
         0.,
         true,
     );
-    // 집이 쏟아지는 동안에는 구름이 틈으로 솟는다.
+    // 바닥이 뜯긴 뒤 안개가 틈으로 솟아 굴뚝을 삼키고 흩어진다.
     if r.chapter == Filed && FILED - r.news < DOWN + 40 {
-        let k = f32::from(FILED - r.news - CUT - 22) / f32::from(DOWN + 18 - CUT);
-        for i in 0..14 {
-            let u = i as f32 / 13.;
+        let t = f32::from(FILED - r.news - CUT - 22) + f.alpha;
+        let k = t / f32::from(DOWN + 40 - CUT - 22);
+        let rise = (t / 15.).min(1.);
+        for i in 0..7 {
+            let u = i as f32 / 6.;
             let p = vec2(
-                HOLE.start + 118. * u + 9. * (i as f32 * 2.1).sin(),
-                floor - 60. * k * (0.4 + (i as f32 * 1.7).sin().abs()),
+                HOLE.start + 118. * u + (u - 0.5) * 68. * k,
+                floor + 20. - (30. + 58. * k + 12. * (i as f32 * 2.1).sin()) * rise,
             );
-            let c = Color::new(0.75, 0.82, 0.88, 0.32 * (1. - k).max(0.));
-            draw_circle(p.x, p.y, 10. + 16. * k, c);
+            crate::hook::cloud(
+                p,
+                34. + 46. * k,
+                floor + 36.,
+                Color::new(0.75, 0.82, 0.88, 0.61 * rise * (1. - k)),
+            );
         }
     }
 }
@@ -755,6 +761,11 @@ fn brake_shift(pull: f32, age: f32) -> f32 {
     let release = ((age - CUT) / 10.).clamp(0., 1.);
     14. * load * (1. - release).powi(2)
 }
+// 집의 맞춤쇠, 하중선의 잘린 끝과 창은 같은 낙하 궤적을 쓴다.
+fn descent(fall: f32) -> Vec2 {
+    vec2(48. * fall, 420. * fall * fall)
+}
+
 fn load_line(floor: f32, pull: f32, age: f32, fall: f32, (released, lit): (f32, bool)) {
     let [wall, bend, hook] = load_points(floor, pull);
     let shift = brake_shift(pull, age);
@@ -771,10 +782,18 @@ fn load_line(floor: f32, pull: f32, age: f32, fall: f32, (released, lit): (f32, 
         line(p - vec2(0., 7.), p + vec2(0., 7.), 4., EDGE);
     }
     // 풀린 걸쇠 아래로 집과 함께 미끄러지는 톱니. 바닥과 닿지 않는 세로 고정부.
-    if fall < 0.5 {
-        let moving = hook + vec2(48. * fall, 420. * fall * fall);
+    if hook.y + descent(fall).y < floor {
+        let moving = hook + descent(fall);
         for j in 0..3 {
-            let p = moving + vec2(4., 16. + 10. * j as f32);
+            let mut p = moving + vec2(4., 16. + 10. * j as f32);
+            // 걸쇠가 밀릴 때 이 하나가 들렸다가 절단 충격으로 빠진다.
+            if j == 0 {
+                p.y -= shift;
+                if age >= CUT {
+                    let t = age - CUT;
+                    p = hook + vec2(4. + 2.2 * t, 2. - 3. * t + 0.24 * t * t);
+                }
+            }
             line(p, p + vec2(11., -3.), 7., EDGE);
             line(p, p + vec2(10., -3.), 3., WOOD);
         }
@@ -796,17 +815,23 @@ fn load_line(floor: f32, pull: f32, age: f32, fall: f32, (released, lit): (f32, 
         line(catch, tip, width, dye);
     }
     line(tip, tip + vec2(-7., 3.), 5., LIGHT);
+    // 목도리 줄과 달리 이 줄은 역의 완충기를 당긴다. 절단점은
+    // 두 끝이 공유하다가 역 쪽만 튕겨 돌아가고 반대쪽은 집을 따른다.
     let section = |a, b| {
-        line(a, b, 9., EDGE);
-        line(a, b, 5., WOOD);
-        line(a, b, 1.8, LIGHT);
+        line(a, b, 10., EDGE);
+        line(a, b, 6., WOOD);
+        line(a, b, 2. + 2. * shift / 14., LIGHT);
     };
-    let open = ((age - CUT) / 12.).clamp(0., 1.);
-    let end = bend.lerp(wall + vec2(-13., 57.), open);
-    section(shoe, end);
-    if fall < 0.54 {
-        let shift = vec2(48. * fall, 420. * fall * fall);
-        section(hook + shift, bend.lerp(hook + vec2(28., -8.), open) + shift);
+    let release = ((age - CUT) / 12.).clamp(0., 1.);
+    let snap = 1. - (1. - release).powi(3);
+    let recoil = vec2(22., -34.) * (4. * release * (1. - release));
+    section(shoe, bend.lerp(wall + vec2(-13., 57.), snap) + recoil);
+    let moving = hook + descent(fall);
+    if moving.y < floor + 12. {
+        section(
+            moving,
+            moving + (bend - hook).lerp(vec2(28., -8.), snap) - recoil,
+        );
     }
     let rivet = |p: Vec2| {
         draw_circle(p.x, p.y, 8., EDGE);
@@ -819,8 +844,8 @@ fn load_line(floor: f32, pull: f32, age: f32, fall: f32, (released, lit): (f32, 
         draw_circle(catch.x, catch.y, 8., LINEN);
         draw_circle_lines(catch.x, catch.y, 13., 3., LIGHT);
     }
-    if age < CUT {
-        rivet(hook);
+    if moving.y < floor + 8. {
+        rivet(moving);
     }
     if age < CUT + 40. && pull >= 1. {
         shears(bend, age);
@@ -843,7 +868,7 @@ pub(super) fn caught(at: Vec2, length: f32, time: f32) {
     }
 }
 
-fn laundry(f: &Frame, floor: f32) {
+fn laundry(f: &Frame, floor: f32, view: Rect) {
     use crate::{
         opening::{Beat, DRAG, SCARF},
         station::{Chapter::*, FILED},
@@ -864,15 +889,30 @@ fn laundry(f: &Frame, floor: f32) {
     } else {
         0.
     };
-    let x = crate::opening::OFFSET + 455. - DRAG * pull + 48. * fall;
-    let y = floor - 105. + fall * fall * 420. + rub;
+    let shift = descent(fall);
+    let x = crate::opening::OFFSET + 455. - DRAG * pull + shift.x;
+    let y = floor - 105. + shift.y + rub;
     line(start, start + vec2(0., 133.), 6., EDGE);
     if !open.is_some_and(|o| matches!(o.beat, Beat::Walk | Beat::Match)) {
         let board = vec2(crate::opening::OFFSET + 240., floor - 178.);
         line(board, board + vec2(0., 70.), 5., EDGE);
         delay(board, if age < 60. { 1 } else { 2 });
     }
-    if y < floor + 56. {
+    // 갑판 아래 홍예의 구멍으로 집이 다시 나타나지 않게 한다.
+    // 카메라가 흔들릴 때도 화면의 같은 지점이 아닌 실제 갑판선에서 가린다.
+    let sinking = fall > 0. && fall < 1.;
+    if sinking {
+        let height = screen_height() * screen_dpi_scale();
+        let edge = ((floor - view.y) / view.h).clamp(0., 1.);
+        let width = screen_width() * screen_dpi_scale();
+        unsafe { get_internal_gl() }.quad_gl.scissor(Some((
+            0,
+            0,
+            width.round() as i32,
+            (height * edge).ceil() as i32,
+        )));
+    }
+    if y - 162. < floor {
         if fall == 0. {
             shade(x, floor, 75., 0.58);
         }
@@ -889,6 +929,9 @@ fn laundry(f: &Frame, floor: f32) {
             fall,
             crate::opening::latch_motion(open, f.alpha),
         );
+    }
+    if sinking {
+        unsafe { get_internal_gl() }.quad_gl.scissor(None);
     }
     // 빨랫줄. 당기는 동안에는 손에서 창까지 팽팽하고, 잘리면 창구 쪽에 늘어진다.
     let window = vec2(x - 52., y - 34.);
@@ -1171,7 +1214,11 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         tag(bin - vec2(0., 15.));
     }
     if near(650.) && left.y < 1850. {
-        laundry(f, crate::opening::GALLERY);
+        laundry(
+            f,
+            crate::opening::GALLERY,
+            Rect::new(left.x, left.y, size.x, size.y),
+        );
     }
     let time = w.ticks as f32 + f.alpha;
     if w.route.side_paths() {

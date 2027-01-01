@@ -174,6 +174,7 @@ const DUSK: Color = Color::new(0.82, 0.68, 1., 1.);
 // cell, and a buffered link replaces the recovery immediately.
 pub(crate) mod air;
 mod bits;
+pub(crate) use bits::cloud;
 mod cel;
 pub(crate) use cel::Imprint;
 mod blaze;

@@ -5,7 +5,7 @@ mod city;
 pub mod crumble;
 mod debris;
 mod draw;
-pub(crate) use draw::{air, Imprint, Show};
+pub(crate) use draw::{air, cloud, Imprint, Show};
 #[cfg(test)]
 mod fixture;
 #[cfg(test)]
