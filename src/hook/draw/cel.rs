@@ -1845,6 +1845,9 @@ impl Cel {
             swing,
         } = frame;
         let bare = unarmed.then(|| empty_cell(sheet, cell)).flatten();
+        // 발을 기준으로 새 빈손 그림만 키운다. 무기·밧줄 접점과 판정은 원래 좌표를 쓴다.
+        let clerk = unarmed && (gait.is_some() || bare == Some(BARE_IDLE));
+        let scale = if clerk { scale * 1.1 } else { scale };
         let (cell, cols) = if let Some(i) = gait {
             (i + 32 * usize::from(unarmed), 16)
         } else {
@@ -1885,15 +1888,28 @@ impl Cel {
             },
         );
         // 빈손 대기·보행 셀에는 투구와 얼굴이 이미 그려져 있다.
-        if bare != Some(BARE_IDLE) && !(unarmed && gait.is_some()) {
+        if !clerk {
             imprint.helmet(tint);
         }
         if weapon != Weapon::Sword {
             imprint.equipment(tint);
         }
     }
-    pub(super) fn draw(&self, s: &Stage, clamp: &Texture2D, pose: Pose, unarmed: bool) {
+    pub(super) fn draw(&self, s: &Stage, clamp: &Texture2D, mut pose: Pose, unarmed: bool) {
         let h = &s.hero;
+        // 빈손 출발·제동 중에 검을 넘기는 옛 체형이 한두 틱 끼어들지 않게 한다.
+        // 전환 시간과 발의 궤적은 두고, 그리기 직전의 사본에서만 칸을 고른다.
+        if unarmed
+            && pose.index < 64
+            && h.ground
+            && h.holding.is_none()
+            && h.swing.is_none()
+            && matches!(s.rope, Rope::Idle)
+            && matches!(pose.own, None | Some(30 | 31 | 112..=115 | 172..=174 | 183..=186 | 239))
+        {
+            pose.own = None;
+            pose.pass = None;
+        }
         let tint = pose.tint;
         self.press(Imprint::new(s, &pose), tint, unarmed);
         if let Some(i) = h.holding {
