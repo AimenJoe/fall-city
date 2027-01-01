@@ -418,6 +418,7 @@ pub(super) fn goal(w: &World, t: &Words) -> Say {
     if w.route.continuous && w.route.room == City {
         let x = w.player.body.mid();
         return match w.route.chapter {
+            Search if w.route.opening.beat == crate::opening::Beat::Scarf => t.opening[7],
             Search => opening(w, t),
             Filed if w.telling() => t.landing[7],
             Filed if x > 930. => t.thread[1],
@@ -605,6 +606,9 @@ pub(super) fn station_hint(
                     age,
                     ..
                 } if age >= 150 => return None,
+                Opening {
+                    beat: Beat::Scarf, ..
+                } => (t.opening[0], None),
                 Opening {
                     beat: Beat::Pull,
                     age,

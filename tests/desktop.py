@@ -147,7 +147,7 @@ with sync_playwright() as p,picture('desktop') as watch:
     press("Enter");wait("fallCityState.menu===0&&fallCityState.room===9&&fallCityState.flags===0")
     wait("fallCityState.grounded")
     # Standing still on the gallery never starts the counter scene.
-    assert state()["y"]==1352
+    assert state()["y"]==1152
     wait("fallCityState.tick>280")
     press("k");press("i");press("l");ticks(6)
     assert state()["x"]==74 and not state()["dash"] and not state()["uses"],state()

@@ -14,13 +14,13 @@ fn nose(ticks: u64, alpha: f32) -> Option<f32> {
 }
 
 pub(super) fn draw(w: &World, left: Vec2, size: Vec2, alpha: f32) {
-    if left.y > 1430. || left.x > 880. || !w.route.continuous {
+    if left.y > 1230. || left.x > 880. || !w.route.continuous {
         return;
     }
     thread_local! {static TRAIN:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/express.png"),Some(ImageFormat::Png));}
     TRAIN.with(|tex| {
         let dir = Vec2::from_angle(SLOPE);
-        let origin = vec2(0., 1300.) - left;
+        let origin = vec2(0., 1100.) - left;
         let paint = |x: f32, y: f32, src: Rect, opacity: u8| {
             let p = origin + dir * x + dir.perp() * y;
             draw_texture_ex(

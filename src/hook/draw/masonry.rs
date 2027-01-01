@@ -3,7 +3,8 @@ use super::*;
 
 pub(super) fn covers(Cell(x, y): Cell) -> bool {
     // 서쪽 경계 너머의 고정 벽도 같은 석재. 시장·집수장에는 적용하지 않는다.
-    (27..=57).contains(&y) && x <= if y < 45 { 26 } else { 20 }
+    ((22..=57).contains(&y) && x <= if y < 45 { 26 } else { 20 })
+        || ((30..=42).contains(&y) && (26..=crate::opening::QUAY_END).contains(&x))
 }
 
 pub(super) struct Kit {
@@ -181,10 +182,14 @@ mod tests {
     }
     #[test]
     fn only_station_replaces_the_common_geometry() {
-        for c in [Cell(1, 35), Cell(25, 40), Cell(9, 51), Cell(16, 53)] {
+        for c in [Cell(1, 30), Cell(25, 40), Cell(9, 51), Cell(16, 53)] {
             assert!(covers(c));
         }
-        for c in [Cell(27, 42), Cell(22, 51), Cell(18, 68)] {
+        for c in [
+            Cell(crate::opening::QUAY_END + 1, 42),
+            Cell(22, 51),
+            Cell(18, 68),
+        ] {
             assert!(!covers(c));
         }
         for (a, b) in [

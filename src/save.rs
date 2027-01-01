@@ -689,7 +689,7 @@ mod tests {
                     }
                 }
             }
-            for (x, y) in [(10, 35), (20, 42), (22, 41), (24, 40)] {
+            for (x, y) in [(10, 30), (20, 42), (22, 41), (24, 40)] {
                 assert_eq!(w.line.map.get(Cell(x, y)), Tile::Stone);
                 assert_eq!(w.line.map.get(Cell(x, y - 1)), Tile::Air);
             }
@@ -816,7 +816,7 @@ mod tests {
             let mut w = World::arrival();
             for basket in [first, !first] {
                 if basket {
-                    visit(&mut w, 975., Target::Basket);
+                    visit(&mut w, crate::opening::BASKET, Target::Basket);
                     assert!(w.nearby().is_none());
                 } else {
                     visit(&mut w, 228., Target::Guest);

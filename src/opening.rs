@@ -81,6 +81,7 @@ pub fn latch_motion(o: Option<Opening>, alpha: f32) -> (f32, bool) {
 pub const DOWN: u16 = CUT + 53;
 /// 목도리가 걸린 자리.
 pub const SCARF: f32 = 540.;
+pub const PLATFORM: f32 = 1200.;
 pub const GALLERY: f32 = 1680.;
 pub const OFFSET: f32 = SCARF - 330.;
 /// 다 당기면 물러선 거리와, 그만큼 끌려온 집.
@@ -130,7 +131,9 @@ pub enum Target {
 }
 /// 대화 종료 직후 같은 자리에 남은 손가락을 다시 받지 않는다.
 pub const RESPONSE: u16 = 18;
-pub const BASKET: f32 = 975.;
+/// 하역장 동쪽 벽은 장갑을 찾을 때 지나쳐 버리지 않도록 짐칸 바로 뒤에 선다.
+pub const QUAY_END: i32 = 42;
+pub const BASKET: f32 = QUAY_END as f32 * crate::hook::TILE - 65.;
 pub const DOCK: f32 = 1600.;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
@@ -568,7 +571,7 @@ mod arrival_tests {
         let mut turned = false;
         for i in 0..650 {
             let p = &w.player;
-            if p.grounded && p.body.bottom() == 1400. {
+            if p.grounded && p.body.bottom() == PLATFORM {
                 landed = true;
             }
             if p.grounded && p.body.bottom() == GALLERY {
@@ -582,7 +585,7 @@ mod arrival_tests {
                 } else {
                     1.
                 },
-                jump: p.grounded && p.body.mid() > 315. && !turned && p.body.bottom() == 1400.,
+                jump: p.grounded && p.body.mid() > 315. && !turned && p.body.bottom() == PLATFORM,
                 jump_held: true,
                 attack: true,
                 dodge: true,

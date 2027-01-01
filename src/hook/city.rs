@@ -215,6 +215,7 @@ fn flurry(p: &Player, enemies: &[Enemy], weapon: Weapon, t: Tuning) -> u8 {
 impl World {
     /// 도시가 부서지고 무너지는 한 틱. 몸과 적과 줄이 모두 움직인 뒤에 부른다.
     pub fn crumble(&mut self, t: Tuning) {
+        let shelter = self.unarmed();
         let s = &mut self.line;
         let Some(mut ruin) = s.ruin.take() else {
             return;
@@ -232,7 +233,7 @@ impl World {
             }
         }
         let echo = &self.echo;
-        let blow = ruin.tick(s, away, &|a, b| echo.passes(a, b));
+        let blow = ruin.tick(s, away, shelter, &|a, b| echo.passes(a, b));
         let blow = blow.with(s.slabs_fall());
         s.ruin = Some(ruin);
         for i in blow.rung {

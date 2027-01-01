@@ -20,6 +20,7 @@ pub(super) enum Entry {
     Tag,
     Parcel,
     Transfer,
+    Pickup,
     Missing,
     Blue,
     Pair,
@@ -36,7 +37,7 @@ impl Entry {
         let foot = match self {
             Self::Glove | Self::Pair | Self::Blue => vec2(DESK, 2160.),
             Self::Missing => vec2(BASKET - 50., crate::opening::DOCK),
-            Self::Home => vec2(SCARF, crate::opening::GALLERY),
+            Self::Home | Self::Pickup => vec2(SCARF, crate::opening::GALLERY),
             Self::Transfer => vec2(crate::station::KNOT.mid(), 2080.),
             Self::Ticket => vec2(1090., 2280.),
             Self::Chart => vec2(1300., 1960.),
@@ -49,7 +50,10 @@ impl Entry {
         foot / TILE
     }
     pub fn done(self) -> bool {
-        !matches!(self, Self::Home | Self::Missing | Self::Blue | Self::Pair)
+        !matches!(
+            self,
+            Self::Home | Self::Pickup | Self::Missing | Self::Blue | Self::Pair
+        )
     }
 }
 
@@ -99,7 +103,15 @@ impl Book {
         Self {
             entries: [
                 glove,
-                report.then_some(Home),
+                if report {
+                    Some(Home)
+                } else if r.chapter == Chapter::Search
+                    && r.opening.beat == crate::opening::Beat::Scarf
+                {
+                    Some(Pickup)
+                } else {
+                    None
+                },
                 r.finds.transfer.then_some(Transfer),
                 r.finds.ticket.then_some(Ticket),
                 r.finds.chart.then_some(Chart),
@@ -116,6 +128,7 @@ impl Book {
     }
     pub fn note(self, entry: Entry, t: &crate::words::Words) -> &'static str {
         match (entry, self.evidence) {
+            (Entry::Pickup, _) => t.opening[7],
             (Entry::Home, [true, false]) => t.evidence[0],
             (Entry::Home, [false, true]) => t.evidence[1],
             (Entry::Home, [true, true]) => t.evidence[2],
@@ -209,6 +222,17 @@ mod tests {
         }
         w.route.opening.claim = Claim::Returned;
         assert_eq!(Book::of(&w).entries[0], Some(Glove));
+        w.route.opening.beat = crate::opening::Beat::Scarf;
+        let b = Book::of(&w);
+        assert_eq!(b.pending(), Some(Pickup));
+        assert_eq!(
+            b.note(Pickup, &crate::words::KO),
+            crate::words::KO.opening[7]
+        );
+        assert_eq!(Pickup.at(), Home.at());
+        assert_eq!(b.records().count(), 0);
+        w.route.opening.beat = crate::opening::Beat::Pull;
+        assert_eq!(Book::of(&w).pending(), None);
         w.route.chapter = Chapter::Filed;
         w.route.news = crate::station::FILED;
         assert!(w.telling());

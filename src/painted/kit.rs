@@ -2,7 +2,7 @@
 //! 표와 그림은 `tools/painted/kit.py`가 굽는다.
 use macroquad::prelude::*;
 mod table;
-pub use table::{BELL, BOLT, FRAME, LIT, RETURN};
+pub use table::{BELL, BOLT, CHAIN, FRAME, GEAR, LAMP, LIT, RETURN};
 
 /// 한 장에 모은 조각 하나. 자리와 크기는 그림의 점이다.
 #[derive(Clone, Copy)]
@@ -154,7 +154,7 @@ pub fn bolt(mid: Vec2, wide: f32, face: f32, returned: bool, time: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ALL: [Piece; 5] = [BELL, LIT, FRAME, BOLT, RETURN];
+    const ALL: [Piece; 8] = [BELL, LIT, FRAME, BOLT, RETURN, LAMP, CHAIN, GEAR];
     /// 구운 그림의 크기가 표와 맞고, 조각끼리 겹치지 않는다.
     #[test]
     fn the_baked_kit_matches_its_table() {

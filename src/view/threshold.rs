@@ -343,10 +343,9 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
     }
     let floor = home.y;
     if r.continuous {
-        platform(f, crate::opening::GALLERY);
         piece(
             Piece::Shelf,
-            vec2(193., floor - 56.),
+            vec2(125., floor - 56.),
             Vec2::splat(112.),
             0.,
             false,
@@ -995,6 +994,11 @@ fn scarf(p: Vec2, sway: f32) {
     draw_rectangle(p.x - 3., p.y - 9., 6., 14., EDGE);
     draw_rectangle(p.x - 1.5, p.y - 8., 3., 12., WOOD);
 }
+pub(crate) fn laundry_window(at: Vec2, time: f32) {
+    prop(5, at.x, at.y - 116., 208., 1.);
+    keeper(at, time, 0., 0.);
+    prop(1, at.x, at.y + 8., 111., 1.);
+}
 /// 불 켜진 창 안의 단. 집이 끌려오면 창틀을 붙들고, 떨어질 때는 두 팔을 든다.
 fn keeper(at: Vec2, time: f32, pull: f32, fall: f32) {
     let (left, top) = (at.x - 44., at.y - 92.);
@@ -1108,7 +1112,7 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         .is_some_and(|o| o.beat == crate::opening::Beat::Walk)
     {
         // 승강장 끝의 끊어진 노란 선과 아래층의 불빛이 내려가는 길을 잇는다.
-        for (x, y, dir) in [(620., 1400., -1.), (180., 1680., 1.)] {
+        for (x, y, dir) in [(620., crate::opening::PLATFORM, -1.), (180., 1680., 1.)] {
             for i in 0..6 {
                 let at = x + dir * i as f32 * 34.;
                 draw_rectangle(at - 12., y - 3., 24., 3., LIGHT);
@@ -1121,7 +1125,7 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
             draw_circle(x, lamp.y, 7., LIGHT);
         }
     }
-    if near(975.) && w.route.continuous {
+    if near(crate::opening::BASKET) && w.route.continuous {
         // 동쪽 짐칸의 수하물. 집이 떨어진 뒤에도 같은 자리에 남는다.
         let floor = crate::opening::DOCK;
         let bin = vec2(crate::opening::BASKET, floor);
@@ -1382,6 +1386,7 @@ fn loan(f: &Frame, floor: f32) {
 }
 /// 기둥을 지나는 동안 발과 목도리가 서로 다른 시각에 가려진다.
 pub(super) fn foreground(f: &Frame) {
+    platform(f, crate::opening::GALLERY);
     // 절단 뒤 완충기만 되돌아오고 역 바닥은 마지막 위치에서 멎는다.
     if f.world.route.chapter <= crate::station::Chapter::Filed {
         let floor = crate::opening::GALLERY;
