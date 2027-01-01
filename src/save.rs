@@ -750,6 +750,15 @@ mod tests {
         assert!(again.keep(&back));
         assert_eq!(disk.writes(), 6);
     }
+    #[test]
+    fn the_freight_car_is_already_docked_when_resuming_an_open_gate() {
+        let disk = Shared::with(
+            "v=3\nline=1\nat=g\nchapter=4\nslip=1\nbell=11\nshortcut=1\nticket=1\ngate=1\nlent=1\n",
+        );
+        let w = disk.open().resume().unwrap();
+        assert_eq!(w.route.freight_rise(0.), 1.);
+        assert!(!w.route.finds.ledger && !w.route.finds.fold);
+    }
     /// 연습 장면에서 문지기를 이기면 수직로의 문이 열린다.
     #[test]
     fn a_defeated_keeper_leaves_the_gate_open() {

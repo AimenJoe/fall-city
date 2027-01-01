@@ -1253,3 +1253,21 @@ fn a_return_to_the_bell_does_not_hide_the_unread_transfer() {
         Some((KO.thread[14], None))
     );
 }
+
+#[test]
+fn crossing_the_dock_before_the_notice_expires_never_teaches_echo() {
+    let mut w = World::story();
+    w.route.chapter = Chapter::Echo;
+    w.route.shortcut = true;
+    w.station();
+    w.stand(vec2(2400., 2160.));
+    w.player.grounded = true;
+    w.milestone();
+    assert!(w.route.gate && w.route.lent && !w.route.ability);
+    let line = |w: &World| station_hint(w, &Guide::default(), &KO, 0, true).map(|(s, _)| s);
+    assert_eq!(line(&w), Some(KO.return_device[1]));
+    w.route.news = crate::station::OPENED - 68;
+    assert_eq!(line(&w), Some(KO.thread[6]));
+    w.stand(vec2(2690., 2160.));
+    assert_ne!(line(&w), Some(KO.station[8]));
+}
