@@ -102,7 +102,7 @@ fn a_bare_evade_steps_back_and_keeps_facing() {
             step(&mut w, Actions::default());
         }
         let gone = (480. - w.player.body.x) * face;
-        assert!((95. ..=115.).contains(&gone), "{gone}");
+        assert!((gone - 104.5).abs() < 0.01, "{gone}");
         assert!(w.player.vx.abs() < 1.);
     }
 }

@@ -1107,6 +1107,7 @@ pub(super) fn sweep(y: f32, age: u8) -> (f32, f32) {
 
 pub(super) struct Cel {
     moves: Texture2D,
+    backstep: Texture2D,
     arc: Texture2D,
     palm: Texture2D,
     followups: Texture2D,
@@ -1212,6 +1213,9 @@ impl Cel {
     pub(super) fn load() -> Self {
         let load = |png: &[u8]| Texture2D::from_file_with_format(png, Some(ImageFormat::Png));
         Self {
+            backstep: load(include_bytes!(
+                "../../../tools/nano_banana/backstep_four/backstep.png"
+            )),
             moves: load(include_bytes!("../../../assets/hook/cels.png")),
             arc: load(include_bytes!("../../../assets/hook/arc.png")),
             palm: load(include_bytes!("../../../assets/hook/palm.png")),
@@ -1224,7 +1228,32 @@ impl Cel {
     }
 }
 
+// backstep_four/frames.json, (96,151) 기준. 손/검끝은 기존 Moves 0.42 단위다.
+const BACK_GRIP: [[i16; 4]; 4] = [
+    [-8, -79, 44, -69],
+    [-17, -78, 36, -67],
+    [-12, -79, 41, -71],
+    [-12, -80, 39, -70],
+];
+const BACK_NECK: [[f32; 3]; 4] = [
+    [-3.69, -59.54, 0.],
+    [-5.08, -58.31, 0.],
+    [-4.92, -59.38, 0.],
+    [-5.23, -59.69, 0.],
+];
+pub(super) fn backstep((age, left): (u8, u8), rest: u8) -> Option<usize> {
+    match (age, left) {
+        (0, _) => None,
+        (_, 0) => [3, 3, 3, 3, 0, 0].get(usize::from(rest)).copied(),
+        (1, _) => Some(0),
+        (2, _) => Some(1),
+        (_, 1..=2) => Some(3),
+        _ => Some(2),
+    }
+}
+
 pub(super) struct Pose {
+    pub backstep: Option<usize>,
     pub walk: bool,
     pub index: usize,
     pub legs: u8,
@@ -1269,6 +1298,7 @@ enum Sheet {
 /// 이 자세로 그릴 칸과 놓는 법.
 #[derive(Clone, Copy)]
 struct Frame {
+    backstep: Option<usize>,
     gait: Option<usize>,
     sheet: Sheet,
     cell: usize,
@@ -1353,6 +1383,7 @@ impl Imprint {
     fn anchors(self) -> (Vec2, Vec2) {
         let f = self.frame;
         let [x, y, u, v] = match f.sheet {
+            Sheet::Moves if f.backstep.is_some() => BACK_GRIP[f.backstep.unwrap()],
             Sheet::Moves => f
                 .gait
                 .map_or_else(|| cel_map::GRIP[f.cell], |i| cel_map::GAIT_GRIP[i]),
@@ -1570,6 +1601,7 @@ impl Frame {
         let h = &s.hero;
         if let Some(cell) = trick_cell(s) {
             return Self {
+                backstep: None,
                 gait: None,
                 sheet: Sheet::Followups,
                 cell,
@@ -1607,6 +1639,7 @@ impl Frame {
             }));
         if let Some((sheet, cell, size, base)) = combo {
             return Self {
+                backstep: None,
                 gait: None,
                 sheet,
                 cell,
@@ -1635,6 +1668,9 @@ impl Frame {
             Hold::Hang => hang_cell(pose.legs, now, h.ground),
         };
         Self {
+            backstep: pose
+                .backstep
+                .filter(|_| pass.is_none() && pose.turn.is_none() && !roped),
             gait: if (8..24).contains(&cell)
                 && (32..64).contains(&index)
                 && !roped
@@ -1675,6 +1711,7 @@ impl Body {
         let f = Frame::of(s, pose);
         let (at, ..) = collar(s, pose);
         let (kind, spot) = match f.sheet {
+            Sheet::Moves if f.backstep.is_some() => (0, BACK_NECK[f.backstep.unwrap()]),
             Sheet::Moves => (
                 kind(f.cell),
                 f.gait
@@ -1862,6 +1899,7 @@ pub(super) fn lead(s: &Stage, pose: &Pose) -> (Option<Vec2>, Vec2) {
 pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32) {
     let f = Frame::of(s, pose);
     let neck = match f.sheet {
+        Sheet::Moves if f.backstep.is_some() => BACK_NECK[f.backstep.unwrap()],
         Sheet::Moves => f
             .gait
             .map_or_else(|| cel_map::NECK[f.cell], |i| cel_map::GAIT_NECK[i]),
@@ -1911,6 +1949,7 @@ impl Cel {
             ..
         } = imprint;
         let Frame {
+            backstep,
             gait,
             sheet,
             cell,
@@ -1925,12 +1964,15 @@ impl Cel {
         let clerk = unarmed
             && (jump.is_some() || gait.is_some() || bare.is_some_and(|slot| slot > BARE_IDLE));
         let scale = if clerk { scale * 1.1 } else { scale };
-        let (cell, cols) = if let Some(i) = gait {
+        let (cell, cols) = if let Some(i) = backstep {
+            (i, 4)
+        } else if let Some(i) = gait {
             (i + 32 * usize::from(unarmed), 16)
         } else {
             bare.map_or((cell, cols), |k| (k, cel_map::EMPTY_ROW))
         };
         let sheet = match sheet {
+            Sheet::Moves if backstep.is_some() => &self.backstep,
             Sheet::Moves if gait.is_some() => &self.gait,
             Sheet::Moves if bare.is_some() => &self.empty,
             Sheet::Moves => &self.moves,
@@ -1965,7 +2007,7 @@ impl Cel {
             },
         );
         // 빈손 대기·보행 셀에는 투구와 얼굴이 이미 그려져 있다.
-        if !clerk {
+        if !clerk && backstep.is_none() {
             imprint.helmet(tint);
         }
         if weapon != Weapon::Sword {
@@ -2222,6 +2264,7 @@ mod tests {
                     floor: None,
                     face: 1.,
                     frame: Frame {
+                        backstep: None,
                         gait: None,
                         sheet,
                         cell,
@@ -2289,6 +2332,7 @@ mod tests {
                     light: None,
                     scarf: None,
                     frame: Frame {
+                        backstep: None,
                         gait: None,
                         sheet: Sheet::Moves,
                         cell,
@@ -2332,6 +2376,7 @@ mod tests {
                 let mut i = Imprint {
                     scarf: None,
                     frame: Frame {
+                        backstep: None,
                         gait: None,
                         sheet: Sheet::Moves,
                         cell,
@@ -2913,6 +2958,22 @@ mod tests {
         }
     }
     /// 물러나는 몸도 한 칸씩 넘어가 멈춘다. 공중에서는 땅의 칸을 쓰지 않는다.
+    #[test]
+    fn neutral_backstep_keeps_contact_and_has_no_extra_recovery_ticks() {
+        assert_eq!(
+            (1..=10)
+                .map(|age| backstep((age, 11 - age), 0).unwrap())
+                .collect::<Vec<_>>(),
+            [0, 1, 2, 2, 2, 2, 2, 2, 3, 3]
+        );
+        assert_eq!(
+            (0..7)
+                .filter_map(|r| backstep((11 + r, 0), r))
+                .collect::<Vec<_>>(),
+            [3, 3, 3, 3, 0, 0]
+        );
+        assert_eq!(backstep((0, 0), 0), None);
+    }
     #[test]
     fn a_retreat_leans_back_and_settles() {
         let film = |ground| -> Vec<usize> {

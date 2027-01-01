@@ -535,7 +535,35 @@ impl Show {
             Some(_) => (foot + cel::CORE, cel::trick_turn(s)),
             None => (pivot, swing),
         };
+        let backstep = if self.unarmed
+            || s.weapon != crate::combat::Weapon::Sword
+            || !h.ground
+            || h.holding.is_some()
+            || h.swing.is_some()
+            || h.hurt > 40
+            || !matches!(s.rope, Rope::Idle)
+            || self.aims.on()
+            || self.hauling.is_some()
+            || fall.is_some()
+            || blow.is_some()
+            || self.footing.coast().is_some()
+        {
+            None
+        } else if self.ground_back && self.retreat && dodge.is_some() {
+            cel::backstep(self.dash, self.rest)
+        } else if index < 32 && own.is_none() && !waits && self.dash.1 == 0 && h.v.x.abs() <= 0.8 {
+            Some(0)
+        } else {
+            None
+        };
+        // 서 있을 때만 기존 호흡 주기를 이어 간다. 디딘 발과 목도리, 검도 같은 변환이다.
+        let breath = if backstep == Some(0) && dodge.is_none() {
+            1. + ((self.idle as f32 + alpha) * std::f32::consts::TAU / BREATH as f32).sin() * 0.006
+        } else {
+            self.aims.breath(h.ground, alpha)
+        };
         cel::Pose {
+            backstep,
             walk: self.walk,
             index,
             legs: self.legs.frame,
@@ -572,7 +600,7 @@ impl Show {
                 .holding
                 .and_then(|i| self.crabs.get(i))
                 .map_or((0., false, Vec2::splat(0.75)), crab::Crab::held),
-            stretch: vec2(1., self.aims.breath(h.ground, alpha)),
+            stretch: vec2(1., breath),
             swing,
             tint,
         }

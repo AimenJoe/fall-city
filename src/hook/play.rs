@@ -164,7 +164,14 @@ impl Play {
             || w.projectiles
                 .iter()
                 .any(|b| cue::flies_at(b, p.body, p.face));
-        self.show.dodge(s, p.dash, p.dash_invul > 0, back, wary);
+        self.show.dodge(
+            s,
+            p.dash,
+            p.dash_invul > 0,
+            back,
+            wary,
+            p.evade == crate::player::Evade::Back && p.grounded,
+        );
         // 검을 휘둘러 맞부딪친 것은 베는 몸짓이 있다.
         let caught = w.fight.just(Move::Parry) || w.fight.just(Move::Reflect);
         if caught && p.attack_age.is_none() {

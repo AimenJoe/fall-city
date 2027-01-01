@@ -288,6 +288,7 @@ pub struct Show {
     dash: (u8, u8),
     /// 마지막 회피가 뒤로 물러난 것이었다.
     retreat: bool,
+    ground_back: bool,
     /// 피하기 시작하는 두 틱의 칸과, 물러난 뒤 일어선 틱.
     draws: [usize; 2],
     rest: u8,
@@ -534,6 +535,7 @@ impl Show {
             dusk: 0.,
             dash: (0, 0),
             retreat: false,
+            ground_back: false,
             draws: [71, 72],
             rest: 0,
             wakes: vec![],
@@ -627,6 +629,7 @@ impl Show {
         self.skid = 0;
         self.dusk = 0.;
         self.dash = (0, 0);
+        self.ground_back = false;
         self.wakes.clear();
         self.idle = 0;
         self.time = 0;
@@ -1517,7 +1520,15 @@ impl Show {
     /// 방의 규칙이 센 피하기. `left`는 남은 틱, `safe`는 맞지 않는 동안인가다.
     /// `back`이면 보는 쪽은 그대로 두고 뒤로 간다.
     /// `wary`는 앞에서 공격이 곧 닿는가다.
-    pub fn dodge(&mut self, s: &Stage, left: u8, safe: bool, back: bool, wary: bool) {
+    pub fn dodge(
+        &mut self,
+        s: &Stage,
+        left: u8,
+        safe: bool,
+        back: bool,
+        wary: bool,
+        ground_back: bool,
+    ) {
         self.wakes.retain_mut(|w| {
             w.1 += 1;
             w.1 < SHADE
@@ -1537,6 +1548,7 @@ impl Show {
         if fresh {
             self.footing.drops();
             self.retreat = back;
+            self.ground_back = ground_back;
             self.wield.faces(s.hero.face);
             let turn = self.wield.turn();
             let ahead = parry::ahead(turn);
