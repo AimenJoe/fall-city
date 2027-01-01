@@ -60,7 +60,23 @@ pub(super) struct Book {
     pub page: Option<usize>,
     evidence: [bool; 2],
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Record {
+    Report,
+    Ledger,
+    Fold,
+}
+
 impl Book {
+    pub fn records(self) -> impl Iterator<Item = Record> {
+        use Record::*;
+        let [ledger, fold] = self.evidence;
+        [Some(Report), ledger.then_some(Ledger), fold.then_some(Fold)]
+            .into_iter()
+            .flatten()
+            .filter(move |_| self.current() == Some(Entry::Home))
+    }
+
     pub fn of(w: &World) -> Self {
         use crate::station::east::East;
         use Entry::*;
@@ -161,7 +177,14 @@ mod tests {
         ] {
             w.route.finds.ledger = ledger;
             w.route.finds.fold = fold;
-            let b = Book::of(&w);
+            let mut b = Book::of(&w);
+            assert_eq!(b.records().count(), 0);
+            b.turn(0);
+            assert_eq!(b.records().count(), 1 + b.clues().count());
+            assert_eq!(b.records().any(|r| r == Record::Ledger), ledger);
+            assert_eq!(b.records().any(|r| r == Record::Fold), fold);
+            b.turn(1);
+            assert_eq!(b.records().count(), 0);
             assert_eq!(b.len(), 2);
             assert_eq!(b.pending(), Some(Home));
             assert_eq!(b.note(Home, t), note);
