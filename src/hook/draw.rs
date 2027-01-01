@@ -52,6 +52,17 @@ fn keep_walk(speed: f32, was_walking: bool) -> bool {
     // 스틱 한 픽셀의 흔들림으로 두 자세를 왕복하지 않는다.
     speed < if was_walking { 2.9 } else { 2.3 }
 }
+fn striding(vx: f32, walk: bool) -> bool {
+    vx.abs() > 0.8 || (walk && vx.abs() > 0.08)
+}
+// 착지 후 보폭이 한 번이라도 나오면 정지할 때 뒤늦게 웅크리지 않는다.
+fn recover(left: u8, unarmed: bool, vx: f32, walk: bool) -> u8 {
+    if unarmed && striding(vx, walk) {
+        0
+    } else {
+        left
+    }
+}
 fn walking(s: &Stage, was_walking: bool) -> bool {
     let h = &s.hero;
     h.ground
@@ -783,6 +794,7 @@ impl Show {
             self.forward_jump = !self.walk && self.pace >= 2.3 && h.v.y < 0. && h.v.x * h.face > 0.;
         }
         self.walk = walking(s, self.walk);
+        self.landing = recover(self.landing, self.unarmed, h.v.x, self.walk);
         if h.ground {
             self.travel = (self.travel + ground_distance(s, self.walk)) % (HAUL * 3.);
         }
@@ -1679,6 +1691,16 @@ impl Show {
 #[cfg(test)]
 mod touch_tests {
     use super::*;
+    #[test]
+    fn a_running_landing_cannot_crouch_again_after_stopping() {
+        for vx in [-4.5, 4.5, 0.3] {
+            let consumed = recover(8, true, vx, true);
+            assert_eq!(recover(consumed, true, 0., true), 0);
+            assert_eq!(recover(8, false, vx, true), 8);
+        }
+        assert_eq!(recover(8, true, 0., true), 8);
+    }
+
     #[test]
     fn analog_jitter_keeps_the_last_gait_until_a_deliberate_change() {
         let mut walk = true;
