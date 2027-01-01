@@ -29,7 +29,7 @@ pub fn glint(e: &Enemy, me: Aabb, ground: &dyn Ground) -> Option<u8> {
     if e.posted && e.pattern == Pattern::Swipe {
         let toward = e.body.mid() - me.mid();
         let arc = e.telegraph().or_else(|| e.danger())?;
-        if toward == 0. || !arc.overlaps(crate::combat::front_guard(me, toward)) {
+        if toward * e.face >= 0. || !arc.overlaps(crate::combat::front_guard(me, toward)) {
             return None;
         }
     }
