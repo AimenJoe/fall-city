@@ -91,8 +91,8 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         part(SEAT, 490., 1400., 50.);
         part(SIGN, 171., 1352., 71.);
         part(SIGNAL, 210., 1400., 39.);
-        for (x, y) in [(500., 2040.), (380., 1920.), (500., 1800.)] {
-            part(RAIL, x, y, 150.);
+        for (x, y) in [(400., 2040.), (380., 1920.), (480., 1800.)] {
+            part(RAIL, x, y, if y == 2040. { 80. } else { 150. });
             part(BRACE, x + 51., y + 55., 48.);
         }
         part(SIGNAL, 592., 1400., 38.);

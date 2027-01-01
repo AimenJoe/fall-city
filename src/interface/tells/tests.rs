@@ -663,7 +663,7 @@ fn every_word_of_the_hints_is_said() {
         o.still = 60;
         o.note = u16::from(read);
         o.roster = read;
-        o.inspected = read;
+        o.inspected = read && i == 5;
         let line = station_hint(&w, &guide, &KO, 0, false).unwrap().0;
         assert_eq!(line, KO.shift[i]);
         said.insert(line);

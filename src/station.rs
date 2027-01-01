@@ -159,10 +159,14 @@ fn transfer(map: &mut Map) {
         map.set(Cell(x, 46), Tile::Air);
     }
     // 창구에서 수하물 승강기로 올라가는 개방형 점검 계단. 서쪽 통로로 바로 돌아온다.
-    for (y, cols) in [(51, 10..15), (48, 7..12), (45, 10..15), (42, 9..16)] {
+    for (y, cols) in [(51, 9..11), (48, 7..12), (45, 9..15), (42, 9..16)] {
         for x in cols {
             map.set(Cell(x, y), Tile::Plank);
         }
+    }
+    // 승강기 지붕 점프가 바깥 벽 위를 넘지 않도록 레일 끝까지 막는다.
+    for y in 27..36 {
+        map.set(Cell(26, y), Tile::Stone);
     }
     // 동쪽 환승참. 승강기의 정비단을 오르거나 서쪽 창구로 간다.
     for x in 20..=26 {
@@ -812,6 +816,12 @@ mod tests {
         use crate::open_tests::Dice;
         let far = |w: &World| {
             let b = w.player.body;
+            // 창구에서 올라갈 수 있는 환승참의 외벽까지만 예외로 둔다.
+            if b.y < 45. * TILE && b.right() <= 26. * TILE + 1. {
+                return b.y < 28. * TILE
+                    || b.x < TILE - 1.
+                    || (b.right() > 20. * TILE + 1. && b.bottom() > 42. * TILE + 1.);
+            }
             let in_press = w.route.side_paths() && b.x >= 26. * TILE && b.right() <= 34. * TILE;
             b.bottom() > (if in_press { 57. } else { 54. }) * TILE + 1.
                 || b.y < 45. * TILE
