@@ -1,0 +1,15 @@
+BACKSTEP — attach refs/back.png. Request one still first.
+
+Draw ONE full-body action keyframe on plain warm off-white. Use the left character for exact identity, proportions, material and equipment. Use ONLY the middle silhouette for joint placement. The right pose is the later brake. Match the middle instant of a defensive BACKSTEP. Facing and looking RIGHT throughout, the body recoils LEFT. Helmet center is clearly to the LEFT of the belt, shoulders rock backward behind the pelvis, rear boot brushes the floor on the left, the RIGHTMOST boot lifts toe-up in front, knees bent. Hold the short sword close with its point angled UP AND RIGHT in guard. Red neck wrap only, no long tails. No hook, attack, forward lean, forward stride, mirrored pose, running, trail, text, shadow, floor line or multiple figures. Use the left sample’s ink and painted shading, retain the helmet stripe, glowing eye, navy coveralls and both boots. Fixed side view, 640 by 360 framing with room around the entire figure and sword.
+
+DASH — attach refs/dash.png. Request one still first.
+
+Draw ONE full-body action keyframe in side view, facing RIGHT. Use the LEFT figure for exact identity, equipment, proportions, painted materials and shading. Use the RIGHT silhouette only for the pose. Match the LOWEST instant of a ground dash. Shoulders dive forward almost level with the belt, the head leads to the right, the hips stay low. Both boots skim the floor, knees flexed. Pull the sword hand back low by the hip, the blade runs BEHIND THE BODY TOWARD SCREEN LEFT and just slightly downward. The tip must be LEFT of the hand and behind the belt. Keep the same right-hand grip, no blade crossing in front of the knees, no leap, sprint stride, slash, afterimage or speed lines. Short red neck wrap, no trailing cloth or hook. Plain warm off-white, fixed camera, full figure and sword inside a 640 by 360 frame with generous margins. No text, floor line, shadow or duplicate figure.
+
+After pose approval only, add one matching instruction to the approved single keyframe.
+
+BACKSTEP GIF
+Animate the approved recoil once in a GIF. Face right without turning. Start guarded, push from the front boot, rock back into the supplied recoil keyframe, skid on the rear boot with the front toe raised, brake as in the last reference and return to guard. The blade stays forward in defense. Do not run. The torso travels left on the same low ground plane. Locked camera and scale, no drifting helmet size, no crop, no long scarf or shadows.
+
+DASH GIF
+Animate one low dash to the right as a GIF. Compress quickly, dive into this exact low keyframe, hold a brief low glide and rise into guard. Keep the blade trailing LEFT until recovery. Preserve the grip. No leap, leg cycling, forward sword thrust or slash. Locked camera, ground and scale, generous margins around blade and boots, no long scarf, effects or shadow.
