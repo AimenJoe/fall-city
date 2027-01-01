@@ -1,0 +1,14 @@
+{
+  "reviewOnly": true,
+  "source": {"size":[864,1152],"componentXYWH":[316,42,236,1080],"connectedPixels":147435,"cropXYWH":[270,35,300,1110]},
+  "cell": {"size":[192,192],"foot":[96,151],"base":41,"sourceFoot":[405,1115],"scale":0.06666666666666667,"toCell":"(source - sourceFoot) / 15 + foot"},
+  "visibleLandmarkEstimates": {
+    "crown":[415,47], "ear":[403,151], "eye":[476,158],
+    "collar":[409,226], "nearShoulder":[396,278], "nearElbow":[388,450],
+    "nearWrist":[425,573], "nearGlove":[444,638], "hip":[414,540],
+    "nearKnee":[432,811], "nearAnkle":[395,1002], "heel":[349,1110], "toe":[519,1110]
+  },
+  "occluded":["far shoulder","far elbow","far wrist","far knee","far ankle","far boot"],
+  "collisionOverride":false,
+  "animationOverride":false
+}
