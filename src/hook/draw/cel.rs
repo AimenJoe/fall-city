@@ -1804,6 +1804,8 @@ pub(super) const TAKES: [usize; 7] = [261, 262, 263, 264, 265, 266, 267];
 pub(super) const LETS_DOWN: &[usize] = &[242, 241, 240, 243];
 /// 줄을 쥐고 달리다 선 몸이 검을 앞으로 가져오며 딛는 두 걸음. 앞에 디딘 발에 따라 갈린다.
 pub(super) const HALTS: [&[usize]; 2] = [&[104, 105, 106, 107], &[113, 112, 111]];
+/// 낮은 검을 허리 옆으로 내리는 첫 디딤.
+pub(super) const LOW_START: &[usize] = &[229];
 /// 머리 위의 검이 뒤로 넘어가기 전에 지나는 칸. 웅크려 앞에 든다.
 pub(super) const LOWERS: &[usize] = &[239, 290, 31];
 /// 뒤에 있던 검이 앞으로 올 때, 웅크린 몸이 지나는 칸.
@@ -2973,6 +2975,20 @@ mod tests {
             [3, 3, 3, 3, 0, 0]
         );
         assert_eq!(backstep((0, 0), 0), None);
+    }
+    #[test]
+    fn neutral_backstep_returns_the_low_sword_to_a_run() {
+        for [x, y, u, v] in BACK_GRIP {
+            let mut sword = crate::hook::draw::wield::Wield::default();
+            sword.keep(f32::from(v - y).atan2(f32::from(u - x)), false, 1.);
+            assert!(sword.levels());
+            assert_eq!(sword.tuck(), 4);
+            sword.cross(blade(112), LOW_START);
+            assert_eq!(sword.pass(), Some(229));
+            sword.keep(blade(229), false, 1.);
+            sword.cross(blade(113), PULLS);
+            assert_eq!(sword.pass(), None);
+        }
     }
     #[test]
     fn a_retreat_leans_back_and_settles() {

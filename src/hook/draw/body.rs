@@ -320,7 +320,17 @@ impl Show {
             && h.down == 0;
         let (goal, cell) = cel::wielded(s, &bare);
         let start = h.swing.filter(|t| *t < 2 && !hurt && h.chain < 2);
+        let low_sword = free
+            && h.ground
+            && !hurt
+            && !self.unarmed
+            && !self.aims.on()
+            && h.swing.is_none()
+            && self.parry.cell().is_none()
+            && s.weapon == crate::combat::Weapon::Sword;
         let cells = match cell {
+            // 낮은 칼에서 출발할 때 C31로 멀리 뻗지 않고 허리 옆에서 뒤로 넘긴다.
+            Some(112) if low_sword && self.gather == 4 && self.wield.levels() => cel::LOW_START,
             // 줄을 쥐고 달리다 베면 달리는 다리 그대로 검부터 뒤로 넘긴다.
             None if start.is_some() && h.ground && !matches!(s.rope, Rope::Idle) => cel::PULLS,
             // 달리다 고리를 들면 등 뒤의 검이 허리를 지나 앞으로 온다.
