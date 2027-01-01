@@ -309,7 +309,7 @@ fn rock(at: Vec2, r: f32, turn: f32, color: Color) {
     }
 }
 /// 가장자리가 풀어지는 먼지 한 덩이. 겹쳐도 테두리가 보이지 않고, 바닥에서는 납작하다.
-fn cloud(at: Vec2, r: f32, floor: f32, color: Color) {
+pub(crate) fn cloud(at: Vec2, r: f32, floor: f32, color: Color) {
     const N: u16 = 14;
     let faint = fade(color, 0.);
     let dot = |p: Vec2, c: Color| Vertex::new(p.x, p.y.min(floor), 0., 0., 0., c);
