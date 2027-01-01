@@ -149,7 +149,19 @@ impl World {
     /// 고정 틱 하나. 그림이 읽을 모습까지 여기서 끝낸다. 앱은 읽기만 한다.
     pub fn step(&mut self, a: Actions, t: Tuning) {
         let before = self.ticks;
-        self.advance(a, t);
+        // 첫 접지까지 누른 입력은 선입력 큐에 넣지 않는다. 착지 다음 틱부터 정상 처리한다.
+        let landing = self.route.opening.arriving && !self.player.grounded;
+        let input = if landing {
+            self.pending = Default::default();
+            self.player.clear_jump_buffer();
+            Actions::default()
+        } else {
+            a
+        };
+        self.advance(input, t);
+        if self.route.opening.arriving {
+            self.route.opening.arriving = landing && !self.player.grounded;
+        }
         // 발판 끝, 반동, 갈고리는 플레이어 입력을 처리한 뒤에도 발을 뗄 수 있다.
         if !self.player.grounded {
             self.player.look_ticks = 0;

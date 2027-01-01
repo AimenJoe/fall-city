@@ -24,6 +24,8 @@ pub enum Beat {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Opening {
     pub beat: Beat,
+    /// 새 게임의 첫 낙하에서만 입력을 비운다. 저장이나 이어하기에는 쓰지 않는다.
+    pub(crate) arriving: bool,
     pub ride: Ride,
     pub claim: Claim,
     /// 대화 중 손님이 창구로 걸어간 거리. 이동과 저장은 대사 재생에 의존하지 않는다.
@@ -484,6 +486,48 @@ impl World {
 #[cfg(test)]
 mod arrival_tests {
     use super::*;
+    #[test]
+    fn first_impact_consumes_airborne_edges_but_not_a_new_jump() {
+        for held in [false, true] {
+            let mut w = World::arrival();
+            for _ in 0..60 {
+                w.step(
+                    Actions {
+                        axis: 1.,
+                        jump: true,
+                        jump_held: true,
+                        ..Default::default()
+                    },
+                    Default::default(),
+                );
+                if w.player.grounded {
+                    break;
+                }
+            }
+            assert!(w.player.grounded);
+            assert_eq!(w.player.body.mid(), INSIDE);
+            assert_eq!(w.player.body.bottom(), PLATFORM);
+            w.step(
+                Actions {
+                    jump_held: held,
+                    ..Default::default()
+                },
+                Default::default(),
+            );
+            assert!(w.player.grounded);
+            w.step(
+                Actions {
+                    jump: true,
+                    jump_held: true,
+                    axis: 1.,
+                    ..Default::default()
+                },
+                Default::default(),
+            );
+            assert!(w.player.vy < 0. && w.player.vx > 0.);
+        }
+    }
+
     #[test]
     fn turn_from_running_into_the_pipe_to_up_without_a_neutral_tick() {
         for diagonal in [false, true] {

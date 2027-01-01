@@ -255,6 +255,7 @@ impl World {
     pub fn arrival() -> Self {
         let mut w = Self::story();
         w.route.opening.beat = crate::opening::Beat::Walk;
+        w.route.opening.arriving = true;
         w.stand(vec2(
             crate::opening::INSIDE,
             crate::opening::PLATFORM - 200.,

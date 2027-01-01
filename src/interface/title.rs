@@ -150,10 +150,12 @@ impl Scene {
             w.line.rope = crate::hook::Rope::Idle;
             w.player.vy = w.player.vy.max(0.);
         }
+        let facing = w.line.hero.face;
         w.step(a, Tuning::default());
         // 늘 도시 쪽을 바라본다. 흔들릴 때마다 돌아서면 부산하다.
-        w.player.face = -1.;
+        w.player.face = if fall.is_some() { facing } else { -1. };
         if fall.is_some() {
+            w.line.hero.face = facing;
             // 방의 바닥은 여기서는 없다. 화면이 따라 내려가므로 몸은 그 자리에서 계속 떨어진다.
             w.player.body.y = w.player.body.y.min(300.);
         }
