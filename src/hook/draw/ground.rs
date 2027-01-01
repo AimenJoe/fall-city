@@ -15,6 +15,13 @@ impl Show {
                 }
                 let local = station && masonry::covers(c);
                 let surface = self.surface(local);
+                let edge = |x, y, w, h, tint| {
+                    if local {
+                        surface.edge(x, y, w, h, tint);
+                    } else {
+                        draw_rectangle(x, y, w, h, tint);
+                    }
+                };
                 let kit = surface.kit;
                 if at != still && matches!(t, Tile::Stone | Tile::Brick) {
                     // 떨리는 칸 사이로 하늘이 비치지 않게 제자리에도 한 장 깐다.
@@ -37,14 +44,8 @@ impl Show {
                             if local {
                                 // 얇은 황동 윗선만 휨을 따라간다. 아래는 비워 둔다.
                                 let width = part.w / DENSE;
-                                draw_rectangle(pos.x, pos.y, width, 5., INK);
-                                draw_rectangle(
-                                    pos.x,
-                                    pos.y,
-                                    width,
-                                    2.8,
-                                    color_u8!(255, 211, 125, 255),
-                                );
+                                edge(pos.x, pos.y, width, 5., INK);
+                                edge(pos.x, pos.y, width, 2.8, color_u8!(255, 211, 125, 255));
                             }
                         };
                         if !self.props.bent() {
@@ -91,14 +92,14 @@ impl Show {
                 let open = |t: Tile| !t.blocks();
                 let e = 3.;
                 if open(near(-1, 0)) && x > 0 {
-                    draw_rectangle(at.x - 1., at.y, e, TILE, INK);
+                    edge(at.x - 1., at.y, e, TILE, INK);
                 }
                 if open(near(1, 0)) && x < m.w - 1 {
-                    draw_rectangle(at.x + TILE - e + 1., at.y, e, TILE, INK);
+                    edge(at.x + TILE - e + 1., at.y, e, TILE, INK);
                 }
                 if open(near(0, 1)) {
-                    draw_rectangle(at.x, at.y + TILE - 11., TILE, 11., fade(INK, 0.42));
-                    draw_rectangle(at.x, at.y + TILE - e, TILE, e, INK);
+                    edge(at.x, at.y + TILE - 11., TILE, 11., fade(INK, 0.42));
+                    edge(at.x, at.y + TILE - e, TILE, e, INK);
                 }
                 if open(near(0, -1)) {
                     let cap = if t == Tile::Brick {
@@ -115,8 +116,8 @@ impl Show {
                     };
                     surface.cap(cap, c, at, tint);
                     if local {
-                        draw_rectangle(at.x, at.y, TILE, 2.5, color_u8!(255, 227, 166, 255));
-                        draw_rectangle(at.x, at.y + 2.5, TILE, 2., INK);
+                        edge(at.x, at.y, TILE, 2.5, color_u8!(255, 227, 166, 255));
+                        edge(at.x, at.y + 2.5, TILE, 2., INK);
                     }
                     // 황동 모서리 마개는 딛는 면이 실제로 끊길 때만 보인다.
                     if local && t == Tile::Stone {
