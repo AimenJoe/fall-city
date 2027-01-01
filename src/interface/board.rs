@@ -133,7 +133,7 @@ impl News {
             goal: if r.continuous && r.room.open() {
                 book.pending()
                     .or_else(|| book.latest())
-                    .map_or("", |e| t.subjects[e as usize])
+                    .map_or("", |e| t.subjects[e.index()])
             } else {
                 tells::goal(w, t)
             },
@@ -444,7 +444,7 @@ pub(super) fn compose(f: &Facts, m: &Loom) -> Board {
                         m.body(&count, 21, Tone::Pale),
                         m.body(t.filing[tag], 23, ink),
                     ),
-                    m.serif(t.subjects[entry as usize], 32, Tone::Cream),
+                    m.serif(t.subjects[entry.index()], 32, Tone::Cream),
                     spot(94., 2., Part::Rule(ink)),
                     m.body(book.note(entry, t), 26, Tone::White),
                 ],
@@ -903,7 +903,7 @@ fn legend(f: &Facts, m: &Loom, listed: &[usize], top: f32, low: f32) -> (Pane<Pa
             Tone::Brass,
             5.,
             12.,
-            m.body(t.subjects[entry as usize], 23, Tone::Brass),
+            m.body(t.subjects[entry.index()], 23, Tone::Brass),
         ));
     }
     let node = shelf(Side::Right, vec2(17., 0.), kids);

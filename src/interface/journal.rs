@@ -1,7 +1,7 @@
 //! 수첩은 지도에 찍힌 사건을 한 건씩 읽는다. 진행도와 페이지 순서를 저장하지 않는다.
 use crate::{
     hook::TILE,
-    opening::{Beat, DESK, SCARF, STAMP},
+    opening::{Claim, BASKET, DESK, SCARF},
     station::{Chapter, SENSOR},
     world::World,
 };
@@ -19,12 +19,22 @@ pub(super) enum Entry {
     Mirror,
     Tag,
     Parcel,
+    Missing,
+    Blue,
+    Pair,
 }
 
 impl Entry {
+    pub fn index(self) -> usize {
+        match self {
+            Self::Missing | Self::Blue | Self::Pair => Self::Glove as usize,
+            _ => self as usize,
+        }
+    }
     pub fn at(self) -> Vec2 {
         let foot = match self {
-            Self::Glove => vec2(DESK, 2160.),
+            Self::Glove | Self::Missing | Self::Pair => vec2(DESK, 2160.),
+            Self::Blue => vec2(BASKET, 2160.),
             Self::Home => vec2(SCARF, 2160.),
             Self::Ticket => vec2(1090., 2280.),
             Self::Chart => vec2(1300., 1960.),
@@ -37,7 +47,7 @@ impl Entry {
         foot / TILE
     }
     pub fn done(self) -> bool {
-        self != Self::Home
+        !matches!(self, Self::Home | Self::Missing | Self::Blue | Self::Pair)
     }
 }
 
@@ -56,13 +66,21 @@ impl Book {
         if !r.continuous || !r.room.open() {
             return Self::default();
         }
-        let glove = r.chapter > Chapter::Search
-            || matches!(r.opening.beat, Beat::Scarf | Beat::Pull)
-            || (r.opening.beat == Beat::Match && r.opening.age >= STAMP);
+        let glove = if r.chapter > Chapter::Search {
+            Some(Glove)
+        } else {
+            match r.opening.claim {
+                Claim::None => None,
+                Claim::Asked => Some(Missing),
+                Claim::Found => Some(Blue),
+                Claim::Paired => Some(Pair),
+                Claim::Returned => Some(Glove),
+            }
+        };
         let report = r.chapter >= Chapter::Filed && !w.telling();
         Self {
             entries: [
-                glove.then_some(Glove),
+                glove,
                 report.then_some(Home),
                 r.finds.ticket.then_some(Ticket),
                 r.finds.chart.then_some(Chart),
@@ -82,7 +100,10 @@ impl Book {
             (Entry::Home, [true, false]) => t.evidence[0],
             (Entry::Home, [false, true]) => t.evidence[1],
             (Entry::Home, [true, true]) => t.evidence[2],
-            _ => t.notes[entry as usize],
+            (Entry::Missing, _) => t.glove[9],
+            (Entry::Blue, _) => t.glove[6],
+            (Entry::Pair, _) => t.glove[10],
+            _ => t.notes[entry.index()],
         }
     }
     pub fn clues(self) -> impl Iterator<Item = Vec2> {
@@ -149,10 +170,15 @@ mod tests {
     fn a_stamp_is_not_a_report() {
         let mut w = World::arrival();
         assert_eq!(Book::of(&w).len(), 0);
-        w.route.opening.beat = Beat::Match;
-        w.route.opening.age = STAMP - 1;
-        assert_eq!(Book::of(&w).len(), 0);
-        w.route.opening.age += 1;
+        for (claim, entry) in [
+            (Claim::Asked, Missing),
+            (Claim::Found, Blue),
+            (Claim::Paired, Pair),
+        ] {
+            w.route.opening.claim = claim;
+            assert_eq!(Book::of(&w).pending(), Some(entry));
+        }
+        w.route.opening.claim = Claim::Returned;
         assert_eq!(Book::of(&w).entries[0], Some(Glove));
         w.route.chapter = Chapter::Filed;
         w.route.news = crate::station::FILED;

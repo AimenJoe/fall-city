@@ -348,6 +348,8 @@ fn rings(w: &World) -> bool {
 pub(super) fn use_label(target: crate::opening::Target, t: &Words) -> Say {
     use crate::opening::Target::*;
     t.use_button[match target {
+        Return => return t.glove[8],
+        Basket => 5,
         Guest | Mechanic => 0,
         Door => 1,
         Device => 2,
@@ -361,6 +363,8 @@ pub(super) fn use_label(target: crate::opening::Target, t: &Words) -> Say {
 pub(super) fn touch_hint(target: crate::opening::Target, t: &Words, line: Say) -> Say {
     use crate::opening::Target::*;
     match target {
+        Basket if line == t.glove[4] => t.glove[5],
+        Return if line == t.glove[7] => t.near_name[0],
         Guest if line == t.meet[0] => t.near_name[0],
         Mechanic if line == t.meet[1] => t.near_name[1],
         Device if line == t.meet[2] => t.near_name[2],
@@ -514,8 +518,27 @@ pub(super) fn station_hint(
                     still,
                     ..
                 } => {
+                    use crate::opening::{Claim, Target};
+                    let o = r.opening;
+                    if w.nearby() == Some(Target::Basket) {
+                        return Some((t.glove[4], None));
+                    }
+                    if w.at_guest() && o.claim != Claim::None {
+                        if o.age < 480 && o.speaking {
+                            return Some((t.glove[usize::from(o.age / 120)], None));
+                        }
+                        if o.claim == Claim::Paired {
+                            return Some((t.glove[7], None));
+                        }
+                    }
                     if w.at_guest() {
                         return Some((t.meet[0], None));
+                    }
+                    if o.claim.has_blue() && o.age < 180 {
+                        return Some((t.glove[6], None));
+                    }
+                    if o.claim == Claim::Asked && still > 55 {
+                        return Some((t.glove[9], None));
                     }
                     if w.player.body.bottom() > 1850. {
                         return if still < 45 {

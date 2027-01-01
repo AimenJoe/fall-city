@@ -22,6 +22,10 @@ pub enum Beat {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Opening {
     pub beat: Beat,
+    pub claim: Claim,
+    /// 대화 중 손님이 창구로 걸어간 거리. 이동과 저장은 대사 재생에 의존하지 않는다.
+    pub aside: f32,
+    pub speaking: bool,
     /// 이 박자가 시작하고 지난 틱.
     pub age: u16,
     /// 줄을 당긴 몫(0~1).
@@ -81,6 +85,8 @@ impl Opening {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
+    Basket,
+    Return,
     Guest,
     Mechanic,
     Device,
@@ -91,6 +97,22 @@ pub enum Target {
     Door,
     Ledger,
     Fold,
+}
+pub const BASKET: f32 = 570.;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Claim {
+    #[default]
+    None,
+    Asked = 1,
+    Found = 2,
+    Paired = 3,
+    Returned = 4,
+}
+impl Claim {
+    pub fn has_blue(self) -> bool {
+        matches!(self, Self::Found | Self::Paired)
+    }
 }
 impl World {
     /// 터치 표시와 틱에서 같은 거리·층·사건 조건을 검사한다.
@@ -108,7 +130,18 @@ impl World {
             return None;
         }
         if self.at_guest() {
-            Some(Guest)
+            Some(if self.route.opening.claim == Claim::Paired {
+                Return
+            } else {
+                Guest
+            })
+        } else if self
+            .opening()
+            .is_some_and(|o| o.beat == Beat::Walk && !o.claim.has_blue())
+            && p.body.bottom() == self.line.map.start.y
+            && (p.body.mid() - BASKET).abs() < 64.
+        {
+            Some(Basket)
         } else if self.by_mechanic() {
             Some(Mechanic)
         } else if self.at_device() {
@@ -183,6 +216,9 @@ impl World {
         let mut held = false;
         match o.beat {
             Beat::Walk => {
+                if !self.at_guest() {
+                    o.speaking = false;
+                }
                 self.pending.attack = false;
                 let p = &mut self.player;
                 o.still = if p.grounded && p.vx.abs() < 0.1 {
@@ -194,7 +230,35 @@ impl World {
                     self.pending = Actions::default();
                     p.vx = 0.;
                     p.face = 1.;
-                    o.turn(Beat::Match);
+                    o.engage = None;
+                    match self.nearby() {
+                        Some(Target::Basket) => {
+                            o.speaking = false;
+                            o.claim = if o.claim == Claim::Asked {
+                                Claim::Paired
+                            } else {
+                                Claim::Found
+                            };
+                            o.age = 0;
+                            self.events.push(Event::Unlock);
+                        }
+                        Some(Target::Guest) => {
+                            o.speaking = true;
+                            self.player.face = if self.player.body.mid() < GUEST + 28. {
+                                1.
+                            } else {
+                                -1.
+                            };
+                            o.claim = if o.claim == Claim::Found {
+                                Claim::Paired
+                            } else {
+                                Claim::Asked
+                            };
+                            o.age = 0;
+                        }
+                        Some(Target::Return) => o.turn(Beat::Match),
+                        _ => {}
+                    }
                 }
             }
             Beat::Match => {
@@ -222,6 +286,7 @@ impl World {
                     o.age = o.mark();
                 }
                 if o.age == STAMP {
+                    o.claim = Claim::Returned;
                     self.events.push(Event::Unlock);
                 }
                 if o.age >= DONE {
@@ -273,6 +338,16 @@ impl World {
                 }
             }
         }
+        let aim = if o.beat == Beat::Walk && o.speaking {
+            if o.aside > 0. || (o.aside == 0. && self.player.body.mid() < GUEST + 28.) {
+                80.
+            } else {
+                -20.
+            }
+        } else {
+            0.
+        };
+        o.aside += (aim - o.aside).clamp(-4., 4.);
         self.route.opening = o;
         held
     }
@@ -402,8 +477,8 @@ mod arrival_tests {
         assert_eq!(go(0., 0, 60).0, Beat::Walk);
         assert_eq!(go(0., -1, 17).0, Beat::Walk);
         assert_eq!(go(0., 0, 1).0, Beat::Walk);
-        assert_eq!(go(0., -1, 18).0, Beat::Match);
-        assert_eq!(go(0., 0, 340).0, Beat::Scarf);
+        assert_eq!(go(0., -1, 18).0, Beat::Walk);
+        assert_eq!(go(0., 0, 340).0, Beat::Walk);
     }
 }
 /// 장갑을 돌려주고 줄을 끝까지 당긴 세계. 집이 막 떨어지려 한다.

@@ -236,6 +236,10 @@ impl Reader {
     pub fn station(&mut self, hint: (Say, Option<usize>), t: &Words, dt: f32) {
         let old = self.hint.0;
         let spoken = [
+            t.glove[0],
+            t.glove[1],
+            t.glove[2],
+            t.glove[3],
             t.station[0],
             t.station[1],
             t.station[7],

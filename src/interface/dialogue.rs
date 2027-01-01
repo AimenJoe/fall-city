@@ -478,14 +478,14 @@ impl Panel {
             sheet.street_hint(self.width, vec2(self.width / 2., 0.), false, true);
         } else if h == t.thread[9] {
             sheet.street_hint(self.width, screen(1916., 1955.), true, false);
-        } else if h == t.station[0] {
+        } else if h == t.station[0] || [t.glove[0], t.glove[2], t.glove[3]].contains(&h) {
             sheet.street_hint(
                 self.width,
                 screen(crate::opening::GUEST, 2052.),
                 true,
                 false,
             );
-        } else if h == t.station[1] || h == t.station[2] {
+        } else if h == t.glove[1] || h == t.station[1] || h == t.station[2] {
             sheet.street_hint(self.width, screen(crate::opening::DESK, 2052.), true, false);
         } else if h == t.station[7] || h == t.thread[2] {
             sheet.street_hint(self.width, screen(1310., 2044.), true, false);
