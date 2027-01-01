@@ -1279,3 +1279,20 @@ fn crossing_the_dock_before_the_notice_expires_never_teaches_echo() {
     w.stand(vec2(2690., 2160.));
     assert_ne!(line(&w), Some(KO.station[8]));
 }
+
+#[test]
+fn naru_identifies_the_washing_in_the_report_only() {
+    let mut w = World::story();
+    w.route.chapter = Chapter::Filed;
+    w.route.news = crate::station::HEARD;
+    assert!(KO.report[3].contains("우리 빨래"));
+    for x in [390., 610., 820.] {
+        w.stand(vec2(x, 2160.));
+        assert_eq!(goal(&w, &KO), KO.station[5]);
+        for hide in [false, true] {
+            let line = station_hint(&w, &Guide::default(), &KO, 0, hide).unwrap().0;
+            assert_ne!(line, KO.station[5]);
+            assert!(!line.contains("우리 빨래"));
+        }
+    }
+}

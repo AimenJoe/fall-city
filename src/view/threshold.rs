@@ -367,14 +367,26 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
             false,
         );
         guest(f, home);
-        if r.chapter == Filed && !w.telling() && w.bricked() {
-            let time = w.ticks as f32 + f.alpha;
-            let tear = vec2(333. + crate::opening::OFFSET, crate::opening::GALLERY - 8.);
-            let pin = tear + vec2(13., -28.);
-            line(tear, pin, 4., EDGE);
-            line(tear, pin, 1.8, LIGHT);
-            caught(pin, 62., time);
-            caught(vec2(637., floor - 64.), 31., time - 4.);
+        if r.chapter == Filed && (w.player.body.mid() - 560.).abs() < 1100. {
+            let age = laundry_age(f);
+            if age >= SNAG {
+                let k = unspool(f);
+                let end = trail(age, k, floor);
+                // 덧문을 베면 난간에 남은 줄은 늘어지고 빨래를 문 끝만 아치 쪽으로 당겨진다.
+                let length = ((end.y - PIN.y) / 420.).min(1.);
+                let bow = PIN.lerp(end, 0.59) - vec2(length * 96. * (1. - k), 0.);
+                let mid = PIN.lerp(bow, 0.5) - vec2(length * 15., 0.);
+                for (width, c) in [(4., EDGE), (1.8, LIGHT)] {
+                    line(PIN, mid, width, c);
+                    line(mid, bow, width, c);
+                    line(bow, end, width, c);
+                }
+                peg(mid);
+                peg(bow);
+                if k == 0. {
+                    washing(end, w.ticks as f32 + f.alpha);
+                }
+            }
         }
     }
     // 집이 떨어진 뒤에야 열린 대합실을 가로질러 창구로 달려온다.
@@ -852,6 +864,48 @@ fn load_line(floor: f32, pull: f32, age: f32, fall: f32, (released, lit): (f32, 
     }
 }
 
+fn laundry_age(f: &Frame) -> f32 {
+    use crate::station::{Chapter::*, FILED};
+    let r = &f.world.route;
+    match r.chapter {
+        Search => 0.,
+        Filed => f32::from(FILED - r.news) + f.alpha,
+        _ => f32::from(FILED),
+    }
+}
+// 단의 옷은 창 안에 남는다. 난간에 물린 빨랫줄에서 집게 하나가 아래 덧문까지 미끄러진다.
+const SNAG: f32 = CUT + 22.;
+const SLIDE: f32 = 40.;
+const PIN: Vec2 = vec2(crate::opening::OFFSET + 340., crate::opening::GALLERY - 7.);
+fn unspool(f: &Frame) -> f32 {
+    if f.world.route.chapter >= crate::station::Chapter::Dodge {
+        1.
+    } else if f.world.bricked() || f.world.telling() {
+        0.
+    } else {
+        ((f.world.route.unspool as f32 + f.alpha) / 36.).min(1.)
+    }
+}
+fn shutter(floor: f32, k: f32) -> Vec2 {
+    vec2(637. + 180. * k, floor - 82. - 42. * k)
+}
+fn trail(age: f32, k: f32, floor: f32) -> Vec2 {
+    let t = ((age - SNAG) / SLIDE).clamp(0., 1.);
+    let drop = t * t;
+    let end =
+        PIN.lerp(shutter(floor, 0.), drop) - vec2(85. * (drop * std::f32::consts::PI).sin(), 0.);
+    end - vec2(87. * k + 55. * (k * std::f32::consts::PI).sin(), -18. * k)
+}
+fn peg(at: Vec2) {
+    for (width, c) in [(9., EDGE), (5., WOOD), (2., LIGHT)] {
+        line(at + vec2(4., -8.), at + vec2(-4., 11.), width, c);
+    }
+}
+fn washing(at: Vec2, time: f32) {
+    caught(at, 42., time);
+    peg(at);
+}
+
 /// 빗장 너머에 남은 옷과 같은 두 땀. 플레이 안내를 꺼도 사건의 흔적은 남는다.
 pub(super) fn caught(at: Vec2, length: f32, time: f32) {
     let tip = at + vec2(length, -length * 0.34 + 4. * (time * 0.08).sin());
@@ -869,17 +923,10 @@ pub(super) fn caught(at: Vec2, length: f32, time: f32) {
 }
 
 fn laundry(f: &Frame, floor: f32, view: Rect) {
-    use crate::{
-        opening::{Beat, DRAG, SCARF},
-        station::{Chapter::*, FILED},
-    };
+    use crate::opening::{Beat, DRAG, SCARF};
     let r = &f.world.route;
     let open = f.world.opening();
-    let age = match r.chapter {
-        Search => 0.,
-        Filed => f32::from(FILED - r.news) + f.alpha,
-        _ => f32::from(FILED),
-    };
+    let age = laundry_age(f);
     let time = f.world.ticks as f32 + f.alpha;
     let pull = open.map_or(1., |o| o.pull);
     let fall = ((age - CUT) / f32::from(crate::opening::DOWN - crate::opening::CUT)).clamp(0., 1.);
@@ -940,6 +987,12 @@ fn laundry(f: &Frame, floor: f32, view: Rect) {
         line(a, mid, 2., LIGHT);
         line(mid, b, 2., LIGHT);
     };
+    if age < SNAG {
+        let tip = window + vec2(5., 74.);
+        line(window, tip, 2., LIGHT);
+        let t = ((age - CUT) / (SNAG - CUT)).clamp(0., 1.);
+        washing(tip.lerp(PIN, t * t), time);
+    }
     if open.is_some() || age < 65. {
         // 가는 줄의 도르래는 굵은 하중선보다 작고, 당긴 거리로만 돈다.
         draw_circle(window.x, window.y, 10., EDGE);
@@ -1078,8 +1131,10 @@ fn keeper(at: Vec2, time: f32, pull: f32, fall: f32, called: bool) {
         draw_circle(elbow.x, elbow.y, 3.5, dark);
         draw_circle(hand.x, hand.y, 4., dark);
     }
-    if fall == 0. {
+    // 단의 소매는 창 안에서 팔과 함께 내려간다.
+    {
         let cloth = vec2(at.x - 14., at.y - 46. - 7. * (time * 0.08).sin());
+        let cloth = cloth.lerp(at - vec2(9., 58.), (fall * 10.).min(1.));
         sleeve(cloth, 2. * (time * 0.08).cos());
         line(neck - vec2(10., -6.), cloth, 6., dark);
     }
@@ -1260,17 +1315,9 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
     if near(1060.) {
         prop(14, 1100., floor - 141., 290., 0.88);
     }
-    if near(850.)
-        && !w.route.finds.transfer
-        && ((w.route.chapter == crate::station::Chapter::Filed && !w.telling() && !w.bricked())
-            || w.route.chapter >= crate::station::Chapter::Dodge)
-    {
+    if near(850.) && !w.route.finds.transfer && laundry_age(f) >= SNAG + SLIDE {
         // 덧문에 물려 있던 줄의 풀린 끝이 먼저 보이고, 다음 아치에 같은 두 땀이 걸려 있다.
-        let k = if w.route.chapter >= crate::station::Chapter::Dodge {
-            1.
-        } else {
-            ((w.route.unspool as f32 + f.alpha) / 36.).min(1.)
-        };
+        let k = unspool(f);
         let slack: f32 = if w.route.shortcut {
             15.
         } else if w.route.side_paths() {
@@ -1279,13 +1326,15 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
             0.
         };
         let arch = vec2(1072., floor - 181. + slack.max(0.));
-        let loose = vec2(637. + k * 180., floor - 64. - k * 60.);
+        let loose = shutter(floor, k);
         let bend = vec2(900., floor - 90. - k * 19. + slack);
         for (width, c) in [(5., EDGE), (2., LIGHT)] {
             line(loose, bend, width, c);
             line(bend, arch, width, c);
         }
-        caught(loose, 42., time);
+        if k > 0. {
+            washing(loose, time);
+        }
     }
     if near(1060.) {
         if w.route.side_paths() && w.route.finds.ticket && w.route.finds.chart {
@@ -1455,6 +1504,13 @@ fn loan(f: &Frame, floor: f32) {
 /// 기둥을 지나는 동안 발과 목도리가 서로 다른 시각에 가려진다.
 pub(super) fn foreground(f: &Frame) {
     platform(f, crate::opening::GALLERY);
+    if f.world.route.chapter == crate::station::Chapter::Filed && laundry_age(f) >= SNAG {
+        let p = PIN - vec2(0., 7.);
+        let tail = p + vec2(27., -17. + 4. * (f.world.ticks as f32 * 0.09).sin());
+        line(p, tail, 10., EDGE);
+        line(p, tail, 6., LINEN);
+        peg(PIN);
+    }
     // 절단 뒤 완충기만 되돌아오고 역 바닥은 마지막 위치에서 멎는다.
     if f.world.route.chapter <= crate::station::Chapter::Filed {
         let floor = crate::opening::GALLERY;
@@ -1514,6 +1570,24 @@ pub(super) fn foreground(f: &Frame) {
 #[cfg(test)]
 mod load_tests {
     use super::*;
+    #[test]
+    fn washing_reaches_the_shutter_before_the_report_and_leaves_from_the_same_seam() {
+        let floor = 2160.;
+        assert_eq!(trail(SNAG, 0., floor), PIN);
+        let snag = trail(SNAG + SLIDE, 0., floor);
+        assert!(snag.distance(shutter(floor, 0.)) < 0.01);
+        assert!(snag.y <= floor - 2. * TILE);
+        assert_eq!(
+            trail(
+                f32::from(crate::station::FILED - crate::station::HEARD),
+                0.,
+                floor
+            ),
+            snag
+        );
+        assert!(trail(310., 1., floor).x < snag.x);
+        assert!(shutter(floor, 1.).x > snag.x);
+    }
     #[test]
     fn letting_go_keeps_the_hand_and_load_at_the_same_point() {
         use crate::{input::Actions, opening::Beat, world::World};

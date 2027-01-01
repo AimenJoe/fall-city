@@ -656,8 +656,6 @@ impl Panel {
                 true,
                 false,
             );
-        } else if h == t.station[5] {
-            sheet.street_hint(self.width, screen(290., 2052.), true, false);
         } else if [
             t.thread[1],
             t.thread[3],

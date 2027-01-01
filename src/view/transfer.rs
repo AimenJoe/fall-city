@@ -113,9 +113,15 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             return;
         }
         if edge {
-            if w.bricked() {
-                part(RUBBLE, 655., 2160., 66.);
-                part(BRACE, 660., 2080., 42.);
+            if left.x + size.x > 620. && left.y + size.y > 2020. {
+                let panels = w.shutter_panels();
+                if panels.contains(&true) {
+                    part(BRACE, 660., 2080., 42.);
+                    shutter(tex, panels);
+                    if panels[1] {
+                        part(RUBBLE, 674., 2160., 24.);
+                    }
+                }
             }
 
             part(BRACE, 844., 1770., 70.);
@@ -500,6 +506,62 @@ fn freight(f: &Frame, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32
     for dx in [-108., 108.] {
         draw_rectangle(x + dx - 8., y - 50., 16., 30., iron);
         draw_circle(x + dx, y - 37., 5., brass);
+    }
+}
+
+// 승강기 원화의 마룻장과 놋쇠 이음쇠. 위아래 칸 중 베고 남은 판만 보인다.
+fn shutter(tex: &Texture2D, panels: [bool; 2]) {
+    let plank = |source: Rect, at: Vec2, size: Vec2, turn: f32, tint: Color| {
+        draw_texture_ex(
+            tex,
+            at.x,
+            at.y,
+            tint,
+            DrawTextureParams {
+                source: Some(source),
+                dest_size: Some(size),
+                rotation: turn,
+                ..Default::default()
+            },
+        );
+    };
+    let iron = color_u8!(39, 39, 45, 255);
+    let brass = Rect::new(260., 184., 13., 62.);
+    for (row, closed) in panels.into_iter().enumerate() {
+        if !closed {
+            continue;
+        }
+        let y = 2080. + 40. * row as f32;
+        draw_rectangle(639., y, 42., 40., iron);
+        for i in 0..4 {
+            let skew = [-0.03, 0.06, -0.08, 0.01][i];
+            plank(
+                Rect::new(292. + (i % 2) as f32 * 53., 218., 82., 22.),
+                vec2(640., y + i as f32 * 10.),
+                vec2(40., 9.5),
+                skew,
+                [color_u8!(241, 218, 198, 255), color_u8!(196, 190, 181, 255)][(i + row) % 2],
+            );
+        }
+        for x in [639., 675.] {
+            plank(brass, vec2(x, y), vec2(6., 40.), 0., WHITE);
+        }
+        // 비틀린 가로 빗장의 왼쪽 걸쇠에 빨랫줄이 물린다.
+        let latch = if row == 0 { y + 3. } else { y + 22. };
+        plank(
+            Rect::new(272., 237., 140., 12.),
+            vec2(635., latch),
+            vec2(46., 7.),
+            0.10,
+            WHITE,
+        );
+        plank(
+            Rect::new(259., 157., 21., 18.),
+            vec2(633., latch - 5.),
+            vec2(11., 11.),
+            0.,
+            WHITE,
+        );
     }
 }
 

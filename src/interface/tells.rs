@@ -484,7 +484,12 @@ pub(super) fn station_hint(
             return Some((t.landing[7], None));
         }
         let cue = |s, k| (s, (!hide).then_some(k));
-        let story = (goal(w, t), None);
+        // 나루의 증언은 신고창과 일기에서 읽는다. 첫 거리에서는 덧문까지 실제 줄을 따른다.
+        let story = if r.chapter == Filed && x <= 930. {
+            quiet
+        } else {
+            (goal(w, t), None)
+        };
         // 검표구에서 길 안내가 눈앞의 공격을 덮지 않는다. 글을 꺼도 몸의 신호는 남는다.
         if r.chapter == Echo && !r.ability && !hide {
             for e in w.enemies.iter().filter(|e| e.hp > 0) {
@@ -650,7 +655,7 @@ pub(super) fn station_hint(
                 _ => story,
             },
             Filed if (530. ..650.).contains(&x) && w.bricked() && !guide.knows(skill::CUT) => {
-                cue(lines[5], 0)
+                tip(t.learn_brick[h], 0)
             }
             Filed => story,
             Dodge if !r.slipped && r.news > 0 && w.by_pipe() => story,
