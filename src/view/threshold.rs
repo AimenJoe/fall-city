@@ -1283,6 +1283,23 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         prop(7, 2108., floor - 100., 122., 1.);
         prop(6, 2035., floor - 71., 93., 1.);
         prop(3, 1961., floor - 60., 100., 1.);
+        if w.route.side_paths() {
+            // 차양 끝 빗물은 짐 위 장부 쪽으로 떨어진다. 조사 뒤에도 제자리에 남는다.
+            let page = vec2(1952., floor - 85.);
+            draw_rectangle(page.x - 19., page.y - 14., 38., 18., EDGE);
+            draw_rectangle(page.x - 16., page.y - 11., 32., 12., LINEN);
+            draw_circle(page.x + 7., page.y - 6., 4.5, RED);
+            line(page - vec2(1., 4.), page + vec2(16., -5.), 2., WHITE);
+            let drop = (time / 96.).fract();
+            draw_ellipse(
+                page.x - 9.,
+                page.y - 75. + drop * drop * 62.,
+                2.3,
+                4.,
+                0.,
+                SKYBLUE,
+            );
+        }
     }
     if near(LENDER) || near(GAP.end as f32 * TILE) {
         loan(f, floor);
