@@ -33,7 +33,8 @@ impl Entry {
     }
     pub fn at(self) -> Vec2 {
         let foot = match self {
-            Self::Glove | Self::Missing | Self::Pair => vec2(DESK, 2160.),
+            Self::Glove | Self::Pair => vec2(DESK, 2160.),
+            Self::Missing => vec2(BASKET - 70., 2160.),
             Self::Blue => vec2(BASKET, 2160.),
             Self::Home => vec2(SCARF, 2160.),
             Self::Ticket => vec2(1090., 2280.),

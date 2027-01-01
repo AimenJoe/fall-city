@@ -532,7 +532,13 @@ pub(super) fn station_hint(
                         return Some((t.glove[4], None));
                     }
                     if w.at_guest() && o.claim != Claim::None {
-                        if o.age < 480 && o.speaking {
+                        if o.speaking
+                            && o.age >= crate::opening::RESPONSE
+                            && o.claim == Claim::Found
+                        {
+                            return Some((t.glove[11], None));
+                        }
+                        if o.age < crate::opening::RESPONSE && o.speaking {
                             return Some((t.glove[usize::from(o.age / 120)], None));
                         }
                         if o.claim == Claim::Paired {

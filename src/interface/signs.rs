@@ -240,6 +240,7 @@ impl Reader {
             t.glove[1],
             t.glove[2],
             t.glove[3],
+            t.glove[11],
             t.station[0],
             t.station[1],
             t.station[7],

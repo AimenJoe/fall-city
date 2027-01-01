@@ -212,7 +212,7 @@ impl Panel {
             &self.letters,
             label,
             Told {
-                ty: Type::serif(30),
+                ty: Type::serif(if label.chars().count() >= 4 { 22 } else { 30 }),
                 pad: Vec2::ZERO,
                 tail: Vec2::ZERO,
                 rows: 1,
@@ -478,7 +478,9 @@ impl Panel {
             sheet.street_hint(self.width, vec2(self.width / 2., 0.), false, true);
         } else if h == t.thread[9] {
             sheet.street_hint(self.width, screen(1916., 1955.), true, false);
-        } else if h == t.station[0] || [t.glove[0], t.glove[2], t.glove[3]].contains(&h) {
+        } else if h == t.station[0]
+            || [t.glove[0], t.glove[2], t.glove[3], t.glove[11]].contains(&h)
+        {
             sheet.street_hint(
                 self.width,
                 screen(crate::opening::GUEST, 2052.),

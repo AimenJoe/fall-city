@@ -343,6 +343,18 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
         // 돌턱 너머의 수하물. 집이 떨어진 뒤에도 같은 자리에 남는다.
         let bin = vec2(crate::opening::BASKET, floor);
         shade(bin.x, floor, 30., 0.8);
+        if let Some(o) = w.opening().filter(|o| o.beat == crate::opening::Beat::Walk) {
+            if !o.claim.has_blue() {
+                mitten(bin - vec2(0., 18.), 1., Piece::Blue, 0.);
+            } else if !o.speaking && o.age < 180 && (w.player.body.mid() - bin.x).abs() < 80. {
+                mitten(
+                    bin - vec2(32., 78.),
+                    1.,
+                    Piece::Blue,
+                    (o.age as f32 / 22.).min(1.),
+                );
+            }
+        }
         for (y, width) in [(8., 48.), (17., 52.), (26., 56.)] {
             line(
                 bin + vec2(-width / 2., -y),
@@ -358,11 +370,6 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
             );
         }
         tag(bin - vec2(0., 15.));
-        if w.opening()
-            .is_some_and(|o| o.beat == crate::opening::Beat::Walk && !o.claim.has_blue())
-        {
-            mitten(bin - vec2(0., 42.), 1., Piece::Blue, 0.);
-        }
         if r.chapter == Filed && !w.telling() && w.bricked() {
             let time = w.ticks as f32 + f.alpha;
             let tear = vec2(333., floor - 8.);
@@ -568,10 +575,11 @@ fn platform(f: &Frame, floor: f32) {
 fn pairing(o: crate::opening::Opening, alpha: f32, top: Vec2) {
     use crate::opening::{Beat, STAMP, TURN};
     if o.beat == Beat::Walk
-        && matches!(
-            o.claim,
-            crate::opening::Claim::Asked | crate::opening::Claim::Paired
-        )
+        && (o.speaking
+            || matches!(
+                o.claim,
+                crate::opening::Claim::Asked | crate::opening::Claim::Paired
+            ))
     {
         mitten(
             top + vec2(12., -24.),
