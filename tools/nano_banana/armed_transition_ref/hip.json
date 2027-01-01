@@ -1,0 +1,78 @@
+{
+  "cell": 192,
+  "foot": [
+    96,
+    151
+  ],
+  "identityCrop": {
+    "left": 0,
+    "top": 48,
+    "width": 324,
+    "height": 552
+  },
+  "referencePivot": [
+    [
+      384,
+      736
+    ],
+    [
+      1152,
+      736
+    ]
+  ],
+  "old": [
+    {
+      "physicalCell": 229,
+      "xywh": [
+        1728,
+        2112,
+        192,
+        192
+      ],
+      "sourceGripTip": [
+        102.72,
+        116.56,
+        117.84,
+        145.96
+      ],
+      "angleDownDegrees": 62.78
+    },
+    {
+      "physicalCell": 186,
+      "xywh": [
+        1152,
+        1728,
+        192,
+        192
+      ],
+      "sourceGripTip": [
+        107.34,
+        117.82,
+        132.12,
+        139.24
+      ],
+      "angleDownDegrees": 40.84
+    }
+  ],
+  "neutral": [
+    92.62,
+    117.62,
+    114.62,
+    121.92
+  ],
+  "proposedGripTip": {
+    "C229": [
+      99,
+      119,
+      110.2,
+      138
+    ],
+    "C186": [
+      96.3,
+      120,
+      116.5,
+      129.1
+    ]
+  },
+  "proposalOnly": true
+}

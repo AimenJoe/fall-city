@@ -18,7 +18,8 @@ async function main(){
  assert((await sharp(cut).raw().toBuffer()).equals(await sharp(ref).extract(rect).raw().toBuffer()))
  await save('Identity-01.png',cut)
  const layers=[],anchors=[]
- for(const i of [31,186]){
+ const hip=process.argv[3]==='C229'
+ for(const i of [hip?229:31,186]){
   const p=gr[i],x=i%20*192,y=Math.floor(i/20)*192
   const mask=await sharp(src).extract({left:x+48,top:y+59,width:96,height:112}).extractChannel('alpha').raw().toBuffer()
   const rgb=Buffer.alloc(mask.length*3)
@@ -31,7 +32,7 @@ async function main(){
   const pair=p.map((n,k)=>+(n*.42+(k%2?151:96)).toFixed(2))
   anchors.push({physicalCell:i,xywh:[x,y,192,192],sourceGripTip:pair,angleDownDegrees:+(Math.atan2(p[3]-p[1],p[2]-p[0])*180/Math.PI).toFixed(2)})
  }
- await save('Motion-C31-C186.png',await sharp({create:{width:1536,height:896,channels:3,background:'#f4f3ee'}}).composite(layers).png().toBuffer())
- await save('anchors.json',JSON.stringify({cell:192,foot:[96,151],identityCrop:rect,referencePivot:[[384,736],[1152,736]],old:anchors,neutral:[92.62,117.62,114.62,121.92],proposedGripTip:{C31:[98,118,114.6,132.5],C186:[96.3,120,116.5,129.1]},proposalOnly:true},null,2)+'\n')
+ await save(hip?'Motion-C229-C186.png':'Motion-C31-C186.png',await sharp({create:{width:1536,height:896,channels:3,background:'#f4f3ee'}}).composite(layers).png().toBuffer())
+ await save(hip?'hip.json':'anchors.json',JSON.stringify({cell:192,foot:[96,151],identityCrop:rect,referencePivot:[[384,736],[1152,736]],old:anchors,neutral:[92.62,117.62,114.62,121.92],proposedGripTip:{...(hip?{C229:[99,119,110.2,138]}:{C31:[98,118,114.6,132.5]}),C186:[96.3,120,116.5,129.1]},proposalOnly:true},null,2)+'\n')
 }
 main().catch(e=>{console.error(e);process.exitCode=1})
