@@ -6,7 +6,11 @@ include!("parts.rs");
 
 pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
     let w = f.world;
-    if !w.route.continuous || left.y > 2940. || left.x > 2580. || left.y + size.y < 1110. {
+    if !w.route.continuous
+        || left.y > 2940.
+        || left.x > crate::station::GAP.end as f32 * crate::hook::TILE
+        || left.y + size.y < 1110.
+    {
         return;
     }
     thread_local! {static PARTS: Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/painted/transfer.png"),Some(ImageFormat::Png));}
@@ -40,6 +44,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         };
         if !edge && left.x + size.x > 900. && left.y + size.y > 1760. {
             district(w, left, size, &part);
+            freight(f, left, size, &part);
         }
         if edge && left.x < 1390. && left.y + size.y > 2100. {
             pump(w, left, size, &part);
@@ -320,5 +325,53 @@ fn pump(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) 
         for radius in [7., 12., 17.] {
             draw_circle_lines(DEVICE.x, 2766., radius, 2., brass);
         }
+    }
+}
+
+// 검표판은 보행로 뒤쪽의 하역기를 부른다. 보행로의 높이와 통행 시점은
+// station::concourse가 전담한다. 대여 중인 옛 경로에는 다른 틈이 있다.
+fn freight(f: &Frame, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) {
+    use crate::{
+        hook::TILE,
+        station::{Chapter, GAP},
+    };
+    let r = &f.world.route;
+    let x = GAP.start as f32 * TILE + 148.;
+    let floor = f.world.line.map.start.y;
+    if left.x > x + 128.
+        || left.x + size.x < x - 128.
+        || left.y > floor
+        || left.y + size.y < floor - 400.
+        || r.ability
+        || r.chapter >= Chapter::Hook
+    {
+        return;
+    }
+    let iron = color_u8!(53, 52, 62, 255);
+    let brass = color_u8!(161, 126, 81, 255);
+    let beam = floor - 264.;
+    for dx in [-112., 112.] {
+        draw_line(x + dx, beam, x + dx, floor, 7., iron);
+        draw_line(x + dx + 2., beam, x + dx + 2., floor, 1.8, brass);
+    }
+    draw_line(x - 115., beam, x + 115., beam, 11., iron);
+    part(MOTOR, x, beam + 9., 58.);
+    let lift = r.freight_rise(f.alpha);
+    let y = floor + 7. + 232. * (1. - lift);
+    for dx in [-5., 5.] {
+        draw_line(x + dx, beam, x + dx, y - 208., 3., iron);
+    }
+    if lift <= 0. {
+        return;
+    }
+    // 고리는 천장에 붙이고, 문턱은 타일 뒤로 숨긴다. 시장 집게와 같은 두 땀.
+    part(LIFT, x, y, 191.);
+    part(CARGO, x - 40., y - 15., 71.);
+    part(CARGO, x + 33., y - 15., 60.);
+    let tick = f.world.ticks as f32 + f.alpha;
+    super::threshold::caught(vec2(x + 80., y - 139.), 43., tick);
+    for dx in [-108., 108.] {
+        draw_rectangle(x + dx - 8., y - 50., 16., 30., iron);
+        draw_circle(x + dx, y - 37., 5., brass);
     }
 }

@@ -669,7 +669,10 @@ pub(super) fn station_hint(
             Dodge if r.slipped && !hide => cue(t.thread[3], 1),
             Dodge => story,
             Echo if !r.ability && !r.gate => (t.return_device[0], None),
-            Echo if !r.ability && r.news > 0 && x <= 2640. => (t.return_device[1], None),
+            Echo if !r.ability && x <= 2640. && r.freight_rise(0.) < 1. => {
+                (t.return_device[1], None)
+            }
+            Echo if !r.ability && x <= 2640. => (t.thread[6], None),
             Echo if r.lending()
                 && !hide
                 && (x >= crate::station::BRINK || r.news == 0 && x >= crate::station::REACH) =>
@@ -681,7 +684,7 @@ pub(super) fn station_hint(
             Echo if w.by_lender() => (t.meet[1], None),
             Echo if r.lending() => quiet,
             Echo if r.returning && r.news > 0 => (t.thread[13], None),
-            Echo if r.news > 100 => tell(8),
+            Echo if r.ability && r.news > 100 => tell(8),
             Echo if !r.gate && x > 2280. && w.echo.ready() && !hide => tip(t.learn_echo[h], 3),
             Echo if r.gate && x > 2640. => return None,
             Echo => story,
