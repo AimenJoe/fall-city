@@ -1,0 +1,99 @@
+{
+  "format": "RGBA8 straight alpha, 1024x384, chroma keyed",
+  "source": "station-props-original.webp",
+  "source_sha256": "58a8a786c569af0e785d5b21ea605f96f47b4a4743563b853bd074d2f9e41072",
+  "pieces": {
+    "column": {
+      "rect": [
+        4,
+        4,
+        134,
+        355
+      ],
+      "pivot_px": [
+        67,
+        352
+      ],
+      "source_cell": [
+        0,
+        0,
+        416,
+        434
+      ]
+    },
+    "arch_half": {
+      "rect": [
+        140,
+        4,
+        346,
+        353
+      ],
+      "pivot_px": [
+        2,
+        350
+      ],
+      "source_cell": [
+        416,
+        0,
+        832,
+        434
+      ]
+    },
+    "balustrade": {
+      "rect": [
+        608,
+        4,
+        349,
+        146
+      ],
+      "pivot_px": [
+        174,
+        143
+      ],
+      "source_cell": [
+        832,
+        0,
+        1248,
+        434
+      ]
+    },
+    "lantern": {
+      "rect": [
+        492,
+        4,
+        106,
+        286
+      ],
+      "pivot_px": [
+        53,
+        2
+      ],
+      "source_cell": [
+        0,
+        434,
+        416,
+        832
+      ]
+    },
+    "bench": {
+      "rect": [
+        608,
+        156,
+        346,
+        188
+      ],
+      "pivot_px": [
+        173,
+        185
+      ],
+      "source_cell": [
+        416,
+        434,
+        832,
+        832
+      ]
+    }
+  },
+  "excluded": "cargo object has visible provider marker overlapping its painted surface; not used. Original preserved.",
+  "notes": "Authored pivots. Noncolliding art only. Size to geometry and player proportions; mirroring arch_half can form a support pair. No body/geometry/UI edits."
+}

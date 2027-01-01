@@ -17,6 +17,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
     if edge {
         window::facing(f, left, size);
     }
+    iron::frame(Rect::new(left.x, left.y, size.x, size.y), edge);
     PARTS.with(|tex| {
         // 원화의 하단 중앙을 접지점으로 쓴다.
         let part = |Part(u, v, a, b): Part, x: f32, y: f32, width: f32| {
@@ -55,21 +56,31 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         if left.x < 1820. && left.x + size.x > 900. && left.y < 1720. && left.y + size.y > 1190. {
             dock(f, &part, edge);
         }
+        if !edge
+            && left.x < 1920.
+            && left.x + size.x > 1680.
+            && left.y < 1780.
+            && left.y + size.y > 1440.
+        {
+            // 시장 위 점검 계단의 바깥 끝을 실제 48열 상부 보에서 매단다.
+            // 발을 디딜 수 있는 밝은 선은 계속 기존 일방 발판에서만 그린다.
+            let steel = color_u8!(51, 61, 74, 255);
+            draw_line(1930., 1436., 1910., 1650., 4., steel);
+            draw_line(1680., 1776., 1910., 1650., 7., steel);
+            for (x, y) in [
+                (1700., 1726.),
+                (1768., 1726.),
+                (1810., 1686.),
+                (1858., 1686.),
+                (1892., 1646.),
+            ] {
+                draw_line(x, y, x, 1776. - (x - 1680.) * 126. / 230., 4., steel);
+            }
+        }
         if left.x > 1100. || left.y > 2160. {
             return;
         }
         if edge {
-            for (x, y, w) in [
-                (10., 1200., 103.),
-                (10., 1440., 81.),
-                (10., 1680., 81.),
-                (8., 1920., 78.),
-                (8., 2160., 78.),
-                (180., 2000., 40.),
-                (820., 1440., 42.),
-            ] {
-                part(PILLAR, x, y, w);
-            }
             window::bracket(left, size);
             // 실제 걸을 수 있는 모서리에만 밝은 띠를 둔다.
             for (a, b, y) in [
@@ -87,11 +98,11 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             return;
         }
         // 창턱은 뒤쪽 아치와 분리하고 승강기 쪽 문설주는 승강장에 접지한다.
-        part(PILLAR, 794., 1680., 90.);
-        part(PILLAR, 794., 1402., 76.);
-        part(BRACE, 757., 1271., 75.);
+
         part(SEAT, 1020., 2160., 48.);
 
+        // 동편 점검단은 승강기 윗보 위에 얹고, 맨 위 발판을 양쪽에서 받친다.
+        part(SPAN, 940., 1382., 200.);
         part(SIGNAL, 592., 1200., 38.);
         // 끊긴 계단 위쪽의 경사 난간. 하단은 내려가는 방향으로 휘었다.
         for i in 0..4 {
@@ -122,6 +133,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         part(BRACE, 851., 1460., 90.);
         if let Some(o) = w.opening() {
             let y = o.ride.height(w.seen_body(f.alpha).bottom());
+            part(SIGN, 100., 1622., 65.);
             for x in [58., 142.] {
                 wire(x, 1530., x, 2160.);
                 part(PULLEY, x, 1545., 24.);
@@ -142,7 +154,19 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         part(CARGO, 949. + sway, 1486., 42.);
         part(PULLEY, 949., 1426., 25.);
         use crate::painted::kit::{CHAIN, GEAR, LAMP};
-        for (x, y) in [(304., 1240.), (178., 1920.), (762., 1920.)] {
+        // 창구 위의 돌 두 칸은 승강로 보에서 매단 평형추다.
+        // 위층 바닥 아랫면(43행)에서 돌 윗면(46행)까지만 줄을 보인다.
+        if left.y < 1840. && left.y + size.y > 1720. && left.x < 440. {
+            for x in [372., 428.] {
+                CHAIN.draw(
+                    vec2(x, 1720.),
+                    0.,
+                    Vec2::splat(122. / CHAIN.drop()),
+                    color_u8!(144, 157, 175, 255),
+                );
+            }
+        }
+        for (x, y) in [(304., 1240.), (762., 1920.)] {
             if left.x > x + 30.
                 || left.x + size.x < x - 30.
                 || left.y > y + 120.
@@ -170,12 +194,6 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         for x in [208., 319., 610., 721.] {
             part(RAIL, x, 1680., 110.)
         }
-        // 창구 좌우의 지주. 가운데는 세탁소가 떨어지는 길이다.
-        for x in [159., 812.] {
-            part(PILLAR, x, 2160., 83.);
-            part(PILLAR, x, 1914., 76.);
-        }
-
         // 아래쪽 두 줄은 세탁소의 실제 견인·절단 연출에서 이어진다.
         for x in [426.65, 483.35] {
             part(PULLEY, x, 1760., 23.)
@@ -204,8 +222,15 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
         for y in [1852., 1978., 2096.] {
             draw_rectangle(PIPE.mid() - 11., y - 5., 22., 10., iron);
         }
-        part(PILLAR, 946., 2160., 77.);
-        part(PILLAR, 1348., 2160., 75.);
+        // 다락 빗장을 열면 접히는 관받침. 남아 있는 두 칸만 급기관에 고정한다.
+        for row in [50, 51] {
+            let shoe = crate::hook::Cell(37, row);
+            if w.line.map.get(shoe) == crate::hook::Tile::Stone {
+                let y = shoe.mid().y;
+                pipe(PIPE.mid(), y - 20., shoe.mid().x, y);
+                part(BRACE, PIPE.mid() + 13., y + 16., 31.);
+            }
+        }
         part(MOTOR, 1528., 2160., 100.);
         // 1층 통로와 아래 인쇄실은 같은 운반대의 양 끝이다.
         part(BRACE, 989., 2019., 75.);
@@ -250,11 +275,8 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
     }
     if near(1710., 2580.) {
         // 시장 지붕 아래에서 검표 문틀까지. 신호등은 통과 가능할 때에만 켜진다.
-        part(PILLAR, 1860., 2080., 63.);
-        part(SIGN, 1860., 1940., 61.);
 
         part(CARGO, 2245., 2160., 51.);
-        part(PILLAR, 2520., 2160., 97.);
         draw_line(2170., 1900., 2520., 1900., 8., color_u8!(54, 47, 52, 255));
         draw_line(
             SENSOR.mid(),
@@ -369,24 +391,11 @@ fn dock(f: &Frame, part: &impl Fn(Part, f32, f32, f32), edge: bool) {
     if edge {
         part(BRACE, 1228., 1545., 65.);
         part(BRACE, 1454., 1545., 65.);
-        part(PILLAR, 1700., DOCK, 42.);
-        part(PILLAR, 1700., 1472., 42.);
-        part(PILLAR, 1700., 1344., 42.);
-        // The ends of the projecting service shafts stand on the market roof.
-        for (x, y) in [(1960., 1440.), (2200., 1320.)] {
-            part(PILLAR, x, 1808., 122.);
-            part(BRACE, x, y + 52., 84.);
-        }
         return;
     }
     let dark = color_u8!(44, 43, 54, 255);
     let center = BASKET - 12.;
-    part(PILLAR, 1080., DOCK, 120.);
-    part(PILLAR, 1548., DOCK, 120.);
-    part(SPAN, 1314., 1580., 487.);
-    for x in [1247., 1340., 1433.] {
-        part(RAIL, x, 1480., 94.);
-    }
+    part(SPAN, 1340., 1800., 280.);
     let beam = 1260.;
     draw_line(1040., beam, 1680., beam, 11., dark);
     for x in [1210., 1470.] {

@@ -1132,7 +1132,17 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         shade(bin.x, floor, 30., 0.8);
         if let Some(o) = w.opening().filter(|o| o.beat == crate::opening::Beat::Walk) {
             if !o.claim.has_blue() {
-                mitten(bin - vec2(43., 63.), 1., Piece::Blue, 0.);
+                // 점검교에서는 바구니 안쪽이 보인다. 안감 확인과 습득은
+                // 아래층에서 직접 조사할 때만 일어난다.
+                let feet = w.seen_body(f.alpha);
+                let above = ((floor - feet.bottom()) / 120.).clamp(0., 1.);
+                let approach = ((feet.mid() - 1180.) / 200.).clamp(0., 1.);
+                mitten(
+                    bin - vec2(56., 61. + 14. * above * approach),
+                    1.,
+                    Piece::Blue,
+                    0.,
+                );
             } else if !o.speaking && o.age < 180 && (w.player.body.mid() - bin.x).abs() < 80. {
                 mitten(
                     bin - vec2(42., 86.),
@@ -1282,9 +1292,13 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         jet(f, PIPE);
     }
     if near(1870.) {
+        // 차양은 처마에 매단다. 상품은 소요의 얼굴과 증언 표식을 비운다.
+        for x in [2008., 2142.] {
+            line(vec2(x, 1760.), vec2(x, 1956.), 3., EDGE);
+        }
         prop(11, 1916., floor - 116., 164., 1.);
         prop(5, 2075., floor - 173., 187., 1.);
-        prop(7, 2108., floor - 100., 122., 1.);
+        prop(7, 2023., floor - 122., 98., 1.);
         prop(6, 2035., floor - 71., 93., 1.);
         prop(3, 1961., floor - 60., 100., 1.);
         if w.route.side_paths() {
