@@ -120,7 +120,7 @@ with sync_playwright() as pw,picture():
  assert state()['y']==1152 and state()['x']==74 and not state()['dialogue'],state()
  assert p.evaluate('k=>localStorage.getItem(k)',KEY) is None
  contact('down',1,126,318);wait('fallCityState.x>=320')
- contact('down',2,683,335);wait('fallCityState.x>=430');contact('up',2,683,335)
+ wait('fallCityState.x>=430&&fallCityState.grounded&&fallCityState.y===1152')
  wait('fallCityState.y===1632&&fallCityState.grounded')
  if 'latch' not in sys.argv:
   # Explore the lift, then double back without starting the guest event.
@@ -290,7 +290,7 @@ with sync_playwright() as pw,picture():
  assert state()['attack']==255 and state()['grounded']
  print('journal, return from map and lessons after the report OK',flush=True)
  contact('down',1,126,318);wait('fallCityState.x>=360')
- contact('down',2,683,335);wait('fallCityState.x>=520');contact('up',2,683,335)
+ wait('fallCityState.x>=520&&fallCityState.grounded&&fallCityState.y===2112')
  # Now there is a reason to go: the brick is cut on the way out, not before.
  wait('fallCityState.x>=590&&fallCityState.grounded');tap(779,321)
  wait('fallCityState.x>=1430');contact('up',1,126,318)

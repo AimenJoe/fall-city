@@ -62,19 +62,29 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             && left.y < 1780.
             && left.y + size.y > 1440.
         {
-            // 시장 위 점검 계단의 바깥 끝을 실제 48열 상부 보에서 매단다.
-            // 발을 디딜 수 있는 밝은 선은 계속 기존 일방 발판에서만 그린다.
-            let steel = color_u8!(51, 61, 74, 255);
-            draw_line(1930., 1436., 1910., 1650., 4., steel);
-            draw_line(1680., 1776., 1910., 1650., 7., steel);
-            for (x, y) in [
-                (1700., 1726.),
-                (1768., 1726.),
-                (1810., 1686.),
-                (1858., 1686.),
-                (1892., 1646.),
-            ] {
-                draw_line(x, y, x, 1776. - (x - 1680.) * 126. / 230., 4., steel);
+            // 처마 보행로를 양쪽 구조체에 건다. 위 한 단만 정비 선반이다.
+            for x in [1740., 1860.] {
+                part(RAIL, x, 1720., 120.);
+            }
+            for x in [1700., 1900.] {
+                draw_line(x, 1436., x, 1720., 4., color_u8!(50, 58, 76, 255));
+                part(BRACE, x, 1771., 52.);
+            }
+            part(BRACE, 1900., 1680., 40.);
+        }
+        if !edge && left.x < 2260. && left.x + size.x > 1860. {
+            // 직물층의 화물 선반은 아래 시장길을 막지 않는다.
+            for x in [1930., 2070.] {
+                part(BRACE, x, crate::station::FABRIC.y + 46., 46.);
+            }
+        }
+        if edge && left.y < 2160. && left.y + size.y > 1990. {
+            // 거점과 하역 계단의 앞면에 난간과 같은 주철 프레임을 맞춘다.
+            for x in [1780., 1820., 1860., 1900.] {
+                part(BRACE, x, 2130., 40.);
+            }
+            if !w.route.finds.chart {
+                part(MOTOR, 1500., 2080., 68.);
             }
         }
         if left.x > 1100. || left.y > 2160. {
@@ -92,7 +102,10 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
                 draw_rectangle(a, y, b - a, 7., color_u8!(115, 81, 58, 255));
                 draw_rectangle(a, y, b - a, 2., color_u8!(252, 203, 119, 255));
             }
-            part(RUBBLE, 380., 1185., 87.);
+            if w.bricked() {
+                part(RUBBLE, 655., 2160., 66.);
+                part(BRACE, 660., 2080., 42.);
+            }
             part(BRACE, 592., 1310., 95.);
             part(BRACE, 844., 1770., 70.);
             return;
@@ -133,12 +146,25 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         part(BRACE, 851., 1460., 90.);
         if let Some(o) = w.opening() {
             let y = o.ride.height(w.seen_body(f.alpha).bottom());
-            part(SIGN, 100., 1622., 65.);
+            part(SIGN, 58., 1528., 50.);
             for x in [58., 142.] {
                 wire(x, 1530., x, 2160.);
                 part(PULLEY, x, 1545., 24.);
             }
-            part(LIFT, 100., y, 96.);
+            // 실제 발판 폭/발 위치는 고정. 기둥의 직선 부분만 연장해 헬멧과 지붕을 띄운다.
+            let Part(u, v, w, h) = LIFT;
+            let px = 96. / w;
+            part(Part(u, v + 138., w, h - 138.), 100., y, 96.);
+            let sill = y - (h - 138.) * px;
+            for n in 0..3 {
+                part(
+                    Part(u, v + 114., w, 24.),
+                    100.,
+                    sill - 24. * n as f32 * px,
+                    96.,
+                );
+            }
+            part(Part(u, v, w, 138.), 100., sill - 72. * px, 96.);
             draw_rectangle(52., y, 96., 8., color_u8!(124, 85, 50, 255));
             draw_rectangle(52., y, 96., 2., color_u8!(255, 215, 135, 255));
         }
@@ -276,8 +302,8 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
     if near(1710., 2580.) {
         // 시장 지붕 아래에서 검표 문틀까지. 신호등은 통과 가능할 때에만 켜진다.
 
-        part(CARGO, 2245., 2160., 51.);
-        draw_line(2170., 1900., 2520., 1900., 8., color_u8!(54, 47, 52, 255));
+        part(SIGN, 2290., 1950., 56.);
+        draw_line(2070., 1900., 2520., 1900., 8., color_u8!(54, 47, 52, 255));
         draw_line(
             SENSOR.mid(),
             1900.,

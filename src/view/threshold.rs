@@ -361,7 +361,7 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
             caught(vec2(637., floor - 64.), 31., time - 4.);
         }
     }
-    // 집이 떨어진 뒤에야 계단을 뛰어내려 창구로 거슬러 온다.
+    // 집이 떨어진 뒤에야 열린 대합실을 가로질러 창구로 달려온다.
     if r.chapter >= Filed && !(r.chapter == Filed && r.news > ARRIVES) {
         let away = if r.chapter == Filed {
             (f32::from(r.news.saturating_sub(STOPS)) - f.alpha).max(0.) / f32::from(ARRIVES - STOPS)
@@ -369,13 +369,12 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
             0.
         };
         let at = home.x + 70. + 235. * away;
-        let step = ((at - home.x - 205.) / 45.).clamp(0., 1.);
         let bob = if away > 0. {
             4. * (at * 0.09).sin().abs()
         } else {
             0.
         };
-        courier(f, vec2(at, floor - 80. * step * step - bob));
+        courier(f, vec2(at, floor - bob));
     }
     let x = if r.continuous { DESK } else { home.x - 83. };
     if !behind(f) {
@@ -852,9 +851,11 @@ fn laundry(f: &Frame, floor: f32) {
     let x = crate::opening::OFFSET + 455. - DRAG * pull + 48. * fall;
     let y = floor - 105. + fall * fall * 420. + rub;
     line(start, start + vec2(0., 133.), 6., EDGE);
-    let board = vec2(crate::opening::OFFSET + 240., floor - 178.);
-    line(board, board + vec2(0., 70.), 5., EDGE);
-    delay(board, if age < 60. { 1 } else { 2 });
+    if !open.is_some_and(|o| matches!(o.beat, Beat::Walk | Beat::Match)) {
+        let board = vec2(crate::opening::OFFSET + 240., floor - 178.);
+        line(board, board + vec2(0., 70.), 5., EDGE);
+        delay(board, if age < 60. { 1 } else { 2 });
+    }
     if y < floor + 56. {
         if fall == 0. {
             shade(x, floor, 96., 0.7);
@@ -900,7 +901,8 @@ fn laundry(f: &Frame, floor: f32) {
         prop(1, x + 23., y - 12., 102., 1.);
         prop(0, x - 49., y - 47., 90., 1.);
         // 차양 뒤에서 얼굴이 사라지지 않게 창을 연 뒤 사람과 창틀을 그린다.
-        keeper(vec2(x - 4., y + 14.), time, pull, fall);
+        let here = !open.is_some_and(|o| matches!(o.beat, Beat::Walk | Beat::Match));
+        keeper(vec2(x - 4., y + 14.), time, pull, fall, here);
     }
     if r.continuous {
         load_line(
@@ -996,15 +998,29 @@ fn scarf(p: Vec2, sway: f32) {
 }
 pub(crate) fn laundry_window(at: Vec2, time: f32) {
     prop(5, at.x, at.y - 116., 208., 1.);
-    keeper(at, time, 0., 0.);
+    keeper(at, time, 0., 0., true);
     prop(1, at.x, at.y + 8., 111., 1.);
 }
 /// 불 켜진 창 안의 단. 집이 끌려오면 창틀을 붙들고, 떨어질 때는 두 팔을 든다.
-fn keeper(at: Vec2, time: f32, pull: f32, fall: f32) {
+fn keeper(at: Vec2, time: f32, pull: f32, fall: f32, called: bool) {
     let (left, top) = (at.x - 44., at.y - 92.);
-    draw_rectangle(left, top, 88., 92., color_u8!(168, 96, 44, 255));
-    draw_rectangle(left, top, 88., 60., color_u8!(226, 146, 62, 255));
-    draw_circle(at.x + 14., at.y - 40., 32., color_u8!(255, 204, 112, 255));
+    // 단이 부르기 전에도 작업자는 보이되, 수거 창구 등은 장갑을 인도한 뒤 켜진다.
+    let (base, pane, lamp) = if called {
+        (
+            color_u8!(149, 93, 61, 255),
+            color_u8!(197, 137, 80, 255),
+            color_u8!(250, 206, 133, 255),
+        )
+    } else {
+        (
+            color_u8!(62, 75, 82, 255),
+            color_u8!(90, 113, 122, 255),
+            color_u8!(148, 158, 146, 255),
+        )
+    };
+    draw_rectangle(left, top, 88., 92., base);
+    draw_rectangle(left, top, 88., 60., pane);
+    draw_circle(at.x + 14., at.y - 40., 32., lamp);
     let dark = color_u8!(36, 24, 34, 255);
     let sway = (time * 0.05).sin() * 1.5
         + if pull > 0. && fall == 0. {
@@ -1204,10 +1220,6 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
                 prop(18, 1300., 1927., 96., 1.);
             }
         }
-        if near(2150.) {
-            prop(16, 2160., floor - 55., 118., 1.);
-            prop(17, 2200., floor - 52., 56., 1.);
-        }
         if near(2760.) {
             prop(15, 2760., 2025., 64., 1.);
         }
@@ -1282,7 +1294,7 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         if !w.route.gate {
             prop(
                 10,
-                if w.route.side_paths() { 1500. } else { 1310. },
+                if w.route.side_paths() { 1360. } else { 1310. },
                 floor - 45.,
                 96.,
                 1.,
@@ -1291,19 +1303,28 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         prop(13, 1468., floor - 14., 88., 1.);
         jet(f, PIPE);
     }
-    if near(1870.) {
-        // 차양은 처마에 매단다. 상품은 소요의 얼굴과 증언 표식을 비운다.
-        for x in [2008., 2142.] {
-            line(vec2(x, 1760.), vec2(x, 1956.), 3., EDGE);
+    // 모루가 젖은 장부를 펼치는 직물층은 종의 동쪽 위, 지도는 검표 전 거리.
+    // 서로 다른 층에서만 해당 증언을 듣는다.
+    let stall = crate::station::MAP_STALL;
+    if near(stall.x) {
+        let x = stall.x;
+        for post in [x - 76., x + 76.] {
+            line(vec2(post, 1900.), vec2(post, stall.y), 4., EDGE);
         }
-        prop(11, 1916., floor - 116., 164., 1.);
-        prop(5, 2075., floor - 173., 187., 1.);
-        prop(7, 2023., floor - 122., 98., 1.);
-        prop(6, 2035., floor - 71., 93., 1.);
-        prop(3, 1961., floor - 60., 100., 1.);
+        prop(5, x, stall.y - 148., 190., 1.);
+        prop(6, x + 42., stall.y - 39., 90., 1.);
         if w.route.side_paths() {
-            // 차양 끝 빗물은 짐 위 장부 쪽으로 떨어진다. 조사 뒤에도 제자리에 남는다.
-            let page = vec2(1952., floor - 85.);
+            prop(16, x - 51., stall.y - 50., 110., 1.);
+            prop(17, x + 40., stall.y - 78., 52., 1.);
+        }
+    }
+    let shop = crate::station::FABRIC;
+    if near(shop.x) {
+        prop(2, shop.x - 55., shop.y - 45., 92., 1.);
+        prop(11, shop.x + 62., shop.y - 57., 122., 1.);
+        prop(3, shop.x - 21., shop.y - 20., 80., 1.);
+        if w.route.side_paths() {
+            let page = shop + vec2(-21., -44.);
             draw_rectangle(page.x - 19., page.y - 14., 38., 18., EDGE);
             draw_rectangle(page.x - 16., page.y - 11., 32., 12., LINEN);
             draw_circle(page.x + 7., page.y - 6., 4.5, RED);

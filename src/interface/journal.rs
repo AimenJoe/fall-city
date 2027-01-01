@@ -156,7 +156,7 @@ impl Book {
     pub fn clues(self) -> impl Iterator<Item = Vec2> {
         self.evidence
             .into_iter()
-            .zip([vec2(1920., 2080.), vec2(2120., 2160.)])
+            .zip([crate::station::FABRIC, crate::station::MAP_STALL])
             .filter_map(|(seen, p)| seen.then_some(p / TILE))
     }
     pub fn len(self) -> usize {

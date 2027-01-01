@@ -638,8 +638,6 @@ impl Panel {
         let t = self.words();
         if h == t.thread[0] {
             sheet.street_hint(self.width, vec2(self.width / 2., 0.), false, true);
-        } else if h == t.thread[9] {
-            sheet.street_hint(self.width, screen(1916., 1955.), true, false);
         } else if h == t.station[2] {
             sheet.street_hint(self.width, screen(crate::opening::DESK, 2052.), true, false);
         } else if h == t.station[7] {

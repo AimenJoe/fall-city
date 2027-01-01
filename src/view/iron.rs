@@ -99,6 +99,12 @@ pub(super) fn frame(view: Rect, edge: bool) {
     // 검표 전선이 걸린 시장 쪽 지지각. 나루와 안내판의 높이를 비운다.
     place(BRACKET, 2520., 1900., 0.4, true);
     place(COLUMN, 1518., 1600., 340. / 352., false);
+    // 천막 아래까지 지나갈 수 있도록 직물 가게를 서로 다른 높이의 두 보에 얹는다.
+    let y = crate::station::FABRIC.y;
+    for (x, foot, mirror) in [(1930., 2120., false), (2070., 2160., true)] {
+        place(COLUMN, x, foot, (foot - y) / 352., mirror);
+        place(BRACKET, x, y + 70., 0.2, mirror);
+    }
     // 점검교의 난간은 실제 건널 수 있는 일곱 칸과 같은 폭이다.
     for x in [1270., 1410.] {
         place(RAIL, x, 1480., 140. / 349., false);

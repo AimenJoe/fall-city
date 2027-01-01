@@ -235,13 +235,7 @@ impl Reader {
     // 지나가며 하는 말에는 최소한의 읽을 시간을 준다. 조작과 위험 표시는 즉시 바뀐다.
     pub fn station(&mut self, hint: (Say, Option<usize>), t: &Words, dt: f32) {
         let old = self.hint.0;
-        let spoken = [
-            t.station[7],
-            t.thread[9],
-            t.thread[13],
-            t.opening[0],
-            t.opening[2],
-        ];
+        let spoken = [t.station[7], t.thread[13], t.opening[0], t.opening[2]];
         self.age += dt;
         if self.hint == hint {
             return;

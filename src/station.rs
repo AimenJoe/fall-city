@@ -26,9 +26,13 @@ pub enum Chapter {
     Hook = 5,
 }
 use crate::enemy::{Enemy, Kind};
-use macroquad::math::vec2;
+use macroquad::math::{vec2, Vec2};
 use Chapter::*;
 pub const CHIME: f32 = 1780.;
+/// 모루의 가게는 종에서 한 번 뛰어오르는 직물층, 소요는 그 아래 검표 전 거리.
+pub const LOFT: std::ops::Range<i32> = 48..52;
+pub const FABRIC: Vec2 = vec2(2000., 2000.);
+pub const MAP_STALL: Vec2 = vec2(2180., 2160.);
 /// 넓은 화면에서도 이만큼 떨어지면 보이지 않는다.
 const VISTA: f32 = 900.;
 pub const TRANSFER_TICKS: u8 = 150;
@@ -150,7 +154,6 @@ fn transfer(map: &mut Map) {
         for y in 22..46 {
             let solid = y == (crate::opening::PLATFORM / TILE) as i32 && x < 16
                 || y == 42 && x >= 4
-                || y == 29 && x == 9
                 || y == 22
                 || x == 20;
             map.set(Cell(x, y), if solid { Tile::Stone } else { Tile::Air });
@@ -183,6 +186,42 @@ fn transfer(map: &mut Map) {
             };
             map.set(Cell(x, y), tile);
         }
+    }
+    // 하역장 오른쪽은 시장으로 내려가는 지붕 보행로다. 끊어진 널을
+    // 한 줄로 잇고 동쪽 마지막 한 단에서 위로 이어진다.
+    for x in 42..48 {
+        for y in 41..44 {
+            map.set(
+                Cell(x, y),
+                if y == 43 || (x == 47 && y == 41) {
+                    Tile::Plank
+                } else {
+                    Tile::Air
+                },
+            );
+        }
+    }
+    // 옛 창구 앞 연습용 돌단과 가판대 위 허공의 두 칸을 비운다.
+    for x in 11..13 {
+        for y in 52..54 {
+            map.set(Cell(x, y), Tile::Air);
+        }
+    }
+    for x in 53..55 {
+        map.set(Cell(x, 47), Tile::Air);
+    }
+    for x in LOFT {
+        map.set(Cell(x, (FABRIC.y / TILE) as i32), Tile::Plank);
+    }
+    // 하역장 보와 다락 지붕 사이의 채광 틈. 창구의 통로 위는 석재 인방,
+    // 아래 세 칸만 실제로 베어 걷어낼 수 있는 파손된 벽이다.
+    for x in 28..37 {
+        for y in 43..45 {
+            map.set(Cell(x, y), Tile::Air);
+        }
+    }
+    for y in 48..51 {
+        map.set(Cell(16, y), Tile::Stone);
     }
     // 서쪽 환승벽(20열)에서 시장 쪽 처마까지 이어진 지붕. 빗장 상태에 따라 생기지 않는다.
     for x in 21..42 {
@@ -339,13 +378,6 @@ impl World {
         }
         r.paths(map);
         r.waterway(map);
-        if r.shortcut {
-            for x in 11..13 {
-                for y in 52..54 {
-                    map.set(Cell(x, y), Tile::Air);
-                }
-            }
-        }
         if !free {
             // 검표판을 밟아도 순찰의 준비·빈틈·쓰러진 자세를 끊지 않는다.
             self.enemies.retain(|e| e.posted && r.gate);
@@ -680,10 +712,10 @@ impl World {
                     && r.slipped
                     && r.shortcut
                     && (self.line.bell_near(p.body).is_some()
-                        // 실제 시장 계단의 윗단, 중단, 소요 앞 하단. 종 저장·회복은 그대로 둔다.
+                        // 하역대·거리·직물층 모두 귀환이다. 종의 저장과 회복은 종 앞에서만 한다.
                         || (r.bell.is_some() && p.grounded && x>=CHIME && matches!(
                            ((x/TILE).floor() as i32,p.body.bottom()),
-                           (44..=47,2080.) | (48..=50,2120.) | (51..=54,2160.)
+                           (44..=47,2080.) | (48..=50,2120.) | (51..=55,2160.) | (48..=51,2000.)
                         ))) =>
             {
                 Echo

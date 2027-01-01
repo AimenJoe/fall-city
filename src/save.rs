@@ -1068,7 +1068,7 @@ mod tests {
         };
         for reverse in [false, true] {
             let disk = Shared::with("v=3\nline=1\nchapter=3\nat=g\nslip=1\nbell=11\n");
-            let mut markets = [(Ledger, 1920., 2080.), (Fold, 2120., 2160.)];
+            let mut markets = [(Ledger, 2000., 2000.), (Fold, 2180., 2160.)];
             if reverse {
                 markets.reverse();
             }
