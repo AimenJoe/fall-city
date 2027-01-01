@@ -494,7 +494,7 @@ fn every_word_of_the_hints_is_said() {
         w.player.body.x = x;
         w.route.news = news;
         let line = station_hint(&w, &guide, &KO, 0, true).map_or_else(|| goal(&w, &KO), |v| v.0);
-        assert_eq!(line, KO.thread[i]);
+        assert_eq!(line, if i == 2 { KO.counter[9] } else { KO.thread[i] });
         said.insert(line);
     }
     w.player.body.x = 1080.;
@@ -536,7 +536,7 @@ fn every_word_of_the_hints_is_said() {
     // 갈고리를 빌리는 자리. 기둥이 보이면 쏘는 법을, 안내를 껐으면 올의 말을 남긴다.
     w.route.chapter = Ch::Echo;
     w.route.gate = true;
-    for (lent, news, line) in [(false, 0, KO.thread[12]), (true, 100, KO.thread[13])] {
+    for (lent, news, line) in [(false, 0, KO.meet[1]), (true, 100, KO.thread[13])] {
         w.route.returning = lent;
         (w.route.lent, w.route.news, w.player.body.x) = (lent, news, 2450.);
         assert_eq!(station_hint(&w, &guide, &KO, 0, true), Some((line, None)));
@@ -561,15 +561,10 @@ fn every_word_of_the_hints_is_said() {
             },
             Default::default(),
         );
-        for (i, expected) in KO.glove[..4].iter().enumerate() {
-            w.route.opening.age = i as u16 * 120;
-            let line = station_hint(&w, &guide, &KO, 0, true).unwrap().0;
-            assert_eq!(&line, expected);
-            said.insert(line);
-        }
-        w.route.opening.claim = Claim::Found;
-        w.route.opening.age = crate::opening::RESPONSE;
-        said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);
+        assert_eq!(
+            station_hint(&w, &guide, &KO, 0, true).unwrap().0,
+            KO.meet[0]
+        );
         w.route.opening.claim = Claim::Asked;
         w.stand(vec2(360., 2160.));
         w.route.opening.still = 60;
@@ -756,6 +751,13 @@ fn every_word_of_the_hints_is_said() {
     }
     // 신고 창에서 길잡이가 하는 말은 안내 자리에 나오지 않는다.
     said.extend(KO.asked);
+    let mut w = World::story();
+    w.route.chapter = Ch::Echo;
+    w.route.gate = true;
+    w.route.lent = false;
+    assert_eq!(goal(&w, &KO), KO.counter[10]);
+    said.insert(goal(&w, &KO));
+    said.extend(super::super::dialogue::dialogue_words(&KO));
     let mut door = World::new(crate::scene::Scene::Explore);
     door.player.body.x = crate::route::TO_CITY - 14.;
     crate::open_tests::run(&mut door, crate::open_tests::STILL, 3);
@@ -1109,7 +1111,7 @@ fn steam_help_tracks_failed_approaches_not_time_since_talking() {
         let hint = |w: &World, h, hide| station_hint(w, &Guide::default(), &KO, h, hide);
         let quiet = Some(("", None));
         let help = Some((KO.learn_slip[0], Some(2)));
-        assert_eq!(hint(&w, 0, false), Some((KO.thread[2], None)));
+        assert_eq!(hint(&w, 0, false), Some((KO.counter[9], None)));
         if delay > 0 {
             run(&mut w, left, 38);
             run(&mut w, STILL, delay);
@@ -1151,7 +1153,7 @@ fn steam_help_tracks_failed_approaches_not_time_since_talking() {
             1,
         );
         assert!(w.route.slipped && w.route.steam_help.is_none());
-        assert_eq!(hint(&w, 0, false), Some((KO.station[7], None)));
+        assert_eq!(hint(&w, 0, false), Some((KO.thread[3], Some(1))));
     }
 }
 

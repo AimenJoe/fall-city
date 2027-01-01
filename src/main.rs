@@ -61,6 +61,7 @@ async fn main() {
     macroquad::text::get_default_font().populate_font_cache(&Font::ascii_character_list(), size);
     let mut input = Input::new();
     let mut latch = Latch::default();
+    let mut reply = None;
     let mut scene = Scene::Explore;
     let mut world = World::new(scene);
     #[cfg(feature = "dev")]
@@ -102,8 +103,8 @@ async fn main() {
         panel.teaching = panel.guide.teaching(&world);
         panel.nearby = world.nearby();
         panel.poll(&mut a, &mut ui);
-        if reading && filing && !panel.report.open {
-            world.finish_report();
+        if reading && !panel.report.open {
+            reply = panel.finish_conversation(&mut world, filing);
         }
         if filing {
             a = Default::default();
@@ -130,6 +131,7 @@ async fn main() {
             None => None,
         };
         if old != panel.page {
+            reply = None;
             latch = Latch::default();
             acc = 0.;
             world.pending = Default::default();
@@ -221,7 +223,20 @@ async fn main() {
         rotated = portrait;
         while acc >= 1. / 60. {
             let tick = world.ticks;
-            world.step(latch.take(), t);
+            // 대화가 끝나야 원래 상호작용을 한 번 실행한다. 닫은 입력은 물리로 넘기지 않는다.
+            let mut action = latch.take();
+            if let Some(target) = reply.take() {
+                action = input::Actions {
+                    use_near: Some(target),
+                    ..Default::default()
+                };
+            } else if panel.converse(&world, action) {
+                world.pending = Default::default();
+                latch = Default::default();
+                acc = 0.;
+                break;
+            }
+            world.step(action, t);
             if tick != world.ticks {
                 let seen = hook.tick(&world, panel.quiet);
                 world.echo.paint(seen);

@@ -120,8 +120,8 @@ pub enum Target {
     Ledger,
     Fold,
 }
-pub const RESPONSE: u16 = 480;
-const CONFIRMED: u16 = RESPONSE + 120;
+/// 대화 종료 직후 같은 자리에 남은 손가락을 다시 받지 않는다.
+pub const RESPONSE: u16 = 18;
 pub const BASKET: f32 = 570.;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
@@ -155,7 +155,7 @@ impl World {
         }
         if self.at_guest() {
             let o = self.route.opening;
-            if o.speaking && (o.claim == Claim::Found || o.age < RESPONSE) {
+            if o.speaking && o.age < RESPONSE {
                 return None;
             }
             Some(if self.route.opening.claim == Claim::Paired {
@@ -170,7 +170,7 @@ impl World {
             && (p.body.mid() - BASKET).abs() < 64.
         {
             Some(Basket)
-        } else if self.by_mechanic() {
+        } else if self.by_mechanic() || self.by_lender() {
             Some(Mechanic)
         } else if self.at_device() {
             Some(Device)
@@ -179,7 +179,13 @@ impl World {
         } else if self.press_lever() {
             Some(Lever)
         } else if let Some(clue) = self.market_target() {
-            Some(clue)
+            use crate::enemy::Phase;
+            let threatened = self.enemies.iter().any(|e| {
+                e.hp > 0
+                    && matches!(e.phase, Phase::Tell | Phase::Attack)
+                    && (e.body.mid() - p.body.mid()).abs() < 300.
+            });
+            (!threatened).then_some(clue)
         } else if self.route.gate_armed() && self.route.can_enter(&p.body, &self.line) {
             Some(Door)
         } else {
@@ -218,12 +224,20 @@ impl World {
             && self.player.body.mid() < 440.
             && self.line.bell_near(self.player.body).is_some()
     }
+    pub fn by_lender(&self) -> bool {
+        self.route.lending()
+            && self.route.news <= crate::station::LANDED
+            && self.player.body.bottom() == self.line.map.start.y
+            && (self.player.body.mid() - crate::station::LENDER).abs() < 92.
+    }
     pub(crate) fn engage(&mut self, a: Actions) {
-        let target = self.nearby();
+        self.route.opening.engage = self.engagement(self.nearby(), a);
+    }
+    pub(crate) fn engagement(&self, target: Option<Target>, a: Actions) -> Option<u8> {
         let near = target.is_some_and(|target| target != Target::Door);
         let tapped = a.use_near.is_some() && a.use_near == target;
-        let hand = &mut self.route.opening.engage;
-        *hand = if !near || a.attack || a.jump || a.dodge {
+        let hand = self.route.opening.engage;
+        if !near || a.attack || a.jump || a.dodge {
             None
         } else if tapped {
             Some(18)
@@ -234,7 +248,7 @@ impl World {
             hand.map(|_| 0)
         } else {
             hand.map(|n| n.saturating_add(1))
-        };
+        }
     }
     /// 첫 장면의 한 틱. 줄을 쥔 동안에는 몸을 여기서 움직이고 참을 돌려준다.
     pub(crate) fn open_scene(&mut self) -> bool {
@@ -254,11 +268,6 @@ impl World {
             Beat::Walk => {
                 if !self.at_guest() {
                     o.speaking = false;
-                } else if o.speaking && o.claim == Claim::Found && o.age >= CONFIRMED {
-                    // 확인 도중 떠나면 파란 장갑만 보유한다. 이전 입력은 인도로 이어지지 않는다.
-                    o.claim = Claim::Paired;
-                    o.speaking = false;
-                    o.engage = None;
                 }
                 self.pending.attack = false;
                 let p = &mut self.player;
@@ -290,9 +299,11 @@ impl World {
                             } else {
                                 -1.
                             };
-                            if o.claim != Claim::Found {
-                                o.claim = Claim::Asked;
-                            }
+                            o.claim = if o.claim == Claim::Found {
+                                Claim::Paired
+                            } else {
+                                Claim::Asked
+                            };
                             o.age = 0;
                         }
                         Some(Target::Return) => o.turn(Beat::Match),

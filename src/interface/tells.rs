@@ -379,7 +379,6 @@ pub(super) fn touch_hint(target: crate::opening::Target, t: &Words, line: Say) -
 }
 /// 첫 장면에서 지금 들리는 말. 지도와 멈춤은 일기에서 확인한 사건만 쓴다.
 fn opening(w: &World, t: &Words) -> Say {
-    use crate::opening::{STAMP, TURN};
     match w.route.opening {
         Opening {
             beat: Beat::Walk, ..
@@ -388,12 +387,7 @@ fn opening(w: &World, t: &Words) -> Say {
             beat: Beat::Match,
             age,
             ..
-        } if age < TURN => t.station[0],
-        Opening {
-            beat: Beat::Match,
-            age,
-            ..
-        } if age < STAMP => t.station[1],
+        } if age < crate::opening::STAMP => "",
         Opening {
             beat: Beat::Match, ..
         } => t.station[2],
@@ -422,14 +416,14 @@ pub(super) fn goal(w: &World, t: &Words) -> Say {
             Search => opening(w, t),
             Filed if x > 930. => t.thread[1],
             Filed => t.station[5],
-            Dodge if !w.route.slipped => t.thread[2],
+            Dodge if !w.route.slipped => t.counter[9],
             Dodge | Echo if w.pending_transfer_here() => t.thread[10],
             Dodge if w.route.shortcut => t.thread[11],
             Dodge if w.route.bell.is_some() && x < 1340. => t.thread[10],
             Dodge if w.route.bell.is_some() => t.thread[9],
             Dodge => t.thread[3],
             Echo if !w.route.ability && !w.route.gate => t.return_device[0],
-            Echo if w.route.lending() => t.thread[12],
+            Echo if w.route.lending() => t.counter[10],
             Echo if w.route.gate && x > 2640. => t.thread[7],
             Echo if w.route.gate => t.thread[6],
             Echo if x > 2280. => t.thread[5],
@@ -510,8 +504,8 @@ pub(super) fn station_hint(
                 Press => usize::from(w.press_lever()),
                 Attic if r.finds.chart => 5 + usize::from(r.finds.ticket),
                 Attic => 4,
-                Ledger if !r.finds.ledger => return Some((t.inspect[2], None)),
-                Fold if !r.finds.fold => return Some((t.inspect[3], None)),
+                Ledger if !r.finds.ledger => return w.nearby().map(|_| (t.inspect[2], None)),
+                Fold if !r.finds.fold => return w.nearby().map(|_| (t.inspect[3], None)),
                 Ledger => 7,
                 Fold => 8,
                 Trap => 9,
@@ -547,19 +541,8 @@ pub(super) fn station_hint(
                     {
                         return Some((t.opening[2], None));
                     }
-                    if w.at_guest() && o.claim != Claim::None {
-                        if o.speaking
-                            && o.age >= crate::opening::RESPONSE
-                            && o.claim == Claim::Found
-                        {
-                            return Some((t.glove[11], None));
-                        }
-                        if o.age < crate::opening::RESPONSE && o.speaking {
-                            return Some((t.glove[usize::from(o.age / 120)], None));
-                        }
-                        if o.claim == Claim::Paired {
-                            return Some((t.glove[7], None));
-                        }
+                    if w.at_guest() && o.claim == Claim::Paired {
+                        return Some((t.glove[7], None));
                     }
                     if w.at_guest() {
                         return Some((t.meet[0], None));
@@ -662,7 +645,6 @@ pub(super) fn station_hint(
             }
             Dodge if r.shortcut => (t.thread[11], None),
             Dodge if r.bell.is_some() => story,
-            Dodge if r.slipped && r.news > 80 => tell(7),
             Dodge if r.slipped && !hide => cue(t.thread[3], 1),
             Dodge => story,
             Echo if !r.ability && !r.gate => (t.return_device[0], None),
@@ -675,7 +657,8 @@ pub(super) fn station_hint(
             }
             // 올이 다 내려온 뒤에 말한다.
             Echo if r.lending() && r.news > crate::station::LANDED => return None,
-            Echo if r.lending() => (t.thread[12], None),
+            Echo if w.by_lender() => (t.meet[1], None),
+            Echo if r.lending() => quiet,
             Echo if r.returning && r.news > 0 => (t.thread[13], None),
             Echo if r.news > 100 => tell(8),
             Echo if !r.gate && x > 2280. && w.echo.ready() && !hide => tip(t.learn_echo[h], 3),

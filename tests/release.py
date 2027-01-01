@@ -146,7 +146,14 @@ with sync_playwright() as pw,picture():
  contact('down',1,96,318)
  contact('down',8,791,116);contact('move',1,101,318);contact('up',8,791,116)
  def glove(n):wait(f"(localStorage.getItem('{KEY}')||'').includes('glove={n}')")
- contact('up',1,101,318);glove(1)
+ def conversation():
+  wait('fallCityState.dialogue===1')
+  tick=state()['tick']
+  wait('fallCityState.read')
+  assert state()['tick']==tick
+  press(666,256)
+  wait('fallCityState.dialogue===0')
+ contact('up',1,101,318);conversation();glove(1)
  contact('down',1,126,318);wait('fallCityState.x>=365')
  contact('down',2,683,335);wait('fallCityState.x>=510');contact('up',2,683,335)
  wait('fallCityState.x>=555&&fallCityState.grounded');contact('up',1,126,318)
@@ -156,7 +163,7 @@ with sync_playwright() as pw,picture():
  wait('fallCityState.x<=400');contact('up',2,683,335)
  wait('fallCityState.x<=236&&fallCityState.grounded');contact('up',1,42,318)
  wait('fallCityState.vx===0')
- tap(791,116);glove(4)
+ tap(791,116);conversation();glove(4)
  wait('fallCityState.x<=75')
  at_desk=state()['tick']
  wait(f'fallCityState.tick>{at_desk}+290')
@@ -227,7 +234,7 @@ with sync_playwright() as pw,picture():
  wait('fallCityState.x>=1430');contact('up',1,126,318)
  wait('fallCityState.vx===0')
  assert 'chapter=2' in p.evaluate("k=>localStorage.getItem(k)",KEY)
- tap(791,116);checkpoint(3)
+ tap(791,116);conversation();checkpoint(3)
  contact('down',1,126,318);assert state()['room']==9
  tap(709,260);wait('fallCityState.x>=1640')
  def reach_bell():

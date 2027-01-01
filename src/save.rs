@@ -782,7 +782,8 @@ mod tests {
                 } else {
                     visit(&mut w, 228., Target::Guest);
                     if first {
-                        for _ in 0..600 {
+                        // 명시적 확인 완료 후에도 같은 손이 곧바로 인도하지 않는다.
+                        for _ in 0..crate::opening::RESPONSE {
                             assert_eq!(w.nearby(), None);
                             w.step(
                                 Actions {

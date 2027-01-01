@@ -1,4 +1,4 @@
-//! 창구의 신고. 연타하던 손이 읽기 전에 넘기지 못하게 줄마다 잠깐 누름을 받지 않는다.
+//! 직접 말을 건 인물과 나루의 신고. 연타하던 손이 읽기 전에 넘기지 못하게 줄마다 잠깐 누름을 받지 않는다.
 //! 한 번의 누름으로 한 줄을 완성하거나 다음 줄로 넘어간다.
 use super::*;
 use crate::text::{caption, Told};
@@ -22,6 +22,8 @@ const READ: f32 = 1.1;
 #[derive(Default)]
 pub struct Report {
     pub open: bool,
+    script: Script,
+    count: usize,
     line: usize,
     part: usize,
     pages: [Vec<String>; LINES],
@@ -43,19 +45,110 @@ fn buttons(width: f32) -> [(Rect, Turn); 3] {
         (Rect::new(end - 178., 322., 178., 66.), Turn::Skip),
     ]
 }
-/// 신고의 줄 수.
+use crate::opening::{Claim, Target};
+
 const LINES: usize = 4;
-impl Report {
-    fn speech(t: &crate::words::Words, line: usize) -> (Say, Say, Say) {
-        let naru = |i: usize| (t.report[0], t.report[1], t.report[i]);
-        match line {
-            0 => naru(2),
-            1 => (t.asked[0], t.asked[1], t.asked[2]),
-            n => naru(n + 1),
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+enum Script {
+    #[default]
+    Report,
+    Request,
+    Recognize,
+    Return,
+    Cut,
+    Loan,
+    Ledger,
+    Map,
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Speaker {
+    Naru,
+    Guide,
+    Guest,
+    Mechanic,
+    Smith,
+    Surveyor,
+}
+impl Script {
+    fn request(w: &World, a: Actions) -> Option<Self> {
+        if (a.use_near.is_none() && a.vertical >= 0)
+            || !w.route.continuous
+            || w.freeze > 0
+            || a.echo
+            || a.hook
+            || a.hook_held
+            || w.pending.attack
+            || w.pending.dodge
+            || w.pending.jump
+            || w.pending.echo
+            || w.pending.hook
+        {
+            return None;
         }
+        let target = w.nearby()?;
+        if w.engagement(Some(target), a) != Some(18) {
+            return None;
+        }
+        Some(match target {
+            Target::Guest if w.route.opening.claim == Claim::Found => Self::Recognize,
+            Target::Guest => Self::Request,
+            Target::Return => Self::Return,
+            Target::Mechanic if w.by_lender() => Self::Loan,
+            Target::Mechanic => Self::Cut,
+            Target::Ledger => Self::Ledger,
+            Target::Fold => Self::Map,
+            _ => return None,
+        })
+    }
+    fn result(self) -> Option<Target> {
+        Some(match self {
+            Self::Report => return None,
+            Self::Request | Self::Recognize => Target::Guest,
+            Self::Return => Target::Return,
+            Self::Cut | Self::Loan => Target::Mechanic,
+            Self::Ledger => Target::Ledger,
+            Self::Map => Target::Fold,
+        })
+    }
+    fn lines(self, t: &Words) -> [(Speaker, Say); LINES] {
+        use Speaker::*;
+        let mut lines = [(Guest, ""); LINES];
+        let g = t.glove;
+        let c = t.counter;
+        let text: &[_] = match self {
+            Self::Report => &[
+                (Naru, t.report[2]),
+                (Guide, t.asked[2]),
+                (Naru, t.report[3]),
+                (Naru, t.report[4]),
+            ],
+            Self::Request => &[(Guest, g[0]), (Guide, g[1]), (Guest, g[2]), (Guest, g[3])],
+            Self::Recognize => &[(Guest, g[0]), (Guest, g[3])],
+            Self::Return => &[(Guest, t.station[0]), (Guide, t.station[1]), (Guest, g[11])],
+            Self::Cut => &[(Guide, c[5]), (Mechanic, c[8]), (Mechanic, t.thread[2])],
+            Self::Loan => &[(Mechanic, t.thread[12])],
+            Self::Ledger => &[(Smith, c[6])],
+            Self::Map => &[(Surveyor, c[7])],
+        };
+        lines[..text.len()].copy_from_slice(text);
+        lines
+    }
+}
+impl Report {
+    fn speech(&self, t: &Words) -> (Say, Say, Say) {
+        let (person, text) = self.script.lines(t)[self.line];
+        let (who, role) = match person {
+            Speaker::Naru => (t.report[0], t.report[1]),
+            Speaker::Guide => (t.asked[0], t.asked[1]),
+            Speaker::Guest => (t.counter[0], t.asked[1]),
+            Speaker::Mechanic => (t.counter[1], t.counter[4]),
+            Speaker::Smith => (t.counter[2], t.inspect[0]),
+            Speaker::Surveyor => (t.counter[3], t.inspect[1]),
+        };
+        (who, role, text)
     }
     pub(super) fn line(&self, t: &crate::words::Words) -> (Say, Say, &str) {
-        let (speaker, role, text) = Self::speech(t, self.line);
+        let (speaker, role, text) = self.speech(t);
         (
             speaker,
             role,
@@ -77,6 +170,7 @@ impl Report {
     pub fn start(&mut self) {
         *self = Self {
             open: true,
+            count: LINES,
             prior: true,
             hold: OPENING,
             ..Default::default()
@@ -162,7 +256,7 @@ impl Report {
                 self.hold = DWELL;
             }
             Turn::Next if self.since < READ => (),
-            Turn::Next if !self.more() && self.line + 1 == LINES => self.open = false,
+            Turn::Next if !self.more() && self.line + 1 == self.count => self.open = false,
             Turn::Next => {
                 if self.more() {
                     self.part += 1;
@@ -179,10 +273,35 @@ impl Report {
 }
 impl Panel {
     pub fn start_report(&mut self) {
+        self.begin(Script::Report);
+    }
+    fn begin(&mut self, script: Script) {
         self.report.start();
-        self.report.pages = std::array::from_fn(|i| {
-            Report::split(&self.letters, Report::speech(self.words(), i).2)
+        self.report.script = script;
+        self.clear();
+        let lines = script.lines(self.words());
+        self.report.count = lines.iter().take_while(|(_, s)| !s.is_empty()).count();
+        self.report.pages = lines.map(|(_, text)| {
+            if text.is_empty() {
+                vec![]
+            } else {
+                Report::split(&self.letters, text)
+            }
         });
+    }
+    pub fn converse(&mut self, w: &World, a: Actions) -> bool {
+        let Some(script) = Script::request(w, a) else {
+            return false;
+        };
+        self.begin(script);
+        true
+    }
+    pub fn finish_conversation(&mut self, w: &mut World, filing: bool) -> Option<Target> {
+        let script = std::mem::take(&mut self.report.script);
+        if script == Script::Report && filing {
+            w.finish_report();
+        }
+        script.result()
     }
     #[cfg(target_arch = "wasm32")]
     pub fn report_ready(&self) -> bool {
@@ -350,19 +469,25 @@ impl Panel {
                 paint::diamond(k, y, 6., BRASS);
             }
         }
-        self.inscription(
-            t[9],
-            Rect::new(x + 18., 37., 828., 44.),
-            Type::serif(23),
-            BRASS,
-        );
-        self.claim(vec2(self.width * 0.5 + 250., 200.));
+        if d.script == Script::Report {
+            self.inscription(
+                t[9],
+                Rect::new(x + 18., 37., 828., 44.),
+                Type::serif(23),
+                BRASS,
+            );
+            self.claim(vec2(self.width * 0.5 + 250., 200.));
+        }
+        if d.script == Script::Return {
+            crate::view::compare_pair(vec2(self.width * 0.5 + 235., 213.), d.line > 0);
+        }
         let blink = (d.age + 0.35) % 3.4 < 0.115;
         let sad = d.line > 1;
         let (who, post, line) = d.line(self.words());
         let wide = 24. + 34. * who.chars().count() as f32;
         // 말하는 사람의 얼굴만 놓는다. 길잡이는 고개를 살짝 들어 되묻는다.
-        if d.line == 1 {
+        let speaker = d.script.lines(self.words())[d.line].0;
+        if speaker == Speaker::Guide {
             thread_local! {static CLERK:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/clerk.png"),Some(ImageFormat::Png));}
             let ask = (d.age * 4.).min(1.);
             CLERK.with(|tex| {
@@ -378,7 +503,7 @@ impl Panel {
                     },
                 )
             });
-        } else {
+        } else if speaker == Speaker::Naru {
             thread_local! {static NARU:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/naru.png"),Some(ImageFormat::Png));}
             NARU.with(|tex| {
                 draw_texture_ex(
@@ -398,6 +523,15 @@ impl Panel {
                     },
                 )
             });
+        } else {
+            let cell = match speaker {
+                Speaker::Guest => 12,
+                Speaker::Mechanic => 10,
+                Speaker::Smith => 11,
+                Speaker::Surveyor => 16,
+                _ => unreachable!(),
+            };
+            crate::view::station_portrait(cell, x + 130., 390., 208., 1.);
         }
         self.inscription(
             who,
@@ -433,7 +567,7 @@ impl Panel {
                 self.letters.write(l, WHITE, true);
             }
         }
-        for i in 0..LINES {
+        for i in 0..d.count {
             paint::diamond(
                 x + 268. + i as f32 * 21.,
                 466.,
@@ -446,7 +580,7 @@ impl Panel {
             if k == Turn::Previous && d.line == 0 && d.part == 0 {
                 continue;
             }
-            let name = if k == Turn::Next && !d.more() && d.line + 1 == LINES {
+            let name = if k == Turn::Next && !d.more() && d.line + 1 == d.count {
                 t[8]
             } else {
                 t[5 + i]
@@ -478,20 +612,11 @@ impl Panel {
             sheet.street_hint(self.width, vec2(self.width / 2., 0.), false, true);
         } else if h == t.thread[9] {
             sheet.street_hint(self.width, screen(1916., 1955.), true, false);
-        } else if h == t.station[0]
-            || [t.glove[0], t.glove[2], t.glove[3], t.glove[11]].contains(&h)
-        {
-            sheet.street_hint(
-                self.width,
-                screen(crate::opening::GUEST, 2052.),
-                true,
-                false,
-            );
-        } else if h == t.glove[1] || h == t.station[1] || h == t.station[2] {
+        } else if h == t.station[2] {
             sheet.street_hint(self.width, screen(crate::opening::DESK, 2052.), true, false);
-        } else if h == t.station[7] || h == t.thread[2] {
+        } else if h == t.station[7] {
             sheet.street_hint(self.width, screen(1310., 2044.), true, false);
-        } else if h == t.thread[12] || h == t.thread[13] {
+        } else if h == t.thread[13] {
             sheet.street_hint(
                 self.width,
                 screen(crate::station::LENDER, 2044.),
@@ -521,8 +646,136 @@ impl Panel {
     }
 }
 #[cfg(test)]
+pub(super) fn dialogue_words(t: &Words) -> Vec<Say> {
+    use Script::*;
+    let mut lines = Vec::new();
+    for script in [Report, Request, Recognize, Return, Cut, Loan, Ledger, Map] {
+        for (line, (_, text)) in script.lines(t).into_iter().enumerate() {
+            if text.is_empty() {
+                break;
+            }
+            let (name, role, sentence) = self::Report {
+                script,
+                line,
+                ..Default::default()
+            }
+            .speech(t);
+            lines.extend([name, role, sentence]);
+        }
+    }
+    lines
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_counter_accepts_a_direct_tap_or_one_deliberate_hold_only() {
+        use crate::opening::Beat;
+        let mut w = World::arrival();
+        w.stand(vec2(228., 2160.));
+        w.player.grounded = true;
+        let held = Actions {
+            vertical: -1,
+            ..Default::default()
+        };
+        for (claim, expected) in [
+            (Claim::None, Script::Request),
+            (Claim::Found, Script::Recognize),
+            (Claim::Paired, Script::Return),
+        ] {
+            w.route.opening.claim = claim;
+            let tapped = Actions {
+                use_near: w.nearby(),
+                ..Default::default()
+            };
+            assert_eq!(Script::request(&w, tapped), Some(expected));
+            assert_eq!(
+                Script::request(
+                    &w,
+                    Actions {
+                        attack: true,
+                        ..tapped
+                    }
+                ),
+                None
+            );
+            assert_eq!(Script::request(&w, Actions { axis: 1., ..held }), None);
+            w.route.opening.engage = Some(16);
+            assert_eq!(Script::request(&w, held), None);
+            w.engage(held);
+            assert_eq!(Script::request(&w, held), Some(expected));
+            assert_eq!(w.route.opening.claim, claim);
+            assert_eq!(w.route.opening.beat, Beat::Walk);
+            assert_eq!(expected.result(), w.nearby());
+        }
+        assert!(!Script::Recognize
+            .lines(&words::KO)
+            .iter()
+            .any(|(_, s)| s.contains("돌턱")));
+        assert_eq!(Script::Report.result(), None);
+    }
+
+    #[test]
+    fn loan_only_when_the_lender_is_actually_here_and_the_route_borrows() {
+        use crate::station::{Chapter, LANDED, LENDER};
+        let mut w = World::story();
+        w.route.chapter = Chapter::Echo;
+        w.route.gate = true;
+        w.stand(vec2(LENDER, 2160.));
+        let action = Actions {
+            use_near: Some(Target::Mechanic),
+            ..Default::default()
+        };
+        for (lent, news, expected) in [
+            (true, 0, None),
+            (false, LANDED + 1, None),
+            (false, LANDED, Some(Script::Loan)),
+            (true, 100, None),
+        ] {
+            w.route.lent = lent;
+            w.route.news = news;
+            assert_eq!(Script::request(&w, action), expected);
+        }
+    }
+
+    #[test]
+    fn short_conversations_end_on_their_own_last_page() {
+        for (script, count) in [
+            (Script::Cut, 3),
+            (Script::Request, 4),
+            (Script::Return, 3),
+            (Script::Recognize, 2),
+            (Script::Map, 1),
+            (Script::Ledger, 1),
+            (Script::Loan, 1),
+        ] {
+            let mut d = Report::default();
+            d.start();
+            d.script = script;
+            d.count = script
+                .lines(&words::KO)
+                .iter()
+                .filter(|(_, s)| !s.is_empty())
+                .count();
+            assert_eq!(d.count, count);
+            for line in 0..count {
+                assert_eq!(d.line, line);
+                assert!(d.open);
+                let len = d.line(&words::KO).2.chars().count();
+                d.read(
+                    &Actions::default(),
+                    &Ui {
+                        accept: true,
+                        ..Default::default()
+                    },
+                    len,
+                    2.,
+                );
+            }
+            assert!(!d.open);
+        }
+    }
     fn wait(d: &mut Report, seconds: f32) {
         d.read(&Actions::default(), &Ui::default(), 8, seconds);
     }
