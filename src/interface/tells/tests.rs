@@ -1154,3 +1154,49 @@ fn steam_help_tracks_failed_approaches_not_time_since_talking() {
         assert_eq!(hint(&w, 0, false), Some((KO.station[7], None)));
     }
 }
+
+#[test]
+fn a_return_to_the_bell_does_not_hide_the_unread_transfer() {
+    let mut w = World::story();
+    w.route.chapter = Chapter::Dodge;
+    w.route.bell = Some(11);
+    w.route.slipped = true;
+    w.route.finds.ticket = true;
+    w.route.shortcut = true;
+    w.station();
+    let guide = Guide::default();
+    for visit in 0..3 {
+        if visit == 1 {
+            w.stand(vec2(crate::station::CHIME, 2080.));
+            crate::open_tests::run(&mut w, STILL, 5);
+            assert_eq!(w.route.chapter, Chapter::Echo);
+            assert_eq!(goal(&w, &KO), KO.return_device[0]);
+        } else if visit == 2 {
+            w.respawn();
+        }
+        w.stand(vec2(1090., 2080.));
+        crate::open_tests::run(&mut w, STILL, 4);
+        assert_eq!(goal(&w, &KO), KO.thread[10]);
+        for (h, say) in KO.learn_knot.into_iter().enumerate() {
+            assert_eq!(
+                station_hint(&w, &guide, &KO, h, false),
+                Some((say, Some(0)))
+            );
+            assert_eq!(
+                station_hint(&w, &guide, &KO, h, true),
+                Some((KO.thread[10], None))
+            );
+        }
+    }
+    w.route.gate = true;
+    assert!(!w.pending_transfer_here());
+    w.route.gate = false;
+    w.route.ability = true;
+    assert!(!w.pending_transfer_here());
+    w.route.ability = false;
+    w.route.finds.transfer = true;
+    assert_eq!(
+        station_hint(&w, &guide, &KO, 0, false),
+        Some((KO.thread[14], None))
+    );
+}

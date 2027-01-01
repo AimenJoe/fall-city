@@ -423,7 +423,7 @@ pub(super) fn goal(w: &World, t: &Words) -> Say {
             Filed if x > 930. => t.thread[1],
             Filed => t.station[5],
             Dodge if !w.route.slipped => t.thread[2],
-            Dodge if w.pending_transfer_here() => t.thread[10],
+            Dodge | Echo if w.pending_transfer_here() => t.thread[10],
             Dodge if w.route.shortcut => t.thread[11],
             Dodge if w.route.bell.is_some() && x < 1340. => t.thread[10],
             Dodge if w.route.bell.is_some() => t.thread[9],
@@ -648,10 +648,19 @@ pub(super) fn station_hint(
                 tip(t.learn_slip[h], 2)
             }
             Dodge if !r.slipped => quiet,
-            Dodge if r.shortcut && !w.pending_transfer_here() => (t.thread[11], None),
-            Dodge if r.bell.is_some() && x < 1340. && !w.at_knot() => cue(t.thread[10], 1),
-            // 발판 위나 매듭 곁. 위로 밀며 베어야만 닿는다.
-            Dodge if r.bell.is_some() && x < 1340. && !hide => tip(t.learn_knot[h], 0),
+            Dodge | Echo
+                if w.pending_transfer_here()
+                    || (r.chapter == Dodge && !r.shortcut && r.bell.is_some() && x < 1340.) =>
+            {
+                if !w.at_knot() {
+                    cue(t.thread[10], 1)
+                } else if hide {
+                    story
+                } else {
+                    tip(t.learn_knot[h], 0)
+                }
+            }
+            Dodge if r.shortcut => (t.thread[11], None),
             Dodge if r.bell.is_some() => story,
             Dodge if r.slipped && r.news > 80 => tell(7),
             Dodge if r.slipped && !hide => cue(t.thread[3], 1),

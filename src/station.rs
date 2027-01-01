@@ -440,8 +440,10 @@ impl World {
         self.route.lending() && self.player.body.x >= BORROW
     }
     pub fn pending_transfer_here(&self) -> bool {
-        self.route.side_paths()
-            && !self.route.finds.transfer
+        let r = &self.route;
+        r.side_paths()
+            && (r.chapter == Dodge || (r.chapter == Echo && !r.gate && !r.ability))
+            && !r.finds.transfer
             && (975. ..1340.).contains(&self.player.body.mid())
             && (2000. ..=2160.).contains(&self.player.body.bottom())
     }
