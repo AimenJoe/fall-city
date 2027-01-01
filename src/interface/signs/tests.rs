@@ -312,3 +312,14 @@ fn a_calm_hint_never_flickers() {
     r.take(None, true, 1, dt);
     assert_eq!(r.hint.0, "");
 }
+
+#[test]
+fn a_short_remark_yields_to_danger_but_not_background_text() {
+    let words = &crate::words::KO;
+    let mut reader = Reader::default();
+    reader.station((words.station[7], None), words, 0.);
+    reader.station((words.thread[3], None), words, 0.5);
+    assert_eq!(reader.hint.0, words.station[7]);
+    reader.station((words.dread, Some(2)), words, 0.01);
+    assert_eq!(reader.hint, (words.dread, Some(2)));
+}

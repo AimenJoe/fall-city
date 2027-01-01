@@ -124,12 +124,19 @@ impl News {
         for (s, p) in seen.iter_mut().zip(PLACES) {
             *s = w.visited & (1 << p as u16) != 0;
         }
+        let book = super::journal::Book::of(w);
         Self {
-            book: super::journal::Book::of(w),
+            book,
             station: r.continuous
                 && (r.chapter < crate::station::Chapter::Hook || (me.x < 85. && me.y < 74.)),
             place: whereat(w, r.room, t),
-            goal: tells::goal(w, t),
+            goal: if r.continuous && r.room.open() {
+                book.pending()
+                    .or_else(|| book.latest())
+                    .map_or("", |e| t.subjects[e as usize])
+            } else {
+                tells::goal(w, t)
+            },
             open: r.room.open(),
             charted: here.is_some(),
             here: here.unwrap_or(0),

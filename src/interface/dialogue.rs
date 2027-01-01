@@ -23,6 +23,8 @@ const READ: f32 = 1.1;
 pub struct Report {
     pub open: bool,
     line: usize,
+    part: usize,
+    pages: [Vec<String>; LINES],
     age: f32,
     /// 지금 줄이 나온 뒤 지난 초.
     since: f32,
@@ -44,14 +46,33 @@ fn buttons(width: f32) -> [(Rect, Turn); 3] {
 /// 신고의 줄 수.
 const LINES: usize = 4;
 impl Report {
-    /// 지금 줄을 말하는 이, 하는 일, 말. 둘째 줄은 길잡이가 되묻는다.
-    pub(super) fn line(&self, t: &crate::words::Words) -> (Say, Say, Say) {
+    fn speech(t: &crate::words::Words, line: usize) -> (Say, Say, Say) {
         let naru = |i: usize| (t.report[0], t.report[1], t.report[i]);
-        match self.line {
+        match line {
             0 => naru(2),
             1 => (t.asked[0], t.asked[1], t.asked[2]),
             n => naru(n + 1),
         }
+    }
+    pub(super) fn line(&self, t: &crate::words::Words) -> (Say, Say, &str) {
+        let (speaker, role, text) = Self::speech(t, self.line);
+        (
+            speaker,
+            role,
+            self.pages[self.line]
+                .get(self.part)
+                .map_or(text, String::as_str),
+        )
+    }
+    fn more(&self) -> bool {
+        self.part + 1 < self.pages[self.line].len()
+    }
+    // 본문 폭은 가로 화면에서도 동일하다. 전체 문장을 먼저 나눠 글자가 나타날 때 다시 줄바꿈하지 않는다.
+    fn split(r: &dyn crate::text::Ruler, text: &str) -> Vec<String> {
+        crate::text::wrap(r, text, Type::body(32), 569.)
+            .iter()
+            .map(|l| l.text().to_owned())
+            .collect()
     }
     pub fn start(&mut self) {
         *self = Self {
@@ -73,9 +94,14 @@ impl Report {
         let turn = buttons(width)
             .into_iter()
             .find(|(r, _)| r.contains(p))
-            .map_or(Turn::Next, |(_, k)| k);
+            .map_or(Turn::Wait, |(_, k)| k);
         match kind {
-            1 if self.press.is_none() && self.age >= OPENING && self.since >= TURN => {
+            1 if turn != Turn::Wait
+                && self.press.is_none()
+                && self.queued == Turn::Wait
+                && self.age >= OPENING
+                && self.since >= TURN =>
+            {
                 self.press = Some((id, turn))
             }
             3 if self.press == Some((id, turn)) => {
@@ -120,8 +146,13 @@ impl Report {
             turn = Turn::Next;
         }
         match turn {
-            Turn::Previous if self.line > 0 => {
-                self.line -= 1;
+            Turn::Previous if self.line > 0 || self.part > 0 => {
+                if self.part > 0 {
+                    self.part -= 1;
+                } else {
+                    self.line -= 1;
+                    self.part = self.pages[self.line].len().saturating_sub(1);
+                }
                 self.since = 0.;
                 self.shown = 1000.;
                 self.hold = TURN;
@@ -131,9 +162,14 @@ impl Report {
                 self.hold = DWELL;
             }
             Turn::Next if self.since < READ => (),
-            Turn::Next if self.line + 1 == LINES => self.open = false,
+            Turn::Next if !self.more() && self.line + 1 == LINES => self.open = false,
             Turn::Next => {
-                self.line += 1;
+                if self.more() {
+                    self.part += 1;
+                } else {
+                    self.part = 0;
+                    self.line += 1;
+                }
                 (self.shown, self.since) = (0., 0.);
                 self.hold = TURN;
             }
@@ -142,6 +178,12 @@ impl Report {
     }
 }
 impl Panel {
+    pub fn start_report(&mut self) {
+        self.report.start();
+        self.report.pages = std::array::from_fn(|i| {
+            Report::split(&self.letters, Report::speech(self.words(), i).2)
+        });
+    }
     #[cfg(target_arch = "wasm32")]
     pub fn report_ready(&self) -> bool {
         self.report.open
@@ -387,7 +429,7 @@ impl Panel {
                 },
                 &[lane],
             );
-            for l in &entry.pages[0] {
+            for l in entry.pages.iter().flatten() {
                 self.letters.write(l, WHITE, true);
             }
         }
@@ -401,10 +443,10 @@ impl Panel {
         }
         let hints = [["", "", ""], [t[10], "A", "Start"], [t[10], "Enter", "Esc"]][self.hand()];
         for (i, (r, k)) in buttons(self.width).into_iter().enumerate() {
-            if k == Turn::Previous && d.line == 0 {
+            if k == Turn::Previous && d.line == 0 && d.part == 0 {
                 continue;
             }
-            let name = if k == Turn::Next && d.line + 1 == LINES {
+            let name = if k == Turn::Next && !d.more() && d.line + 1 == LINES {
                 t[8]
             } else {
                 t[5 + i]
@@ -436,21 +478,28 @@ impl Panel {
             sheet.street_hint(self.width, vec2(self.width / 2., 0.), false, true);
         } else if h == t.thread[9] {
             sheet.street_hint(self.width, screen(1916., 1955.), true, false);
-        } else if t.station[..2].contains(&h) {
+        } else if h == t.station[0] {
             sheet.street_hint(
                 self.width,
                 screen(crate::opening::GUEST, 2052.),
                 true,
                 false,
             );
-        } else if h == t.station[2] {
+        } else if h == t.station[1] || h == t.station[2] {
             sheet.street_hint(self.width, screen(crate::opening::DESK, 2052.), true, false);
-        } else if h == t.station[7] || h == t.thread[2] || t.learn_slip.contains(&h) {
+        } else if h == t.station[7] || h == t.thread[2] {
             sheet.street_hint(self.width, screen(1310., 2044.), true, false);
         } else if h == t.thread[12] || h == t.thread[13] {
             sheet.street_hint(
                 self.width,
                 screen(crate::station::LENDER, 2044.),
+                true,
+                false,
+            );
+        } else if h == t.opening[0] {
+            sheet.street_hint(
+                self.width,
+                screen(crate::opening::SCARF, 1990.),
                 true,
                 false,
             );
@@ -474,6 +523,39 @@ mod tests {
     use super::*;
     fn wait(d: &mut Report, seconds: f32) {
         d.read(&Actions::default(), &Ui::default(), 8, seconds);
+    }
+    #[test]
+    fn background_drag_and_long_lines_do_not_advance_the_speaker() {
+        let mut d = Report::default();
+        d.start();
+        let text="집이 떨어졌어요. 저기 걸린 저 노란 소매는 우리 집 빨래예요. 안에는 아직 사람이 있어요.";
+        d.pages[0] = Report::split(&|_, _| 32., text);
+        assert!(d.pages[0].len() > 1);
+        assert_eq!(d.pages[0].concat().replace(' ', ""), text.replace(' ', ""));
+        let next = buttons(960.)[1].0.center();
+        let sky = vec2(500., 200.);
+        wait(&mut d, 5.);
+        for (down, up) in [(sky, sky), (next, sky), (sky, next)] {
+            d.pointer(1, 4, down, 960.);
+            d.pointer(3, 4, up, 960.);
+            wait(&mut d, 2.);
+            assert_eq!((d.line, d.part), (0, 0));
+        }
+        let last = d.pages[0].len() - 1;
+        for i in 0..=last {
+            assert_eq!((d.line, d.part), (0, i));
+            wait(&mut d, 4.);
+            d.pointer(1, 4, next, 960.);
+            d.pointer(3, 4, next, 960.);
+            wait(&mut d, 0.);
+        }
+        assert_eq!(d.line, 1);
+        wait(&mut d, 2.);
+        let prev = buttons(960.)[0].0.center();
+        d.pointer(1, 4, prev, 960.);
+        d.pointer(3, 4, prev, 960.);
+        wait(&mut d, 0.);
+        assert_eq!((d.line, d.part), (0, last));
     }
     #[test]
     fn cancel_and_held_direction_do_not_turn_two_pages() {

@@ -693,6 +693,7 @@ fn every_leaf_fits_beside_its_map() {
                 (Go::Leaf(0), KO.city_map, false),
                 (Go::Leaf(-1), KO.leaf[0], false),
                 (Go::Leaf(1), KO.leaf[1], false),
+                (Go::Replay, KO.replay_report, false),
             ];
             let mut f = facts(Page::Map, rows, screen, &KO);
             f.touch = touch;

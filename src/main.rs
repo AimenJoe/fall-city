@@ -83,7 +83,7 @@ async fn main() {
         let (mut a, mut ui) = input.poll();
         let filing = panel.page == Page::Play && world.route.continuous && world.telling();
         if filing && world.route.news <= 175 && !panel.report.open {
-            panel.report.start();
+            panel.start_report();
             panel.clear();
             latch = Latch::default();
             world.pending = Default::default();
@@ -102,7 +102,7 @@ async fn main() {
         panel.teaching = panel.guide.teaching(&world);
         panel.nearby = world.nearby();
         panel.poll(&mut a, &mut ui);
-        if reading && !panel.report.open {
+        if reading && filing && !panel.report.open {
             world.finish_report();
         }
         if filing {

@@ -349,6 +349,7 @@ impl Panel {
             Back => self.open(self.parent),
             Sound => self.quiet = !self.quiet,
             Near => self.town.turn(),
+            Replay => self.start_report(),
             Leaf(by) => {
                 self.town.settle();
                 self.news.book.turn(by);
@@ -798,11 +799,7 @@ impl Panel {
                     hint.0 = tells::touch_hint(target, self.words(), hint.0);
                 }
             }
-            if self.reader.hint != hint {
-                self.reader.clear();
-                self.reader.hint = hint;
-            }
-            self.reader.age += dt;
+            self.reader.station(hint, self.words(), dt);
             return;
         }
         if self.hide_tips {

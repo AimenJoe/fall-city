@@ -324,7 +324,7 @@ fn a_held_thumb_hears_naru_out() {
     use crate::station::FILED;
     let mut w = crate::opening::dragged();
     let mut g = Guide::default();
-    let mut shown = [0; 2];
+    let mut broadcast = 0;
     let up = Actions {
         vertical: -1,
         ..STILL
@@ -342,13 +342,15 @@ fn a_held_thumb_hears_naru_out() {
 
         let line = station_hint(&w, &g, &KO, 0, false).map(|h| h.0);
         // 줄이 잘리고 집이 떨어지기 시작할 때까지는 아무 글도 가리지 않는다.
-        assert_eq!(line.is_none(), tick + 1 < crate::opening::CUT + 16);
-        for (n, say) in shown.iter_mut().zip([KO.station[3], KO.station[4]]) {
-            *n += i32::from(line == Some(say) && g.passage(&w, 0.).is_none());
+        if tick + 1 < crate::opening::CUT + 16 || w.telling() && w.route.news <= 175 {
+            assert!(line.is_none());
+        } else if w.telling() {
+            assert_eq!(line, Some(KO.thread[0]));
+            broadcast += 1;
         }
     }
     assert_eq!(w.route.room, City);
-    assert!(shown[0] >= 65 && shown[1] >= 60, "{shown:?}");
+    assert!(broadcast >= 80);
 }
 /// 표에 적은 안내의 글은 하나도 빠짐없이 언젠가 화면에 나온다. 부르는 곳이 없는 글이 남지 않는다.
 #[test]
@@ -407,6 +409,8 @@ fn every_word_of_the_hints_is_said() {
     }
     assert!(w.opening().is_none() && w.player.grounded);
     let mut guide = Guide::default();
+    // 분리된 방에서만 신고 요약을 HUD로 표시한다. 연속 도시의 신고는 위 시험과 대화창 시험에서 다룬다.
+    w.route.continuous = false;
     guide.learned = skill::BASIC;
     for (i, (room, chapter, news)) in [
         (City, Ch::Filed, 140),
@@ -445,6 +449,7 @@ fn every_word_of_the_hints_is_said() {
         }
     }
     w.route.room = City;
+    w.route.continuous = true;
     w.route.ability = true;
     for (i, (ch, x, news)) in [
         (Ch::Filed, 220., 210),
