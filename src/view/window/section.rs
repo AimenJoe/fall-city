@@ -87,16 +87,6 @@ pub(super) fn undercroft(view: Rect) {
     });
     MASON.with(|tex| {
         let shadow = color_u8!(147, 164, 180, 255);
-        for (x, width) in [(960., 280.), (1240., 120.)] {
-            backdrop(
-                Vec2::ZERO,
-                view,
-                Rect::new(x, 2440., width, 80.),
-                tex,
-                ARCH,
-                shadow,
-            );
-        }
         for x in [940., 1340.] {
             backdrop(
                 Vec2::ZERO,

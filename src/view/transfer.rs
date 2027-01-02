@@ -334,7 +334,7 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
     }
 }
 
-// 급기관 아래로 이어지는 점검 사다리와 문짝. 추는 충돌면 바로 앞에 단다.
+// 급기관 아래로 이어지는 점검 수직갱과 문짝. 추는 충돌면 바로 앞에 단다.
 fn pump(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) {
     use crate::station::pump::{DEVICE, HATCH, WALK, WEIGHT};
     let r = &w.route;
@@ -385,25 +385,23 @@ fn pump(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) 
     // 발판의 실제 윗선과 휘어짐은 land가 담당한다.
     if r.works_open() {
         let tile = crate::hook::TILE;
-        let west = HATCH.start as f32 * tile + 18.;
-        let east = HATCH.end as f32 * tile - 18.;
-        let top = WALK - 2. * tile;
-        let bottom = WALK + 5. * tile;
-        for x in [west, east] {
-            draw_line(x, top, x, bottom, 7., iron);
-            draw_line(
-                x - 2.,
-                top,
-                x - 2.,
-                bottom,
-                1.5,
-                color_u8!(151, 142, 110, 255),
-            );
-        }
-        for j in 0..11 {
-            let y = top + 16. + j as f32 * 24.;
-            if !(0.0..12.).contains(&(y - WALK).rem_euclid(3. * tile)) {
-                draw_line(west, y, east, y, 3., color_u8!(85, 96, 99, 255));
+        let lower = WALK + 3. * tile;
+        // 가로로 보이는 부재는 실제로 밟고 내려갈 수 있는 두 점검판뿐이다.
+        for x in [HATCH.start as f32 * tile + 5., HATCH.end as f32 * tile - 5.] {
+            for (top, bottom) in [
+                (WALK - 2. * tile, WALK),
+                (WALK + 12., lower),
+                (lower + 12., lower + 2. * tile),
+            ] {
+                draw_line(x, top, x, bottom, 7., iron);
+                draw_line(
+                    x - 2.,
+                    top,
+                    x - 2.,
+                    bottom,
+                    1.5,
+                    color_u8!(151, 142, 110, 255),
+                );
             }
         }
     }
