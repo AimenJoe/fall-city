@@ -1138,13 +1138,40 @@ fn bare_air(index: usize, turn: Option<usize>) -> Option<usize> {
         _ => None,
     }
 }
-fn flight_slot(index: usize, turn: Option<usize>, forward: bool) -> Option<usize> {
-    let slot = bare_air(index, turn)?;
-    Some(if forward && index < 90 {
-        FORWARD_FIRST + (slot - JUMP_FIRST)
-    } else {
-        slot
-    })
+#[derive(Clone, Copy, Default)]
+pub(super) struct Flight {
+    pub age: u8,
+    pub remaining: u8,
+}
+
+impl Flight {
+    fn slot(self, index: usize, turn: Option<usize>, vy: f32) -> Option<usize> {
+        let slot = bare_air(index, turn)?;
+        if index >= 90 {
+            return Some(slot);
+        }
+        // 짧은 탭의 감속으로 이륙 자세를 건너뛰지 않는다. 수평 입력과 무관하다.
+        let cell = if vy < 0. {
+            (self.age.saturating_sub(1) / 4).min(3)
+        } else {
+            // 낭떠러지에서도 두 발을 뻣뻣하게 펴지 않는다. 지면에 다가오면
+            // 긴 보폭으로 달리는 대신 무릎을 다시 접어 착지 충격으로 잇는다.
+            let extend = if vy < 3. {
+                4
+            } else if vy < 8. {
+                5
+            } else {
+                6
+            };
+            extend.min(match self.remaining {
+                0..=3 => 3,
+                4..=7 => 4,
+                8..=11 => 5,
+                _ => 6,
+            })
+        };
+        Some(FORWARD_FIRST + usize::from(cell))
+    }
 }
 fn empty_sheet() -> Image {
     let decode = |png: &[u8]| Image::from_file_with_format(png, Some(ImageFormat::Png)).unwrap();
@@ -1977,7 +2004,7 @@ impl Cel {
         s: &Stage,
         clamp: &Texture2D,
         mut pose: Pose,
-        bare_motion: Option<(u32, bool)>,
+        bare_motion: Option<(u32, Flight)>,
     ) {
         let bare_tick = bare_motion.map(|m| m.0);
         let h = &s.hero;
@@ -2005,7 +2032,7 @@ impl Cel {
             && matches!(s.rope, Rope::Idle)
             && matches!(pose.own,None | Some(24..=31|187..=191|232|233|239|286|290))
         {
-            flight_slot(pose.index, pose.turn, bare_motion.is_some_and(|m| m.1))
+            bare_motion.and_then(|(_, flight)| flight.slot(pose.index, pose.turn, h.v.y))
         } else {
             None
         };
@@ -2087,16 +2114,35 @@ mod tests {
     use super::*;
     use crate::hook::{draw::SwingLegs, T};
     #[test]
-    fn running_takeoff_only_changes_the_ten_air_frames() {
-        for index in 67..=95 {
-            for turn in [None, Some(197), Some(198)] {
-                let a = flight_slot(index, turn, false).unwrap();
+    fn short_tap_keeps_liftoff_and_waits_for_descent_even_during_a_turn() {
+        for turn in [None, Some(197), Some(198)] {
+            for (age, index, vy, cell) in [
+                (1, 67, -12.58, 0),
+                (2, 71, -7.56, 0),
+                (5, 73, -5.7, 1),
+                (9, 75, -3.2, 2),
+                (14, 78, -0.12, 3),
+                (15, 78, 0.49, 4),
+                (18, 80, 3.0, 5),
+                (26, 84, 9.7, 6),
+            ] {
                 assert_eq!(
-                    flight_slot(index, turn, true),
-                    Some(if index < 90 { a + 12 } else { a })
+                    Flight { age, remaining: 20 }.slot(index, turn, vy),
+                    Some(FORWARD_FIRST + cell)
+                );
+            }
+            let drop = |remaining| {
+                Flight { age: 0, remaining }.slot(89, turn, 18.).unwrap() - FORWARD_FIRST
+            };
+            assert_eq!([18, 12, 9, 6, 1].map(drop), [6, 6, 5, 4, 3]);
+            for index in 90..=95 {
+                assert_eq!(
+                    Flight::default().slot(index, turn, 0.),
+                    bare_air(index, turn)
                 );
             }
         }
+        assert_eq!(Flight::default().slot(76, Some(199), -1.), None);
     }
     #[test]
     fn both_halves_of_an_air_turn_keep_the_flight_sheet() {

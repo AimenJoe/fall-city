@@ -63,8 +63,7 @@ fn recover(left: u8, unarmed: bool, vx: f32, walk: bool) -> u8 {
         left
     }
 }
-// 빈손 점프는 상승할 때 시작해 착지까지 같은 시트를 쓴다.
-// 타이틀 낙하와 발판에서 그대로 떨어질 때는 상승이 없어 기존 낙하 자세가 남는다.
+// 점프의 이륙 시점만 기록한다. 걸어 떨어지거나 안개에서 내려올 때는 이륙을 재생하지 않는다.
 fn jump_flight(s: &Stage, unarmed: bool, started: bool) -> bool {
     let h = &s.hero;
     unarmed && !h.ground && (started || (h.v.y < 0. && h.hurt == 0 && h.down == 0))
@@ -221,7 +220,7 @@ pub struct Show {
     pub hauling: Option<f32>,
     /// 아직 칼을 쥐지 않았다.
     unarmed: bool,
-    forward_jump: bool,
+    flight: cel::Flight,
     /// 되짚어 가는 동안 입은 지난 모습.
     film: Option<Imprint>,
     ease: ease::Ease,
@@ -498,7 +497,7 @@ impl Show {
             bare: false,
             hauling: None,
             unarmed: false,
-            forward_jump: false,
+            flight: cel::Flight::default(),
             film: None,
             ease: ease::Ease::default(),
             aims: Default::default(),
@@ -630,7 +629,7 @@ impl Show {
         self.halt = 0;
         self.drag = 0;
         self.pace = 0.;
-        self.forward_jump = false;
+        self.flight = cel::Flight::default();
         self.skid = 0;
         self.dusk = 0.;
         self.dash = (0, 0);
@@ -794,7 +793,6 @@ impl Show {
         self.held = h.holding.is_some();
         // 던지고 나면 등의 검을 뽑아 앞으로 내린다.
         let threw = std::mem::replace(&mut self.threw, h.thrown > 0) && h.thrown == 0 && still;
-        self.forward_jump = jump_flight(s, self.unarmed, self.forward_jump);
         self.walk = walking(s, self.walk);
         self.landing = recover(self.landing, self.unarmed, h.v.x, self.walk);
         if h.ground {
@@ -1095,6 +1093,13 @@ impl Show {
         let size = self.screen.get() / self.lens.zoom;
         let edges = self.edges(s, size, h.at.y);
         let below = landing(s);
+        // 렌즈가 이미 구한 예상 접지 틱을 재사용한다. 움직임이나 충돌에는 관여하지 않는다.
+        self.flight.age = if jump_flight(s, self.unarmed, self.flight.age > 0) {
+            self.flight.age.saturating_add(1)
+        } else {
+            0
+        };
+        self.flight.remaining = below.map_or(u8::MAX, |(_, t)| t as u8);
         let aim = s.aim();
         self.lens.tick(
             &lens::Subject {
