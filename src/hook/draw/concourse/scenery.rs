@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) struct Art {
-    motion: [Texture2D; 5],
+    motion: [Texture2D; 6],
     skyline: Texture2D,
     vista: Texture2D,
     stone: Texture2D,
@@ -101,6 +101,9 @@ impl Art {
                 )),
                 png(include_bytes!(
                     "../../../../tools/nano_banana/stride_v1/jump-forward-gemini.png"
+                )),
+                png(include_bytes!(
+                    "../../../../tools/nano_banana/motion_gif_review/selected/breathing.png"
                 )),
             ],
             skyline: png(include_bytes!(

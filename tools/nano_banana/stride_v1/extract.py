@@ -46,12 +46,25 @@ for name,digest,start,end in [
 import io
 import subprocess
 
-for name, first, end in [('run', 1, 15), ('jump-forward-gemini', 7, 20)]:
+def original(name, digest):
     path = root.parent / 'gait_original' / (name + '.gif')
     data = path.read_bytes() if path.exists() else subprocess.check_output(
         ['git', 'show', 'HEAD:tools/nano_banana/gait_original/' + path.name], cwd=root)
+    assert sha256(data).hexdigest() == digest
     gif = Image.open(io.BytesIO(data))
-    assert gif.size == (640,360)
+    assert gif.size == (640,360) and gif.n_frames == 30
+    return gif
+
+# Existing six-pose breath is already made from this exact take (2,7,...,27).
+original('breathing-animated', '3484a3b86e2d4e3c09323458e1b80aa57661741bad894032e2b7d5e67f300f31')
+breath = root.parent / 'motion_gif_review/selected/breathing.png'
+assert sha256(breath.read_bytes()).hexdigest() == '4a6b2095d5bcc5db405ff2019ca9057a8e5d33707fd962d32be9aefc2464c495'
+
+for name, first, end, digest in [
+    ('run', 1, 15, 'dad674cfa2e98d11820548fe2b402a8501f6105fecae3b49e1d52530d47d7087'),
+    ('jump-forward-gemini', 7, 22, '2a98d8edefb825b36d3d058c30f251da76fb0ca2f757643011729c5c2f0cb6bc'),
+]:
+    gif = original(name, digest)
     page = Image.new('RGBA', (640*4,360*4))
     for i,frame in enumerate(ImageSequence.Iterator(gif)):
         if not first <= i < end: continue

@@ -310,15 +310,26 @@ impl Walk {
         let h = &self.hero;
         if h.grounded {
             self.air = 0;
-            self.land = if before {
-                self.land.saturating_sub(1)
-            } else {
-                12
-            };
-            if !before && !haul && h.vx.abs() > 1. {
-                self.stride = source_walk::Stride::Run(4);
-            } else if !before || haul || h.vx == 0. && a.axis != 0. {
+            if !before && !haul {
+                self.land = 14;
+                self.stride = if h.vx.abs() > 1. {
+                    source_walk::Stride::touchdown()
+                } else {
+                    source_walk::Stride::Stand
+                };
+            } else if haul || h.vx == 0. && a.axis != 0. {
                 self.stride = Default::default();
+                self.land = 0;
+            } else if self.land > 0 {
+                self.land -= 1;
+                // Once a running support foot has taken over, releasing the
+                // stick must not resurrect a half-finished landing.
+                match self.stride {
+                    source_walk::Stride::Run(_) if self.land >= 9 => (),
+                    source_walk::Stride::Stand => (),
+                    source_walk::Stride::Brake(_) => self.stride = source_walk::Stride::Stand,
+                    _ => self.land = 0,
+                }
             }
         } else {
             self.air = self.air.saturating_add(1);
