@@ -83,6 +83,7 @@ struct Walk {
     was: Vec2,
     tick: u32,
     case: Case,
+    slip: bool,
     since: u32,
     unloading: u32,
     walk: bool,
@@ -103,6 +104,7 @@ impl Walk {
             was,
             tick: 0,
             case: Case::Lost,
+            slip: false,
             since: 0,
             unloading: 0,
             walk: false,
@@ -121,7 +123,8 @@ impl Walk {
         }
         let x = self.feet().x;
         match self.case {
-            Case::Lost if (x - BAG).abs() < 95. => Some(Target::Basket),
+            Case::Lost if x <= DESK + 100. => Some(Target::Report),
+            Case::Lost if x >= BAG - 95. => Some(Target::Basket),
             Case::Found if x <= DESK + 100. => Some(Target::Return),
             _ => None,
         }
@@ -134,17 +137,21 @@ impl Walk {
             self.unloading = (self.unloading + 1).min(72);
         }
         if let Some(target) = self.near().filter(|t| a.use_near == Some(*t)) {
-            self.case = if target == Target::Basket {
-                Case::Found
+            if target == Target::Report {
+                self.slip = true;
             } else {
-                Case::Returned
-            };
-            self.since = self.tick;
-            sfx.play(if target == Target::Basket {
-                Event::Lift
-            } else {
-                Event::Hit
-            });
+                self.case = if target == Target::Basket {
+                    Case::Found
+                } else {
+                    Case::Returned
+                };
+                self.since = self.tick;
+                sfx.play(if target == Target::Basket {
+                    Event::Lift
+                } else {
+                    Event::Hit
+                });
+            }
         }
         self.was = self.feet();
         let before = self.hero.grounded;
@@ -158,6 +165,7 @@ impl Walk {
             Tuning::default(),
             &Terrace,
         );
+        self.slip &= self.near() == Some(Target::Report);
         let foot = self.feet();
         let h = &self.hero;
         self.advance = 0.;
@@ -256,7 +264,7 @@ pub(crate) async fn run() {
     let mut rotated = false;
     loop {
         let (mut a, mut ui) = input.poll();
-        panel.nearby = w.near();
+        panel.nearby = w.near().filter(|_| !w.slip);
         panel.poll(&mut a, &mut ui);
         if panel.page != Page::Play {
             panel.open(Page::Play);
@@ -279,7 +287,7 @@ pub(crate) async fn run() {
             }
         }
         rotated = portrait;
-        panel.nearby = w.near();
+        panel.nearby = w.near().filter(|_| !w.slip);
         art.draw(&w, &panel, width, acc);
         #[cfg(target_arch = "wasm32")]
         unsafe {

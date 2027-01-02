@@ -382,7 +382,17 @@ impl Art {
             panel.promenade_controls();
         }
         let age = (w.tick - w.since) as f32;
-        if w.case == Case::Found || w.case == Case::Returned && age < 240. {
+        if w.slip {
+            let mid = panel.width / 2.;
+            draw_rectangle(mid - 225., 28., 450., 86., color_u8!(19, 35, 48, 235));
+            cell(&self.desk, 5, vec2(mid - 162., 71.), 72., -0.15, true);
+            panel.promenade_label(
+                "분실물    ·    꽃무늬 파란 장갑 한 짝",
+                vec2(mid + 38., 55.),
+                22,
+            );
+            panel.promenade_label("오른쪽 계단 아래 하역장", vec2(mid + 38., 87.), 22);
+        } else if w.case == Case::Found || w.case == Case::Returned && age < 240. {
             let mid = panel.width / 2.;
             let found = w.case == Case::Found;
             let text = if found {
