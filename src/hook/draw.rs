@@ -2000,11 +2000,18 @@ mod cel_tests {
     }
     #[test]
     fn the_flat_cut_runs_in_front_of_the_body_and_back_behind_it() {
-        let depth = |t: f32| {
-            let (_, a, _) = cuts().next().unwrap();
-            a.at(t).1
-        };
-        assert!(depth(-1.) < -30. && depth(1.5) > 30.);
+        let (_, trail, _) = cuts().next().unwrap();
+        assert!(trail.at(-1.).1 < -30.);
+        // 도시의 네 판정 틱. 검은 P4와 P6 사이에서 몸 뒤로 넘어간다.
+        // 궤적은 42px/m, 손과 검끝은 1/100m 단위로 따로 반올림한 값이다.
+        for palm in [3, 4, 6, 7] {
+            let (point, depth) = trail.at((palm - 3) as f32);
+            let [_, _, x, y] = crate::hook::cel_map::COMBOGRIP[palm];
+            let dip = 0.24 * depth.min(0.).powi(2) / 42.;
+            let tip = vec2(f32::from(x), f32::from(y)) * 0.42 + vec2(0., dip);
+            assert!(point.distance(tip) < 0.5, "P{palm}: {point} vs {tip}");
+            assert!(if palm < 6 { depth < -8. } else { depth > 10. });
+        }
     }
 }
 /// 그려지는 가슴의 자리. 규칙의 갈고리는 여기서 나간다.

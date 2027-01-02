@@ -65,3 +65,17 @@ rig/moves.py의 direct만 cel_backstep_pose와 cel_backstep_bridge를 사용한�
 다른 자세를 조립하는 move 내부나 공유 C241에는 이 교체를 적용하지 않는다.
 기존 정지 동작도 C62, 63, 64, 68을 그대로 참조한다. 장비 위치와 가림 정보는
 rig/cloth.json에서 pack.py --map으로 내보내고 --check로 확인한다.
+
+## 지상 첫 베기
+
+승인한 소스는 rig/first_cut_keys_v2.py와 rig/final_first_cut_pose.py다.
+bake.py의 original_attack으로 발과 연계 자세를 얻고, attack으로 첫 베기의
+렌더·앵커·검광을 함께 계산한다. P0·11·16과 후속타 시트는 유지한다.
+최종 P9는 앞서 받은 전체 후보의 같은 칸을 대체한다. 기존 288×192,
+피벗 (144,151), 56px/m와 표시 배율 0.76을 유지한다.
+
+인계 ZIP의 SHA-256을 적용 순서대로 기록한다.
+
+- 5키 V2 `4406044eac9d82a6ad32f585a597d1aa6bbdc3c1890a1d99550903ba29d5a343`
+- 17자세 `6a9bf91e0c0859a336894d4c74a2e4827866c4b1150845eced8822cc802a25d7`
+- P9 보정 `4479ab54b78be80e049d3116588fbdb24003f33803db7cee29802ccea98286b5`

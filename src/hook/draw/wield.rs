@@ -22,6 +22,7 @@ struct Last {
     turn: f32,
     /// 달리던 칸이었는가.
     ran: bool,
+    guard: bool,
     edge: Option<[Vec2; 2]>,
     face: f32,
 }
@@ -166,6 +167,20 @@ impl Wield {
                 .min_by(|a, b| left(a).total_cmp(&left(b)))
         });
     }
+    /// 지상 첫 베기 준비 다섯 틱은 0, 0, 1, 1, 2로 그린다.
+    /// 낮은 방어에서만 첫 세 칸을 빌리고 두 번째 1부터 원래 검을 따른다.
+    pub(super) fn counter(&mut self, age: u8, first: bool) -> bool {
+        let Some(last) = self.last.filter(|_| !self.turned) else {
+            return false;
+        };
+        self.pass = Some(match (age, first, self.pass) {
+            (0, true, _) if last.guard && last.edge.is_some_and(retreat::near_low_guard) => 258,
+            (0, false, Some(258)) => 229,
+            (1, false, Some(229)) => 231,
+            _ => return false,
+        });
+        true
+    }
     /// 베기 시작한 첫 틱인가. 멈춘 동안에는 부르지 않는다.
     pub(super) fn draws(&mut self, first: bool) -> bool {
         let was = std::mem::replace(&mut self.drew, first);
@@ -235,6 +250,7 @@ impl Wield {
         self.last = Some(Last {
             turn: frame.direction(hand, tip),
             ran: matches!(frame.cell(), Some(8..=23)),
+            guard: matches!(frame.cell(), Some(63 | 64)),
             face,
             edge: Some([hand, tip].map(|p| (p - foot) * vec2(face, 1.))),
         });
@@ -251,6 +267,7 @@ impl Wield {
             turn,
             ran,
             face,
+            guard: false,
             edge: None,
         });
     }
