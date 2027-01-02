@@ -528,7 +528,14 @@ impl Panel {
         // A replacement thumb can arrive before the old contact ends.
         if p.x < self.width * 0.5 {
             let origin = vec2(120., 441.);
-            let o = if p.distance(origin) < 116. { origin } else { p };
+            // At the lower left edge a floating stick cannot be dragged farther left.
+            // Keep the visible stick as the origin throughout its thumb area.
+            let edge = cfg!(feature = "concourse") && p.x < origin.x && p.y >= origin.y - 116.;
+            let o = if edge || p.distance(origin) < 116. {
+                origin
+            } else {
+                p
+            };
 
             self.stick = Some((id, o, p - o));
             return;

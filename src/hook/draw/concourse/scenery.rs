@@ -83,7 +83,7 @@ impl Art {
             bare: png(include_bytes!("../../../../assets/hook/empty-runtime.png")),
         }
     }
-    fn distance(&self, eye: Vec2, time: f32) {
+    fn distance(&self, eye: Vec2, time: f32, view: Rect) {
         let r = Rect::new;
         let dx = eye.x - 580.;
         let dy = eye.y - 346.;
@@ -116,25 +116,30 @@ impl Art {
             WHITE,
         );
         let houses = 1535.;
-        tile(
-            &self.homes,
-            r(3., 3., 1002., 522.),
-            r(houses, 8. + (eye.y - 586.) * 0.19, 1670., 880.),
-            color_u8!(213, 220, 229, 255),
-        );
-        // Broad moving shadow from the canopy falls only on the distant court.
-        draw_rectangle(
-            houses,
-            8. + (eye.y - 586.) * 0.19,
-            1670.,
-            880.,
-            color_u8!(32, 53, 79, 43),
-        );
+        if view.right() > houses {
+            tile(
+                &self.homes,
+                r(3., 3., 1002., 522.),
+                r(houses, 8. + (eye.y - 586.) * 0.19, 1670., 880.),
+                color_u8!(213, 220, 229, 255),
+            );
+            // Broad moving shadow from the canopy falls only on the distant court.
+            draw_rectangle(
+                houses,
+                8. + (eye.y - 586.) * 0.19,
+                1670.,
+                880.,
+                color_u8!(32, 53, 79, 43),
+            );
+        }
         let t = (time * 0.4).sin();
         for i in 0..20 {
             let n = i as f32;
             let x = (n * 317. + time * (12. + n % 5.) + t * 18.) % 2530.;
             let y = (n * 117. + time * 21.) % 750.;
+            if x < view.x - 5. || x > view.right() + 5. {
+                continue;
+            }
             draw_ellipse(
                 x,
                 y,
@@ -175,7 +180,7 @@ impl Art {
             );
             for n in 0..10 {
                 let x = x + n as f32 * RUN;
-                let y = y + (n + 1) as f32 * RISE;
+                let y = y + (n as f32 + 0.5) * RISE;
                 tile(
                     &self.stone,
                     r(455. + (n % 3) as f32 * 25., 4., 24., 39.),
@@ -191,75 +196,84 @@ impl Art {
             WHITE,
         );
     }
-    fn arcade(&self, w: &Walk, t: f32) {
+    fn arcade(&self, w: &Walk, t: f32, view: Rect) {
         let r = Rect::new;
-        tile(
-            &self.skyline,
-            r(4., 348., 600., 377.),
-            r(-24., -85., 1156., 536.),
-            WHITE,
-        );
-        tile(
-            &self.stone,
-            r(3., 3., 408., 453.),
-            r(-44., -2., 408., 453.),
-            WHITE,
-        );
-        for x in [854., 938.] {
-            tile(&self.iron, RAIL, r(x, TOP - 38., 86., 40.), WHITE);
-        }
-        // A covered goods stop on the far side of the open stairs.
-        for x in [1535., 2432.] {
+        if view.x < 1132. {
             tile(
-                &self.stone,
-                r(523., 214., 102., 165.),
-                r(x - 95., -22., 218., 355.),
-                SHADE,
-            );
-            tile(
-                &self.iron,
-                COLUMN,
-                r(x - 62., 318., 125., Terrace::floor(x) - 316.),
+                &self.skyline,
+                r(4., 348., 600., 377.),
+                r(-24., -85., 1156., 536.),
                 WHITE,
             );
-        }
-        for x in [1710., 1840., 2310.] {
-            tile(&self.iron, RAIL, r(x, QUAY - 53., 131., 55.), SHADE);
-        }
-        tile(
-            &self.iron,
-            r(140., 4., 346., 353.),
-            r(1535., 162., 218., 222.),
-            WHITE,
-        );
-        draw_line(1540., 172., 2480., 172., 9., color_u8!(52, 50, 48, 255));
-        tile(&self.iron, LAMP, r(1690., 172., 40., 108.), WHITE);
-        self.deck();
-        if w.case != Case::Lost {
-            cell(
-                &self.street,
-                12,
-                vec2(DESK - 56., TOP - 37.),
-                90.,
-                0.,
-                false,
+            tile(
+                &self.stone,
+                r(3., 3., 408., 453.),
+                r(-44., -2., 408., 453.),
+                WHITE,
             );
+            for x in [854., 938.] {
+                tile(&self.iron, RAIL, r(x, TOP - 38., 86., 40.), WHITE);
+            }
         }
-        cell(&self.desk, 1, vec2(DESK, TOP - 57.), 117., 0., false);
-        if w.case != Case::Returned {
-            cell(&self.desk, 4, vec2(DESK - 14., TOP - 66.), 28., -0.35, true);
-        } else {
-            for k in [-1., 1.] {
-                cell(
-                    &self.desk,
-                    6,
-                    vec2(DESK + 16. * k, TOP - 66.),
-                    28.,
-                    k * 0.22,
-                    k < 0.,
+        if view.right() > 1440. {
+            // A covered goods stop on the far side of the open stairs.
+            for x in [1535., 2432.] {
+                tile(
+                    &self.stone,
+                    r(523., 214., 102., 165.),
+                    r(x - 95., -22., 218., 355.),
+                    SHADE,
+                );
+                tile(
+                    &self.iron,
+                    COLUMN,
+                    r(x - 62., 318., 125., Terrace::floor(x) - 316.),
+                    WHITE,
                 );
             }
-            cell(&self.desk, 2, vec2(DESK + 42., TOP - 72.), 30., 0., false);
+            for x in [1710., 1840., 2310.] {
+                tile(&self.iron, RAIL, r(x, QUAY - 53., 131., 55.), SHADE);
+            }
+            tile(
+                &self.iron,
+                r(140., 4., 346., 353.),
+                r(1535., 162., 218., 222.),
+                WHITE,
+            );
+            draw_line(1540., 172., 2480., 172., 9., color_u8!(52, 50, 48, 255));
+            tile(&self.iron, LAMP, r(1690., 172., 40., 108.), WHITE);
+        }
+        self.deck();
+        if view.x < DESK + 90. {
+            if w.case != Case::Lost {
+                cell(
+                    &self.street,
+                    12,
+                    vec2(DESK - 56., TOP - 37.),
+                    90.,
+                    0.,
+                    false,
+                );
+            }
+            cell(&self.desk, 1, vec2(DESK, TOP - 57.), 117., 0., false);
+            if w.case != Case::Returned {
+                cell(&self.desk, 4, vec2(DESK - 14., TOP - 66.), 28., -0.35, true);
+            } else {
+                for k in [-1., 1.] {
+                    cell(
+                        &self.desk,
+                        6,
+                        vec2(DESK + 16. * k, TOP - 66.),
+                        28.,
+                        k * 0.22,
+                        k < 0.,
+                    );
+                }
+                cell(&self.desk, 2, vec2(DESK + 42., TOP - 72.), 30., 0., false);
+            }
+        }
+        if view.right() < BAG - 60. {
+            return;
         }
         // The hook and haul rope stay attached as the sling settles.
         let y = QUAY - 179. * (1. - ease(w.unloading as f32 / 72.));
@@ -296,7 +310,7 @@ impl Art {
         let view = Rect::new(eye.x - width / 2., eye.y - tall / 2., width, tall);
         clear_background(color_u8!(180, 208, 239, 255));
         camera(view);
-        self.distance(eye, time);
+        self.distance(eye, time, view);
         // Daylight reaches the pavement before the far tower emerges.
         if time < 3.8 {
             draw_rectangle(
@@ -307,7 +321,7 @@ impl Art {
                 Color::new(0.93, 0.955, 0.99, 1. - ease((time - 0.7) / 3.1)),
             );
         }
-        self.arcade(w, time);
+        self.arcade(w, time, view);
         let foot = w.was.lerp(w.feet(), alpha);
         // Mist lifts from the ground up, independently of the lens.
         if time < 3.25 {
@@ -340,14 +354,20 @@ impl Art {
         if w.hero.grounded {
             draw_ellipse(foot.x, foot.y, 21., 3., 0., color_u8!(43, 23, 21, 122));
         }
-        let (gait, i) = w.pose();
+        let distance = w.stride - (1. - alpha) * w.advance;
+        let (gait, i) = w.pose(distance);
+        let plant = if gait && !w.walk {
+            super::super::body::planted_offset(distance) * w.hero.face * SCALE
+        } else {
+            0.
+        };
         // Local presentation only. The common 192px CEL pivots at (96,151).
-        let scale = 1.12;
+
         cell(
             if gait { &self.gait } else { &self.bare },
             i,
-            foot - vec2(0., 55. * scale),
-            192. * scale,
+            foot + vec2(plant, -55. * SCALE),
+            192. * SCALE,
             0.,
             w.hero.face < 0.,
         );

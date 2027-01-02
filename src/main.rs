@@ -49,7 +49,9 @@ fn config() -> Conf {
         window_height: 540,
         window_resizable: true,
         // 개발판에서 먼저 폰의 촘촘한 화면을 그대로 쓴다.
-        high_dpi: cfg!(feature = "dev"),
+        // Keep the standalone mobile walk at CSS resolution even on 3x screens.
+        high_dpi: cfg!(feature = "dev")
+            && !cfg!(all(feature = "concourse", target_arch = "wasm32")),
         // Android의 내비게이션 막대를 숨긴다. Cargo.toml의 fullscreen은 상태 막대만 맡는다.
         fullscreen: cfg!(target_os = "android"),
         ..Default::default()

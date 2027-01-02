@@ -18,6 +18,7 @@ use crate::{
 };
 use macroquad::prelude::*;
 mod scenery;
+const SCALE: f32 = 1.12;
 const TOP: f32 = 450.;
 const EAST: f32 = 2460.;
 const HIGH: f32 = 1120.;
@@ -32,10 +33,12 @@ const BAG: f32 = 2190.;
 
 struct Terrace;
 impl Terrace {
+    // The boot follows the pitch line through the centres of the treads.
+    // Neither direction needs a jump or loses ground on a riser.
     fn steps(x: f32) -> f32 {
         [HIGH, SECOND]
             .into_iter()
-            .map(|start| ((x - start) / RUN).ceil().clamp(0., 10.))
+            .map(|start| ((x - start) / RUN).clamp(0., 10.))
             .sum()
     }
     fn floor(x: f32) -> f32 {
@@ -84,6 +87,7 @@ struct Walk {
     unloading: u32,
     walk: bool,
     stride: f32,
+    advance: f32,
     air: u8,
     land: u8,
 }
@@ -103,6 +107,7 @@ impl Walk {
             unloading: 0,
             walk: false,
             stride: PUSH,
+            advance: 0.,
             air: 0,
             land: 0,
         }
@@ -117,7 +122,7 @@ impl Walk {
         let x = self.feet().x;
         match self.case {
             Case::Lost if (x - BAG).abs() < 95. => Some(Target::Basket),
-            Case::Found if (x - DESK).abs() < 100. => Some(Target::Return),
+            Case::Found if x <= DESK + 100. => Some(Target::Return),
             _ => None,
         }
     }
@@ -155,6 +160,7 @@ impl Walk {
         );
         let foot = self.feet();
         let h = &self.hero;
+        self.advance = 0.;
         self.walk = keep_walk(h.vx.abs(), self.walk);
         if h.grounded {
             self.air = 0;
@@ -169,9 +175,9 @@ impl Walk {
                 self.walk,
             );
             if striding(h.vx, self.walk) {
-                self.stride = (self.stride
-                    + (foot.x - self.was.x).abs() * if self.walk { 2. } else { 1. })
-                    % STRIDE;
+                self.advance =
+                    (foot.x - self.was.x).abs() / SCALE * if self.walk { 2. } else { 1. };
+                self.stride = (self.stride + self.advance) % STRIDE;
             } else {
                 self.stride = PUSH;
             }
@@ -198,7 +204,7 @@ impl Walk {
             12.,
         );
     }
-    fn pose(&self) -> (bool, usize) {
+    fn pose(&self, distance: f32) -> (bool, usize) {
         let h = &self.hero;
         if !h.grounded || self.land > 0 {
             let gap = Terrace::floor(h.body.mid()) - h.body.bottom();
@@ -227,7 +233,7 @@ impl Walk {
         if striding(h.vx, self.walk) {
             (
                 true,
-                if self.walk { 32 } else { 48 } + (self.stride * 16. / STRIDE) as usize,
+                if self.walk { 32 } else { 48 } + super::body::stride_phase(distance, STRIDE) / 2,
             )
         } else {
             (false, cel::breath_cell(self.tick))
@@ -247,6 +253,7 @@ pub(crate) async fn run() {
     let sfx = crate::sfx::Sfx::load().await;
     let mut w = Walk::new((540. * screen_width() / screen_height()).clamp(960., 1440.));
     let mut acc = 0.;
+    let mut rotated = false;
     loop {
         let (mut a, mut ui) = input.poll();
         panel.nearby = w.near();
@@ -258,14 +265,20 @@ pub(crate) async fn run() {
         if ui.next || ui.accept || a.attack {
             a.use_near = w.near();
         }
-        latch.push(a);
-        if screen_width() > screen_height() {
+        let portrait = screen_width() <= screen_height();
+        if portrait || rotated {
+            latch = Latch::default();
+            acc = 0.;
+            panel.clear();
+        } else {
+            latch.push(a);
             acc += get_frame_time().min(0.1) * 60.;
             while acc >= 1. {
                 w.step(latch.take(), width, &sfx);
                 acc -= 1.;
             }
         }
+        rotated = portrait;
         panel.nearby = w.near();
         art.draw(&w, &panel, width, acc);
         #[cfg(target_arch = "wasm32")]

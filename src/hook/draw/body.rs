@@ -1,7 +1,7 @@
 //! 주인공의 자세를 고르고 그린다.
 use super::*;
 // 한 셀의 접지 중 지나간 거리 일부만 상쇄한다. 전부 잠그면 몸통도 계단처럼 움직인다.
-fn planted_offset(distance: f32) -> f32 {
+pub(super) fn planted_offset(distance: f32) -> f32 {
     let step = STRIDE / 16.;
     // 각 그림은 32단계 중 두 칸이다. 중심은 첫 칸에서 1/4 보폭 뒤다.
     let phase = distance / step + 0.25;
@@ -26,6 +26,10 @@ fn stance_tracks_the_ground_only_on_contact() {
         }
         assert_eq!(planted_offset(x + step * 0.25), 0.);
     }
+}
+
+pub(super) fn stride_phase(distance: f32, cycle: f32) -> usize {
+    (distance.rem_euclid(cycle) * 32. / cycle).round() as usize % 32
 }
 
 impl Show {
@@ -98,7 +102,7 @@ impl Show {
     }
     pub(super) fn stride_frame(&self, s: &Stage, alpha: f32, cycle: f32) -> usize {
         let distance = self.travel - (1. - alpha) * ground_distance(s, self.walk);
-        (distance.rem_euclid(cycle) * 32. / cycle).round() as usize % 32
+        stride_phase(distance, cycle)
     }
     pub fn stairs(&self, s: &Stage, alpha: f32, foot: Vec2, phase: f32, depth: f32) {
         let mut pose = self.stance(s, alpha);
