@@ -54,3 +54,14 @@ python3 cel_skin_palette.py "$stage/assets/hook" "$out/manifest.json"
 저장소에 옮길 7장은 stage/assets/hook에 있다. 셀과 투명도는 유지하고
 남색 중간톤만 밝힌다. 기존 SHA-256은 보정 전 값이며 post_pack.sha256은
 게임에 넣은 값이다. gait-runtime.png와 낱장 비교용 파일은 원본으로 남긴다.
+
+## 지상 후퇴 셀
+
+위 617장은 #200 당시의 기록이다. 후퇴 연결 인계 ZIP의 SHA-256은
+`cb41501cfef86e23bb5e427494073e6610de7312e5bd1b6b8999656963b02abb`이다.
+기존 색상표와 3840×2880 크기를 유지한 채 C62–69와 C256–259를 교체하고
+빈 C292–293을 사용했다. 직접 그리는 moves는 294칸이며 다른 시트는 그대로다.
+rig/moves.py의 direct만 cel_backstep_pose와 cel_backstep_bridge를 사용한다.
+다른 자세를 조립하는 move 내부나 공유 C241에는 이 교체를 적용하지 않는다.
+기존 정지 동작도 C62, 63, 64, 68을 그대로 참조한다. 장비 위치와 가림 정보는
+rig/cloth.json에서 pack.py --map으로 내보내고 --check로 확인한다.

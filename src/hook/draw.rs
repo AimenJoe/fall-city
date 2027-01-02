@@ -1079,9 +1079,7 @@ impl Show {
         self.ahead = body.ahead;
         self.bridge(s);
         let pose = self.stance(s, 1.);
-        let (turn, cell) = cel::wielded(s, &pose);
-        self.wield
-            .keep(turn, matches!(cell, Some(8..=23)), pose.face);
+        self.wield.remember(Imprint::new(s, &pose));
         self.footing.grasped(s, self.sway);
         let glove = cel::lead(s, &pose).0;
         self.aims.keep(glove.map(|p| p - h.at));
@@ -1569,6 +1567,7 @@ impl Show {
             let turn = self.wield.turn();
             let ahead = parry::ahead(turn);
             self.draws = match turn {
+                _ if back && s.hero.ground => self.wield.retreat(),
                 t if back => cel::draws_back(t),
                 t => cel::draws_in(t),
             };

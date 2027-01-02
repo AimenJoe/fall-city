@@ -48,7 +48,7 @@ def cloth(gait=False):
     up is negative, then the lean of the chest in radians."""
     import math
     from cuts import COUNT as CUTS
-    from moves import move, alternate, COUNT, AIMS, ROUND
+    from moves import direct as move, alternate, COUNT, AIMS, ROUND
 
     def spot(p):
         return [round(p.x * 42, 1), round(-p.z * 42, 1)]
@@ -394,7 +394,7 @@ if "anchors" in sys.argv:
 if "moves" in sys.argv:
     import json
     from cuts import COUNT as CUTS
-    from moves import move, alternate, tips, COUNT
+    from moves import direct as move, alternate, tips, COUNT
 
     (dest / "tips.json").write_text(json.dumps(tips()))
     (dest / "cloth.json").write_text(json.dumps(cloth()))

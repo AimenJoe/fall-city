@@ -1,6 +1,8 @@
 //! 겨누거나 던지는 첫 틱에 검이 있던 자리. 벤 뒤 곧바로 던지면 등 뒤의 무기가 한 번에 앞으로 가므로,
 //! 그 사이의 칸을 골라 두세 틱에 걸쳐 지나간다. 줄과 몸의 자리는 첫 틱부터 제자리다.
 use super::cel;
+use macroquad::math::{vec2, Vec2};
+mod retreat;
 use crate::hook::{Rope, Stage};
 use std::f32::consts::{PI, TAU};
 
@@ -20,6 +22,7 @@ struct Last {
     turn: f32,
     /// 달리던 칸이었는가.
     ran: bool,
+    edge: Option<[Vec2; 2]>,
     face: f32,
 }
 #[derive(Clone, Default)]
@@ -53,6 +56,11 @@ impl Wield {
         self.turned = false;
         if let Some(last) = self.last.as_mut().filter(|l| l.face != face) {
             (last.turn, last.face) = (across(last.turn), face);
+            if let Some(edge) = &mut last.edge {
+                for p in edge {
+                    p.x = -p.x;
+                }
+            }
             self.turned = true;
         }
         self.turned
@@ -221,8 +229,30 @@ impl Wield {
         }
     }
     /// 이번 틱에 그린 무기를 적어 둔다.
-    pub(super) fn keep(&mut self, turn: f32, ran: bool, face: f32) {
-        self.last = Some(Last { turn, ran, face });
+    pub(super) fn remember(&mut self, frame: cel::Imprint) {
+        let (foot, face) = frame.stood();
+        let (hand, tip) = frame.anchors();
+        self.last = Some(Last {
+            turn: frame.direction(hand, tip),
+            ran: matches!(frame.cell(), Some(8..=23)),
+            face,
+            edge: Some([hand, tip].map(|p| (p - foot) * vec2(face, 1.))),
+        });
+    }
+    pub(super) fn retreat(&self) -> [usize; 2] {
+        let pair = cel::draws_back(self.turn());
+        self.last
+            .and_then(|l| l.edge)
+            .map_or(pair, |edge| retreat::choose(edge, pair))
+    }
+    #[cfg(test)]
+    fn keep(&mut self, turn: f32, ran: bool, face: f32) {
+        self.last = Some(Last {
+            turn,
+            ran,
+            face,
+            edge: None,
+        });
     }
     /// 땅에서 줄에 끌려 미끄러진 틱. 0이면 끌려가지 않는다.
     /// 달리다 끌리면 검이 이미 등 뒤에 있어, 검이 가장 가까운 장에서 시작한다.

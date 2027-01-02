@@ -37,7 +37,7 @@ for i,j in enumerate([0]+B):assert np.array_equal(take(chart,BARE_IDLE+i),take(i
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def sha_git(p):
  data=Path(p).read_bytes();return hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
-families=[('moves','cels',list(range(292)),192,192,20),('arc','arc',list(range(102)),288,224,12),('palm','palm',list(range(17)),288,192,6),('followups','followups',list(range(41)),288,224,6),('empty','empty',EMPTY,192,192,ROW),('gait','gait',list(range(64)),192,192,ROW)]
+families=[('moves','cels',list(range(len(mapping['GRIP']))),192,192,20),('arc','arc',list(range(102)),288,224,12),('palm','palm',list(range(17)),288,192,6),('followups','followups',list(range(41)),288,224,6),('empty','empty',EMPTY,192,192,ROW),('gait','gait',list(range(64)),192,192,ROW)]
 frames=[];atlas=[]
 for kind,name,indices,w,h,cols in families:
  png=out/f'{name}.png';a=Image.open(png)
@@ -64,7 +64,7 @@ for kind,name,indices,w,h,cols in families:
    record['contact_delta_raw_ppm_pixels']=b[3]-2*py
   frames.append(record)
  atlas.append({'family':kind,'file':f'{name}.png','columns':cols,'count':len(indices),'cell':[w,h],'texture_size':a.size,'sha256':sha(png),'bytes':png.stat().st_size})
-assert len(frames)==617 and len(list(raw.glob('*.png')))==617
+assert len(frames)==len(list(raw.glob('*.png')))==sum(len(row[2]) for row in families)
 contacts=[r for r in frames if 'contact_delta_raw_ppm_pixels'in r]
 contact_warn=[r for r in contacts if abs(r['contact_delta_raw_ppm_pixels'])>4]
 base=P/'baseline-anchors';compare={}
@@ -74,16 +74,16 @@ for n in ('cloth','gait','sweep','tips'):
   compare[n]={k:{'count':len(old[k]),'identical':old[k]==new[k]}for k in old}
  else:compare[n]={'count':len(old),'identical':old==new}
 AIR=[0,0,1,1,1,2,2,2,3,3,4,4,4,5,5,6,6,7,8,8,9,9,9,10,10,10,11,11,11]
-M={'status':'full canonical local bake/pack candidate; no runtime integration or device QA','source':'AimenJoe/fall-city release/v0.3 tools/hero_motion/rig; 12 source Git blob IDs directly matched',
+M={'status':'full canonical local bake/pack candidate; no runtime integration or device QA','source':'AimenJoe/fall-city release/v0.3 tools/hero_motion/rig; see source_git_blobs',
    'source_git_blobs':{p.name:sha_git(p) for p in Path('rig').glob('*.py')},
    'current_release_cel_map_git_blob':'d00a03341cb49929368733d131377d84b8e9796c',
-   'current_release_map_equality':{'unchanged':['CELLS','ARCS','TICKS','GRASP','TIPS','HURL','COLS','NECK','CUTNECK','COMBONECK','GRIP','CUTGRIP','COMBOGRIP','GAIT_NECK','GAIT_GRIP','GAIT_VEIL','GLOVE','EMPTY','EMPTY_ROW','SWEEP'],'changed_only_helmet':['BROW','CUTBROW','COMBOBROW','VEIL','CUTVEIL','COMBOVEIL','GAIT_BROW']},
+   'current_release_map_equality':{'unchanged':['CELLS','ARCS','TICKS','GRASP','TIPS','HURL','COLS','CUTNECK','COMBONECK','CUTGRIP','COMBOGRIP','GAIT_NECK','GAIT_GRIP','GAIT_VEIL','GLOVE','EMPTY','EMPTY_ROW','SWEEP'],'retreat_and_helmet':['NECK','GRIP','BROW','VEIL'],'changed_only_helmet':['CUTBROW','COMBOBROW','CUTVEIL','COMBOVEIL','GAIT_BROW']},
    'anchor_compare':compare,'atlas':atlas,'all_frames':frames,'ground_audit':{'sample_count':len(contacts),'max_abs_raw_source_px':max(abs(r['contact_delta_raw_ppm_pixels'])for r in contacts),'warnings_abs_gt4_raw_px':[{'family':r['family'],'source_id':r['source_id'],'raw_delta':r['contact_delta_raw_ppm_pixels']}for r in contact_warn],'note':'Canonical pack.py boundary, loose, attack/rope/floor assertions passed. These additional sample warnings are not failure of original pack; source-pixel delta is doubled game pixel resolution. Two original towing hop phases have wider tolerances.'},
    'runtime':{'sheet_camera':'270deg original; movement 42px/m, wide attack/arc 56px/m; preserve original Frame::of scale (wide *.76, movement pose.size*1.2*stretch), remove legacy preweapon-only Nano multiplier 1.1',
               'weapon':'Existing sword geometry/skin overlay unchanged. Spear/Hammer runtime Imprint::butt/equipment share original hand/tip; no distinct body atlas in canonical rig and no new weapon motion authored.',
               'gait':{'file':'runtime/gait-runtime.png','walk_armed':list(range(16)),'run_armed':list(range(16,32)),'walk_bare':list(range(32,48)),'run_bare':list(range(48,64)),'cycle_world_units':[66,132],'phase':'original 32 distance bins reduced to 16 source cells; preserve runtime selection'},
-              'canonical_empty':'stage/assets/hook/empty.png retains 101 exact EMPTY order cells; 32 original neutral idle render indices 0..7 and 117..140; 191 non-EMPTY source IDs deliberately absent in original (pre-weapon inaccessible; no new fallback behavior)',
-              'empty_absent_source_ids':sorted(set(range(292))-set(EMPTY)),
+              'canonical_empty':'stage/assets/hook/empty.png retains 101 exact EMPTY order cells; 32 original neutral idle render indices 0..7 and 117..140; non-EMPTY source IDs deliberately absent in original (pre-weapon inaccessible; no new fallback behavior)',
+              'empty_absent_source_ids':sorted(set(range(len(mapping['GRIP'])))-set(EMPTY)),
               'runtime_empty':{'file':'runtime/empty-runtime.png','same_dimensions_as_original':True,'BARE_IDLE':BARE_IDLE,'breathing_slots':[BARE_IDLE+1+i for i in range(6)],'breathing_sources':B,'idle_source':0,
                   'JUMP_FIRST':JUMP_FIRST,'jump_entries':[{'runtime_slot':JUMP_FIRST+i,'source_move_cell':j,'canonical_empty_slot':EMPTY.index(j)} for i,j in enumerate(J)],'raw_source_names':[f'empty{j:03}.png'for j in J],
                   'static_AIR_by_pose_67_to_95':AIR,'armed_CELLS_by_pose_67_to_95':mapping['CELLS'][67:96],

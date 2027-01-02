@@ -119,7 +119,7 @@ SWOOPS = [(201, (0.24, -0.22, -0.3), 46), (202, (0.02, -0.22, -0.36), 98)]
 # The blade that fell through the front on landing, a step before it rests. Then the second
 # tick of a slide in that began at rest.
 SETTLES = [(31, (0.32, -0.19, -0.2), 10), (72, (-0.16, -0.21, -0.3), 134)]
-COUNT = STAND + 1 + CUTS + len(STRUCK) + len(SHOVED) + len(TOPPLE) + len(TRAILED) + len(SWOOPS) + len(SETTLES)
+COUNT = STAND + 1 + CUTS + len(STRUCK) + len(SHOVED) + len(TOPPLE) + len(TRAILED) + len(SWOOPS) + len(SETTLES) + 2
 # Ground passing under one frame of the sixteen.
 PACE = 132 / 42 / 16
 
@@ -614,3 +614,15 @@ def tips():
     return [turns[i : i + CUTS] for i in range(0, len(turns), CUTS)] + [
         [tip(throwing(t)) for t in range(17)]
     ]
+
+# Dedicated render entries only. Composed poses still borrow the old move()
+# so this never alters the shared hook, throw or cut families.
+def direct(i, gait=None):
+    if gait is None:
+        if 62 <= i <= 69:
+            from cel_backstep_pose import backstep_pose
+            return backstep_pose(i, move, legs, boot)
+        if 256 <= i <= 259 or i in (292, 293):
+            from cel_backstep_bridge import bridge_pose
+            return bridge_pose(i, move, legs, boot)[0]
+    return move(i, gait)
