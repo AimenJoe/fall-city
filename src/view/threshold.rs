@@ -1,4 +1,5 @@
 //! 화면 안으로 난 길과, 첫 거리에서 앞으로 난 길. 모두 월드 좌표로 그린다.
+pub(super) mod press;
 mod rain;
 use super::*;
 use crate::{
@@ -1311,45 +1312,7 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
             prop(15, 2760., 2025., 64., 1.);
         }
     }
-    if near(1060.) {
-        prop_to(
-            14,
-            1100.,
-            floor - 129.,
-            260.,
-            0.85,
-            false,
-            color_u8!(176, 194, 206, 255),
-        );
-    }
-    if near(1000.) && left.y + size.y > 2150. {
-        // 같은 종이 길이 인쇄기에서 서쪽 발권대로 이어진다. 손잡이를 당긴 뒤에만 표가 나온다.
-        let press = crate::station::PRESS;
-        let out = w.route.finds.ticket;
-        let a = press - vec2(0., 64.);
-        let b = vec2(1152., a.y);
-        let fold = a.lerp(b, 0.5) + vec2(0., 16.);
-        for (width, c) in [(13., EDGE), (8., color_u8!(187, 159, 126, 255))] {
-            line(a, fold, width, c);
-            line(fold, b, width, c);
-        }
-        for (i, (from, to)) in [(a, fold), (fold, b)].into_iter().enumerate() {
-            for j in 0..4 {
-                let n = (j as f32 + 0.4) / 4.;
-                let q = from.lerp(to, n);
-                line(q - vec2(0., 3.), q + vec2(0., 3.), 2., WOOD);
-            }
-            if i == 0 {
-                draw_circle(to.x, to.y + 5., 7., EDGE);
-                draw_circle(to.x, to.y + 5., 3., WOOD);
-            }
-        }
-        prop(19, 1190., 2225., 115., 0.85);
-        prop_to(18, LEVER.x, LEVER.y, LEVER_SIZE, 1., out, WHITE);
-        if out {
-            tag(a - vec2(25., 0.));
-        }
-    }
+
     if near(850.) && !w.route.finds.transfer && laundry_age(f) >= SNAG + SLIDE {
         // 덧문에 물려 있던 줄의 풀린 끝이 먼저 보이고, 다음 아치에 같은 두 땀이 걸려 있다.
         let k = unspool(f);
@@ -1377,6 +1340,7 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
         }
         let post = vec2(1040., floor - 216.);
         if w.route.finds.transfer {
+            line(post + vec2(32., 0.), vec2(1090., floor - 94.), 2., WOOD);
             tag(vec2(1090., floor - 94.));
             for dx in [30., 35.] {
                 line(post + vec2(dx, 0.), post + vec2(dx - 3., 24.), 2., WHITE);
@@ -1398,14 +1362,6 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
             }
         }
         prop(8, 1195., floor - 101., 74., 1.);
-        for i in 0..5 {
-            if w.route.side_paths() && i >= 3 {
-                continue;
-            }
-            let x = 1040. + i as f32 * 64.;
-            draw_rectangle(x, floor - 10., 61., 9., TEAL);
-            draw_rectangle(x + 4., floor - 10., 53., 2., LIGHT);
-        }
     }
     if near(PIPE.x) {
         if !w.route.gate {
@@ -1600,29 +1556,6 @@ pub(super) fn foreground(f: &Frame) {
         line(cuff, hand, 8., WOOD);
         draw_circle(cuff.x, cuff.y, 3., LIGHT);
         draw_circle(hand.x, hand.y, 5., EDGE);
-    }
-    let p = f.world.player.body.mid();
-    if (p - 1100.).abs() > 900. {
-        return;
-    }
-    let floor = f.world.line.map.start.y;
-    let light = (1. - (p - 1100.).abs() / 165.).clamp(0., 1.);
-    for x in [980., 1220.] {
-        let a = 0.92 - 0.68 * (1. - (p - x).abs() / 68.).clamp(0., 1.);
-        prop(4, x, floor - 101., 213., a);
-    }
-    for i in 0..4 {
-        let x = 1010. + i as f32 * 60.;
-        draw_rectangle(
-            x,
-            floor - 167.,
-            58.,
-            164.,
-            Color {
-                a: 0.08 + light * 0.08,
-                ..TEAL
-            },
-        );
     }
 }
 

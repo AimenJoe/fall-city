@@ -92,6 +92,12 @@ pub(super) fn frame(view: Rect, edge: bool) {
     ] {
         place(COLUMN, x, y, h / 352., false);
     }
+    // 다락 보를 받친 신호소 주철이 지하의 발권기와 인쇄기 사이 축을 받친다.
+    for (x, mirror) in [(958., false), (1220., true)] {
+        place(COLUMN, x, 2160., 200. / 352., mirror);
+        place(BRACKET, x, 2089., 0.36, mirror);
+        place(COLUMN, x, 2280., 120. / 352., mirror);
+    }
     // 인방 양쪽 받침은 아래의 파손 경계를 비운다.
     for mirror in [false, true] {
         place(BRACKET, 660., 2019., 0.17, mirror);
