@@ -102,10 +102,8 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             }
             part(BRACE, 1900., 1680., 40.);
         }
-        if edge && left.y < 2160. && left.y + size.y > 1990. {
-            if !w.route.finds.chart {
-                part(MOTOR, 1500., 2080., 68.);
-            }
+        if edge && left.y < 2160. && left.y + size.y > 1990. && !w.route.finds.chart {
+            part(MOTOR, 1500., 2080., 68.);
         }
         if left.x > 1100. || left.y > 2160. {
             return;
