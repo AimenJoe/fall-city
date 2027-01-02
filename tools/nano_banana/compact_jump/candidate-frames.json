@@ -1,0 +1,213 @@
+{
+  "cell": [
+    192,
+    192
+  ],
+  "pivot": [
+    96,
+    151
+  ],
+  "source_unique_count": 7,
+  "source_frames": [
+    {
+      "source": "J01-unarmed-original.webp",
+      "source_sha256": "eb1c5da9b1b4bf9fa4917c414906ca6ca58b08b70f611702a2596a53e2ce4f3d",
+      "scale": 0.104,
+      "offset": [
+        28,
+        75
+      ],
+      "bounds": [
+        81,
+        81,
+        114,
+        150
+      ],
+      "rgba_sha256": "ee07ba71aca272b613dca4f457b3eb7a19d18bbc7f8bf410e2cd3c10745442a6"
+    },
+    {
+      "source": "J02-unarmed-original.webp",
+      "source_sha256": "6820eb8e5b6b9a5d33b59cc06587a2c61d02d600e12698f490f8e0bb41e996dc",
+      "scale": 0.104,
+      "offset": [
+        28,
+        75
+      ],
+      "bounds": [
+        81,
+        81,
+        114,
+        150
+      ],
+      "rgba_sha256": "fd9cb257e384fd46c7b390f8fc94993cf0425ce6b9bdbab4fcd1cbf4e2d0b1d3"
+    },
+    {
+      "source": "J03-unarmed-original.webp",
+      "source_sha256": "70421847a5968390f75469eb40e19ebbee6937356e9ffd351c6f47c9999c3456",
+      "scale": 0.104,
+      "offset": [
+        28,
+        75
+      ],
+      "bounds": [
+        83,
+        81,
+        114,
+        148
+      ],
+      "rgba_sha256": "772f2dbb875b0751980fc28cdd8d1dbd5f45a742ff22e9b99bfc435e4622a360"
+    },
+    {
+      "source": "J04-unarmed-original.webp",
+      "source_sha256": "5af16e2ba172b6ddf9b2eb9b8ae7b3fa6512197f91a1c537969707f79e81f22c",
+      "scale": 0.104,
+      "offset": [
+        28,
+        75
+      ],
+      "bounds": [
+        84,
+        81,
+        114,
+        149
+      ],
+      "rgba_sha256": "304285487010ca7fe0c806472303e4af240808917e495e85c4339bc79f6efb2a"
+    },
+    {
+      "source": "J05-unarmed-original.webp",
+      "source_sha256": "c2bceb45b7ab7649f216961dcb4f6e99b5348442b7d5bc1ccd9333461c2d14af",
+      "scale": 0.104,
+      "offset": [
+        28,
+        75
+      ],
+      "bounds": [
+        84,
+        81,
+        114,
+        149
+      ],
+      "rgba_sha256": "3a38dca75c6eb61e068f169cc464772266a2a69a7a63685149214c7300a96f35"
+    },
+    {
+      "source": "J06-unarmed-original.webp",
+      "source_sha256": "092e5a73211c48b6822cb260eb6fcc4f638e6fbca1065daff7b82552890d1bc2",
+      "scale": 0.104,
+      "offset": [
+        28,
+        75
+      ],
+      "bounds": [
+        81,
+        91,
+        116,
+        150
+      ],
+      "rgba_sha256": "9228732181f96c79620f070b1165bd7a02fd1bfbeb4354830a8bab8cc87fb2bc"
+    },
+    {
+      "source": "J07-unarmed-original.webp",
+      "source_sha256": "2a992aa26bef2a8d3f70725c8629c6e1306fdb12f4db4765f3f710193d663ea7",
+      "scale": 0.104,
+      "offset": [
+        28,
+        75
+      ],
+      "bounds": [
+        81,
+        84,
+        111,
+        150
+      ],
+      "rgba_sha256": "457a123b08679a5cb41e1a5e9af0f8bc5a96c9a0720bf71af01ded1dcb5142af"
+    }
+  ],
+  "mapping": [
+    {
+      "range": [
+        67,
+        68
+      ],
+      "source": "J01"
+    },
+    {
+      "range": [
+        69,
+        71
+      ],
+      "source": "J02"
+    },
+    {
+      "range": [
+        72,
+        74
+      ],
+      "source": "J02"
+    },
+    {
+      "range": [
+        75,
+        76
+      ],
+      "source": "J03"
+    },
+    {
+      "range": [
+        77,
+        79
+      ],
+      "source": "J03"
+    },
+    {
+      "range": [
+        80,
+        81
+      ],
+      "source": "J04"
+    },
+    {
+      "range": [
+        82,
+        83
+      ],
+      "source": "J04"
+    },
+    {
+      "range": [
+        84,
+        84
+      ],
+      "source": "J05"
+    },
+    {
+      "range": [
+        85,
+        86
+      ],
+      "source": "J05"
+    },
+    {
+      "range": [
+        87,
+        89
+      ],
+      "source": "J05"
+    },
+    {
+      "range": [
+        90,
+        92
+      ],
+      "source": "J06"
+    },
+    {
+      "range": [
+        93,
+        95
+      ],
+      "source": "J07"
+    }
+  ],
+  "atlas_sha256": "7eaf426f9dedc381ef97c7e488746775219922670c50e3e33fd96753064bf952",
+  "status": "artist candidate; not deployed"
+}

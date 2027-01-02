@@ -1123,7 +1123,7 @@ fn breath_cell(tick: u32) -> usize {
 }
 // 호흡으로 대체된 예전 대기 117..128번의 빈손 칸만 재활용한다.
 const JUMP_FIRST: usize = 49;
-const FORWARD_FIRST: usize = JUMP_FIRST + 12;
+const JUMP_CELLS: usize = 12;
 const AIR: [usize; 29] = [
     0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11,
 ];
@@ -1138,13 +1138,38 @@ fn bare_air(index: usize, turn: Option<usize>) -> Option<usize> {
         _ => None,
     }
 }
-fn flight_slot(index: usize, turn: Option<usize>, forward: bool) -> Option<usize> {
-    let slot = bare_air(index, turn)?;
-    Some(if forward && index < 90 {
-        FORWARD_FIRST + (slot - JUMP_FIRST)
-    } else {
-        slot
-    })
+#[derive(Clone, Copy, Default)]
+pub(super) struct Flight {
+    pub age: u8,
+    pub remaining: u8,
+}
+
+impl Flight {
+    fn slot(self, index: usize, turn: Option<usize>, vy: f32) -> Option<usize> {
+        let slot = bare_air(index, turn)?;
+        if index >= 90 {
+            return Some(slot);
+        }
+        // 짧은 탭의 감속으로 이륙 자세를 건너뛰지 않는다. 수평 입력과 무관하다.
+        // J01 이륙 → J02 상승 → J03 정점. 걸어 떨어지면 J04부터 시작한다.
+        let cell = if vy < 0. && self.age > 0 {
+            if vy > -2. {
+                4
+            } else {
+                (self.age.saturating_sub(1) / 4).min(3)
+            }
+        } else {
+            // J05는 발이 실제 바닥에 가까워질 때만. 종단 속도는 착지 신호가 아니다.
+            match self.remaining {
+                0..=2 => 9,
+                3..=5 => 8,
+                6..=7 => 7,
+                _ if vy < 4. => 5,
+                _ => 6,
+            }
+        };
+        Some(JUMP_FIRST + usize::from(cell))
+    }
 }
 fn empty_sheet() -> Image {
     let decode = |png: &[u8]| Image::from_file_with_format(png, Some(ImageFormat::Png)).unwrap();
@@ -1172,26 +1197,14 @@ fn empty_sheet() -> Image {
             sheet.get_image_data_mut()[start..start + src.len()].copy_from_slice(src);
         }
     }
-    // 이전 대기 117~138은 호흡으로 대체되어 같은 시트에 두 점프를 함께 넣을 수 있다.
-    for (base, count, jump) in [
-        (
-            JUMP_FIRST,
-            12,
-            decode(include_bytes!(
-                "../../../tools/nano_banana/jump_standing_v3/jump.png"
-            )),
-        ),
-        (
-            FORWARD_FIRST,
-            10,
-            decode(include_bytes!(
-                "../../../tools/nano_banana/action_gif/forward.png"
-            )),
-        ),
-    ] {
+    // 같은 빈손 시트의 기존 대기 슬롯을 재사용한다.
+    {
+        let jump = decode(include_bytes!(
+            "../../../tools/nano_banana/compact_jump/revision2-jump.png"
+        ));
         assert_eq!((jump.width(), jump.height()), (4 * 192, 3 * 192));
-        for i in 0..count {
-            let dest = base + i;
+        for i in 0..JUMP_CELLS {
+            let dest = JUMP_FIRST + i;
             assert_eq!(
                 empty_cell(Sheet::Moves, cel_map::EMPTY[dest]),
                 Some(BARE_IDLE)
@@ -1977,7 +1990,7 @@ impl Cel {
         s: &Stage,
         clamp: &Texture2D,
         mut pose: Pose,
-        bare_motion: Option<(u32, bool)>,
+        bare_motion: Option<(u32, Flight)>,
     ) {
         let bare_tick = bare_motion.map(|m| m.0);
         let h = &s.hero;
@@ -2005,7 +2018,7 @@ impl Cel {
             && matches!(s.rope, Rope::Idle)
             && matches!(pose.own,None | Some(24..=31|187..=191|232|233|239|286|290))
         {
-            flight_slot(pose.index, pose.turn, bare_motion.is_some_and(|m| m.1))
+            bare_motion.and_then(|(_, flight)| flight.slot(pose.index, pose.turn, h.v.y))
         } else {
             None
         };
@@ -2087,16 +2100,34 @@ mod tests {
     use super::*;
     use crate::hook::{draw::SwingLegs, T};
     #[test]
-    fn running_takeoff_only_changes_the_ten_air_frames() {
-        for index in 67..=95 {
-            for turn in [None, Some(197), Some(198)] {
-                let a = flight_slot(index, turn, false).unwrap();
+    fn short_tap_keeps_liftoff_and_waits_for_descent_even_during_a_turn() {
+        for turn in [None, Some(197), Some(198)] {
+            for (age, index, vy, cell) in [
+                (1, 67, -12.58, 0),
+                (2, 71, -7.56, 0),
+                (5, 73, -5.7, 1),
+                (9, 75, -3.2, 2),
+                (14, 78, -0.12, 4),
+                (15, 78, 0.49, 5),
+                (18, 80, 3.0, 5),
+                (26, 84, 9.7, 6),
+            ] {
                 assert_eq!(
-                    flight_slot(index, turn, true),
-                    Some(if index < 90 { a + 12 } else { a })
+                    Flight { age, remaining: 20 }.slot(index, turn, vy),
+                    Some(JUMP_FIRST + cell)
+                );
+            }
+            let drop =
+                |remaining| Flight { age: 0, remaining }.slot(89, turn, 18.).unwrap() - JUMP_FIRST;
+            assert_eq!([18, 12, 9, 6, 1].map(drop), [6, 6, 6, 7, 9]);
+            for index in 90..=95 {
+                assert_eq!(
+                    Flight::default().slot(index, turn, 0.),
+                    bare_air(index, turn)
                 );
             }
         }
+        assert_eq!(Flight::default().slot(76, Some(199), -1.), None);
     }
     #[test]
     fn both_halves_of_an_air_turn_keep_the_flight_sheet() {
@@ -2180,7 +2211,7 @@ mod tests {
         {
             let slot = i / sheet.width() / 192 * cel_map::EMPTY_ROW + i % sheet.width() / 192;
             if !(BARE_IDLE..=BARE_IDLE + BREATH_CELLS).contains(&slot)
-                && !(JUMP_FIRST..FORWARD_FIRST + 10).contains(&slot)
+                && !(JUMP_FIRST..JUMP_FIRST + JUMP_CELLS).contains(&slot)
             {
                 assert_eq!(a, b);
             }

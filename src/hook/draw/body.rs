@@ -150,7 +150,7 @@ impl Show {
             s,
             &self.clamp,
             pose,
-            self.unarmed.then_some((self.idle, self.forward_jump)),
+            self.unarmed.then_some((self.idle, self.flight)),
         );
         self.near(s, foot);
         if self.wake > 0 {

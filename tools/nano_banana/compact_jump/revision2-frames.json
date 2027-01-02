@@ -1,0 +1,249 @@
+{
+  "cell": [
+    192,
+    192
+  ],
+  "pivot": [
+    96,
+    151
+  ],
+  "source_unique_count": 7,
+  "new_guided_frames": 4,
+  "source_frames": [
+    {
+      "name": "J01-launch",
+      "source": "J01-launch-original.webp",
+      "source_sha256": "55f2a76ee9767b47f8f03ee19aaac03e2c0887a915c437bd088b1fadd1ca2f62",
+      "guide": "J01-launch-guide.png",
+      "guide_sha256": "0a74678b1fa7cb60f4e2fbf386ca9fd93dec3a37a08f1c3decbd4d1080db056e",
+      "scale": 0.102,
+      "anchor": [
+        674,
+        335
+      ],
+      "target": [
+        96,
+        111
+      ],
+      "offset": [
+        27,
+        77
+      ],
+      "bounds": [
+        72,
+        84,
+        118,
+        147
+      ],
+      "rgba_sha256": "83497e742b7f5594095b6a9792cfe45912ddfdb1732a9aba36ac3a19c28ea68a"
+    },
+    {
+      "name": "J02-rise",
+      "source": "J02-rise-original.webp",
+      "source_sha256": "a4c758d755fc7a29dc87a3830102f554e4810a4aeca394e431207dd04ed63c81",
+      "guide": "J02-rise-guide.png",
+      "guide_sha256": "591b4144da3ca05f5beed814342a773997784f2f1b0dd48c99c76a3703b7ea5d",
+      "scale": 0.107,
+      "anchor": [
+        677,
+        334
+      ],
+      "target": [
+        96,
+        110
+      ],
+      "offset": [
+        24,
+        74
+      ],
+      "bounds": [
+        78,
+        80,
+        113,
+        148
+      ],
+      "rgba_sha256": "cec8bd6b8b590b97e3d5fcac944a2e7bc2e697d86d7556a02a2878140f0b55f2"
+    },
+    {
+      "name": "J03-apex",
+      "source": "J03-apex-original.webp",
+      "source_sha256": "30f539606d9f18b21baa53eeb5b735633c5b25967b3c613fa5c0927ee86c9240",
+      "guide": "J03-apex-guide.png",
+      "guide_sha256": "c1904a5c7fc7fbe329d8e4aabd968cd490134cb5e5a4cd9f8514e502bdac108c",
+      "scale": 0.095,
+      "anchor": [
+        650,
+        363
+      ],
+      "target": [
+        96,
+        110
+      ],
+      "offset": [
+        34,
+        76
+      ],
+      "bounds": [
+        78,
+        82,
+        117,
+        142
+      ],
+      "rgba_sha256": "2556af3168b0fd5cb7cdbd47733f7ead86ed5d56bf46f90627b07def668749fc"
+    },
+    {
+      "name": "J04-descent",
+      "source": "J04-descent-original.webp",
+      "source_sha256": "240ab8eb15a1afd7eec260e8b0e20e2fa580154762d78220644497c22aa9784c",
+      "guide": "J04-descent-guide.png",
+      "guide_sha256": "f1f779161c10355101c41c7302f7218fc6c3f9c7d682e3812cd928e9ab4ed7a5",
+      "scale": 0.107,
+      "anchor": [
+        652,
+        326
+      ],
+      "target": [
+        96,
+        110
+      ],
+      "offset": [
+        26,
+        75
+      ],
+      "bounds": [
+        78,
+        81,
+        119,
+        150
+      ],
+      "rgba_sha256": "858962abcae3b31559d12a630e8e416348998a0cfa16d0e6f6171c3a498bd568"
+    },
+    {
+      "name": "J05",
+      "source": "J05-unarmed-original.webp",
+      "source_sha256": "c2bceb45b7ab7649f216961dcb4f6e99b5348442b7d5bc1ccd9333461c2d14af",
+      "preserved_v1": true,
+      "bounds": [
+        84,
+        81,
+        114,
+        149
+      ],
+      "rgba_sha256": "3a38dca75c6eb61e068f169cc464772266a2a69a7a63685149214c7300a96f35"
+    },
+    {
+      "name": "J06",
+      "source": "J06-unarmed-original.webp",
+      "source_sha256": "092e5a73211c48b6822cb260eb6fcc4f638e6fbca1065daff7b82552890d1bc2",
+      "preserved_v1": true,
+      "bounds": [
+        81,
+        91,
+        116,
+        150
+      ],
+      "rgba_sha256": "9228732181f96c79620f070b1165bd7a02fd1bfbeb4354830a8bab8cc87fb2bc"
+    },
+    {
+      "name": "J07",
+      "source": "J07-unarmed-original.webp",
+      "source_sha256": "2a992aa26bef2a8d3f70725c8629c6e1306fdb12f4db4765f3f710193d663ea7",
+      "preserved_v1": true,
+      "bounds": [
+        81,
+        84,
+        111,
+        150
+      ],
+      "rgba_sha256": "457a123b08679a5cb41e1a5e9af0f8bc5a96c9a0720bf71af01ded1dcb5142af"
+    }
+  ],
+  "mapping": [
+    {
+      "range": [
+        67,
+        68
+      ],
+      "source": "J01-launch"
+    },
+    {
+      "range": [
+        69,
+        71
+      ],
+      "source": "J02-rise"
+    },
+    {
+      "range": [
+        72,
+        74
+      ],
+      "source": "J02-rise"
+    },
+    {
+      "range": [
+        75,
+        76
+      ],
+      "source": "J03-apex"
+    },
+    {
+      "range": [
+        77,
+        79
+      ],
+      "source": "J03-apex"
+    },
+    {
+      "range": [
+        80,
+        81
+      ],
+      "source": "J04-descent"
+    },
+    {
+      "range": [
+        82,
+        83
+      ],
+      "source": "J04-descent"
+    },
+    {
+      "range": [
+        84,
+        84
+      ],
+      "source": "J05"
+    },
+    {
+      "range": [
+        85,
+        86
+      ],
+      "source": "J05"
+    },
+    {
+      "range": [
+        87,
+        89
+      ],
+      "source": "J05"
+    },
+    {
+      "range": [
+        90,
+        92
+      ],
+      "source": "J06"
+    },
+    {
+      "range": [
+        93,
+        95
+      ],
+      "source": "J07"
+    }
+  ],
+  "atlas_sha256": "d2f2e04893ba30c100a003d88537aad3b0c8355a5b6c00da71839730ddeb1224",
+  "status": "candidate, no runtime changes"
+}
