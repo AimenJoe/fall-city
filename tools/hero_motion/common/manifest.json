@@ -19444,5 +19444,18 @@
     "Runtime scarf animation and alternate weapon overlays remain runtime code, not new baked pose families",
     "No game integration or actual device capture performed; runtime slot/scale and ownership change required",
     "Original airborne/ground action dynamics retained, not rewritten; actual controls and short-tap ascent require technical QA."
-  ]
+  ],
+  "post_pack": {
+    "script": "cel_skin_palette.py",
+    "operation": "Navy midtones, PLTE only, half up. Original pack hashes above.",
+    "sha256": {
+      "cels.png": "2e9b22d3289230de415ca8ee85097e836fe7a63966707789f386593042044577",
+      "arc.png": "6fdf1bee3277e1cc38ecdeb6f82bcf88f1fbefc46ebdd17ca9e24a70aabdaa7e",
+      "palm.png": "c94314ec28ff712c93bd43bb76373d5bf27e3de344a02b3a6f8f8a706b58894a",
+      "followups.png": "aecba1b1b21c524bbeadc809a4d3fee91ddd4b0ddd45c2db128f29470cd4e837",
+      "empty.png": "b779a4bdba7555920a6c7cb86384efdf30789e852ad1537703c9617201ea616d",
+      "gait.png": "14d6815cd2a5703a72fc6b9db010c0013c93729db3f2dcaef7425bbfd13a56ef",
+      "empty-runtime.png": "c72bcac950c054fd7ad77469ebbed7b4161af5f16ee8ad7076c7d56fef31b836"
+    }
+  }
 }

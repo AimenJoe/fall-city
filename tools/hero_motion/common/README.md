@@ -41,3 +41,16 @@ stage의 시트와 맵, runtime/empty-runtime.png, raw의 측정 표를 한 묶�
 확인한다. 원래의 빈손 셀과 실제 셀의 픽셀 대응은 Rust 테스트
 runtime_poses_match_canonical_skin_and_anchors에서 검사한다. 카메라와 배율은
 건드리지 않고 두 장비 상태의 발바닥, 목도리, 손과 검끝을 같은 시점에 비교한다.
+
+## 마지막 색상표 보정
+
+위 명령으로 원본 팩을 만든 다음, 같은 작업 디렉터리에서 한 번 실행한다.
+
+```sh
+cp "$out/runtime/empty-runtime.png" "$stage/assets/hook/"
+python3 cel_skin_palette.py "$stage/assets/hook" "$out/manifest.json"
+```
+
+저장소에 옮길 7장은 stage/assets/hook에 있다. 셀과 투명도는 유지하고
+남색 중간톤만 밝힌다. 기존 SHA-256은 보정 전 값이며 post_pack.sha256은
+게임에 넣은 값이다. gait-runtime.png와 낱장 비교용 파일은 원본으로 남긴다.
