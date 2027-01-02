@@ -270,7 +270,9 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
             part(BRACE, x, 2214., 48.);
         }
         part(PILLAR, 1350., 2280., 39.);
-        part(CARGO, 1331., 2280., 45.);
+        if !w.route.works_open() {
+            part(CARGO, 1331., 2280., 45.);
+        }
 
         if w.route.side_paths() {
             if w.route.finds.ticket {
@@ -334,7 +336,7 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
 
 // 급기관 아래로 이어지는 점검 사다리와 문짝. 추는 충돌면 바로 앞에 단다.
 fn pump(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) {
-    use crate::station::pump::{DEVICE, WEIGHT};
+    use crate::station::pump::{DEVICE, HATCH, WALK, WEIGHT};
     let r = &w.route;
     let face = WEIGHT.mid().x + 20.;
     let iron = color_u8!(45, 54, 64, 255);
@@ -379,13 +381,31 @@ fn pump(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) 
             ring(face, 2688.);
         }
     }
-    part(MOTOR, 1298., 2520., 75.);
-    for x in [978., 1062.] {
-        draw_line(x, 2440., x, 2720., 7., iron);
-    }
-    for j in 0..11 {
-        let y = 2450. + j as f32 * 24.;
-        draw_line(978., y, 1062., y, 3., iron);
+    // 동쪽 두 점검판이 열린 동안만 서쪽 수직갱을 드러낸다.
+    // 발판의 실제 윗선과 휘어짐은 land가 담당한다.
+    if r.works_open() {
+        let tile = crate::hook::TILE;
+        let west = HATCH.start as f32 * tile + 18.;
+        let east = HATCH.end as f32 * tile - 18.;
+        let top = WALK - 2. * tile;
+        let bottom = WALK + 5. * tile;
+        for x in [west, east] {
+            draw_line(x, top, x, bottom, 7., iron);
+            draw_line(
+                x - 2.,
+                top,
+                x - 2.,
+                bottom,
+                1.5,
+                color_u8!(151, 142, 110, 255),
+            );
+        }
+        for j in 0..11 {
+            let y = top + 16. + j as f32 * 24.;
+            if !(0.0..12.).contains(&(y - WALK).rem_euclid(3. * tile)) {
+                draw_line(west, y, east, y, 3., color_u8!(85, 96, 99, 255));
+            }
+        }
     }
     if left.y + size.y < 2510. || left.x > 1020. {
         return;

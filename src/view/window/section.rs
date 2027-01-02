@@ -68,8 +68,62 @@ fn market_bridge(f: &Frame, view: Rect) {
     });
 }
 
+// 인쇄실을 받치는 교각과 아래 정비층은 같은 두 경간을 쓴다.
+// 어두운 뒤쪽 아케이드는 발판보다 뒤에, 석재 마감은 실제 벽에만 붙인다.
+pub(super) fn undercroft(view: Rect) {
+    let bay = Rect::new(640., 2400., 1040., 340.);
+    if !view.overlaps(&bay) {
+        return;
+    }
+    MARKET.with(|tex| {
+        backdrop(
+            Vec2::ZERO,
+            view,
+            bay,
+            tex,
+            Rect::new(38., 306., 760., 172.),
+            color_u8!(113, 135, 158, 255),
+        )
+    });
+    MASON.with(|tex| {
+        let shadow = color_u8!(147, 164, 180, 255);
+        for (x, width) in [(960., 280.), (1240., 120.)] {
+            backdrop(
+                Vec2::ZERO,
+                view,
+                Rect::new(x, 2440., width, 80.),
+                tex,
+                ARCH,
+                shadow,
+            );
+        }
+        for x in [940., 1340.] {
+            backdrop(
+                Vec2::ZERO,
+                view,
+                Rect::new(x, 2520., 40., 200.),
+                tex,
+                PIER,
+                shadow,
+            );
+        }
+    });
+}
+
 pub(super) fn dress(f: &Frame, view: Rect) {
     market_bridge(f, view);
+    if view.overlaps(&Rect::new(640., 2280., 1040., 280.)) {
+        MASON.with(|tex| {
+            let put = |src, dst, tint| backdrop(Vec2::ZERO, view, dst, tex, src, tint);
+            let stone = color_u8!(144, 156, 173, 255);
+            // 서쪽 옹벽의 재료 경계와 추 왼쪽을 받치는 부벽.
+            put(PIER, Rect::new(640., 2400., 40., 160.), stone);
+            put(PIER, Rect::new(760., 2400., 40., 160.), stone);
+            put(BEAM, Rect::new(1360., 2280., 320., 120.), stone);
+            put(PIER, Rect::new(1360., 2280., 52., 120.), stone);
+            put(LEDGE, Rect::new(1080., 2520., 280., 40.), stone);
+        });
+    }
     if !view.overlaps(&Rect::new(-480., 880., 1880., 1560.)) {
         return;
     }

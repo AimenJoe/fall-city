@@ -125,6 +125,7 @@ fn backdrop(origin: Vec2, view: Rect, plane: Rect, tex: &Texture2D, src: Rect, t
 
 // 지상 신호소 바로 아래는 같은 벽체의 안쪽이다. 양쪽 반출구의 하늘만 남긴다.
 pub(super) fn print_hall(view: Rect) {
+    section::undercroft(view);
     let room = Rect::new(760., 2160., 600., 240.);
     if !view.overlaps(&room) {
         return;
