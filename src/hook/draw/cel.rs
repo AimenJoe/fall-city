@@ -1336,7 +1336,7 @@ impl Imprint {
     }
     // Project the rig's right hand and blade through the same mirror, squash
     // and rope pivot as the baked CEL, including during an echo or rewind.
-    fn anchors(self) -> (Vec2, Vec2) {
+    pub(super) fn anchors(self) -> (Vec2, Vec2) {
         let f = self.frame;
         let [x, y, u, v] = match f.sheet {
             Sheet::Moves => f
@@ -1728,16 +1728,24 @@ pub(super) fn point(s: &Stage, pose: &Pose) -> Vec2 {
 pub(super) fn wielded(s: &Stage, pose: &Pose) -> (f32, Option<usize>) {
     let i = Imprint::new(s, pose);
     let (hand, tip) = i.anchors();
-    let d = (tip - hand) * vec2(i.face, 1.);
-    let cell = (i.frame.sheet == Sheet::Moves).then_some(i.frame.cell);
-    (d.y.atan2(d.x), cell)
+    (i.direction(hand, tip), i.cell())
+}
+
+impl Imprint {
+    pub(super) fn cell(self) -> Option<usize> {
+        (self.frame.sheet == Sheet::Moves).then_some(self.frame.cell)
+    }
+    pub(super) fn direction(self, hand: Vec2, tip: Vec2) -> f32 {
+        let d = (tip - hand) * vec2(self.face, 1.);
+        d.y.atan2(d.x)
+    }
 }
 
 /// 검이 몸 앞에 있는 칸. 달리는 칸에서는 늘 뒤에 있다.
 fn front(cell: usize) -> bool {
     matches!(
         cell,
-        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191 | 218 | 220 | 226 | 229 | 232 | 240..=246 | 248..=254 | 257 | 258 | 288 | 290
+        0..=7 | 28..=31 | 64..=69 | 100 | 106..=111 | 117..=140 | 185 | 186 | 191 | 218 | 220 | 226 | 229 | 232 | 240..=246 | 248..=254 | 257 | 258 | 288 | 290 | 292 | 293
     )
 }
 
@@ -1821,7 +1829,7 @@ fn kind(cell: usize) -> u8 {
         244..=246 => 26,
         247 => 1,
         248..=255 | 260 | 291 => 8,
-        256..=259 => 7,
+        256..=259 | 292..=293 => 7,
         _ => 17,
     }
 }
@@ -2259,7 +2267,7 @@ mod tests {
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
         for (sheet, count) in [
-            (Sheet::Moves, 292),
+            (Sheet::Moves, cel_map::GRIP.len()),
             (Sheet::Arc, 102),
             (Sheet::Palm, 17),
             (Sheet::Followups, 41),
@@ -2933,9 +2941,50 @@ mod tests {
         use std::f32::consts::PI;
         let gap = |a: f32, b: f32| ((b - a + PI).rem_euclid(PI * 2.) - PI).abs();
         // 선 몸, 달리는 몸, 멈추는 몸, 베고 난 몸, 넘긴 검.
-        for from in [0, 12, 16, 183, 186, 241, 242, 247] {
+        for (from, pair) in [
+            (0, [258, 63]),
+            (12, [256, 257]),
+            (16, [256, 257]),
+            (183, [256, 257]),
+            (186, [258, 63]),
+            (241, [293, 62]),
+            (242, [259, 292]),
+            (247, [259, 292]),
+        ] {
+            for face in [-1., 1.] {
+                for weapon in [Weapon::Sword, Weapon::Spear, Weapon::Hammer] {
+                    let mut wield = super::super::wield::Wield::default();
+                    let foot = vec2(130., 920.);
+                    wield.remember(Imprint {
+                        light: None,
+                        scarf: None,
+                        weapon,
+                        foot,
+                        pivot: foot,
+                        floor: None,
+                        face,
+                        frame: Frame {
+                            gait: None,
+                            sheet: Sheet::Moves,
+                            cell: from,
+                            size: Vec2::ZERO,
+                            cols: cel_map::COLS[0],
+                            base: 41.,
+                            scale: Vec2::ONE,
+                            swing: 0.,
+                        },
+                    });
+                    assert_eq!(wield.retreat(), pair, "C{from}");
+                    assert!(wield.faces(-face));
+                    let mirrored = wield.retreat();
+                    assert!(!wield.faces(-face));
+                    assert_eq!(wield.retreat(), mirrored);
+                    assert!(wield.faces(face));
+                    assert_eq!(wield.retreat(), pair);
+                }
+            }
             let mut turn = blade(from);
-            for c in draws_back(turn).into_iter().chain([63]) {
+            for c in pair.into_iter().chain([63]) {
                 assert!(gap(turn, blade(c)) < 1.35, "{from}: {c}");
                 turn = blade(c);
             }
