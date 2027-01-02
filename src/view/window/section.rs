@@ -70,7 +70,7 @@ fn market_bridge(f: &Frame, view: Rect) {
 
 pub(super) fn dress(f: &Frame, view: Rect) {
     market_bridge(f, view);
-    if !view.overlaps(&Rect::new(-480., 880., 1520., 1400.)) {
+    if !view.overlaps(&Rect::new(-480., 880., 1880., 1560.)) {
         return;
     }
     let map = &f.world.line.map;
@@ -100,8 +100,23 @@ pub(super) fn dress(f: &Frame, view: Rect) {
             return;
         }
         // Two spans above the press. Keep the west hatch and east drop clear.
-        if (24..31).all(|x| map.get(Cell(x, 54)) == Tile::Stone) {
+        let mut span = crate::station::PRESS_WELL;
+        if span.all(|x| map.get(Cell(x, 54)) == Tile::Stone) {
             put(BEAM, Rect::new(960., 2160., 280., 40.), shade);
+        }
+        // The two landings flank the lower roller floor. Leave the east
+        // maintenance shaft clear once the service grates open.
+        for (first, end) in [(19, 24), (31, 34)] {
+            if (first..end).all(|x| map.get(Cell(x, 57)) == Tile::Stone) {
+                let left = first as f32 * 40.;
+                let width = (end - first) as f32 * 40.;
+                put(ARCH, Rect::new(left, 2314., width, 126.), deep);
+                put(
+                    PIER,
+                    Rect::new(if first == 19 { 922. } else { left }, 2314., 38., 126.),
+                    shade,
+                );
+            }
         }
         // The lintel stops above the destructible three-cell jamb.
         put(PIER, Rect::new(640., 1920., 40., 120.), shade);
@@ -113,6 +128,7 @@ pub(super) fn dress(f: &Frame, view: Rect) {
             (52, 17, 26),
             (54, 3, 24),
             (57, 19, 34),
+            (crate::station::PRESS_FLOOR, 24, 31),
         ] {
             let y = row as f32 * 40.;
             if view.bottom() < y || view.y > y + 40. {

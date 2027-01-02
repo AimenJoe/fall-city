@@ -2,6 +2,7 @@
 use super::*;
 pub const WEIGHT: Cell = Cell(20, 67);
 pub const DEVICE: macroquad::math::Vec2 = vec2(340., 2840.);
+pub const WALK: f32 = 2520.;
 pub const HATCH: std::ops::Range<i32> = 24..27;
 
 impl Route {
@@ -16,14 +17,27 @@ impl Route {
         if !self.continuous || !self.room.open() {
             return;
         }
-        for y in 57..60 {
-            map.set(Cell(23, y), Tile::Stone);
+        // 발권대 아래 정비로는 인쇄실 바닥과 겹치지 않는다.
+        for x in 24..34 {
+            for y in 61..63 {
+                map.set(Cell(x, y), Tile::Air);
+            }
+            map.set(Cell(x, 63), Tile::Stone);
+        }
+        if self.works_open() {
+            for x in 31..34 {
+                map.set(Cell(x, 57), Tile::Plank);
+                for y in 58..60 {
+                    map.set(Cell(x, y), Tile::Air);
+                }
+                map.set(Cell(x, 60), Tile::Plank);
+            }
         }
         for x in HATCH {
-            for y in 60..68 {
+            for y in 63..68 {
                 map.set(
                     Cell(x, y),
-                    if matches!(y, 60 | 63 | 66) {
+                    if matches!(y, 63 | 66) {
                         Tile::Plank
                     } else {
                         Tile::Air
@@ -160,10 +174,10 @@ mod tests {
         w.route.boss = true;
         w.route.gate = true;
         w.station();
-        w.stand(vec2(1290., 2400.));
+        w.stand(vec2(1290., WALK));
         run(&mut w, STILL, 70);
         assert_eq!(w.player.hp, 6);
-        w.stand(vec2(1220., 2400.));
+        w.stand(vec2(1220., WALK));
         w.player.face = -1.;
         run(&mut w, STILL, 6);
         let guard = w.enemies.iter().find(|e| e.posted).unwrap();

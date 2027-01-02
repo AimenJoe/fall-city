@@ -263,8 +263,8 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
         // 반출구 양옆의 사슬을 따라 인쇄실 손잡이가 거리로 연결된다.
         let outlet = crate::station::PRESS;
         part(SEAT, outlet.x - 20., outlet.y, 38.);
-        part(MOTOR, 1176., outlet.y, 81.);
-        part(MOTOR, 957., outlet.y, 69.);
+        // 서쪽 발권대에서 내려다보이는 동력실. 벨트 뒤로 주축과 모터를 둔다.
+        part(MOTOR, 1161., 2400., 106.);
         for x in [outlet.x - 58., outlet.x + 58.] {
             part(PILLAR, x, outlet.y, 28.);
             part(BRACE, x, 2214., 48.);
@@ -379,12 +379,12 @@ fn pump(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f32)) 
             ring(face, 2688.);
         }
     }
-    part(MOTOR, 1298., 2400., 75.);
+    part(MOTOR, 1298., 2520., 75.);
     for x in [978., 1062.] {
-        draw_line(x, 2375., x, 2720., 7., iron);
+        draw_line(x, 2440., x, 2720., 7., iron);
     }
-    for j in 0..14 {
-        let y = 2388. + j as f32 * 24.;
+    for j in 0..11 {
+        let y = 2450. + j as f32 * 24.;
         draw_line(978., y, 1062., y, 3., iron);
     }
     if left.y + size.y < 2510. || left.x > 1020. {

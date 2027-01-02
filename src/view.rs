@@ -232,6 +232,13 @@ fn home_camera(floor: f32, height: f32, hero: f32, top: f32) -> f32 {
     let overlap = (1. - (cap - top).abs() / 96.).max(0.);
     (cap.min(top) - 24. * overlap * overlap).min(hero - height * 0.18)
 }
+/// 거리 밑에서는 이미 보간된 렌즈 중심을 따라 하한을 내린다.
+/// 점프 중 몸의 높이를 다시 추적하지 않고 거리 경계 40단위에서 완만하게 잇는다.
+fn street_limit(street: f32, lens_center: f32) -> f32 {
+    let depth = (lens_center - street + 24.).max(0.);
+    let lead = depth.min(40.);
+    street + depth - lead + lead * lead / 80.
+}
 /// 이어진 도시. 카메라가 지도 안에서 주인공을 따라간다.
 /// 보이는 자리를 돌려준다.
 fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
@@ -241,7 +248,13 @@ fn city(f: &Frame, screen: Vec2) -> (Vec2, Vec2) {
     // 갈고리를 얻으면 도시의 틀로 천천히 옮긴다.
     let settled = crate::station::settled(&world.route, f.alpha);
     let body = world.seen_body(f.alpha);
-    let home = home_camera(world.line.map.start.y, size.y, body.y, left.y);
+    let street = world.line.map.start.y;
+    let floor = if world.route.side_paths() {
+        street_limit(street, left.y + size.y * 0.5)
+    } else {
+        street
+    };
+    let home = home_camera(floor, size.y, body.y, left.y);
     left.y = home + (left.y - home) * settled;
     let x = body.mid();
     left.x += 290. * (1. - settled) * crate::station::lookout(&world.route, x);
@@ -772,6 +785,22 @@ mod tests {
                     r.w
                 );
             }
+        }
+    }
+    #[test]
+    fn the_press_floor_stays_above_the_touch_strip() {
+        for height in [540., 604.] {
+            let street = 2160.;
+            assert_eq!(street_limit(street, street - 24.), street);
+            let floor = crate::station::PRESS_FLOOR as f32 * crate::hook::TILE;
+            let lens = floor - 24.;
+            let top = home_camera(
+                street_limit(street, lens),
+                height,
+                floor - 48.,
+                lens - height / 2.,
+            );
+            assert!(floor - top < height * 0.71);
         }
     }
     #[test]

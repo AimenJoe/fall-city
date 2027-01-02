@@ -109,7 +109,10 @@ impl World {
         let b = self.player.body;
         let x = b.mid();
         let foot = b.bottom();
-        if foot == PRESS.y && PRESS_BAY.contains(&((x / TILE).floor() as i32)) {
+        let col = (x / TILE).floor() as i32;
+        if (foot == PRESS.y && PRESS_BAY.contains(&col))
+            || (foot == PRESS_FLOOR as f32 * TILE && PRESS_WELL.contains(&col))
+        {
             return Some(Press);
         }
         if foot == 1960. && (920. ..1360.).contains(&x) {
@@ -573,6 +576,7 @@ mod tests {
         run(&mut w, STILL, 4);
         change_level(&mut w, true, 2280.);
         change_level(&mut w, true, 2400.);
+        change_level(&mut w, true, pump::WALK);
         assert!(w.enemies.iter().any(|e| e.posted));
         run(
             &mut w,
@@ -584,7 +588,7 @@ mod tests {
             1,
         );
         walk(&mut w, 1010.);
-        for y in [2520., 2640., 2720.] {
+        for y in [2640., 2720.] {
             change_level(&mut w, true, y);
         }
         assert!(!w.route.finds.drained);
@@ -756,6 +760,42 @@ mod tests {
         assert_eq!(w.place(), Some(Place::Attic), "{:?}", w.player.body);
     }
 
+    fn climb_press(w: &mut World, axis: f32) {
+        for tick in 0..56 {
+            run(
+                w,
+                Actions {
+                    axis: if tick < 28 { axis } else { 0. },
+                    jump: tick == 0,
+                    jump_held: tick < 28,
+                    ..STILL
+                },
+                1,
+            );
+        }
+        assert_eq!(w.player.body.bottom(), PRESS.y);
+    }
+
+    #[test]
+    fn press_floor_is_sealed_but_the_east_stair_always_leads_back() {
+        let mut w = market();
+        for x in PRESS_WELL {
+            for y in 55..PRESS_FLOOR {
+                assert_eq!(w.line.map.get(Cell(x, y)), Tile::Air);
+            }
+            assert_eq!(w.line.map.get(Cell(x, PRESS_FLOOR)), Tile::Stone);
+        }
+        walk(&mut w, 1310.);
+        change_level(&mut w, true, PRESS.y);
+        walk(&mut w, 1100.);
+        assert_eq!(w.place(), Some(Place::Press));
+        assert!(!w.press_lever());
+        walk(&mut w, 1210.);
+        climb_press(&mut w, 1.);
+        change_level(&mut w, false, 2160.);
+        assert!(!w.route.finds.ticket);
+    }
+
     #[test]
     fn either_way_around_the_signal_post() {
         for lower in [true, false] {
@@ -769,6 +809,9 @@ mod tests {
                     for x in OUTLET {
                         assert_eq!(w.line.map.get(Cell(x, 54)), Tile::Stone);
                     }
+                    assert_eq!(w.player.body.bottom(), PRESS_FLOOR as f32 * TILE);
+                    walk(&mut w, 986.);
+                    climb_press(&mut w, -1.);
                     walk(&mut w, PRESS.x);
                     assert!(w.press_lever());
                     run(

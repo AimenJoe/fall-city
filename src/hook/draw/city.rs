@@ -91,7 +91,7 @@ impl Show {
     /// 보이는 만큼의 땅과 종.
     pub fn land(&self, s: &Stage, (left, size): (Vec2, Vec2), alpha: f32, station: bool) {
         let a = Cell::at(left - vec2(0., 20.));
-        self.under(s, a, Cell::at(left + size));
+        self.under(s, a, Cell::at(left + size), station);
         self.tiles(s, a, Cell::at(left + size), alpha, station);
         let end = left.y + size.y;
         let deep = s.map.size().y;
@@ -139,7 +139,7 @@ impl Show {
     }
     /// 땅 밑. 하늘이 보이던 자리에 가라앉힌 돌벽을 세운다. 거리에서 내려갈수록 고르게 어두워지고,
     /// 딛는 돌과 헷갈리지 않게 벽돌 무늬는 흐리다.
-    fn under(&self, s: &Stage, a: Cell, b: Cell) {
+    fn under(&self, s: &Stage, a: Cell, b: Cell, station: bool) {
         let solid = |x: i32, y: i32| s.map.get(Cell(x, y)).blocks();
         let (art, k) = self.sheet();
         let whole = art.size();
@@ -158,7 +158,13 @@ impl Show {
                 for (dx, dy) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
                     let (cx, cy) = (x + dx, y + dy);
                     let at = vec2(cx as f32, cy as f32) * TILE;
-                    let t = ((cy - STREET) as f32 / 5.).min(1.);
+                    // 작업장 안에서는 지하 벽이 인쇄기의 동력축을 덮지 않도록
+                    // 두 발코니 사이만 감광을 늦춘다. 바닥 아래 점검로는 그대로다.
+                    let well = crate::station::PRESS_WELL;
+                    let workshop = station
+                        && cy <= crate::station::PRESS_FLOOR
+                        && (well.start..=well.end).contains(&cx);
+                    let t = ((cy - STREET) as f32 / if workshop { 11. } else { 5. }).min(1.);
                     let deep = t * t * (3. - 2. * t);
                     // 모서리를 낀 네 칸 가운데 돌이 많을수록 어둡다.
                     let hug = [(-1, -1), (0, -1), (-1, 0), (0, 0)]

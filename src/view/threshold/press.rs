@@ -1,6 +1,6 @@
 //! 시장 아래 인쇄실. 보관표 인출은 기존 손잡이 입력으로만 일어난다.
 use super::*;
-use crate::{painted::kit, station::PRESS};
+use crate::painted::kit;
 
 // 꺼내는 동작이 끝나면 저장된 발견 사실만으로 같은 정지 화면을 복원한다.
 fn feed(tick: Option<u64>, now: u64, alpha: f32) -> f32 {
@@ -10,8 +10,8 @@ fn feed(tick: Option<u64>, now: u64, alpha: f32) -> f32 {
 }
 
 pub(crate) fn draw(f: &Frame, view: Rect) {
-    let floor = PRESS.y;
-    if !view.overlaps(&Rect::new(760., floor - 120., 600., 120.)) {
+    let floor = crate::station::PRESS_FLOOR as f32 * crate::hook::TILE;
+    if !view.overlaps(&Rect::new(760., 2160., 600., floor - 2160.)) {
         return;
     }
     let r = &f.world.route;
@@ -25,12 +25,26 @@ pub(crate) fn draw(f: &Frame, view: Rect) {
     let bronze = color_u8!(165, 118, 70, 255);
 
     // 롤러 중심은 다리 위에 얹고, 뒤쪽 전등은 천장 안쪽 홈에 단다.
+    // 기계실의 주축에서 위쪽 카드 이송 롤러까지 한 쌍의 벨트가 돈다.
     let trestle = kit::FRAME;
+    let axle = vec2(1048., floor - 72.);
     trestle.draw(
-        vec2(1064., 2243.),
+        axle,
         0.,
-        vec2(1.02, 37. / trestle.drop()),
+        vec2(1.22, (floor - axle.y) / trestle.drop()),
         color_u8!(166, 163, 157, 255),
+    );
+    for sign in [-1., 1.] {
+        let a = axle + vec2(sign * 31., 0.);
+        let b = vec2(1028. + sign * 13., 2235.);
+        line(a, b, 6., EDGE);
+        line(a, b, 2., bronze);
+    }
+    kit::GEAR.draw(
+        axle,
+        cycle * 1.18,
+        Vec2::splat(0.94),
+        color_u8!(164, 143, 116, 255),
     );
     for x in [985., 1129.] {
         let lamp = vec2(x, 2200.);
