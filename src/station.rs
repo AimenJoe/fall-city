@@ -277,10 +277,7 @@ impl World {
         let mut w = Self::story();
         w.route.opening.beat = crate::opening::Beat::Walk;
         w.route.opening.arriving = true;
-        w.stand(vec2(
-            crate::opening::INSIDE,
-            crate::opening::PLATFORM - 200.,
-        ));
+        w.stand(vec2(crate::opening::ENTRY, crate::opening::PLATFORM - 200.));
         w.player.grounded = false;
         w.player.vy = 4.;
         w.line.start(&w.player);

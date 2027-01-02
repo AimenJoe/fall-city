@@ -1,10 +1,6 @@
 //! The promenade has its own topography and one lost-property case. It never
 //! constructs an old city or reads / writes a player's campaign save.
-use super::{
-    cel, keep_walk,
-    lens::{Lens, Subject},
-    recover, striding,
-};
+use super::lens::{Lens, Subject};
 use crate::{
     collision::Aabb,
     ground::{Ground, Hit},
@@ -18,6 +14,7 @@ use crate::{
 };
 use macroquad::prelude::*;
 mod scenery;
+mod source_walk;
 const SCALE: f32 = 1.12;
 const TOP: f32 = 450.;
 const EAST: f32 = 5320.;
@@ -111,6 +108,7 @@ enum Case {
     Filed,
 }
 struct Walk {
+    stride: source_walk::Stride,
     hero: Player,
     lens: Lens,
     was: Vec2,
@@ -126,12 +124,6 @@ struct Walk {
     catch: u8,
     scarf: super::cloth::Cloth,
     airspace: super::super::map::Map,
-    walk: bool,
-    pivot: u8,
-    brake: u8,
-    launch: u8,
-    stride: f32,
-    advance: f32,
     air: u8,
     land: u8,
 }
@@ -139,9 +131,11 @@ impl Walk {
     fn new(width: f32) -> Self {
         let mut hero = Player::new();
         hero.body.x = 382.;
+        source_walk::Stride::fit(&mut hero);
         hero.body.y = TOP - hero.body.h;
         let was = vec2(hero.body.mid(), TOP);
         Self {
+            stride: source_walk::Stride::default(),
             hero,
             lens: Lens::new(vec2(width / 2., TOP - 104.) - super::BODY / 2.),
             was,
@@ -158,12 +152,6 @@ impl Walk {
             scarf: super::cloth::Cloth::new(),
             // Only the scarf samples this open air, never the controller.
             airspace: super::super::map::Map::load("."),
-            walk: false,
-            pivot: 0,
-            brake: 0,
-            launch: 0,
-            stride: 0.25,
-            advance: 0.,
             air: 0,
             land: 0,
         }
@@ -242,10 +230,7 @@ impl Walk {
                 self.was = self.feet();
                 self.scarf.drop();
                 self.lens = Lens::new(self.was - vec2(0., 108.) - super::BODY / 2.);
-                self.pivot = 0;
-                self.launch = 0;
-                self.brake = 0;
-                self.advance = 0.;
+                self.stride = Default::default();
             }
             a = Actions::default();
         }
@@ -268,9 +253,6 @@ impl Walk {
         }
         self.was = self.feet();
         let before = self.hero.grounded;
-        let old_face = self.hero.face;
-        let speed = self.hero.vx.abs();
-        let ran = !self.walk && speed > 2.3;
         if self.case == Case::Pull && (a.jump || a.axis > 0.1) {
             self.enter(Case::Laundry);
         }
@@ -294,6 +276,13 @@ impl Walk {
         } else {
             self.strain.saturating_sub(1)
         };
+        let haul = matches!(self.case, Case::Pull | Case::Collapse);
+        let mut tuning = Tuning::default();
+        if !haul {
+            let speed = self.stride.drive(a.axis, &self.hero, a.jump);
+            tuning.speed = speed.abs();
+            a.axis = if speed == 0. { 0. } else { speed.signum() };
+        }
         self.hero.tick(
             Actions {
                 axis: a.axis,
@@ -301,7 +290,7 @@ impl Walk {
                 jump_held: a.jump_held,
                 ..Default::default()
             },
-            Tuning::default(),
+            tuning,
             &Terrace,
         );
         if self.case == Case::Pull {
@@ -315,54 +304,21 @@ impl Walk {
         }
         let foot = self.feet();
         let h = &self.hero;
-        self.advance = 0.;
-        self.walk = keep_walk(h.vx.abs(), self.walk);
         if h.grounded {
             self.air = 0;
-            self.land = recover(
-                if before {
-                    self.land.saturating_sub(1)
-                } else {
-                    8
-                },
-                true,
-                h.vx,
-                self.walk,
-            );
-            self.launch = self.launch.saturating_sub(1);
-            self.brake = self.brake.saturating_sub(1);
-            self.pivot = self.pivot.saturating_sub(1);
-            if h.face != old_face && before {
-                self.pivot = 7;
-                self.launch = 0;
-                self.stride = 0.25;
-            }
-            if striding(h.vx, self.walk) {
-                if speed < 0.08 && before && self.pivot == 0 && self.brake == 0 {
-                    self.launch = 6;
-                }
-                self.brake = 0;
-                // The rig's planted boot travels 60/24 or 120/32 pixels per
-                // sample. Carry fractional phase through pace changes.
-                let cycle = if self.walk { 60. } else { 120. };
-                self.advance = (foot.x - self.was.x).abs() / (cycle * SCALE);
-                self.stride = (self.stride + self.advance).fract();
+            self.land = if before {
+                self.land.saturating_sub(1)
             } else {
-                self.launch = 0;
-                if speed > 0.08 && before {
-                    self.brake = self.brake.max(6);
-                }
-                self.stride = 0.25;
-            }
-            if ran && a.axis.abs() < 0.01 {
-                self.brake = 10;
-                self.launch = 0;
+                12
+            };
+            if !before && !haul && h.vx.abs() > 1. {
+                self.stride = source_walk::Stride::Run(2 * 6);
+            } else if !before || haul || h.vx == 0. && a.axis != 0. {
+                self.stride = Default::default();
             }
         } else {
-            self.launch = 0;
-            self.pivot = 0;
-            self.brake = 0;
             self.air = self.air.saturating_add(1);
+            self.land = 0;
         }
         if self.case >= Case::Missing {
             self.scarf.tick(&super::cloth::Pull {
@@ -402,48 +358,6 @@ impl Walk {
             0.
         };
         vec2(v * 1.3, -56. + lift) * SCALE
-    }
-    fn pose(&self, distance: f32) -> (bool, usize) {
-        let h = &self.hero;
-        if !h.grounded || self.land > 0 {
-            let gap = Terrace.surface(h.body.mid(), h.body.bottom()) - h.body.bottom();
-            let remaining = if h.vy > 0. {
-                (gap / h.vy).ceil() as u8
-            } else {
-                255
-            };
-            let i = if !h.grounded {
-                67
-            } else if self.land > 5 {
-                90
-            } else {
-                95
-            };
-            return (
-                false,
-                cel::Flight {
-                    age: self.air,
-                    remaining,
-                }
-                .slot(i, None, h.vy)
-                .unwrap(),
-            );
-        }
-        if self.pivot > 0 {
-            (true, 63 - self.pivot.abs_diff(4) as usize)
-        } else if self.launch > 0 {
-            (true, 64 + (6 - self.launch) as usize * 4 / 6)
-        } else if self.brake > 0 {
-            (true, 59 - (self.brake / 3) as usize)
-        } else if striding(h.vx, self.walk) {
-            let (first, count) = if self.walk { (0, 24) } else { (24, 32) };
-            (
-                true,
-                first + ((distance.rem_euclid(1.) * count as f32).round() as usize) % count,
-            )
-        } else {
-            (false, cel::breath_cell(self.tick))
-        }
     }
 }
 pub(crate) async fn run() {
@@ -492,7 +406,6 @@ pub(crate) async fn run() {
                 }
             }
             w.was = w.feet();
-            w.advance = 0.;
 
             latch = Latch::default();
             acc = 0.;

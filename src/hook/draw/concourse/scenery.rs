@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) struct Art {
+    motion: [Texture2D; 5],
     skyline: Texture2D,
     vista: Texture2D,
     stone: Texture2D,
@@ -85,6 +86,23 @@ impl Art {
     pub(super) fn load() -> Self {
         let png = |b: &[u8]| Texture2D::from_file_with_format(b, Some(ImageFormat::Png));
         Self {
+            motion: [
+                png(include_bytes!(
+                    "../../../../tools/nano_banana/stride_v1/page0.png"
+                )),
+                png(include_bytes!(
+                    "../../../../tools/nano_banana/stride_v1/page1.png"
+                )),
+                png(include_bytes!(
+                    "../../../../tools/nano_banana/stride_v1/stop.png"
+                )),
+                png(include_bytes!(
+                    "../../../../tools/nano_banana/stride_v1/run.png"
+                )),
+                png(include_bytes!(
+                    "../../../../tools/nano_banana/stride_v1/jump-forward-gemini.png"
+                )),
+            ],
             skyline: png(include_bytes!(
                 "../../../../tools/nano_banana/station-runtime.png"
             )),
@@ -544,9 +562,10 @@ impl Art {
             draw_line(x, MARKET - 162., x, MARKET, 6., DARKBROWN);
         }
         cell(&self.street, 5, stall - vec2(0., 144.), 230., 0., false);
-        cell(&self.street, 0, stall - vec2(166., 107.), 131., 0., false);
-        cell(&self.street, 2, stall + vec2(111., -51.), 111., 0., false);
-        cell(&self.street, 11, stall + vec2(56., -46.), 101., 0., true);
+        // Visible half-widths (62, 109, 40) leave 16–17 units. The feet of the rack end at row 172.
+        cell(&self.street, 0, stall - vec2(187., 107.), 131., 0., false);
+        cell(&self.street, 2, stall + vec2(166., -44.), 111., 0., false);
+        cell(&self.street, 11, stall + vec2(56., -43.), 101., 0., true);
         cell(&self.street, 6, stall - vec2(46., 38.), 116., 0., false);
         cell(&self.street, 17, stall - vec2(45., 78.), 54., -0.1, false);
         crate::view::threshold::washing(stall - vec2(100., 66.), t * 60.);
@@ -671,8 +690,6 @@ impl Art {
         if w.hero.grounded {
             draw_ellipse(foot.x, foot.y, 21., 3., 0., color_u8!(43, 23, 21, 122));
         }
-        let distance = w.stride - (1. - alpha) * w.advance;
-        let (gait, i) = w.pose(distance);
         // The slope belongs to the controller. The soles follow the tread
         // centres, reversing their order on the way up. Never on the bridge.
         let tread = FLIGHTS.into_iter().find(|&start| {
@@ -680,37 +697,14 @@ impl Art {
                 && (start..start + FLIGHT).contains(&foot.x)
                 && (Terrace::floor(foot.x) - foot.y).abs() < 1.
         });
-        let (gait, i, dy) = if let Some(start) = tread {
+        let stairs = tread.map(|start| {
             let down = w.hero.face > 0.;
             let step = (foot.x - start) / RUN;
             let sample = (if down { step } else { 10. - step }) * 6.;
             let index = sample.round() as usize % 12;
             let residual = (sample.round() - sample) * RISE / 6. * w.hero.face;
-            (true, if down { 68 + index } else { 80 + index }, residual)
-        } else {
-            (gait, i, 0.)
-        };
-        // Counter the small residual motion inside a contact cell only.
-        let plant = if gait && i < 56 {
-            let (count, step, contact) = if i < 24 {
-                (24., 2.5, true)
-            } else {
-                (32., 3.75, (i - 24) % 16 < 10)
-            };
-            let sample = distance * count;
-            if contact {
-                (sample.round() - sample) * step * SCALE * w.hero.face
-            } else {
-                0.
-            }
-        } else {
-            0.
-        };
-        let flip = if w.pivot > 4 && tread.is_none() {
-            w.hero.face > 0.
-        } else {
-            w.hero.face < 0.
-        };
+            (if down { 68 + index } else { 80 + index }, residual)
+        });
         if w.case >= Case::Missing && !(w.case == Case::Missing && w.age() == 0) {
             w.scarf.draw(foot, foot + w.collar(), alpha, WHITE);
         }
@@ -724,15 +718,17 @@ impl Art {
                 angle,
                 false,
             );
-        } else {
+        } else if let Some((i, dy)) = stairs {
             cell(
-                if gait { &self.gait } else { &self.bare },
+                &self.gait,
                 i,
-                foot + vec2(plant, dy - 55. * SCALE),
+                foot + vec2(0., dy - 55. * SCALE),
                 192. * SCALE,
                 0.,
-                flip,
+                w.hero.face < 0.,
             );
+        } else {
+            w.stride.draw(&self.motion, foot, w);
         }
         if w.portal > 0 {
             draw_rectangle(

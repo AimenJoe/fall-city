@@ -364,7 +364,7 @@ pub(super) fn counter(f: &Frame, home: Vec2) {
     if r.continuous {
         piece(
             Piece::Shelf,
-            vec2(125., floor - 56.),
+            vec2(DESK + 212., floor - 56.),
             Vec2::splat(112.),
             0.,
             false,

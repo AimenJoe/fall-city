@@ -142,28 +142,29 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
         }
         part(BRACE, 851., 1460., 90.);
         if let Some(o) = w.opening() {
+            let shaft = crate::opening::LIFT_X;
             let y = o.ride.height(w.seen_body(f.alpha).bottom());
-            part(SIGN, 58., 1528., 50.);
-            for x in [58., 142.] {
+            part(SIGN, shaft - 42., 1528., 50.);
+            for x in [shaft - 42., shaft + 42.] {
                 wire(x, 1530., x, 2160.);
                 part(PULLEY, x, 1545., 24.);
             }
             // 실제 발판 폭/발 위치는 고정. 기둥의 직선 부분만 연장해 헬멧과 지붕을 띄운다.
             let Part(u, v, w, h) = LIFT;
             let px = 96. / w;
-            part(Part(u, v + 138., w, h - 138.), 100., y, 96.);
+            part(Part(u, v + 138., w, h - 138.), shaft, y, 96.);
             let sill = y - (h - 138.) * px;
             for n in 0..3 {
                 part(
                     Part(u, v + 114., w, 24.),
-                    100.,
+                    shaft,
                     sill - 24. * n as f32 * px,
                     96.,
                 );
             }
-            part(Part(u, v, w, 138.), 100., sill - 72. * px, 96.);
-            draw_rectangle(52., y, 96., 8., color_u8!(124, 85, 50, 255));
-            draw_rectangle(52., y, 96., 2., color_u8!(255, 215, 135, 255));
+            part(Part(u, v, w, 138.), shaft, sill - 72. * px, 96.);
+            draw_rectangle(shaft - 48., y, 96., 8., color_u8!(124, 85, 50, 255));
+            draw_rectangle(shaft - 48., y, 96., 2., color_u8!(255, 215, 135, 255));
         }
 
         let unloading = w

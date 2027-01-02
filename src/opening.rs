@@ -51,9 +51,11 @@ const DONE: u16 = 270;
 /// 눌러서 다음 때로 넘길 수 있기까지. 메뉴를 고른 손이 첫 줄을 지우지 않는다.
 const HOLD: u16 = 30;
 /// 길잡이가 창구 안쪽에 선 자리와, 창구, 장갑을 찾으러 온 손님이 선 자리.
-pub const INSIDE: f32 = 88.;
-pub const DESK: f32 = 142.;
-pub const GUEST: f32 = 228.;
+pub const ENTRY: f32 = 88.;
+pub const LIFT_X: f32 = 100.;
+pub const INSIDE: f32 = 166.;
+pub const DESK: f32 = 212.;
+pub const GUEST: f32 = 264.;
 /// 창구를 다 돌아 나온 자리. 그 전에는 몸이 창구 뒤로 지난다.
 pub const OUT: f32 = DESK + 62.;
 /// 줄을 놓고 이만큼 서 있으면 당기는 법을 다시 알린다.
@@ -189,7 +191,12 @@ impl World {
             if matches!(o.beat, Beat::Walk | Beat::Scarf)
                 && p.body.bottom() == 2160.
                 && o.ride == Ride::Parked
-                && (54.0..=116.).contains(&p.body.mid())
+                && (54.0..=if o.beat == Beat::Scarf {
+                    INSIDE + 1.
+                } else {
+                    116.
+                })
+                    .contains(&p.body.mid())
             {
                 return Some(Lift);
             }
@@ -505,7 +512,7 @@ mod arrival_tests {
                 }
             }
             assert!(w.player.grounded);
-            assert_eq!(w.player.body.mid(), INSIDE);
+            assert_eq!(w.player.body.mid(), ENTRY);
             assert_eq!(w.player.body.bottom(), PLATFORM);
             w.step(
                 Actions {

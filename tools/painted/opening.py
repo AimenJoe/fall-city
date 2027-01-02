@@ -43,14 +43,20 @@ def keep(art, shape):
     return out
 
 
-def shelf():
+def shelf(*, palette_reference=False):
     """찾아갈 사람을 기다리는 물건들. 선반 셋에 원화의 소품을 얹는다."""
     out = Image.new("RGBA", (CELL, CELL))
+    # The station wall is visible between shelves. Keep load-bearing uprights.
     draw = ImageDraw.Draw(out)
-    draw.rectangle((8, 6, 183, 191), fill=(*INK, 255))
-    draw.rectangle((12, 10, 179, 191), fill=(24, 38, 56, 255))
-    for x in range(12, 180, 21):
-        draw.line((x, 10, x, 191), fill=(17, 28, 44, 255), width=2)
+    if palette_reference:
+        # Reproduce the shared palette without changing the other nine sprites.
+        draw.rectangle((8, 6, 183, 191), fill=(*INK, 255))
+        draw.rectangle((12, 10, 179, 191), fill=(24, 38, 56, 255))
+        for x in range(12, 180, 21):
+            draw.line((x, 10, x, 191), fill=(17, 28, 44, 255), width=2)
+    else:
+        for x in (8, 178):
+            draw.rectangle((x, 49, x + 5, 191), fill=(*INK, 255))
     rows = [
         (66, [("underworks", "boot", 38), ("skyworks", "basket", 44), ("underworks", "goggles", 40), ("skyworks", "kettle", 30)]),
         (126, [("underworks", "spool", 34), ("skyworks", "bowls", 32), ("underworks", "thimble", 38), ("rigging", "compass", 42)]),
@@ -147,7 +153,7 @@ def sheets():
         return out
 
     return [
-        shelf(),
+        shelf(palette_reference=True),
         cell(fit(cut("skyworks", "stall"), CELL), foot=True),
         cell(fit(cut("skyworks", "weight"), CELL - 8)),
         cell(fit(cut("underworks", "debris"), 150), foot=True),
@@ -166,4 +172,6 @@ if __name__ == "__main__":
     for i, piece in enumerate(art):
         out.paste(piece, (i % 4 * CELL, i // 4 * CELL))
     out = out.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+    out = out.convert("RGBA")
+    out.paste(shelf(), (0, 0))
     out.save(ROOT / "assets/painted/opening.png", optimize=True)
