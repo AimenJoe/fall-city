@@ -143,10 +143,10 @@ pub(super) fn print_hall(view: Rect) {
         backdrop(
             Vec2::ZERO,
             view,
-            Rect::new(794., 2166., 540., 114.),
+            Rect::new(794., 2160., 540., 120.),
             t,
-            Rect::new(81., 329., 720., 149.),
-            color_u8!(119, 127, 139, 255),
+            Rect::new(424., 325., 460., 150.),
+            color_u8!(157, 159, 163, 255),
         )
     });
 }
@@ -156,6 +156,32 @@ fn pan(view: Rect, center: f32) -> f32 {
 
 // 회랑 기둥 뒤로 지나가는 열차는 창이 열린 구간에서만 보인다.
 pub(super) fn glass(view: Rect) {
+    // 종에서 보이는 먼 유리 지붕과 지도 가게 뒤쪽의 주거 안뜰.
+    // 상점 뒤로 지나는 골목은 거리와 같은 높이로 고정하고 유리 지붕만 시차를 준다.
+    let court = Rect::new(1680., 1760., 840., 400.);
+    if view.overlaps(&court) {
+        MARKET.with(|t| {
+            backdrop(
+                view.point(),
+                view,
+                Rect::new(1680., 1760., 390., 400.),
+                t,
+                Rect::new(416. - pan(view, 1860.), 0., 314., 322.),
+                color_u8!(210, 214, 219, 255),
+            )
+        });
+        COURT.with(|t| {
+            backdrop(
+                view.point(),
+                view,
+                Rect::new(2070., 1760., 450., 400.),
+                t,
+                Rect::new(274., 32., 452., 400.),
+                color_u8!(190, 182, 177, 255),
+            )
+        });
+    }
+
     if view.overlaps(&OPENING) {
         GLASS.with(|t| {
             backdrop(
@@ -245,19 +271,6 @@ fn arcade(view: Rect) {
             COURT.with(|t| backdrop(view.point(), view, plane, t, source, tint));
         }
     }
-    let market = Rect::new(1680., 1760., 1000., 400.);
-    if view.overlaps(&market) {
-        MARKET.with(|t| {
-            backdrop(
-                view.point(),
-                view,
-                market,
-                t,
-                Rect::new(59. - pan(2180.), 0., 890., 325.),
-                color_u8!(190, 206, 222, 241),
-            )
-        });
-    }
 }
 
 // These fasciae dress *solid* runs only. Caps, cracks, planks and gameplay
@@ -271,7 +284,7 @@ pub(super) fn facing(f: &Frame, left: Vec2, size: Vec2) {
     let enamel = color_u8!(252, 242, 234, 255);
     // The market viaduct and the western concourse have solid piers.
     // Never cover the counterweight hatch or the west shortcut.
-    for (start, end, row) in [(3, 26, 54), (34, 63, 54), (24, 42, 40)] {
+    for (start, end, row) in [(3, 26, 54), (34, 42, 54), (24, 42, 40)] {
         let rect = Rect::new(
             start as f32 * 40.,
             row as f32 * 40. + 8.,
@@ -290,7 +303,7 @@ pub(super) fn facing(f: &Frame, left: Vec2, size: Vec2) {
                             let span = if start == 3 {
                                 986.
                             } else if row == 54 {
-                                560.
+                                310.
                             } else {
                                 1004.
                             };

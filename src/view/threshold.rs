@@ -1381,20 +1381,20 @@ pub(super) fn district(f: &Frame, left: Vec2, size: Vec2) {
     let stall = crate::station::MAP_STALL;
     if near(stall.x) {
         let x = stall.x;
-        for post in [x - 76., x + 76.] {
-            line(vec2(post, 1900.), vec2(post, stall.y), 4., EDGE);
+        for post in [x - 66., x + 66.] {
+            line(vec2(post, stall.y - 165.), vec2(post, stall.y), 5., EDGE);
         }
-        prop(5, x, stall.y - 148., 190., 1.);
+        prop(5, x, stall.y - 132., 160., 1.);
         prop(6, x - 42., stall.y - 30., 90., 1.);
         if w.route.side_paths() {
-            prop_to(16, x + 56., stall.y - 50., 106., 1., true, WHITE);
+            prop_to(16, x + 64., stall.y - 45., 96., 1., true, WHITE);
             prop(17, x - 42., stall.y - 68., 52., 1.);
         }
     }
     let shop = crate::station::FABRIC;
     if near(shop.x) {
         prop(2, shop.x - 48., shop.y - 36., 92., 1.);
-        prop(11, shop.x + 44., shop.y - 47., 112., 1.);
+        prop(11, shop.x + 48., shop.y - 42., 100., 1.);
         prop(3, shop.x - 21., shop.y - 20., 80., 1.);
         if w.route.side_paths() {
             let page = shop + vec2(-21., -44.);

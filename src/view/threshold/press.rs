@@ -94,8 +94,8 @@ pub(crate) fn draw(f: &Frame, view: Rect) {
     }
     draw_circle(x + 11., y + 19., 3.6, EDGE);
     if !out {
-        draw_rectangle(1113., 2230., 46., 10., WOOD);
-        draw_rectangle(1128., 2232., 16., 4., bronze);
+        draw_rectangle(1113., 2237., 46., 5., WOOD);
+        draw_rectangle(1128., 2238., 16., 3., bronze);
     }
 }
 #[cfg(test)]

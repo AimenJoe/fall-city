@@ -15,7 +15,61 @@ const PIER: Rect = Rect::new(419., 215., 100., 203.);
 const ARCH: Rect = Rect::new(714., 215., 165., 164.);
 const LEDGE: Rect = Rect::new(420., 4., 595., 36.);
 
+// 종탑 석대에서 검표구까지 이어지는 교량. 계단 단면과 난간 아래의
+// 홍예는 걷는 면과 분리하고, 열리는 동쪽 검표문과 원웨이 선반은 덮지 않는다.
+fn market_bridge(f: &Frame, view: Rect) {
+    if !view.overlaps(&Rect::new(1680., 2080., 840., 320.)) {
+        return;
+    }
+    let map = &f.world.line.map;
+    let solid = |a, b, y| (a..b).all(|x| map.get(Cell(x, y)) == Tile::Stone);
+    let stone = color_u8!(216, 210, 207, 255);
+    let shadow = color_u8!(97, 113, 142, 255);
+    // 거리 아래는 좁은 창을 반복하는 대신 큰 교각 두 경간을 보여 준다.
+    if (54..60).all(|y| solid(42, 63, y)) {
+        MARKET.with(|tex| {
+            backdrop(
+                Vec2::ZERO,
+                view,
+                Rect::new(1680., 2160., 840., 240.),
+                tex,
+                Rect::new(475., 322., 430., 156.),
+                shadow,
+            )
+        });
+    }
+    MASON.with(|tex| {
+        let put = |src, rect, tint| backdrop(Vec2::ZERO, view, rect, tex, src, tint);
+        if solid(44, 48, 52) && solid(44, 48, 53) {
+            put(
+                Rect::new(432., 265., 73., 140.),
+                Rect::new(1760., 2080., 160., 80.),
+                shadow,
+            );
+            put(BEAM, Rect::new(1760., 2080., 160., 80.), stone);
+        }
+        if solid(48, 51, 53) {
+            put(
+                Rect::new(419., 99., 175., 94.),
+                Rect::new(1920., 2120., 120., 40.),
+                stone,
+            );
+        }
+        for (a, b) in [(42, 44), (51, 63)] {
+            if solid(a, b, 54) {
+                let width = (b - a) as f32 * 40.;
+                put(
+                    Rect::new(LEDGE.x, LEDGE.y, width, LEDGE.h),
+                    Rect::new(a as f32 * 40., 2160., width, 23.),
+                    stone,
+                );
+            }
+        }
+    });
+}
+
 pub(super) fn dress(f: &Frame, view: Rect) {
+    market_bridge(f, view);
     if !view.overlaps(&Rect::new(-480., 880., 1520., 1400.)) {
         return;
     }
@@ -45,6 +99,10 @@ pub(super) fn dress(f: &Frame, view: Rect) {
         if view.bottom() < 1800. {
             return;
         }
+        // Two spans above the press. Keep the west hatch and east drop clear.
+        if (24..31).all(|x| map.get(Cell(x, 54)) == Tile::Stone) {
+            put(BEAM, Rect::new(960., 2160., 280., 40.), shade);
+        }
         // The lintel stops above the destructible three-cell jamb.
         put(PIER, Rect::new(640., 1920., 40., 120.), shade);
         // Cut the masonry at every real opening, including the breakable wall.
@@ -53,7 +111,7 @@ pub(super) fn dress(f: &Frame, view: Rect) {
             (47, 14, 21),
             (48, 12, 21),
             (52, 17, 26),
-            (54, 3, 34),
+            (54, 3, 24),
             (57, 19, 34),
         ] {
             let y = row as f32 * 40.;
