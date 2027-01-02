@@ -102,17 +102,7 @@ pub(super) fn draw(f: &Frame, left: Vec2, size: Vec2, edge: bool) {
             }
             part(BRACE, 1900., 1680., 40.);
         }
-        if !edge && left.x < 2260. && left.x + size.x > 1860. {
-            // 직물층의 화물 선반은 아래 시장길을 막지 않는다.
-            for x in [1930., 2070.] {
-                part(BRACE, x, crate::station::FABRIC.y + 46., 46.);
-            }
-        }
         if edge && left.y < 2160. && left.y + size.y > 1990. {
-            // 거점과 하역 계단의 앞면에 난간과 같은 주철 프레임을 맞춘다.
-            for x in [1780., 1900.] {
-                part(BRACE, x, 2130., 40.);
-            }
             if !w.route.finds.chart {
                 part(MOTOR, 1500., 2080., 68.);
             }
@@ -320,10 +310,15 @@ fn district(w: &World, left: Vec2, size: Vec2, part: &impl Fn(Part, f32, f32, f3
     if near(1710., 2580.) {
         // 시장 지붕 아래에서 검표 문틀까지. 신호등은 통과 가능할 때에만 켜진다.
 
-        let timber = color_u8!(54, 47, 52, 255);
-        draw_line(2290., 1900., 2290., 1945., 3., timber);
-        part(SIGN, 2290., 1950., 56.);
-        draw_line(2070., 1900., 2520., 1900., 8., timber);
+        // 검표등은 동쪽 외벽에서만 내민다. 주거 골목 위는 열어 둔다.
+        draw_line(
+            SENSOR.mid(),
+            1900.,
+            2520.,
+            1900.,
+            7.,
+            color_u8!(54, 47, 52, 255),
+        );
         draw_line(
             SENSOR.mid(),
             1900.,

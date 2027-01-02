@@ -88,6 +88,7 @@ pub(super) fn frame(view: Rect, edge: bool) {
         (946., 2160., 320.),
         (1348., 2160., 320.),
         (1680., 2160., 400.),
+        (2070., 2000., 240.),
         (2520., 2160., 400.),
     ] {
         place(COLUMN, x, y, h / 352., false);
@@ -121,9 +122,10 @@ pub(super) fn frame(view: Rect, edge: bool) {
         place(COLUMN, x, foot, (foot - y) / 352., mirror);
         place(BRACKET, x, y + 70., 0.2, mirror);
     }
-    // 가로보는 지도 가판대와 직물층이 함께 쓴다.
-    place(COLUMN, 2070., y, (y - 1900.) / 352., false);
-    place(BRACKET, 2070., 1940., 0.12, false);
+    // 거주 구역과 채광창이 만나는 보에서 직물을 내린다.
+    place(BRACKET, 2070., 1876., 0.32, true);
+    place(BRACKET, 2070., 1876., 0.32, false);
+    place(RAIL, 2000., y, 160. / 349., false);
     // 아래 분류로에서 올려다보이는 점검교는 동쪽 하역 회랑과 수평을 이룬다.
     use crate::opening::{BRIDGE_END, BRIDGE_START, DOCK, QUAY_END, QUAY_START};
     let west = BRIDGE_START as f32 * crate::hook::TILE;
