@@ -1463,6 +1463,8 @@ mod tests {
 #[cfg(feature = "concourse")]
 impl Panel {
     pub(crate) fn promenade_controls(&self) {
+        use seats::{Item, Shape};
+        let mut sheet = Sheet::default();
         if self.touch {
             let ink = color_u8!(12, 26, 44, 136);
             let gold = color_u8!(255, 240, 203, 223);
@@ -1470,15 +1472,17 @@ impl Panel {
                 .stick
                 .map(|(_, o, d)| (o, d))
                 .unwrap_or((vec2(120., 441.), Vec2::ZERO));
-            draw_circle(o.x, o.y, 65., ink);
-            draw_circle_lines(o.x, o.y, 65., 2., gold);
+            let mut stick = sheet.take(Item::Stick, Shape::Disc(o, 66.));
+            stick.disc(o, 65., ink);
+            stick.ring(o, 65., 2., gold);
             let p = o + d.clamp_length_max(46.);
-            draw_circle(p.x, p.y, 19., gold);
+            stick.disc(p, 19., gold);
             let (j, r) = self.key(1);
-            draw_circle(j.x, j.y, r, ink);
-            draw_circle_lines(j.x, j.y, r, 2., gold);
+            let mut jump = sheet.take(Item::Key(1), Shape::Disc(j, r + 1.));
+            jump.disc(j, r, ink);
+            jump.ring(j, r, 2., gold);
             for k in [-1., 1.] {
-                draw_line(j.x + k * 17., j.y + 6., j.x, j.y - 11., 4., gold);
+                jump.line(j + vec2(k * 17., 6.), j - vec2(0., 11.), 4., gold);
             }
         }
         if let Some(target) = self.nearby {
@@ -1492,12 +1496,23 @@ impl Panel {
             } else {
                 format!("E  {label}")
             };
-            draw_circle(p.x, p.y, r, color_u8!(15, 32, 49, 233));
-            draw_circle_lines(p.x, p.y, r - 4., 2., color_u8!(255, 220, 161, 255));
-            self.promenade_label(&msg, p, 23);
+            let mut button = sheet.take(Item::Nearby, Shape::Disc(p, r));
+            button.disc(p, r, color_u8!(15, 32, 49, 233));
+            button.ring(p, r - 4., 2., color_u8!(255, 220, 161, 255));
+            self.promenade_text(&mut button, &msg, p, 23);
         }
+        self.lay(&sheet, |_| true);
     }
     pub(crate) fn promenade_label(&self, msg: &str, p: Vec2, size: u16) {
+        let mut sheet = Sheet::default();
+        let mut label = sheet.take(
+            seats::Item::Hint,
+            seats::Shape::Slab(Rect::new(p.x - 320., p.y - 30., 640., 60.)),
+        );
+        self.promenade_text(&mut label, msg, p, size);
+        self.lay(&sheet, |_| true);
+    }
+    fn promenade_text(&self, brush: &mut seats::Brush<'_>, msg: &str, p: Vec2, size: u16) {
         let cap = crate::text::caption(
             &self.letters,
             msg,
@@ -1512,8 +1527,10 @@ impl Panel {
             &[Rect::new(p.x - 320., p.y - 30., 640., 60.)],
         );
         for line in &cap.pages[0] {
-            self.letters
-                .write(line, color_u8!(255, 241, 209, 255), true);
+            brush.put(seats::Stroke::Text(
+                line.clone(),
+                color_u8!(255, 241, 209, 255),
+            ));
         }
     }
 }
