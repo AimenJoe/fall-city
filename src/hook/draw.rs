@@ -175,6 +175,8 @@ pub(crate) mod air;
 mod bits;
 pub(crate) use bits::cloud;
 mod cel;
+#[cfg(feature = "concourse")]
+pub(crate) mod concourse;
 pub(crate) use cel::Imprint;
 mod blaze;
 mod cable;

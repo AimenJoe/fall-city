@@ -1118,7 +1118,7 @@ pub(super) struct Cel {
 // 기존 빈손 시트의 마지막 줄, 기준 자세와 호흡 여섯 칸을 나란히 둔다.
 const BARE_IDLE: usize = cel_map::EMPTY.len();
 const BREATH_CELLS: usize = 6;
-fn breath_cell(tick: u32) -> usize {
+pub(super) fn breath_cell(tick: u32) -> usize {
     BARE_IDLE + 1 + ((tick % super::BREATH) as usize * BREATH_CELLS / super::BREATH as usize)
 }
 // 호흡으로 대체된 예전 대기 117..128번의 빈손 칸만 재활용한다.
@@ -1145,7 +1145,7 @@ pub(super) struct Flight {
 }
 
 impl Flight {
-    fn slot(self, index: usize, turn: Option<usize>, vy: f32) -> Option<usize> {
+    pub(super) fn slot(self, index: usize, turn: Option<usize>, vy: f32) -> Option<usize> {
         let slot = bare_air(index, turn)?;
         if index >= 90 {
             return Some(slot);

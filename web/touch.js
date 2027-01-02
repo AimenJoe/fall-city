@@ -49,6 +49,7 @@
  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel()});
  miniquad_add_plugin({name:"fall_city_probe",version:1,register_plugin(i){
   const env=i.env;
+  env.concourse_state=(tick,x,y,grounded,claim)=>{window.fallCityState={tick,x,y,grounded,claim}};
   env.pointer_sample=k=>k===4?(points.shift(),0):points[0]?.[k]??0;
   // 0 asks for less motion; 1 and 2 are the shares of the width covered on the left and right.
   env.surroundings=k=>window.fallCityAround?.[k]??0;

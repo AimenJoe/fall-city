@@ -5,6 +5,8 @@ mod city;
 pub mod crumble;
 mod debris;
 mod draw;
+#[cfg(feature = "concourse")]
+pub(crate) use draw::concourse;
 pub(crate) use draw::{air, cloud, Imprint, Show};
 #[cfg(test)]
 mod fixture;

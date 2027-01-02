@@ -528,7 +528,14 @@ impl Panel {
         // A replacement thumb can arrive before the old contact ends.
         if p.x < self.width * 0.5 {
             let origin = vec2(120., 441.);
-            let o = if p.distance(origin) < 116. { origin } else { p };
+            // At the lower left edge a floating stick cannot be dragged farther left.
+            // Keep the visible stick as the origin throughout its thumb area.
+            let edge = cfg!(feature = "concourse") && p.x < origin.x && p.y >= origin.y - 116.;
+            let o = if edge || p.distance(origin) < 116. {
+                origin
+            } else {
+                p
+            };
 
             self.stick = Some((id, o, p - o));
             return;
@@ -1457,5 +1464,84 @@ mod tests {
         assert_eq!(axis(7.), 0.);
         assert_eq!(axis(54.), 1.);
         assert_eq!(axis(-54.), -1.);
+    }
+}
+
+#[cfg(feature = "concourse")]
+impl Panel {
+    pub(crate) fn promenade_controls(&self) {
+        use seats::{Item, Shape};
+        let mut sheet = Sheet::default();
+        if self.touch {
+            let ink = color_u8!(12, 26, 44, 136);
+            let gold = color_u8!(255, 240, 203, 223);
+            let (o, d) = self
+                .stick
+                .map(|(_, o, d)| (o, d))
+                .unwrap_or((vec2(120., 441.), Vec2::ZERO));
+            let mut stick = sheet.take(Item::Stick, Shape::Disc(o, 66.));
+            stick.disc(o, 65., ink);
+            stick.ring(o, 65., 2., gold);
+            let p = o + d.clamp_length_max(46.);
+            stick.disc(p, 19., gold);
+            let (j, r) = self.key(1);
+            let mut jump = sheet.take(Item::Key(1), Shape::Disc(j, r + 1.));
+            jump.disc(j, r, ink);
+            jump.ring(j, r, 2., gold);
+            for k in [-1., 1.] {
+                jump.line(j + vec2(k * 17., 6.), j - vec2(0., 11.), 4., gold);
+            }
+        }
+        if let Some(target) = self.nearby {
+            let (p, r) = use_key(self.width, false);
+            let label = match target {
+                crate::opening::Target::Lift => "상행",
+                crate::opening::Target::Lower => "하행",
+                crate::opening::Target::Lever => "호출",
+                crate::opening::Target::Report => "분실표",
+                crate::opening::Target::Basket => "조사",
+                _ => "인도",
+            };
+            let msg = if self.touch {
+                label.to_owned()
+            } else {
+                format!("E  {label}")
+            };
+            let mut button = sheet.take(Item::Nearby, Shape::Disc(p, r));
+            button.disc(p, r, color_u8!(15, 32, 49, 233));
+            button.ring(p, r - 4., 2., color_u8!(255, 220, 161, 255));
+            self.promenade_text(&mut button, &msg, p, 23);
+        }
+        self.lay(&sheet, |_| true);
+    }
+    pub(crate) fn promenade_label(&self, msg: &str, p: Vec2, size: u16) {
+        let mut sheet = Sheet::default();
+        let mut label = sheet.take(
+            seats::Item::Hint,
+            seats::Shape::Slab(Rect::new(p.x - 320., p.y - 30., 640., 60.)),
+        );
+        self.promenade_text(&mut label, msg, p, size);
+        self.lay(&sheet, |_| true);
+    }
+    fn promenade_text(&self, brush: &mut seats::Brush<'_>, msg: &str, p: Vec2, size: u16) {
+        let cap = crate::text::caption(
+            &self.letters,
+            msg,
+            crate::text::Told {
+                ty: Type::body(size),
+                pad: Vec2::ZERO,
+                tail: Vec2::ZERO,
+                rows: 1,
+                mid: p.x,
+                least: 0.,
+            },
+            &[Rect::new(p.x - 320., p.y - 30., 640., 60.)],
+        );
+        for line in &cap.pages[0] {
+            brush.put(seats::Stroke::Text(
+                line.clone(),
+                color_u8!(255, 241, 209, 255),
+            ));
+        }
     }
 }
