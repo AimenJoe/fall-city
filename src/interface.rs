@@ -1498,6 +1498,9 @@ impl Panel {
                 crate::opening::Target::Grab => "목도리",
                 crate::opening::Target::Report => "신고",
                 crate::opening::Target::Basket => "열차표",
+                crate::opening::Target::Ledger => "장부",
+                crate::opening::Target::Mechanic => "올",
+                crate::opening::Target::Door => "중앙역",
                 _ => "인도",
             };
             let msg = if self.touch {

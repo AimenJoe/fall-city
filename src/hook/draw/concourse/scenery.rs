@@ -65,6 +65,22 @@ fn camera(view: Rect) {
     c.zoom.y *= -1.;
     set_camera(&c);
 }
+// Right-facing common CELs. Hand offsets are authored relative to the
+// boot pivot, not the centre of the 192px cell. A stopped pull holds phase.
+fn haul(w: &Walk) -> (usize, f32, Vec2) {
+    let force = w.strain as f32 / 8.;
+    let stroke = (w.pull * 3.).fract();
+    let (i, x, y) = if force < 0.25 || stroke < 0.2 {
+        (94, 36., -47.)
+    } else if stroke < 0.48 {
+        (97, 24., -40.)
+    } else if stroke < 0.78 {
+        (88, 20., -40.)
+    } else {
+        (76, 10., -46.)
+    };
+    (i, -force * (0.09 + 0.16 * stroke), vec2(x, y))
+}
 impl Art {
     pub(super) fn load() -> Self {
         let png = |b: &[u8]| Texture2D::from_file_with_format(b, Some(ImageFormat::Png));
@@ -140,7 +156,7 @@ impl Art {
             tile(
                 &self.hall,
                 r(3., 3., 1002., 474.),
-                r(3205., 310_f32.min(view.y), 1800., 860.),
+                r(3205., 218_f32.min(view.y), 2240., 1060.),
                 SHADE,
             );
         }
@@ -179,7 +195,8 @@ impl Art {
         for (left, right, y, stone) in [
             (0., HIGH, TOP, true),
             (FOOT, THIRD, QUAY, false),
-            (FOURTH + FLIGHT, EAST, LOWER, false),
+            (FOURTH + FLIGHT, CHUTE, LOWER, false),
+            (CHUTE + FLIGHT, EAST, SIDING, false),
         ] {
             if right < view.x || left > view.right() {
                 continue;
@@ -201,12 +218,12 @@ impl Art {
             if right < view.x || left > view.right() {
                 continue;
             }
-            tile(&self.stone, BEAM, r(left, y, right - left, 35.), WHITE);
+            tile(&self.stone, BEAM, r(left, y, right - left, 17.), WHITE);
             for x in [left + 18., right - 44.] {
                 tile(
                     &self.iron,
                     COLUMN,
-                    r(x, y + 30., 34., LOWER - y - 30.),
+                    r(x, y + 15., 29., Terrace::floor(x) - y - 15.),
                     SHADE,
                 );
             }
@@ -321,10 +338,19 @@ impl Art {
         if view.right() > ROPE - 250. && view.x < ROPE + 370. {
             self.court(w, t, view);
         }
-        if view.right() > TRAIN - 240. {
+        if view.right() > TRAIN - 260. {
             self.station(w, t);
         }
         self.deck(view);
+        if view.x < ROPE + 390. && view.right() > ROPE + 190. {
+            let shift = crate::view::threshold::brake_shift(w.pull, 0.);
+            let x = ROPE + 290. - shift;
+            tile(&self.stone, BEAM, r(x - 86., QUAY, 172., 35.), WHITE);
+            for off in [-36., -12., 12., 36.] {
+                draw_circle(x + off, QUAY + 15., 6., DARKBROWN);
+                draw_circle(x + off, QUAY + 14., 3., BEIGE);
+            }
+        }
     }
     fn court(&self, w: &Walk, t: f32, mut view: Rect) {
         use crate::opening::{CUT, DOWN, DRAG, SCARF};
@@ -334,7 +360,7 @@ impl Art {
         camera(view);
         let age = match w.case {
             Case::Collapse => w.age() as f32,
-            Case::Missing | Case::Filed | Case::Ticket => 200.,
+            Case::Missing | Case::Filed => 200.,
             _ => 0.,
         };
         let fall = ((age - CUT as f32) / (DOWN - CUT) as f32).clamp(0., 1.);
@@ -353,6 +379,47 @@ impl Art {
             )));
         }
         if center.y - 162. < QUAY {
+            // A second bay and a shared gallery move with the laundry, not
+            // with the distant court or the station retaining post.
+            let r = Rect::new;
+            tile(
+                &self.homes,
+                r(155., 235., 142., 152.),
+                r(center.x - 211., center.y - 108., 145., 156.),
+                WHITE,
+            );
+            tile(
+                &self.stone,
+                BEAM,
+                r(center.x - 213., center.y + 43., 296., 44.),
+                WHITE,
+            );
+            tile(
+                &self.iron,
+                RAIL,
+                r(center.x - 202., center.y - 2., 124., 49.),
+                WHITE,
+            );
+            tile(
+                &self.skyline,
+                r(612., 766., 84., 87.),
+                r(center.x - 166., center.y + 70., 47., 48.),
+                SHADE,
+            );
+            tile(
+                &self.skyline,
+                r(612., 766., 84., 87.),
+                r(center.x + 25., center.y + 70., 47., 48.),
+                SHADE,
+            );
+            draw_line(
+                center.x + 58.,
+                center.y - 44.,
+                center.x + 82.,
+                center.y - 44.,
+                12.,
+                edge,
+            );
             keeper(
                 center + vec2(-4., 14.),
                 t * 60.,
@@ -375,7 +442,19 @@ impl Art {
         let snag = post + vec2(90., 112.);
         let loose = ease((age - CUT as f32) / 24.);
         let hand = match w.case {
-            Case::Pull | Case::Collapse => vec2(w.feet().x - dx + 20., QUAY - 57.),
+            Case::Pull | Case::Collapse => {
+                let (_, turn, grip) = haul(w);
+                let hand = w
+                    .was
+                    .lerp(w.feet(), (t * 60. - w.tick as f32).clamp(0., 1.))
+                    - vec2(dx, 0.)
+                    + Vec2::from_angle(turn).rotate(grip) * SCALE;
+                if w.case == Case::Pull {
+                    hand
+                } else {
+                    hand.lerp(snag, ease(age / 16.))
+                }
+            }
             Case::Laundry => window.lerp(
                 vec2(SCARF, QUAY - 95.),
                 ease((w.feet().x - ROPE + 400.) / 255.).max(ease(w.age() as f32 / 65. - 12.)),
@@ -388,8 +467,16 @@ impl Art {
                 draw_line(a.x, a.y, b.x, b.y, 2., BEIGE);
             }
         }
-        if matches!(w.case, Case::Laundry | Case::Pull) {
-            scarf(hand, 3. * t.sin());
+        if matches!(w.case, Case::Laundry | Case::Pull | Case::Collapse) {
+            scarf(
+                if w.case == Case::Collapse {
+                    let boot = w.feet() - vec2(dx, 0.);
+                    (boot + vec2(36., -47.) * SCALE).lerp(boot + w.collar(), ease(age / 16.))
+                } else {
+                    hand
+                },
+                3. * t.sin(),
+            );
         }
         washing((window + vec2(0., 65.)).lerp(snag, loose), t * 60.);
         view.x += dx;
@@ -397,7 +484,7 @@ impl Art {
     }
     fn station(&self, w: &Walk, t: f32) {
         let r = Rect::new;
-        let age = w.train as f32;
+        let age = w.train as f32 * (136. / ARRIVAL as f32);
         if age > 0. && age < 160. {
             for i in 0..3 {
                 let y = LOWER + 30. - age * 10. + i as f32 * 265.;
@@ -446,41 +533,69 @@ impl Art {
                 false,
             );
         }
-        let high = LANDINGS[1].2;
-        // The market has a lived-in wash line. Under its floor the same
-        // bearing as the one at the court holds the cargo and a cut end.
-        cell(&self.street, 0, vec2(4514., high - 113.), 122., 0., false);
+        for (x, y) in [(MOUTH, LOWER), (ARCH, SIDING - 112.)] {
+            cell(&self.street, 14, vec2(x, y - 76.), 182., 0., false);
+            tile(&self.iron, LAMP, r(x - 63., y - 151., 21., 58.), WHITE);
+        }
+        // Laundry above the goods line: the same two stitches and the account
+        // book can be read without collecting the slip at the station.
+        let stall = vec2(WAYBILL, MARKET);
+        for x in [WAYBILL - 108., WAYBILL + 104.] {
+            draw_line(x, MARKET - 162., x, MARKET, 6., DARKBROWN);
+        }
+        cell(&self.street, 5, stall - vec2(0., 144.), 230., 0., false);
+        cell(&self.street, 0, stall - vec2(166., 107.), 131., 0., false);
+        cell(&self.street, 2, stall + vec2(111., -51.), 111., 0., false);
+        cell(&self.street, 11, stall + vec2(56., -46.), 101., 0., true);
+        cell(&self.street, 6, stall - vec2(46., 38.), 116., 0., false);
+        cell(&self.street, 17, stall - vec2(45., 78.), 54., -0.1, false);
+        crate::view::threshold::washing(stall - vec2(100., 66.), t * 60.);
+        // Empty car on the return side of the sheave. The station end
+        // remains anchored; the opposite end lies in the mechanic's hand.
+        let steel = color_u8!(31, 40, 50, 255);
+        let run = |a: Vec2, b: Vec2| {
+            for (width, ink) in [(10., steel), (6., BROWN), (2., BEIGE)] {
+                draw_line(a.x, a.y, b.x, b.y, width, ink);
+            }
+        };
+        let block = vec2(4510., MARKET + 95.);
+        let hand = vec2(SPLICER + 51., SIDING - 58.);
+        let shoe = vec2(SPLICER - 47., SIDING - 82.);
+        let cut = w.case >= Case::Missing;
+        run(block, shoe);
+        run(hand, vec2(4830., SIDING - 133.));
+        if !cut {
+            run(shoe, hand);
+        } else {
+            for d in [-5., 0., 5.] {
+                draw_line(shoe.x, shoe.y, shoe.x + 13., shoe.y + d, 2., BEIGE);
+                draw_line(hand.x, hand.y, hand.x - 12., hand.y + d, 2., BEIGE);
+            }
+        }
         tile(
             &self.freight,
             r(514., 258., 54., 137.),
-            r(4316., high + 23., 26., 52.),
+            r(4496., MARKET + 27., 28., 76.),
             WHITE,
         );
-        if w.case >= Case::Missing {
-            let end = vec2(4357., high + 71.);
-            draw_line(
-                4332.,
-                high + 34.,
-                end.x,
-                end.y,
-                7.,
-                color_u8!(94, 61, 40, 255),
-            );
-            for d in [-4., 0., 4.] {
-                draw_line(end.x, end.y, end.x + d, end.y + 9., 2., BEIGE);
-            }
-        }
-        cell(&self.street, 5, vec2(4380., high - 136.), 195., 0., false);
-        cell(&self.street, 11, vec2(4380., high - 45.), 105., 0., false);
-        cell(&self.street, 6, vec2(4405., high - 33.), 92., 0., false);
-        cell(&self.street, 13, vec2(4470., LOWER - 27.), 140., 0., false);
+        cell(&self.street, 13, vec2(4370., SIDING - 24.), 148., 0., false);
+        cell(
+            &self.street,
+            10,
+            vec2(SPLICER + 65., SIDING - 47.),
+            102.,
+            0.,
+            false,
+        );
+        let rack = vec2(4310. + (t * 0.67).sin() * 128., MARKET + 36.);
+        draw_line(4160., rack.y, 4460., rack.y, 6., steel);
+        draw_line(rack.x, rack.y, rack.x, rack.y + 52., 4., BROWN);
         tile(
             &self.freight,
             r(258., 258., 104., 148.),
-            r(4290., LOWER - 111., 78., 111.),
+            r(rack.x - 34., rack.y + 44., 68., 98.),
             WHITE,
         );
-        draw_line(4329., high + 28., 4329., LOWER - 108., 4., BROWN);
     }
     pub(super) fn draw(&self, w: &Walk, panel: &Panel, width: f32, alpha: f32) {
         let time = (w.tick as f32 + alpha) / 60.;
@@ -560,9 +675,11 @@ impl Art {
         let (gait, i) = w.pose(distance);
         // The slope belongs to the controller. The soles follow the tread
         // centres, reversing their order on the way up. Never on the bridge.
-        let tread = FLIGHTS
-            .into_iter()
-            .find(|&start| w.hero.grounded && (start..start + 10. * RUN).contains(&foot.x));
+        let tread = FLIGHTS.into_iter().find(|&start| {
+            w.hero.grounded
+                && (start..start + FLIGHT).contains(&foot.x)
+                && (Terrace::floor(foot.x) - foot.y).abs() < 1.
+        });
         let (gait, i, dy) = if let Some(start) = tread {
             let down = w.hero.face > 0.;
             let step = (foot.x - start) / RUN;
@@ -597,14 +714,35 @@ impl Art {
         if w.case >= Case::Missing && !(w.case == Case::Missing && w.age() == 0) {
             w.scarf.draw(foot, foot + w.collar(), alpha, WHITE);
         }
-        cell(
-            if gait { &self.gait } else { &self.bare },
-            i,
-            foot + vec2(plant, dy - 55. * SCALE),
-            192. * SCALE,
-            0.,
-            flip,
-        );
+        if w.case == Case::Pull || (w.case == Case::Collapse && w.age() < 16) {
+            let (index, angle, _) = haul(w);
+            cell(
+                &self.bare,
+                index,
+                foot + Vec2::from_angle(angle).rotate(vec2(0., -55. * SCALE)),
+                192. * SCALE,
+                angle,
+                false,
+            );
+        } else {
+            cell(
+                if gait { &self.gait } else { &self.bare },
+                i,
+                foot + vec2(plant, dy - 55. * SCALE),
+                192. * SCALE,
+                0.,
+                flip,
+            );
+        }
+        if w.portal > 0 {
+            draw_rectangle(
+                view.x,
+                view.y,
+                view.w,
+                view.h,
+                Color::new(0.04, 0.09, 0.14, 1. - w.portal.abs_diff(10) as f32 / 10.),
+            );
+        }
         let h = 540_f32.max(960. * screen_height() / screen_width());
         camera(Rect::new(0., (540. - h) / 2., panel.width, h));
         if screen_width() < screen_height() {
@@ -635,7 +773,10 @@ impl Art {
                     "나루가 창구에서 기다린다."
                 }
                 Case::Filed if foot.x < ROPE && w.age() < 240 => "나루가 알아본 노란 소매",
-                Case::Ticket if w.age() < 270 && (foot.x - TRAIN).abs() <= 114. => {
+                Case::Filed
+                    if w.read.is_some_and(|read| w.tick - read < 270)
+                        && (foot.x - TRAIN).abs() <= 114. =>
+                {
                     "월면 정비구행 · 도보 환승"
                 }
                 _ => "",

@@ -20,7 +20,7 @@ use macroquad::prelude::*;
 mod scenery;
 const SCALE: f32 = 1.12;
 const TOP: f32 = 450.;
-const EAST: f32 = 4650.;
+const EAST: f32 = 5320.;
 const HIGH: f32 = 1460.;
 const RUN: f32 = 22.;
 const RISE: f32 = 12.;
@@ -34,9 +34,24 @@ const THIRD: f32 = 2930.;
 const FOURTH: f32 = THIRD + FLIGHT + 180.;
 const LOWER: f32 = QUAY + 240.;
 const TRAIN: f32 = 3760.;
-const FLIGHTS: [f32; 4] = [HIGH, SECOND, THIRD, FOURTH];
-// The low goods road continues under two open boarding ledges.
-const LANDINGS: [(f32, f32, f32); 2] = [(3920., 4200., LOWER - 84.), (4220., EAST, LOWER - 168.)];
+const WAYBILL: f32 = 4550.;
+const SPLICER: f32 = 4730.;
+const CHUTE: f32 = 4030.;
+const SIDING: f32 = LOWER + 120.;
+const MARKET: f32 = LOWER - 168.;
+const ARCH: f32 = 5180.;
+const MOUTH: f32 = 3600.;
+const FLIGHTS: [f32; 5] = [HIGH, SECOND, THIRD, FOURTH, CHUTE];
+// A west flight from the platform and two staggered receiving docks at the east end.
+// Each can be crossed from below. Walking off the stall returns to the rail siding.
+const LANDINGS: [(f32, f32, f32); 4] = [
+    (4140., 4790., MARKET),
+    (3900., 4200., LOWER - 84.),
+    (4810., 5050., MARKET + 92.),
+    (4970., EAST, SIDING - 112.),
+];
+// One clock drives both the axle animation and the instant the paper comes to rest.
+const ARRIVAL: u32 = 90;
 struct Terrace;
 impl Terrace {
     // The boot follows the pitch line through the centres of the treads.
@@ -94,7 +109,6 @@ enum Case {
     Collapse,
     Missing,
     Filed,
-    Ticket,
 }
 struct Walk {
     hero: Player,
@@ -105,6 +119,10 @@ struct Walk {
     since: u32,
     pull: f32,
     train: u32,
+    read: Option<u32>,
+    conversation: Option<Target>,
+    portal: u8,
+    strain: u8,
     catch: u8,
     scarf: super::cloth::Cloth,
     airspace: super::super::map::Map,
@@ -132,6 +150,10 @@ impl Walk {
             since: 0,
             pull: 0.,
             train: 0,
+            read: None,
+            conversation: None,
+            portal: 0,
+            strain: 0,
             catch: 0,
             scarf: super::cloth::Cloth::new(),
             // Only the scarf samples this open air, never the controller.
@@ -150,18 +172,31 @@ impl Walk {
         vec2(self.hero.body.mid(), self.hero.body.bottom())
     }
     fn near(&self) -> Option<Target> {
-        if !self.hero.grounded {
+        if !self.hero.grounded || self.portal > 0 {
             return None;
         }
         let x = self.feet().x;
+        let y = self.feet().y;
+        if y == SIDING - 112. && (x - ARCH).abs() < 90. {
+            return Some(Target::Door);
+        }
+        // Neither witness depends on the slip or the other branch.
+        if self.case >= Case::Missing {
+            if y == MARKET && (x - WAYBILL).abs() < 104. {
+                return Some(Target::Ledger);
+            }
+            if y == SIDING && (x - SPLICER).abs() < 105. {
+                return Some(Target::Mechanic);
+            }
+        }
         match self.case {
             Case::Counter if (x - DESK).abs() < 110. => Some(Target::Return),
             Case::Laundry if (x - ROPE).abs() < 86. => Some(Target::Grab),
             Case::Missing if (x - DESK).abs() < 110. && self.naru() <= DESK + 94. => {
                 Some(Target::Report)
             }
-            Case::Filed | Case::Ticket
-                if self.train >= 136 && (x - TRAIN).abs() <= 114. && self.feet().y == LOWER =>
+            Case::Filed
+                if self.train >= ARRIVAL && (x - TRAIN).abs() <= 114. && self.feet().y == LOWER =>
             {
                 Some(Target::Basket)
             }
@@ -179,16 +214,16 @@ impl Walk {
         self.case = next;
     }
     fn close(&mut self, sfx: &crate::sfx::Sfx) {
-        match self.case {
-            Case::Counter => {
+        match self.conversation.take() {
+            Some(Target::Return) => {
                 self.enter(Case::Laundry);
                 sfx.play(Event::Hit);
             }
-            Case::Laundry => {
+            Some(Target::Grab) => {
                 self.hero.vx = 0.;
                 self.enter(Case::Pull)
             }
-            Case::Missing => {
+            Some(Target::Report) => {
                 self.enter(Case::Filed);
                 sfx.play(Event::Unlock);
             }
@@ -197,6 +232,23 @@ impl Walk {
     }
     fn step(&mut self, mut a: Actions, width: f32, sfx: &crate::sfx::Sfx) {
         self.tick += 1;
+        if self.portal > 0 {
+            self.portal -= 1;
+            if self.portal == 10 {
+                self.hero.body.x = MOUTH - self.hero.body.w / 2.;
+                self.hero.body.y = LOWER - self.hero.body.h;
+                self.hero.vx = 0.;
+                self.hero.vy = 0.;
+                self.was = self.feet();
+                self.scarf.drop();
+                self.lens = Lens::new(self.was - vec2(0., 108.) - super::BODY / 2.);
+                self.pivot = 0;
+                self.launch = 0;
+                self.brake = 0;
+                self.advance = 0.;
+            }
+            a = Actions::default();
+        }
         if self.feet().x > ROPE - 230. || self.catch > 0 {
             self.catch = self.catch.saturating_add(1);
         }
@@ -208,8 +260,8 @@ impl Walk {
                 self.enter(Case::Missing)
             }
         }
-        if self.case >= Case::Filed && (self.train > 0 || self.feet().x >= TRAIN - 390.) {
-            self.train = self.train.saturating_add(1);
+        if self.case >= Case::Filed && (self.train > 0 || self.feet().x >= TRAIN - 460.) {
+            self.train = (self.train + 1).min(112);
             if self.train == 1 {
                 sfx.play(Event::Lift)
             }
@@ -236,6 +288,12 @@ impl Walk {
                 self.hero.vx = 0.;
             }
         }
+        // Let the body settle back onto the support foot when the stick is released.
+        self.strain = if self.case == Case::Pull && a.axis < 0. {
+            (self.strain + 1).min(8)
+        } else {
+            self.strain.saturating_sub(1)
+        };
         self.hero.tick(
             Actions {
                 axis: a.axis,
@@ -251,6 +309,9 @@ impl Walk {
             if self.pull >= 1. {
                 self.enter(Case::Collapse);
             }
+        }
+        if matches!(self.case, Case::Pull | Case::Collapse) {
+            self.hero.face = 1.;
         }
         let foot = self.feet();
         let h = &self.hero;
@@ -327,7 +388,7 @@ impl Walk {
             &s,
             (
                 vec2(width / 2., TOP - 168.),
-                vec2(EAST + 96. - width / 2., LOWER - 84.),
+                vec2(EAST + 96. - width / 2., SIDING - 84.),
             ),
             540.,
             12.,
@@ -420,8 +481,12 @@ pub(crate) async fn run() {
             } else if !reading && !portrait && !rotated {
                 if let Some(target) = use_now {
                     if target == Target::Basket {
-                        w.enter(Case::Ticket);
+                        w.read = Some(w.tick);
+                    } else if target == Target::Door {
+                        w.portal = 20;
+                        w.hero.vx = 0.;
                     } else {
+                        w.conversation = Some(target);
                         panel.station_dialogue(target);
                     }
                 }
@@ -455,7 +520,7 @@ pub(crate) async fn run() {
                 w.feet().x,
                 w.feet().y,
                 w.hero.grounded as u32,
-                w.case as u32,
+                w.case as u32 + u32::from(w.read.is_some()),
             );
         }
         next_frame().await;

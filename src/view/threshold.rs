@@ -771,7 +771,7 @@ fn load_points(floor: f32, pull: f32) -> [Vec2; 3] {
 
 /// 고정 테의 이를 벗어난 걸쇠와 하중을 받는 역 쪽 완충기.
 /// 집의 이동과 똑같이 손을 놓으면 멈추고, 절단 후에는 역 쪽만 복귀한다.
-fn brake_shift(pull: f32, age: f32) -> f32 {
+pub(crate) fn brake_shift(pull: f32, age: f32) -> f32 {
     let load = ((pull - 0.55) / 0.45).clamp(0., 1.);
     let release = ((age - CUT) / 10.).clamp(0., 1.);
     14. * load * (1. - release).powi(2)

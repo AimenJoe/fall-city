@@ -294,8 +294,14 @@ impl Panel {
             Target::Return => Script::Return,
             Target::Report => Script::Report,
             Target::Grab => Script::Laundry,
+            Target::Ledger => Script::Ledger,
+            Target::Mechanic => Script::Cut,
             _ => return,
-        })
+        });
+        // The steam lesson only belongs to the campaign.
+        if t == Target::Mechanic {
+            self.report.count = 2;
+        }
     }
     fn begin(&mut self, script: Script) {
         self.report.start();
