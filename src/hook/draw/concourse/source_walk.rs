@@ -49,7 +49,7 @@ impl Stride {
     fn exit(&self) -> usize {
         match *self {
             Self::Stand => 10,
-            Self::Turn(_) => 9,
+            Self::Turn(_) => 8,
             Self::Walk(t) => EXIT[((t + SAMPLE / 2) / SAMPLE).min(25)],
             Self::Run(t) => [0, 0, 0, 3, 8, 4, 2][run_frame(t) % 7],
             Self::Brake(t) => t / STOP_SAMPLE,
@@ -73,16 +73,17 @@ impl Stride {
         let sign = axis.signum();
         let reverse = h.face != sign;
         let fast = axis.abs() > if matches!(self, Run(_)) { 0.53 } else { 0.64 };
-        // Catch the weight on the near foot when changing direction.
-        // Keep the launch clock running during these two stop-take poses.
-        if reverse && matches!(self, Run(_) | Walk(15..)) {
+        // A fast reversal stays low through the planted run poses.
+        // For a slow reversal use the ordinary walk launch.
+        if reverse && fast && matches!(self, Run(_)) {
             *self = Turn(SAMPLE);
         } else if reverse {
             *self = Stand;
         }
-        if fast && !reverse && !matches!(self, Stand | Brake(_) | Turn(_) | Walk(0..=10)) {
+        if fast && !reverse && !matches!(self, Stand | Brake(_) | Turn(0..=10) | Walk(0..=10)) {
             let t = match *self {
                 Run(t) => t,
+                Turn(_) => 25,
                 Walk(t) if t < 3 * SAMPLE => 23, // compact passing pose before the first push
                 Walk(t) => ((t / SAMPLE + 6) % RUN_FRAMES) * RUN_TICKS / RUN_FRAMES,
                 _ => 0,
@@ -95,7 +96,7 @@ impl Stride {
             Run(t) => (12 + (run_frame(t) + 10) % RUN_FRAMES) * SAMPLE,
             _ => SAMPLE,
         };
-        *self = if matches!(self, Turn(_)) && t < SAMPLE + 3 {
+        *self = if matches!(self, Turn(_)) && fast && t < 11 {
             Turn(t + 1)
         } else if t + 1 == 26 * SAMPLE {
             Walk(12 * SAMPLE)
@@ -105,69 +106,81 @@ impl Stride {
         let i = t / SAMPLE;
         sign * f32::from(X[i + 1] - X[i]) / (SAMPLE as f32 * PX)
     }
-    pub(super) fn draw(&self, pages: &[Texture2D; 6], foot: Vec2, w: &Walk) {
+    pub(super) fn draw(&self, pages: &[Texture2D; 7], foot: Vec2, w: &Walk) {
         let h = &w.hero;
-        let (page, slot, cols, cell, scale, anchor) = if !h.grounded || w.land > 0 {
-            // The camera zooms during the first six source frames. Only the
-            // constant-size flight and landing are used. Register at the belt.
-            let i = if h.grounded {
-                // Retain the contact, compression and rise from the same shot.
-                // A new input can interrupt the stationary recovery.
-                8 + (14 - w.land) as usize / 2
-            } else if h.vy < -1. {
-                ((w.air.saturating_sub(1) / 5) as usize).min(3)
-            } else if h.vy <= 1. {
-                4
+        let (page, slot, cols, cell, scale, anchor) =
+            if h.grounded && w.land > 0 && matches!(self, Self::Stand) {
+                // Frames 6..18 of the planted landing. One scale and one ankle
+                // origin throughout. Hold the lowest pose for one extra tick.
+                let age = (14 - w.land) as usize;
+                let slot = age - usize::from(age > 4);
+                let scale = HEIGHT / 148.;
+                (6, slot, 7, vec2(96., 168.), scale, vec2(48., 165.) * scale)
+            } else if !h.grounded || w.land > 0 {
+                // The camera zooms during the first six source frames. Only the
+                // constant-size flight and landing are used. Register at the belt.
+                let i = if h.grounded {
+                    // Moving landing uses only GIF 15..17, before the next push.
+                    8 + (14 - w.land) as usize / 2
+                } else if h.vy < -1. {
+                    ((w.air.saturating_sub(1) / 5) as usize).min(3)
+                } else if h.vy <= 1. {
+                    4
+                } else {
+                    5 + ((h.vy / 4.) as usize).min(3)
+                };
+                let belt = [176., 167., 162., 159., 157., 158., 163., 172., 183.];
+                let y = if h.grounded { 337. } else { belt[i] + 137. };
+                (4, i, 4, vec2(320., 180.), 2. / 3., vec2(310., y) / 3.)
+            } else if matches!(self, Self::Stand | Self::Brake(20..)) {
+                // 310 source px, 72 opaque atlas rows. Use the walking
+                // resting height for the whole take, never per-frame scaling.
+                let scale = HEIGHT / 72.;
+                (
+                    5,
+                    (w.tick as usize / 30) % 6,
+                    6,
+                    vec2(192., 192.),
+                    scale,
+                    vec2(96., 151.) * scale,
+                )
+            } else if let Self::Run(t) | Self::Turn(t) = *self {
+                let index = if matches!(self, Self::Turn(_)) {
+                    // Receive on the heel and pass the hip over the foot.
+                    9 + (t - SAMPLE - 1) / 2
+                } else {
+                    run_frame(t)
+                };
+                (
+                    3,
+                    index,
+                    4,
+                    vec2(320., 180.),
+                    2. / RUN_PX,
+                    vec2(293., 334.) / RUN_PX,
+                )
             } else {
-                5 + ((h.vy / 4.) as usize).min(3)
-            };
-            let belt = [176., 167., 162., 159., 157., 158., 163., 172., 183.];
-            let y = if h.grounded { 337. } else { belt[i] + 137. };
-            (4, i, 4, vec2(320., 180.), 2. / 3., vec2(310., y) / 3.)
-        } else if matches!(self, Self::Stand | Self::Brake(20..)) {
-            // 310 source px, 72 opaque atlas rows. Use the walking
-            // resting height for the whole take, never per-frame scaling.
-            let scale = HEIGHT / 72.;
-            (
-                5,
-                (w.tick as usize / 30) % 6,
-                6,
-                vec2(192., 192.),
-                scale,
-                vec2(96., 151.) * scale,
-            )
-        } else if let Self::Run(t) = *self {
-            (
-                3,
-                run_frame(t),
-                4,
-                vec2(320., 180.),
-                2. / RUN_PX,
-                vec2(293., 334.) / RUN_PX,
-            )
-        } else {
-            let i = match *self {
-                Self::Walk(t) => {
-                    let n = (t + SAMPLE / 2) / SAMPLE;
-                    if n == 26 {
-                        12
-                    } else {
-                        n
+                let i = match *self {
+                    Self::Walk(t) => {
+                        let n = (t + SAMPLE / 2) / SAMPLE;
+                        if n == 26 {
+                            12
+                        } else {
+                            n
+                        }
                     }
-                }
-                Self::Turn(t) => 38 + (t - SAMPLE) / 2,
-                Self::Brake(t) => 30 + (t + STOP_SAMPLE / 2) / STOP_SAMPLE,
-                _ => 0,
+                    Self::Brake(t) => 30 + (t + STOP_SAMPLE / 2) / STOP_SAMPLE,
+                    _ => 0,
+                };
+                (
+                    i / 15,
+                    i % 15,
+                    5,
+                    vec2(90., 160.),
+                    4. / PX,
+                    vec2(180., 586.) / PX,
+                )
             };
-            (
-                i / 15,
-                i % 15,
-                5,
-                vec2(90., 160.),
-                4. / PX,
-                vec2(180., 586.) / PX,
-            )
-        };
         let size = cell * scale;
         let x = if h.face < 0. {
             size.x - anchor.x
