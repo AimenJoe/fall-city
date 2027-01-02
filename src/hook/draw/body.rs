@@ -138,7 +138,7 @@ impl Show {
                 draw_ellipse(at.x, at.y, r.x, r.y, 0., fade(PALE, light));
             }
         }
-        let neck = cel::collar(s, &pose).0;
+        let neck = cel::actor_collar(s, &pose, self.unarmed.then_some((self.idle, self.flight))).0;
         if !self.bare {
             self.cloth.draw(pose.foot, neck, alpha, pose.tint);
         }
@@ -231,7 +231,8 @@ impl Show {
     pub(super) fn bridge(&mut self, s: &Stage) {
         let spot = |me: &Self, alpha: f32, at: Vec2| {
             let pose = me.joined(s, alpha);
-            let (neck, lean) = cel::collar(s, &pose);
+            let (neck, lean) =
+                cel::actor_collar(s, &pose, me.unarmed.then_some((me.idle, me.flight)));
             (neck - at, lean * pose.face)
         };
         let h = &s.hero;

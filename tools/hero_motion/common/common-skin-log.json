@@ -1,0 +1,2786 @@
+[
+  {
+    "object": "Oval",
+    "bone": "Pelvis",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Band",
+    "bone": "Pelvis",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Band.001",
+    "bone": "Pelvis",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel",
+    "bone": "Pelvis",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier subdued buckles"
+  },
+  {
+    "object": "Panel.001",
+    "bone": "Pelvis",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Carbon",
+    "after": "Carbon"
+  },
+  {
+    "object": "Panel.002",
+    "bone": "Pelvis",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.003",
+    "bone": "Pelvis",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier subdued buckles"
+  },
+  {
+    "object": "Panel.004",
+    "bone": "Pelvis",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.005",
+    "bone": "Pelvis",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier subdued buckles"
+  },
+  {
+    "object": "Storm flap",
+    "bone": "Pelvis",
+    "xyz": [
+      0.46,
+      0.78,
+      0.65
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Twill",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Piping",
+    "bone": "Pelvis",
+    "xyz": [
+      0.46,
+      0.78,
+      0.65
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Enamel",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Band.002",
+    "bone": "Pelvis",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Band.003",
+    "bone": "Pelvis",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Carbon",
+    "after": "Carbon"
+  },
+  {
+    "object": "Storm flap.001",
+    "bone": "Pelvis",
+    "xyz": [
+      0.46,
+      0.78,
+      0.65
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Twill",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Piping.001",
+    "bone": "Pelvis",
+    "xyz": [
+      0.46,
+      0.78,
+      0.65
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Enamel",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Band.004",
+    "bone": "Pelvis",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Band.005",
+    "bone": "Pelvis",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Carbon",
+    "after": "Carbon"
+  },
+  {
+    "object": "Jacket",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Twill",
+    "after": "Courier navy canvas"
+  },
+  {
+    "object": "Panel.006",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.7223999999999999,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Panel.007",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.7223999999999999,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.008",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.7223999999999999,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Panel.009",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.7223999999999999,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.010",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.011",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.012",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.013",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.014",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.015",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.016",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.017",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.018",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.019",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.020",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.021",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.022",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.023",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.7223999999999999,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Panel.024",
+    "bone": "Chest",
+    "xyz": [
+      0.91,
+      0.86,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Oval.001",
+    "bone": "Chest",
+    "xyz": [
+      0.82,
+      0.82,
+      0.77
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.4099999964237213
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Oval.002",
+    "bone": "Chest",
+    "xyz": [
+      0.82,
+      0.82,
+      0.77
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.4099999964237213
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Oval.003",
+    "bone": "Chest",
+    "xyz": [
+      0.82,
+      0.82,
+      0.77
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.4099999964237213
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Oval.004",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Carbon",
+    "after": "Courier dark visor"
+  },
+  {
+    "object": "Chin",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Deep",
+    "after": "Deep"
+  },
+  {
+    "object": "Panel.025",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Brass",
+    "after": "Courier subdued buckles"
+  },
+  {
+    "object": "Panel.026",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Filament",
+    "after": "Filament"
+  },
+  {
+    "object": "Panel.027",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Carbon",
+    "after": "Courier dark visor"
+  },
+  {
+    "object": "Panel.028",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Carbon",
+    "after": "Courier dark visor"
+  },
+  {
+    "object": "Panel.029",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Carbon",
+    "after": "Courier dark visor"
+  },
+  {
+    "object": "Panel.030",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Brass",
+    "after": "Courier subdued buckles"
+  },
+  {
+    "object": "Panel.031",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Filament",
+    "after": "Filament"
+  },
+  {
+    "object": "Panel.032",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Carbon",
+    "after": "Courier dark visor"
+  },
+  {
+    "object": "Panel.033",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Carbon",
+    "after": "Courier dark visor"
+  },
+  {
+    "object": "Panel.034",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Carbon",
+    "after": "Courier dark visor"
+  },
+  {
+    "object": "Dome",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Enamel",
+    "after": "Enamel"
+  },
+  {
+    "object": "Panel.035",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.036",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.037",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.038",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.039",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.040",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.041",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.042",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.043",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.044",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.045",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.046",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.047",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.048",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.049",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.050",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.051",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.052",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.053",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.054",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.055",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.056",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.057",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.058",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.059",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.060",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.061",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.062",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.063",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.064",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.065",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.066",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.067",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.068",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.069",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.070",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.071",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Panel.072",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Oval.005",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Carbon",
+    "after": "Courier dark visor"
+  },
+  {
+    "object": "Oval.006",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Enamel",
+    "after": "Enamel"
+  },
+  {
+    "object": "Band.006",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Carbon",
+    "after": "Courier dark visor"
+  },
+  {
+    "object": "Band.007",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Brass",
+    "after": "Courier subdued buckles"
+  },
+  {
+    "object": "Band.008",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Leather",
+    "after": "Leather"
+  },
+  {
+    "object": "Band.009",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Brass",
+    "after": "Courier subdued buckles"
+  },
+  {
+    "object": "Panel.073",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Band.010",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Carbon",
+    "after": "Courier dark visor"
+  },
+  {
+    "object": "Band.011",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Brass",
+    "after": "Courier subdued buckles"
+  },
+  {
+    "object": "Band.012",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Leather",
+    "after": "Leather"
+  },
+  {
+    "object": "Band.013",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Brass",
+    "after": "Courier subdued buckles"
+  },
+  {
+    "object": "Panel.074",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Vermilion",
+    "after": "Vermilion"
+  },
+  {
+    "object": "Band.014",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Carbon",
+    "after": "Courier dark visor"
+  },
+  {
+    "object": "Band.015",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Brass",
+    "after": "Courier subdued buckles"
+  },
+  {
+    "object": "Band.016",
+    "bone": "Helm",
+    "xyz": [
+      0.83,
+      0.83,
+      0.83
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      -0.1850000023841858
+    ],
+    "material_before": "Filament",
+    "after": "Filament"
+  },
+  {
+    "object": "Breeches",
+    "bone": "Thigh.R",
+    "xyz": [
+      0.84,
+      0.84,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Band.017",
+    "bone": "Thigh.R",
+    "xyz": [
+      0.84,
+      0.84,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Band.018",
+    "bone": "Thigh.R",
+    "xyz": [
+      0.84,
+      0.84,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Oval.007",
+    "bone": "Shin.R",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Carbon",
+    "after": "Carbon"
+  },
+  {
+    "object": "Oval.008",
+    "bone": "Shin.R",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Twill",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Wraps",
+    "bone": "Shin.R",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Enamel",
+    "after": "Courier canvas wraps"
+  },
+  {
+    "object": "Band.019",
+    "bone": "Shin.R",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Band.020",
+    "bone": "Shin.R",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Band.021",
+    "bone": "Shin.R",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Gaiter",
+    "bone": "Shin.R",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Band.022",
+    "bone": "Shin.R",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Boot",
+    "bone": "Boot.R",
+    "xyz": [
+      0.79,
+      0.77,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Band.023",
+    "bone": "Boot.R",
+    "xyz": [
+      0.79,
+      0.77,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Carbon",
+    "after": "Carbon"
+  },
+  {
+    "object": "Oval.009",
+    "bone": "Boot.R",
+    "xyz": [
+      0.79,
+      0.77,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Oval.010",
+    "bone": "Arm.R",
+    "xyz": [
+      0.81,
+      0.81,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Twill",
+    "after": "Courier navy canvas"
+  },
+  {
+    "object": "Sleeve",
+    "bone": "Arm.R",
+    "xyz": [
+      0.81,
+      0.81,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Twill",
+    "after": "Courier navy canvas"
+  },
+  {
+    "object": "Band.024",
+    "bone": "Arm.R",
+    "xyz": [
+      0.81,
+      0.81,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Enamel",
+    "after": "Courier navy canvas"
+  },
+  {
+    "object": "Shoulder cap",
+    "bone": "Arm.R",
+    "xyz": [
+      0.68,
+      0.68,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Band.025",
+    "bone": "Arm.R",
+    "xyz": [
+      0.68,
+      0.68,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Oval.011",
+    "bone": "Forearm.R",
+    "xyz": [
+      0.77,
+      0.79,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier gloves"
+  },
+  {
+    "object": "Vambrace",
+    "bone": "Forearm.R",
+    "xyz": [
+      0.77,
+      0.79,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Band.026",
+    "bone": "Forearm.R",
+    "xyz": [
+      0.77,
+      0.79,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Band.027",
+    "bone": "Forearm.R",
+    "xyz": [
+      0.77,
+      0.79,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Glove cuff",
+    "bone": "Forearm.R",
+    "xyz": [
+      0.77,
+      0.79,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Carbon",
+    "after": "Courier gloves"
+  },
+  {
+    "object": "Oval.012",
+    "bone": "Hand.R",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Carbon",
+    "after": "Courier gloves"
+  },
+  {
+    "object": "Oval.013",
+    "bone": "Hand.R",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier gloves"
+  },
+  {
+    "object": "Oval.014",
+    "bone": "Hand.R",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier gloves"
+  },
+  {
+    "object": "Oval.015",
+    "bone": "Hand.R",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier gloves"
+  },
+  {
+    "object": "Oval.016",
+    "bone": "Hand.R",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier gloves"
+  },
+  {
+    "object": "Oval.017",
+    "bone": "Hand.R",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Thumb.R.base",
+    "bone": "Hand.R",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Thumb.R.joint",
+    "bone": "Hand.R",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Thumb.R.tip",
+    "bone": "Hand.R",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Breeches.001",
+    "bone": "Thigh.L",
+    "xyz": [
+      0.84,
+      0.84,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Band.028",
+    "bone": "Thigh.L",
+    "xyz": [
+      0.84,
+      0.84,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Band.029",
+    "bone": "Thigh.L",
+    "xyz": [
+      0.84,
+      0.84,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Oval.018",
+    "bone": "Shin.L",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Carbon",
+    "after": "Carbon"
+  },
+  {
+    "object": "Oval.019",
+    "bone": "Shin.L",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Twill",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Wraps.001",
+    "bone": "Shin.L",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Enamel",
+    "after": "Courier canvas wraps"
+  },
+  {
+    "object": "Band.030",
+    "bone": "Shin.L",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Band.031",
+    "bone": "Shin.L",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Band.032",
+    "bone": "Shin.L",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Gaiter.001",
+    "bone": "Shin.L",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Band.033",
+    "bone": "Shin.L",
+    "xyz": [
+      0.79,
+      0.82,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Boot.001",
+    "bone": "Boot.L",
+    "xyz": [
+      0.79,
+      0.77,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Band.034",
+    "bone": "Boot.L",
+    "xyz": [
+      0.79,
+      0.77,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Carbon",
+    "after": "Carbon"
+  },
+  {
+    "object": "Oval.020",
+    "bone": "Boot.L",
+    "xyz": [
+      0.79,
+      0.77,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Oval.021",
+    "bone": "Arm.L",
+    "xyz": [
+      0.81,
+      0.81,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Twill",
+    "after": "Courier navy canvas"
+  },
+  {
+    "object": "Sleeve.001",
+    "bone": "Arm.L",
+    "xyz": [
+      0.81,
+      0.81,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Twill",
+    "after": "Courier navy canvas"
+  },
+  {
+    "object": "Band.035",
+    "bone": "Arm.L",
+    "xyz": [
+      0.81,
+      0.81,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Enamel",
+    "after": "Courier navy canvas"
+  },
+  {
+    "object": "Shoulder cap.001",
+    "bone": "Arm.L",
+    "xyz": [
+      0.68,
+      0.68,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Band.036",
+    "bone": "Arm.L",
+    "xyz": [
+      0.68,
+      0.68,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Oval.022",
+    "bone": "Forearm.L",
+    "xyz": [
+      0.77,
+      0.79,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier gloves"
+  },
+  {
+    "object": "Vambrace.001",
+    "bone": "Forearm.L",
+    "xyz": [
+      0.77,
+      0.79,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier dark canvas"
+  },
+  {
+    "object": "Band.037",
+    "bone": "Forearm.L",
+    "xyz": [
+      0.77,
+      0.79,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Band.038",
+    "bone": "Forearm.L",
+    "xyz": [
+      0.77,
+      0.79,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Oval.023",
+    "bone": "Hand.L",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Carbon",
+    "after": "Courier gloves"
+  },
+  {
+    "object": "Oval.024",
+    "bone": "Hand.L",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier gloves"
+  },
+  {
+    "object": "Oval.025",
+    "bone": "Hand.L",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier gloves"
+  },
+  {
+    "object": "Oval.026",
+    "bone": "Hand.L",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier gloves"
+  },
+  {
+    "object": "Oval.027",
+    "bone": "Hand.L",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Deep",
+    "after": "Courier gloves"
+  },
+  {
+    "object": "Oval.028",
+    "bone": "Hand.L",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Thumb.L.base",
+    "bone": "Hand.L",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Thumb.L.joint",
+    "bone": "Hand.L",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Brass",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Thumb.L.tip",
+    "bone": "Hand.L",
+    "xyz": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Leather",
+    "after": "Courier leather"
+  },
+  {
+    "object": "Support cuff",
+    "bone": "Forearm.L",
+    "xyz": [
+      0.77,
+      0.79,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Carbon",
+    "after": "Courier gloves"
+  },
+  {
+    "object": "SeamR",
+    "bone": "Forearm.L",
+    "xyz": [
+      0.77,
+      0.79,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Twill",
+    "after": "Twill"
+  },
+  {
+    "object": "SeamL",
+    "bone": "Forearm.L",
+    "xyz": [
+      0.77,
+      0.79,
+      1.0
+    ],
+    "pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "material_before": "Twill",
+    "after": "Twill"
+  }
+]

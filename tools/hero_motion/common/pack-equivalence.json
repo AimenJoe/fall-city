@@ -1,0 +1,14 @@
+[
+  {
+    "name": "empty",
+    "reference_pixels": 147456,
+    "identical": true,
+    "palette_colors": 249
+  },
+  {
+    "name": "gait",
+    "reference_pixels": 147456,
+    "identical": true,
+    "palette_colors": 249
+  }
+]

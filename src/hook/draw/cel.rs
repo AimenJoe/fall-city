@@ -1171,54 +1171,29 @@ impl Flight {
         Some(JUMP_FIRST + usize::from(cell))
     }
 }
-fn empty_sheet() -> Image {
-    let decode = |png: &[u8]| Image::from_file_with_format(png, Some(ImageFormat::Png)).unwrap();
-    let mut sheet = decode(include_bytes!("../../../assets/hook/empty.png"));
-    let idle = decode(include_bytes!(
-        "../../../tools/nano_banana/idle_pack/idle.png"
-    ));
-    let breathing = decode(include_bytes!(
-        "../../../tools/nano_banana/motion_gif_review/selected/breathing.png"
-    ));
-    for (first, strip, count) in [
-        (BARE_IDLE, idle, 1),
-        (BARE_IDLE + 1, breathing, BREATH_CELLS),
-    ] {
-        let x = first % cel_map::EMPTY_ROW * 192;
-        let y = first / cel_map::EMPTY_ROW * 192;
-        assert_eq!((strip.width(), strip.height()), (192 * count, 192));
-        assert!(x + strip.width() <= sheet.width() && y + 192 <= sheet.height());
-        for (row, src) in strip
-            .get_image_data()
-            .chunks_exact(strip.width())
-            .enumerate()
-        {
-            let start = (y + row) * sheet.width() + x;
-            sheet.get_image_data_mut()[start..start + src.len()].copy_from_slice(src);
-        }
-    }
-    // 같은 빈손 시트의 기존 대기 슬롯을 재사용한다.
-    {
-        let jump = decode(include_bytes!(
-            "../../../tools/nano_banana/compact_jump/revision2-jump.png"
-        ));
-        assert_eq!((jump.width(), jump.height()), (4 * 192, 3 * 192));
-        for i in 0..JUMP_CELLS {
-            let dest = JUMP_FIRST + i;
-            assert_eq!(
-                empty_cell(Sheet::Moves, cel_map::EMPTY[dest]),
-                Some(BARE_IDLE)
-            );
-            for row in 0..192 {
-                let src = (i / 4 * 192 + row) * jump.width() + i % 4 * 192;
-                let start = (dest / cel_map::EMPTY_ROW * 192 + row) * sheet.width()
-                    + dest % cel_map::EMPTY_ROW * 192;
-                sheet.get_image_data_mut()[start..start + 192]
-                    .copy_from_slice(&jump.get_image_data()[src..src + 192]);
-            }
-        }
-    }
-    sheet
+// empty-runtime.png는 정지 자세 중 12칸을 공중·착지에, 마지막 줄을 호흡에 쓴다.
+// 반전 중에도 실제로 그린 칸의 투구와 목 기준을 쓴다.
+const FLIGHT_CELLS: [usize; JUMP_CELLS] = [187, 25, 188, 26, 189, 27, 190, 28, 191, 29, 30, 31];
+const BREATH_BROW: [[i16; 6]; BREATH_CELLS] = [
+    [5, -159, 29, -160, 5, -177],
+    [5, -160, 30, -160, 6, -177],
+    [5, -160, 30, -160, 6, -177],
+    [5, -159, 29, -160, 5, -177],
+    [4, -159, 28, -160, 4, -176],
+    [4, -159, 28, -160, 4, -176],
+];
+const BREATH_NECK: [[f32; 3]; BREATH_CELLS] = [
+    [-4.7, -61.9, 0.03],
+    [-4.6, -62.0, 0.05],
+    [-4.5, -62.1, 0.05],
+    [-4.7, -61.9, 0.03],
+    [-4.9, -61.7, 0.02],
+    [-4.9, -61.7, 0.02],
+];
+
+fn breath_index(slot: usize) -> Option<usize> {
+    slot.checked_sub(BARE_IDLE + 1)
+        .filter(|&i| i < BREATH_CELLS)
 }
 
 impl Cel {
@@ -1229,10 +1204,8 @@ impl Cel {
             arc: load(include_bytes!("../../../assets/hook/arc.png")),
             palm: load(include_bytes!("../../../assets/hook/palm.png")),
             followups: load(include_bytes!("../../../assets/hook/followups.png")),
-            gait: load(include_bytes!(
-                "../../../tools/nano_banana/gait-runtime.png"
-            )),
-            empty: Texture2D::from_image(&empty_sheet()),
+            gait: load(include_bytes!("../../../assets/hook/gait.png")),
+            empty: load(include_bytes!("../../../assets/hook/empty-runtime.png")),
         }
     }
 }
@@ -1410,9 +1383,15 @@ impl Imprint {
         }
     }
 
-    fn helmet(self, tint: Color) {
-        let [center, brim, crown] = self.brow();
-        let veil = self.veil();
+    fn helmet(self, tint: Color, breath: Option<usize>) {
+        let [center, brim, crown] = breath.map_or_else(
+            || self.brow(),
+            |i| {
+                let [x, y, a, b, u, v] = BREATH_BROW[i];
+                [self.project(x, y), self.project(a, b), self.project(u, v)]
+            },
+        );
+        let veil = if breath.is_some() { 0 } else { self.veil() };
         let rim = open(veil, 8);
         let stripe = open(veil >> 8, 4);
         let front = brim - center;
@@ -1874,13 +1853,35 @@ pub(super) fn lead(s: &Stage, pose: &Pose) -> (Option<Vec2>, Vec2) {
 /// 목도리가 매달린 자리와 윗몸의 기울기.
 pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32) {
     let f = Frame::of(s, pose);
-    let neck = match f.sheet {
-        Sheet::Moves => f
-            .gait
-            .map_or_else(|| cel_map::NECK[f.cell], |i| cel_map::GAIT_NECK[i]),
-        Sheet::Arc => cel_map::CUTNECK[f.cell],
-        Sheet::Palm => cel_map::COMBONECK[f.cell],
-        Sheet::Followups => cel_map::COMBONECK[17 + f.cell],
+    collar_at(pose, f, None)
+}
+pub(super) fn actor_collar(s: &Stage, pose: &Pose, bare: Option<(u32, Flight)>) -> (Vec2, f32) {
+    let mut f = Frame::of(s, pose);
+    let breath = bare.and_then(|(tick, flight)| {
+        if f.sheet != Sheet::Moves || f.gait.is_some() {
+            return None;
+        }
+        if let Some(slot) = flight_slot(s, pose, flight) {
+            f.cell = FLIGHT_CELLS[slot - JUMP_FIRST];
+        } else if empty_cell(f.sheet, f.cell) == Some(BARE_IDLE) {
+            return breath_index(breath_cell(tick));
+        }
+        None
+    });
+    collar_at(pose, f, breath)
+}
+fn collar_at(pose: &Pose, f: Frame, breath: Option<usize>) -> (Vec2, f32) {
+    let neck = if let Some(i) = breath {
+        BREATH_NECK[i]
+    } else {
+        match f.sheet {
+            Sheet::Moves => f
+                .gait
+                .map_or_else(|| cel_map::NECK[f.cell], |i| cel_map::GAIT_NECK[i]),
+            Sheet::Arc => cel_map::CUTNECK[f.cell],
+            Sheet::Palm => cel_map::COMBONECK[f.cell],
+            Sheet::Followups => cel_map::COMBONECK[17 + f.cell],
+        }
     };
     // 목의 표는 규칙의 단위라 배율은 눌리고 늘어난 만큼만 곱한다.
     let squash = if f.sheet == Sheet::Moves {
@@ -1893,7 +1894,23 @@ pub(super) fn collar(s: &Stage, pose: &Pose) -> (Vec2, f32) {
     (at, neck[2] + f.swing * pose.face)
 }
 
-/// 같은 몸짓을 빈손으로 그린 칸.
+/// 손과 장비에 전용 자세가 필요하지 않은 빈손 비행에만 적용한다.
+fn flight_slot(s: &Stage, pose: &Pose, flight: Flight) -> Option<usize> {
+    let h = &s.hero;
+    if h.holding.is_none()
+        && h.swing.is_none()
+        && h.down == 0
+        && h.hurt == 0
+        && !h.rolls()
+        && matches!(s.rope, Rope::Idle)
+        && matches!(pose.own,None | Some(24..=31|187..=191|232|233|239|286|290))
+    {
+        flight.slot(pose.index, pose.turn, h.v.y)
+    } else {
+        None
+    }
+}
+
 fn empty_cell(sheet: Sheet, cell: usize) -> Option<usize> {
     if sheet == Sheet::Moves && matches!(cell, 0..=7 | 117..=140) {
         return Some(BARE_IDLE);
@@ -1934,10 +1951,6 @@ impl Cel {
             swing,
         } = frame;
         let bare = bare_tick.and_then(|tick| bare_slot(sheet, cell, tick, jump));
-        // 발을 기준으로 새 빈손 그림만 키운다. 무기·밧줄 접점과 판정은 원래 좌표를 쓴다.
-        let clerk = unarmed
-            && (jump.is_some() || gait.is_some() || bare.is_some_and(|slot| slot > BARE_IDLE));
-        let scale = if clerk { scale * 1.1 } else { scale };
         let (cell, cols) = if let Some(i) = gait {
             (i + 32 * usize::from(unarmed), 16)
         } else {
@@ -1977,10 +1990,12 @@ impl Cel {
                 ..Default::default()
             },
         );
-        // 빈손 대기·보행 셀에는 투구와 얼굴이 이미 그려져 있다.
-        if !clerk {
-            imprint.helmet(tint);
+        let mut head = imprint;
+        let breath = bare.and_then(breath_index);
+        if let Some(slot) = jump {
+            head.frame.cell = FLIGHT_CELLS[slot - JUMP_FIRST];
         }
+        head.helmet(tint, breath);
         if weapon != Weapon::Sword {
             imprint.equipment(tint);
         }
@@ -2008,20 +2023,7 @@ impl Cel {
             pose.pass = None;
         }
         let tint = pose.tint;
-        // 84와 85는 구형 리그에서 같은 그림이다. 속도가 고른 자세 번호를 직접 사용한다.
-        let jump = if bare_tick.is_some()
-            && h.holding.is_none()
-            && h.swing.is_none()
-            && h.down == 0
-            && h.hurt == 0
-            && !h.rolls()
-            && matches!(s.rope, Rope::Idle)
-            && matches!(pose.own,None | Some(24..=31|187..=191|232|233|239|286|290))
-        {
-            bare_motion.and_then(|(_, flight)| flight.slot(pose.index, pose.turn, h.v.y))
-        } else {
-            None
-        };
+        let jump = bare_motion.and_then(|(_, flight)| flight_slot(s, &pose, flight));
         if jump.is_some() {
             // 충격과 회복은 이미 그림에 들어 있다.
             if pose.index >= 90 {
@@ -2166,23 +2168,21 @@ mod tests {
         assert_eq!(landing, [10, 10, 10, 11, 11, 11, 11, 11]);
     }
     #[test]
-    fn six_even_breaths_keep_the_boot_and_helmet_pixels() {
-        let sheet = empty_sheet();
-        let pixel = |slot: usize, x: usize, y: usize| {
-            sheet.get_image_data()[(slot / cel_map::EMPTY_ROW * 192 + y) * sheet.width()
-                + slot % cel_map::EMPTY_ROW * 192
-                + x]
-        };
+    fn six_even_breaths_use_the_measured_relaxed_poses() {
         for tick in 0..216 {
-            assert_eq!(breath_cell(tick), BARE_IDLE + 1 + (tick as usize / 18) % 6);
+            assert_eq!(
+                breath_index(breath_cell(tick)),
+                Some((tick as usize / 18) % 6)
+            );
         }
-        for slot in BARE_IDLE + 1..=BARE_IDLE + BREATH_CELLS {
-            for y in (0..94).chain(124..192) {
-                for x in 0..192 {
-                    assert_eq!(pixel(slot, x, y), pixel(BARE_IDLE, x, y));
-                }
-            }
-        }
+        assert_eq!(breath_index(BARE_IDLE), None);
+    }
+    fn empty_sheet() -> Image {
+        Image::from_file_with_format(
+            include_bytes!("../../../assets/hook/empty-runtime.png"),
+            Some(ImageFormat::Png),
+        )
+        .unwrap()
     }
     #[test]
     fn idle_uses_spare_cells_without_replacing_interactions() {
@@ -2218,22 +2218,43 @@ mod tests {
         }
     }
     #[test]
-    fn gait_preserves_armed_rows_and_replaces_only_empty_hands() {
-        let decode =
-            |png: &[u8]| Image::from_file_with_format(png, Some(ImageFormat::Png)).unwrap();
-        let game = decode(include_bytes!(
-            "../../../tools/nano_banana/gait-runtime.png"
-        ));
-        let old = decode(include_bytes!("../../../assets/hook/gait.png"));
-        let bare = decode(include_bytes!(
-            "../../../tools/nano_banana/gait_pack/gait-bare.png"
-        ));
-        assert_eq!((game.width, game.height), (192 * 16, 192 * 4));
-        assert_eq!((old.width, old.height), (game.width, game.height));
-        assert_eq!((bare.width, bare.height), (game.width, game.height / 2));
-        let (armed, empty) = game.bytes.split_at(bare.bytes.len());
-        assert!(armed == &old.bytes[..armed.len()]);
-        assert!(empty == bare.bytes);
+    fn runtime_poses_match_canonical_skin_and_anchors() {
+        let game = empty_sheet();
+        let canonical = Image::from_file_with_format(
+            include_bytes!("../../../assets/hook/empty.png"),
+            Some(ImageFormat::Png),
+        )
+        .unwrap();
+        let row = |slot: usize, y: usize| {
+            (slot / cel_map::EMPTY_ROW * 192 + y) * game.width() + slot % cel_map::EMPTY_ROW * 192
+        };
+        for (slot, c) in (JUMP_FIRST..)
+            .zip(FLIGHT_CELLS)
+            .chain((BARE_IDLE..).zip([0, 0, 5, 119, 125, 130, 136]))
+        {
+            let src = cel_map::EMPTY.iter().position(|&cell| cell == c).unwrap();
+            for y in 0..192 {
+                let (a, b) = (row(slot, y), row(src, y));
+                assert!(
+                    game.get_image_data()[a..a + 192] == canonical.get_image_data()[b..b + 192],
+                    "slot {slot} C{c}"
+                );
+            }
+        }
+        let gait = Image::from_file_with_format(
+            include_bytes!("../../../assets/hook/gait.png"),
+            Some(ImageFormat::Png),
+        )
+        .unwrap();
+        assert_eq!((gait.width(), gait.height()), (16 * 192, 4 * 192));
+        for y in 0..4 {
+            for x in 0..16 {
+                assert!((0..192).any(|j| {
+                    let a = (y * 192 + j) * gait.width() + x * 192;
+                    gait.get_image_data()[a..a + 192].iter().any(|p| p[3] > 90)
+                }));
+            }
+        }
     }
     #[test]
     fn equipped_hand_mirrors_and_rotates_with_every_painted_cell() {
