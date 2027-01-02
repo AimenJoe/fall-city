@@ -125,7 +125,7 @@ fn backdrop(origin: Vec2, view: Rect, plane: Rect, tex: &Texture2D, src: Rect, t
 
 // 지상 신호소 바로 아래는 같은 벽체의 안쪽이다. 양쪽 반출구의 하늘만 남긴다.
 pub(super) fn print_hall(view: Rect) {
-    let room = Rect::new(760., 2160., 600., 120.);
+    let room = Rect::new(760., 2160., 600., 240.);
     if !view.overlaps(&room) {
         return;
     }
@@ -135,7 +135,7 @@ pub(super) fn print_hall(view: Rect) {
             view,
             room,
             t,
-            Rect::new(60., 385., 740., 98.),
+            Rect::new(60., 288., 740., 195.),
             WHITE,
         )
     });
@@ -143,9 +143,9 @@ pub(super) fn print_hall(view: Rect) {
         backdrop(
             Vec2::ZERO,
             view,
-            Rect::new(794., 2160., 540., 120.),
+            Rect::new(794., 2160., 540., 240.),
             t,
-            Rect::new(424., 325., 460., 150.),
+            Rect::new(424., 270., 460., 210.),
             color_u8!(157, 159, 163, 255),
         )
     });

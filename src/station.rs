@@ -38,6 +38,9 @@ const VISTA: f32 = 900.;
 pub const TRANSFER_TICKS: u8 = 150;
 // 검표구 반대편에서 열차표를 뽑으면 머리 위 반출구의 빗장도 풀린다.
 const PRESS_BAY: std::ops::Range<i32> = 19..34;
+// 시장 입구와 발권대 사이로 한 층 내려가 인쇄기 주축을 지난다.
+pub(crate) const PRESS_WELL: std::ops::Range<i32> = 24..31;
+pub(crate) const PRESS_FLOOR: i32 = 60;
 pub const PRESS: Vec2 = vec2(860., 2280.);
 pub const OUTLET: std::ops::Range<i32> = 20..23;
 pub const KNOT: Aabb = Aabb::new(1030., 1980., 120., 38.);
@@ -248,10 +251,17 @@ fn transfer(map: &mut Map) {
     }
     // 시장 하역구에서 역쪽 발권대까지. 바로 아래 집수장 점검로는 관통하지 않는다.
     for x in PRESS_BAY {
-        for y in 55..57 {
+        let floor = if PRESS_WELL.contains(&x) {
+            PRESS_FLOOR
+        } else {
+            57
+        };
+        for y in 55..floor {
             map.set(Cell(x, y), Tile::Air);
         }
-        map.set(Cell(x, 57), Tile::Stone);
+        for y in floor..=PRESS_FLOOR {
+            map.set(Cell(x, y), Tile::Stone);
+        }
     }
     for x in OUTLET {
         map.set(Cell(x, 54), Tile::Stone);
@@ -389,11 +399,6 @@ impl World {
         if map.get(Cell(23, 49)) == Tile::Air {
             map.set(Cell(23, 49), Tile::Plank);
         }
-        if free && r.side_paths() {
-            for x in 26..34 {
-                map.set(Cell(x, 57), Tile::Plank);
-            }
-        }
         if r.bell.is_some() {
             for x in 24..30 {
                 map.set(Cell(x, 52), Tile::Plank);
@@ -420,7 +425,7 @@ impl World {
         } else {
             self.enemies = self.line.dwellers();
             if r.works_open() {
-                let mut watch = Enemy::at(Kind::Patrol, vec2(1140., 2400.));
+                let mut watch = Enemy::at(Kind::Patrol, vec2(1140., pump::WALK));
                 watch.posted = true;
                 self.enemies.push(watch);
             }
@@ -951,7 +956,16 @@ mod tests {
             let in_press = w.route.side_paths()
                 && b.x >= PRESS_BAY.start as f32 * TILE
                 && b.right() <= PRESS_BAY.end as f32 * TILE;
-            b.bottom() > (if in_press { 57. } else { 54. }) * TILE + 1.
+            let limit = if !in_press {
+                54
+            } else if b.x >= PRESS_WELL.start as f32 * TILE
+                && b.right() <= PRESS_WELL.end as f32 * TILE
+            {
+                PRESS_FLOOR
+            } else {
+                57
+            };
+            b.bottom() > limit as f32 * TILE + 1.
                 || b.y < 45. * TILE
                 || b.right()
                     > if w.route.chapter < Filed {

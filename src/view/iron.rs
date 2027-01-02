@@ -21,7 +21,7 @@ impl Fitting {
     }
 }
 pub(super) fn frame(view: Rect, edge: bool) {
-    if !view.overlaps(&Rect::new(-20., 910., 2840., 1260.)) {
+    if !view.overlaps(&Rect::new(-20., 910., 2840., 1500.)) {
         return;
     }
     thread_local! {
@@ -97,7 +97,8 @@ pub(super) fn frame(view: Rect, edge: bool) {
     for (x, mirror) in [(958., false), (1220., true)] {
         place(COLUMN, x, 2160., 200. / 352., mirror);
         place(BRACKET, x, 2089., 0.36, mirror);
-        place(COLUMN, x, 2280., 120. / 352., mirror);
+        place(COLUMN, x, 2400., 240. / 352., mirror);
+        place(BRACKET, x, 2270., 0.32, mirror);
     }
     // 인방 양쪽 받침은 아래의 파손 경계를 비운다.
     for mirror in [false, true] {

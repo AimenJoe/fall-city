@@ -514,7 +514,7 @@ pub(super) fn station_hint(
             let foot = w.player.body.bottom();
             let hint = match (foot, x) {
                 (2160., 1240. ..1600.) if !r.finds.drained => Some(0),
-                (2280., 1240. ..1360.) | (2400., 972. ..1068.) => Some(1),
+                (2280. | 2400., 1240. ..1360.) | (2520., 972. ..1068.) => Some(1),
                 (2720., 920. ..1120.) if !r.finds.drained => Some(2),
                 (2720. | 2800., 700. ..1120.) if r.finds.drained => Some(3),
                 _ => None,
