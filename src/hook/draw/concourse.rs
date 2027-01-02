@@ -278,9 +278,13 @@ impl Walk {
         };
         let haul = matches!(self.case, Case::Pull | Case::Collapse);
         let mut tuning = Tuning::default();
-        if !haul {
-            let speed = self.stride.drive(a.axis, &self.hero, a.jump);
-            tuning.speed = speed.abs();
+        // Air steering uses the normal control range, independent of the
+        // ground animation. Release likewise uses Player's native brake.
+        if !haul && before && !a.jump {
+            let speed = self.stride.drive(a.axis, &self.hero);
+            if speed != 0. {
+                tuning.speed = speed.abs();
+            }
             a.axis = if speed == 0. { 0. } else { speed.signum() };
         }
         self.hero.tick(
@@ -312,7 +316,7 @@ impl Walk {
                 12
             };
             if !before && !haul && h.vx.abs() > 1. {
-                self.stride = source_walk::Stride::Run(2 * 6);
+                self.stride = source_walk::Stride::Run(4);
             } else if !before || haul || h.vx == 0. && a.axis != 0. {
                 self.stride = Default::default();
             }

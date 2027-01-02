@@ -2,7 +2,13 @@
 //! The camera follows the actor's continuous travel. No per-foot offsets.
 use super::*;
 const PX: f32 = 6.;
-const SAMPLE: usize = 6;
+const SAMPLE: usize = 5;
+const STOP_SAMPLE: usize = 2;
+const RUN_TICKS: usize = 31;
+const RUN_FRAMES: usize = 14;
+fn run_frame(t: usize) -> usize {
+    ((t * RUN_FRAMES + RUN_TICKS / 2) / RUN_TICKS) % RUN_FRAMES
+}
 // Travel in original pixels, from the bearing boot, changing feet at 7,15,22.
 // 26 is the next pass through 12. The exit is not a second held frame.
 const X: [u16; 27] = [
@@ -11,14 +17,13 @@ const X: [u16; 27] = [
 ];
 
 // The rear boot lifts before the other heel lands. Travel between contacts
-// continues through the flight phase. Each sample lasts 100 ms.
+// continues through the flight phase. Use the full distance of the two steps at a steady speed.
 const RUN_DX: [u16; 14] = [34, 34, 26, 28, 44, 27, 37, 36, 36, 39, 28, 47, 26, 35];
-const STOP: [u16; 11] = [0, 13, 28, 48, 60, 75, 84, 91, 99, 102, 103];
 const EXIT: [usize; 26] = [
     10, 10, 9, 8, 7, 0, 0, 0, 1, 2, 3, 5, 7, 8, 0, 0, 1, 2, 4, 6, 8, 0, 0, 1, 2, 3,
 ];
 const RUN_PX: f32 = 3.5; // 65px helmet vs 111px in the portrait take
-const CRUISE: f32 = 477. / (84. * RUN_PX);
+
 #[derive(Default)]
 pub(super) enum Stride {
     #[default]
@@ -37,32 +42,25 @@ impl Stride {
     fn exit(&self) -> usize {
         match *self {
             Self::Stand => 10,
-            Self::Walk(t) => EXIT[((t + 3) / SAMPLE).min(25)],
-            Self::Run(t) => [0, 0, 1, 2, 4, 6, 8][((t + 3) / SAMPLE) % 7],
-            Self::Brake(t) => t / SAMPLE,
+            Self::Walk(t) => EXIT[((t + SAMPLE / 2) / SAMPLE).min(25)],
+            Self::Run(t) => [0, 0, 1, 2, 4, 6, 8][run_frame(t) % 7],
+            Self::Brake(t) => t / STOP_SAMPLE,
         }
     }
-    pub(super) fn drive(&mut self, axis: f32, h: &Player, jump: bool) -> f32 {
+    pub(super) fn drive(&mut self, axis: f32, h: &Player) -> f32 {
         use Stride::*;
-        if jump || !h.grounded {
-            *self = Stand;
-            return axis * CRUISE;
-        }
         if axis.abs() < 0.01 {
             if matches!(self, Stand) {
                 return 0.;
             }
             let t = match *self {
                 Brake(t) => t,
-                _ => self.exit() * SAMPLE,
+                _ => self.exit() * STOP_SAMPLE,
             };
-            if t >= 10 * SAMPLE {
-                *self = Brake(60);
-                return 0.;
-            }
-            *self = Brake(t + 1);
-            let i = t / SAMPLE;
-            return h.face * f32::from(STOP[i + 1] - STOP[i]) / (SAMPLE as f32 * PX);
+            // The recovery can keep playing after the feet have stopped.
+            // Let Player apply the same release braking as a normal stop.
+            *self = Brake((t + 1).min(10 * STOP_SAMPLE));
+            return 0.;
         }
         let sign = axis.signum();
         let reverse = h.face != sign;
@@ -72,18 +70,18 @@ impl Stride {
         if reverse {
             *self = Stand;
         }
-        if fast && !reverse && !matches!(self, Stand | Brake(_) | Walk(0..=16)) {
+        if fast && !reverse && !matches!(self, Stand | Brake(_) | Walk(0..=10)) {
             let t = match *self {
                 Run(t) => t,
-                Walk(t) => ((t / SAMPLE + 6) % 14) * SAMPLE,
+                Walk(t) => ((t / SAMPLE + 6) % RUN_FRAMES) * RUN_TICKS / RUN_FRAMES,
                 _ => 0,
             };
-            *self = Run((t + 1) % 84);
-            return sign * f32::from(RUN_DX[t / SAMPLE]) / (SAMPLE as f32 * RUN_PX);
+            *self = Run((t + 1) % RUN_TICKS);
+            return sign * f32::from(RUN_DX.iter().sum::<u16>()) / (RUN_TICKS as f32 * RUN_PX);
         }
         let t = match *self {
             Walk(t) => t,
-            Run(t) => (12 + (t / SAMPLE + 10) % 14) * SAMPLE,
+            Run(t) => (12 + (run_frame(t) + 10) % RUN_FRAMES) * SAMPLE,
             _ => SAMPLE,
         };
         *self = Walk(if t + 1 == 26 * SAMPLE {
@@ -115,7 +113,7 @@ impl Stride {
             } else if let Self::Run(t) = *self {
                 (
                     3,
-                    ((t + 3) / 6) % 14,
+                    run_frame(t),
                     4,
                     vec2(320., 180.),
                     2. / RUN_PX,
@@ -124,14 +122,14 @@ impl Stride {
             } else {
                 let i = match *self {
                     Self::Walk(t) => {
-                        let n = (t + 3) / 6;
+                        let n = (t + SAMPLE / 2) / SAMPLE;
                         if n == 26 {
                             12
                         } else {
                             n
                         }
                     }
-                    Self::Brake(t) => 30 + (t + 3) / 6,
+                    Self::Brake(t) => 30 + (t + STOP_SAMPLE / 2) / STOP_SAMPLE,
                     _ => 0,
                 };
                 (

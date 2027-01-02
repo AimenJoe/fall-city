@@ -25,7 +25,12 @@ for name,digest,start,end in [
         luma = rgb.mean(axis=2)
         labels, _ = label(luma < 196)
         body = labels == (np.bincount(labels.ravel())[1:].argmax() + 1)
-        mask = binary_fill_holes(body)
+        # A pencil shadow can join both soles. Only the helmet encloses
+        # white enamel. All lower negative space stays open, even if
+        # disconnected from the canvas edge by the contact shadow.
+        mask = body.copy()
+        mask[:170] = binary_fill_holes(body[:170])
+        mask[579:] &= luma[579:] < 144
         rgba = np.zeros((640,360,4), dtype=np.uint8)
         rgba[mask,:3] = rgb[mask]
         rgba[mask,3] = 255
