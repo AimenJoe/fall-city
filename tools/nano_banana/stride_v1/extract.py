@@ -46,13 +46,27 @@ for name,digest,start,end in [
 import io
 import subprocess
 
-for name, first, end in [('run', 1, 15), ('jump-forward-gemini', 7, 20)]:
+def original(name, digest):
     path = root.parent / 'gait_original' / (name + '.gif')
     data = path.read_bytes() if path.exists() else subprocess.check_output(
         ['git', 'show', 'HEAD:tools/nano_banana/gait_original/' + path.name], cwd=root)
+    assert sha256(data).hexdigest() == digest
     gif = Image.open(io.BytesIO(data))
-    assert gif.size == (640,360)
-    page = Image.new('RGBA', (640*4,360*4))
+    assert gif.size == (640,360) and gif.n_frames == 30
+    return gif
+
+# Existing six-pose breath is already made from this exact take (2,7,...,27).
+original('breathing-animated', '3484a3b86e2d4e3c09323458e1b80aa57661741bad894032e2b7d5e67f300f31')
+breath = root.parent / 'motion_gif_review/selected/breathing.png'
+assert sha256(breath.read_bytes()).hexdigest() == '4a6b2095d5bcc5db405ff2019ca9057a8e5d33707fd962d32be9aefc2464c495'
+
+for name, first, end, digest in [
+    ('run', 1, 15, 'dad674cfa2e98d11820548fe2b402a8501f6105fecae3b49e1d52530d47d7087'),
+    ('jump-forward-gemini', 7, 18, '2a98d8edefb825b36d3d058c30f251da76fb0ca2f757643011729c5c2f0cb6bc'),
+]:
+    rows = 4 if name == 'run' else 3
+    gif = original(name, digest)
+    page = Image.new('RGBA', (640*4,360*rows))
     for i,frame in enumerate(ImageSequence.Iterator(gif)):
         if not first <= i < end: continue
         assert frame.info['duration'] == 100
@@ -69,4 +83,32 @@ for name, first, end in [('run', 1, 15), ('jump-forward-gemini', 7, 20)]:
         rgba[body,:3] = rgb[body]
         rgba[body,3] = 255
         page.paste(Image.fromarray(rgba), ((i-first)%4*640,(i-first)//4*360))
-    page.resize((1280,720), Image.Resampling.LANCZOS).save(root/(name+'.png'))
+    page.resize((1280,180*rows), Image.Resampling.LANCZOS).save(root/(name+'.png'))
+
+
+# One fixed window for the planted take. Exclude the faint contact shadow
+# without filling the negative space between the arm and the coat.
+data = (root / 'nano-landing-v1.gif').read_bytes()
+assert sha256(data).hexdigest() == '2751554f5fa26a2eab38ad025d8b43a84b0dde623861bec77eca49428bc9e606'
+gif = Image.open(io.BytesIO(data))
+assert gif.size == (640,360) and gif.n_frames == 30
+page = Image.new('RGBA', (192*7,336*2))
+for i,frame in enumerate(ImageSequence.Iterator(gif)):
+    assert frame.info['duration'] == 100
+    if not 6 <= i <= 18: continue
+    rgb = np.asarray(frame.convert('RGB'))
+    light = rgb.mean(2)
+    mask = light < 196
+    mask[327:] &= light[327:] < 145
+    labels,_ = label(mask, np.ones((3,3)))
+    body = labels == (np.bincount(labels.ravel())[1:].argmax()+1)
+    top = np.where(body)[0].min()
+    body[:top+48] = binary_fill_holes(body[:top+48])
+    y,x = np.where(body)
+    assert x.min() > 204 and x.max() < 395 and 327 <= y.max() < 335
+    rgba = np.zeros((360,640,4),np.uint8)
+    rgba[body,:3] = rgb[body]
+    rgba[body,3] = 255
+    cell = Image.fromarray(rgba).crop((204,0,396,336))
+    page.paste(cell, ((i-6)%7*192,(i-6)//7*336))
+page.resize((672,336), Image.Resampling.LANCZOS).save(root/'landing.png')
