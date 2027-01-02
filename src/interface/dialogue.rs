@@ -288,6 +288,15 @@ impl Panel {
             Fold => Script::Map,
         });
     }
+    #[cfg(feature = "concourse")]
+    pub(crate) fn station_dialogue(&mut self, t: Target) {
+        self.begin(match t {
+            Target::Return => Script::Return,
+            Target::Report => Script::Report,
+            Target::Grab => Script::Laundry,
+            _ => return,
+        })
+    }
     fn begin(&mut self, script: Script) {
         self.report.start();
         self.report.script = script;

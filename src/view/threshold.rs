@@ -777,11 +777,11 @@ fn brake_shift(pull: f32, age: f32) -> f32 {
     14. * load * (1. - release).powi(2)
 }
 // 집의 맞춤쇠, 하중선의 잘린 끝과 창은 같은 낙하 궤적을 쓴다.
-fn descent(fall: f32) -> Vec2 {
+pub(crate) fn descent(fall: f32) -> Vec2 {
     vec2(48. * fall, 420. * fall * fall)
 }
 
-fn load_line(floor: f32, pull: f32, age: f32, fall: f32, (released, lit): (f32, bool)) {
+pub(crate) fn load_line(floor: f32, pull: f32, age: f32, fall: f32, (released, lit): (f32, bool)) {
     let [wall, bend, hook] = load_points(floor, pull);
     let shift = brake_shift(pull, age);
     let shoe = wall + vec2(-shift, 0.);
@@ -904,7 +904,7 @@ fn peg(at: Vec2) {
         line(at + vec2(4., -8.), at + vec2(-4., 11.), width, c);
     }
 }
-fn washing(at: Vec2, time: f32) {
+pub(crate) fn washing(at: Vec2, time: f32) {
     caught(at, 42., time);
     peg(at);
 }
@@ -1036,7 +1036,7 @@ fn laundry(f: &Frame, floor: f32, view: Rect) {
     }
 }
 /// 빨랫줄에 집게로 걸린 붉은 목도리.
-fn scarf(p: Vec2, sway: f32) {
+pub(crate) fn scarf(p: Vec2, sway: f32) {
     // 줄에 접어 널었다. 뒤로 넘어간 자락은 짧고 어둡고, 앞자락은 길고 끝에 술이 있다.
     let cloth = color_u8!(201, 37, 38, 255);
     let back = color_u8!(128, 24, 34, 255);
@@ -1086,7 +1086,7 @@ fn facade(at: Vec2) {
 }
 
 /// 불 켜진 창 안의 단. 집이 끌려오면 창틀을 붙들고, 떨어질 때는 두 팔을 든다.
-fn keeper(at: Vec2, time: f32, pull: f32, fall: f32, called: bool) {
+pub(crate) fn keeper(at: Vec2, time: f32, pull: f32, fall: f32, called: bool) {
     facade(at);
     let (left, top) = (at.x - 44., at.y - 92.);
     // 단이 부르기 전에도 작업자는 보이되, 수거 창구 등은 장갑을 인도한 뒤 켜진다.
@@ -1180,7 +1180,7 @@ fn shears(at: Vec2, age: f32) {
     }
 }
 /// 지연 전광판. 시계와 숫자 한 자리만 있다.
-fn delay(at: Vec2, minutes: u8) {
+pub(crate) fn delay(at: Vec2, minutes: u8) {
     draw_rectangle(at.x - 35., at.y - 17., 70., 34., EDGE);
     draw_rectangle(at.x - 32., at.y - 14., 64., 28., TEAL);
     let c = at - vec2(15., 0.);

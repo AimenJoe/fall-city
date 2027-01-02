@@ -1470,6 +1470,10 @@ mod tests {
 #[cfg(feature = "concourse")]
 impl Panel {
     pub(crate) fn promenade_controls(&self) {
+        if self.report.open {
+            self.draw_report();
+            return;
+        }
         use seats::{Item, Shape};
         let mut sheet = Sheet::default();
         if self.touch {
@@ -1495,11 +1499,9 @@ impl Panel {
         if let Some(target) = self.nearby {
             let (p, r) = use_key(self.width, false);
             let label = match target {
-                crate::opening::Target::Lift => "상행",
-                crate::opening::Target::Lower => "하행",
-                crate::opening::Target::Lever => "호출",
-                crate::opening::Target::Report => "분실표",
-                crate::opening::Target::Basket => "조사",
+                crate::opening::Target::Grab => "목도리",
+                crate::opening::Target::Report => "신고",
+                crate::opening::Target::Basket => "열차표",
                 _ => "인도",
             };
             let msg = if self.touch {
