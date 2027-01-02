@@ -1123,7 +1123,7 @@ fn breath_cell(tick: u32) -> usize {
 }
 // 호흡으로 대체된 예전 대기 117..128번의 빈손 칸만 재활용한다.
 const JUMP_FIRST: usize = 49;
-const FORWARD_FIRST: usize = JUMP_FIRST + 12;
+const JUMP_CELLS: usize = 12;
 const AIR: [usize; 29] = [
     0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11,
 ];
@@ -1151,26 +1151,24 @@ impl Flight {
             return Some(slot);
         }
         // 짧은 탭의 감속으로 이륙 자세를 건너뛰지 않는다. 수평 입력과 무관하다.
-        let cell = if vy < 0. {
-            (self.age.saturating_sub(1) / 4).min(3)
-        } else {
-            // 낭떠러지에서도 두 발을 뻣뻣하게 펴지 않는다. 지면에 다가오면
-            // 긴 보폭으로 달리는 대신 무릎을 다시 접어 착지 충격으로 잇는다.
-            let extend = if vy < 3. {
+        // J01 이륙 → J02 상승 → J03 정점. 걸어 떨어지면 J04부터 시작한다.
+        let cell = if vy < 0. && self.age > 0 {
+            if vy > -2. {
                 4
-            } else if vy < 8. {
-                5
             } else {
-                6
-            };
-            extend.min(match self.remaining {
-                0..=3 => 3,
-                4..=7 => 4,
-                8..=11 => 5,
+                (self.age.saturating_sub(1) / 4).min(3)
+            }
+        } else {
+            // J05는 발이 실제 바닥에 가까워질 때만. 종단 속도는 착지 신호가 아니다.
+            match self.remaining {
+                0..=2 => 9,
+                3..=5 => 8,
+                6..=7 => 7,
+                _ if vy < 4. => 5,
                 _ => 6,
-            })
+            }
         };
-        Some(FORWARD_FIRST + usize::from(cell))
+        Some(JUMP_FIRST + usize::from(cell))
     }
 }
 fn empty_sheet() -> Image {
@@ -1199,26 +1197,14 @@ fn empty_sheet() -> Image {
             sheet.get_image_data_mut()[start..start + src.len()].copy_from_slice(src);
         }
     }
-    // 이전 대기 117~138은 호흡으로 대체되어 같은 시트에 두 점프를 함께 넣을 수 있다.
-    for (base, count, jump) in [
-        (
-            JUMP_FIRST,
-            12,
-            decode(include_bytes!(
-                "../../../tools/nano_banana/jump_standing_v3/jump.png"
-            )),
-        ),
-        (
-            FORWARD_FIRST,
-            10,
-            decode(include_bytes!(
-                "../../../tools/nano_banana/action_gif/forward.png"
-            )),
-        ),
-    ] {
+    // 같은 빈손 시트의 기존 대기 슬롯을 재사용한다.
+    {
+        let jump = decode(include_bytes!(
+            "../../../tools/nano_banana/compact_jump/candidate-jump.png"
+        ));
         assert_eq!((jump.width(), jump.height()), (4 * 192, 3 * 192));
-        for i in 0..count {
-            let dest = base + i;
+        for i in 0..JUMP_CELLS {
+            let dest = JUMP_FIRST + i;
             assert_eq!(
                 empty_cell(Sheet::Moves, cel_map::EMPTY[dest]),
                 Some(BARE_IDLE)
@@ -2121,20 +2107,19 @@ mod tests {
                 (2, 71, -7.56, 0),
                 (5, 73, -5.7, 1),
                 (9, 75, -3.2, 2),
-                (14, 78, -0.12, 3),
-                (15, 78, 0.49, 4),
+                (14, 78, -0.12, 4),
+                (15, 78, 0.49, 5),
                 (18, 80, 3.0, 5),
                 (26, 84, 9.7, 6),
             ] {
                 assert_eq!(
                     Flight { age, remaining: 20 }.slot(index, turn, vy),
-                    Some(FORWARD_FIRST + cell)
+                    Some(JUMP_FIRST + cell)
                 );
             }
-            let drop = |remaining| {
-                Flight { age: 0, remaining }.slot(89, turn, 18.).unwrap() - FORWARD_FIRST
-            };
-            assert_eq!([18, 12, 9, 6, 1].map(drop), [6, 6, 5, 4, 3]);
+            let drop =
+                |remaining| Flight { age: 0, remaining }.slot(89, turn, 18.).unwrap() - JUMP_FIRST;
+            assert_eq!([18, 12, 9, 6, 1].map(drop), [6, 6, 6, 7, 9]);
             for index in 90..=95 {
                 assert_eq!(
                     Flight::default().slot(index, turn, 0.),
@@ -2226,7 +2211,7 @@ mod tests {
         {
             let slot = i / sheet.width() / 192 * cel_map::EMPTY_ROW + i % sheet.width() / 192;
             if !(BARE_IDLE..=BARE_IDLE + BREATH_CELLS).contains(&slot)
-                && !(JUMP_FIRST..FORWARD_FIRST + 10).contains(&slot)
+                && !(JUMP_FIRST..JUMP_FIRST + JUMP_CELLS).contains(&slot)
             {
                 assert_eq!(a, b);
             }
