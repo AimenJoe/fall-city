@@ -424,13 +424,19 @@ impl Art {
         if age >= 74. {
             let k = ease((age - 99.) / 37.);
             let axle = (LOWER + 30. - age.min(99.) * 10. + 510.).min(LOWER - 32.);
-            let p = vec2(
-                TRAIN + 58. * k + (1. - k) * 13. * (t * 6.).sin(),
-                axle + (LOWER - 46. - axle) * k,
+            // Both ends catch on the guide posts above helmet height.
+            // Leave the two white stitches clear of the paper on the same cord.
+            let left = vec2(TRAIN - 40., LOWER - 149.);
+            let right = vec2(TRAIN + 96., LOWER - 156.);
+            let loop_at = vec2(
+                TRAIN + 28. + (1. - k) * 13. * (t * 6.).sin(),
+                axle + (LOWER - 122. - axle) * k,
             );
-            let pin = vec2(TRAIN - 28., LOWER - 39.);
-            draw_line(pin.x, pin.y, p.x, p.y, 2.5, BEIGE);
-            crate::view::threshold::washing(p - vec2(19., 9.), t * 60.);
+            for pin in [left, right] {
+                draw_line(pin.x, pin.y, loop_at.x, loop_at.y, 2.5, BEIGE);
+            }
+            crate::view::threshold::washing(left.lerp(loop_at, 0.23), t * 60.);
+            let p = loop_at.lerp(right, 0.41) + vec2(0., 10.);
             cell(
                 &self.street,
                 17,
@@ -441,6 +447,29 @@ impl Art {
             );
         }
         let high = LANDINGS[1].2;
+        // The market has a lived-in wash line. Under its floor the same
+        // bearing as the one at the court holds the cargo and a cut end.
+        cell(&self.street, 0, vec2(4514., high - 113.), 122., 0., false);
+        tile(
+            &self.freight,
+            r(514., 258., 54., 137.),
+            r(4316., high + 23., 26., 52.),
+            WHITE,
+        );
+        if w.case >= Case::Missing {
+            let end = vec2(4357., high + 71.);
+            draw_line(
+                4332.,
+                high + 34.,
+                end.x,
+                end.y,
+                7.,
+                color_u8!(94, 61, 40, 255),
+            );
+            for d in [-4., 0., 4.] {
+                draw_line(end.x, end.y, end.x + d, end.y + 9., 2., BEIGE);
+            }
+        }
         cell(&self.street, 5, vec2(4380., high - 136.), 195., 0., false);
         cell(&self.street, 11, vec2(4380., high - 45.), 105., 0., false);
         cell(&self.street, 6, vec2(4405., high - 33.), 92., 0., false);
@@ -606,12 +635,9 @@ impl Art {
                     "나루가 창구에서 기다린다."
                 }
                 Case::Filed if foot.x < ROPE && w.age() < 240 => "나루가 알아본 노란 소매",
-                Case::Filed if foot.x > TRAIN + 114. && w.train >= 136 => "왼쪽 빨랫줄에 걸린 표",
-                Case::Ticket if w.age() < 270 => "월면 정비구행 · 도보 환승",
-                _ if w.hero.grounded && foot.x >= LANDINGS[1].0 && foot.y == LANDINGS[1].2 => {
-                    "비 시장"
+                Case::Ticket if w.age() < 270 && (foot.x - TRAIN).abs() <= 114. => {
+                    "월면 정비구행 · 도보 환승"
                 }
-                _ if foot.x > 4020. && foot.y == LOWER => "수하물선",
                 _ => "",
             };
             if !text.is_empty() {
