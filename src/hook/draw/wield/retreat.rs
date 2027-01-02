@@ -27,6 +27,13 @@ fn edge(cell: usize, old: bool) -> Edge {
     [vec2(x as f32, y as f32), vec2(u as f32, v as f32)].map(|p| p * 0.42)
 }
 
+// Both grip and tip must be nearer the low entry than the overhead one.
+pub(super) fn near_low_guard(prev: Edge) -> bool {
+    let low = edge(258, false);
+    let high = edge(241, false);
+    (0..2).all(|i| prev[i].distance_squared(low[i]) < prev[i].distance_squared(high[i]))
+}
+
 fn risk(mut prev: Edge, [a, b]: Pair, old: bool) -> (Vec2, f32) {
     let mut max = Vec2::ZERO;
     let mut angle = 0_f32;
@@ -88,4 +95,36 @@ pub(super) fn choose(prev: Edge, original: Pair) -> Pair {
         }
     }
     best
+}
+
+#[test]
+fn low_counter_rejoins_the_second_palm_one_without_moving_the_live_tick() {
+    use super::{cel, Last, Wield};
+    for from in [63, 64, 241, 242] {
+        let mut w = Wield {
+            last: Some(Last {
+                turn: cel::blade(from),
+                ran: false,
+                guard: matches!(from, 63 | 64),
+                edge: Some(edge(from, false)),
+                face: 1.,
+            }),
+            ..Wield::default()
+        };
+        let cells = [0, 0, 1, 1, 2, 3].map(|age| {
+            let first = w.draws(age == 0);
+            if w.counter(age, first) {
+                w.pass()
+            } else {
+                None
+            }
+        });
+        if from >= 241 {
+            assert_eq!(cells, [None; 6]);
+        } else {
+            assert_eq!(cells, [Some(258), Some(229), Some(231), None, None, None]);
+        }
+    }
+    assert!(!near_low_guard(edge(241, false)));
+    assert!(!near_low_guard(edge(242, false)));
 }

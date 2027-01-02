@@ -388,6 +388,13 @@ impl Show {
                 &[240, 243]
             }
             None if start.is_some() && !h.ground && self.wield.high() => &[234],
+            None if h.ground
+                && h.tier() == 1
+                && h.swing_dir.y == 0.
+                && start.is_some_and(|age| self.wield.counter(age, first)) =>
+            {
+                return
+            }
             // 앞에 치켜든 검은 머리 위로 넘겨 당긴다.
             None if start.is_some() && h.ground && self.wield.high() => &[241, 242],
             None if first && (h.chain < 2 || self.linked == 0) => cel::draws(h.ground),

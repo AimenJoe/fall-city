@@ -238,6 +238,13 @@ CATCH = 3
 
 
 def attack(hit, i):
+    if hit == 1:
+        from final_first_cut_pose import authored
+        return authored(i, original_attack, legs)
+    return original_attack(hit, i)
+
+
+def original_attack(hit, i):
     # combo.py carries the phrase until both gloves are on the hilt.
     keyed = hit < 3 or i < CATCH
     if keyed:
@@ -320,13 +327,14 @@ if "attacks" in sys.argv:
         return B["Hand.R"].to_3x3() @ V(axis)
 
     cut, lift, drop = [[B for hit, _, B in poses if hit == n] for n in (1, 2, 3)]
-    # A flat cut: palm up, thumb outside, reach kept, tip out behind the back.
-    for B in cut[2:6]:
-        assert facing(B, (0, 1, 0)).z > 0.8
-    assert facing(cut[3], (0, 0, 1)).y < -0.8
-    assert edge(cut[3], 0.793).x > 2.1
-    wrap = cut[8]["Hand.R"].translation - cut[8]["Chest"].translation
-    assert wrap.y > 0.35 and edge(cut[8], 0.793).x < cut[8]["Pelvis"].translation.x - 0.7
+    # City samples these four poses during sword contact. The baked pixel
+    # at the outer edge can round to the next pixel at the 0.76 scale.
+    for i in (3, 4, 6, 7):
+        tip = edge(cut[i], 0.793) * (56 * 0.76)
+        assert 15 <= round(tip.x) <= 67 and 3 <= tip.z <= 59
+    # The earliest buffered second strike leaves from P9, before P11.
+    for length in (0., 0.793):
+        assert (edge(cut[9], length) - edge(lift[0], length)).length * (56 * 0.76) < 1.1
     # The next cut leaves from the exact pose the last one reached.
     for last, first in [(cut[11], lift[0]), (lift[11], drop[0])]:
         for name in ("Chest", "Hand.R", "Hand.L", "Forearm.R"):
