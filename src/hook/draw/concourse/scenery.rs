@@ -583,7 +583,9 @@ impl Art {
             set_default_camera();
             return;
         }
-        if time > 0.85 || panel.report.open {
+        if panel.report.open {
+            panel.draw_report();
+        } else if time > 0.85 {
             panel.promenade_controls();
         }
         if !panel.report.open {

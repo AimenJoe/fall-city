@@ -459,7 +459,7 @@ impl Panel {
             }
         }
     }
-    pub(super) fn draw_report(&self) {
+    pub(crate) fn draw_report(&self) {
         let d = &self.report;
         let t = &self.words().report;
         let x = self.width * 0.5 - 432.;

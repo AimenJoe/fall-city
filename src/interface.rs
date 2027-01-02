@@ -1470,10 +1470,6 @@ mod tests {
 #[cfg(feature = "concourse")]
 impl Panel {
     pub(crate) fn promenade_controls(&self) {
-        if self.report.open {
-            self.draw_report();
-            return;
-        }
         use seats::{Item, Shape};
         let mut sheet = Sheet::default();
         if self.touch {
