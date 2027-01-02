@@ -1459,3 +1459,61 @@ mod tests {
         assert_eq!(axis(-54.), -1.);
     }
 }
+
+#[cfg(feature = "concourse")]
+impl Panel {
+    pub(crate) fn promenade_controls(&self) {
+        if self.touch {
+            let ink = color_u8!(12, 26, 44, 136);
+            let gold = color_u8!(255, 240, 203, 223);
+            let (o, d) = self
+                .stick
+                .map(|(_, o, d)| (o, d))
+                .unwrap_or((vec2(120., 441.), Vec2::ZERO));
+            draw_circle(o.x, o.y, 65., ink);
+            draw_circle_lines(o.x, o.y, 65., 2., gold);
+            let p = o + d.clamp_length_max(46.);
+            draw_circle(p.x, p.y, 19., gold);
+            let (j, r) = self.key(1);
+            draw_circle(j.x, j.y, r, ink);
+            draw_circle_lines(j.x, j.y, r, 2., gold);
+            for k in [-1., 1.] {
+                draw_line(j.x + k * 17., j.y + 6., j.x, j.y - 11., 4., gold);
+            }
+        }
+        if let Some(target) = self.nearby {
+            let (p, r) = use_key(self.width, false);
+            let label = match target {
+                crate::opening::Target::Basket => "조사",
+                _ => "인도",
+            };
+            let msg = if self.touch {
+                label.to_owned()
+            } else {
+                format!("E  {label}")
+            };
+            draw_circle(p.x, p.y, r, color_u8!(15, 32, 49, 233));
+            draw_circle_lines(p.x, p.y, r - 4., 2., color_u8!(255, 220, 161, 255));
+            self.promenade_label(&msg, p, 23);
+        }
+    }
+    pub(crate) fn promenade_label(&self, msg: &str, p: Vec2, size: u16) {
+        let cap = crate::text::caption(
+            &self.letters,
+            msg,
+            crate::text::Told {
+                ty: Type::body(size),
+                pad: Vec2::ZERO,
+                tail: Vec2::ZERO,
+                rows: 1,
+                mid: p.x,
+                least: 0.,
+            },
+            &[Rect::new(p.x - 320., p.y - 30., 640., 60.)],
+        );
+        for line in &cap.pages[0] {
+            self.letters
+                .write(line, color_u8!(255, 241, 209, 255), true);
+        }
+    }
+}

@@ -7,6 +7,7 @@ publish = false
 [features]
 default = ["dev"]
 dev = []
+concourse = []
 
 [dependencies]
 macroquad = { version = "=0.4.16", features = ["audio"] }

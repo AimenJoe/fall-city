@@ -57,6 +57,14 @@ fn config() -> Conf {
 }
 #[macroquad::main(config)]
 async fn main() {
+    #[cfg(feature = "concourse")]
+    return hook::concourse::run().await;
+    #[cfg(not(feature = "concourse"))]
+    campaign().await;
+}
+
+#[cfg_attr(feature = "concourse", allow(dead_code))]
+async fn campaign() {
     let size = (24. * screen_dpi_scale()).ceil() as u16;
     macroquad::text::get_default_font().populate_font_cache(&Font::ascii_character_list(), size);
     let mut input = Input::new();
