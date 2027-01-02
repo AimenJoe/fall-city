@@ -2,6 +2,7 @@ use super::*;
 
 pub(super) struct Art {
     skyline: Texture2D,
+    vista: Texture2D,
     stone: Texture2D,
     iron: Texture2D,
     homes: Texture2D,
@@ -69,6 +70,7 @@ impl Art {
             skyline: png(include_bytes!(
                 "../../../../tools/nano_banana/station-runtime.png"
             )),
+            vista: png(include_bytes!("../../../../assets/painted/vista.png")),
             stone: png(include_bytes!("../../../../assets/painted/section.png")),
             iron: png(include_bytes!(
                 "../../../../tools/nano_banana/opening_environment/station-props-atlas.png"
@@ -105,11 +107,12 @@ impl Art {
                 ..Default::default()
             },
         );
-        let tower = r(613., 349., 398., 408.);
+        // The mills and high viaduct move more slowly than the station.
+        // Keep the entire drum and its supporting spans in the same projection.
         tile(
-            &self.skyline,
-            tower,
-            r(468. + dx * 0.45, 6. + dy * 0.48, 510., 518.),
+            &self.vista,
+            r(1., 1., 638., 510.),
+            r(282. + dx * 0.58, 112. + dy * 0.52, 626., 500.),
             WHITE,
         );
         let houses = 1535.;
@@ -338,7 +341,8 @@ impl Art {
             draw_ellipse(foot.x, foot.y, 21., 3., 0., color_u8!(43, 23, 21, 122));
         }
         let (gait, i) = w.pose();
-        let scale = 0.76;
+        // Local presentation only. The common 192px CEL pivots at (96,151).
+        let scale = 1.12;
         cell(
             if gait { &self.gait } else { &self.bare },
             i,
