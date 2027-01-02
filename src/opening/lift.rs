@@ -41,8 +41,14 @@ impl World {
         self.pending = Default::default();
         let p = &mut self.player;
         (p.vx, p.vy, p.grounded) = (0., 0., true);
-        let dx = 100. - p.body.mid();
+        let dx = super::LIFT_X - p.body.mid();
         match o.ride {
+            Up if dx.abs() > 34. => {
+                // 손을 뻗어 부른 뒤 두 발이 올라오기 전에는 판이 출발하지 않는다.
+                p.vx = dx.clamp(-4., 4.);
+                p.face = p.vx.signum();
+                p.body.x += p.vx;
+            }
             Up => {
                 p.body.x += dx.clamp(-4., 4.);
                 p.body.y -= 4.;
@@ -128,7 +134,10 @@ mod tests {
     }
     fn rise(w: &mut World) {
         press(w, Target::Lift);
-        for _ in 1..120 {
+        for _ in 1..130 {
+            if w.player.body.bottom() == GALLERY {
+                break;
+            }
             tick(w, Default::default());
         }
         assert_eq!(w.player.body.bottom(), GALLERY);

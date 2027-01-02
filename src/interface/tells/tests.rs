@@ -588,7 +588,7 @@ fn every_word_of_the_hints_is_said() {
             KO.meet[0]
         );
         w.route.opening.claim = Claim::Asked;
-        w.stand(vec2(360., 2160.));
+        w.stand(vec2(crate::opening::GUEST + 132., 2160.));
         w.route.opening.still = 60;
         said.insert(station_hint(&w, &guide, &KO, 0, true).unwrap().0);
         w.stand(vec2(crate::opening::BASKET, crate::opening::DOCK));

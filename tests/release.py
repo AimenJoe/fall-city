@@ -188,7 +188,7 @@ with sync_playwright() as pw,picture():
  contact('down',1,42,318);wait('fallCityState.y===2112&&fallCityState.grounded');contact('up',1,42,318)
  stop_at(195)
  tap(791,116);conversation('handing=1');glove(4)
- wait('fallCityState.x<=75')
+ wait('Math.abs(fallCityState.x-152)<=1')
  at_desk=state()['tick']
  wait(f'fallCityState.tick>{at_desk}+290')
  ride()
