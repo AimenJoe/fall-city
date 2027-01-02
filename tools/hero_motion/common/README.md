@@ -1,0 +1,43 @@
+# 길잡이 공통 CEL
+
+기준은 release/v0.3 56e43908872d71bd40b2fbfd8823b6d0fcead444다. 인계된
+FallCity-CEL-full-source-packed.zip의 SHA-256은
+`3a7c8490a86cec6c41286254fb6a26733ce576835ee47a0989070610b279b866`이다.
+manifest.json은 **렌더 당시**의 기록이다. source_git_blobs에 적힌 12개 파일은
+../rig에서 그대로 쓴다. 617장 원본은 다시 넣지 않았다. 파일별 출처와 치수는
+all_frames, 팔과 무기 검증은 anchor_compare, 헬멧과 장비 변경은 common-skin-log.json에 있다.
+
+실행 시 cels, arc, palm, followups, gait, empty-runtime만 올린다.
+gait.png는 인계본 gait-runtime.png와 동일하다. empty.png는 101칸 원본 비교용이다.
+empty-runtime에 들어 있는 idle, breathing, jump-12는 추가 로드하지 않는다.
+비무장 호흡은 C0, 5, 119, 125, 130, 136 순서다. 해당 자세의 목과 챙은
+neutral-idle-anchors.json에서 읽은 값이고 가림값은 모두 0이다. 점프 중
+얼굴과 목의 기준은 원본 동작 번호가 아니라 실제로 선택한 49–60번 칸에 맞춘다.
+이동은 42 px/m, 넓은 베기 그림은 56 px/m에서 기존 0.76 배율을 적용한다.
+
+## 별도 디렉터리에서 재현
+
+저장소 루트에서 시작한다. 기존 Blender 리그, Python의 Pillow와 NumPy,
+비교용 영상에는 ffmpeg와 DejaVu Sans가 필요하다. stage에서만 팩을 만든다.
+
+```sh
+work=$(mktemp -d)
+cp tools/hero_motion/cel_*.py "$work/"
+cp -R tools/hero_motion/rig "$work/"
+cd "$work"
+out="$PWD/cel-skin-full"
+stage="$out/stage"
+mkdir -p "$out/raw" "$out/baseline-anchors" "$stage/assets/hook" "$stage/src/hook" "$stage/web/sprites" "$stage/tools/hero_motion"
+CEL_OUT="$out/raw" blender -b --factory-startup --threads 4 --python-exit-code 1 -P cel_skin_full_bake.py -- moves attacks empty gait
+CEL_OUT="$out/baseline-anchors" blender -b --factory-startup --threads 2 --python-exit-code 1 -P cel_skin_baseline_anchors.py
+cp -R rig "$stage/tools/hero_motion/"
+cp "$out/raw/gait.json" "$stage/tools/hero_motion/rig/"
+CEL_OUT="$out/raw" python3 "$stage/tools/hero_motion/rig/pack.py"
+python3 cel_skin_stream_pack.py
+python3 cel_skin_runtime_bundle.py
+```
+
+stage의 시트와 맵, runtime/empty-runtime.png, raw의 측정 표를 한 묶음으로
+확인한다. 원래의 빈손 셀과 실제 셀의 픽셀 대응은 Rust 테스트
+runtime_poses_match_canonical_skin_and_anchors에서 검사한다. 카메라와 배율은
+건드리지 않고 두 장비 상태의 발바닥, 목도리, 손과 검끝을 같은 시점에 비교한다.

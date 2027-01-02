@@ -456,6 +456,27 @@ fn landing(s: &Stage) -> Option<(f32, f32)> {
     }
     None
 }
+// 렌즈는 한쪽 발만 걸쳐도 내려다본다. 몸은 양발을 받칠 수 있을 때만
+// 착지를 준비한다. 모서리에서 뒤늦게 방향을 틀면 하강 자세를 유지한다.
+fn brace(s: &Stage, below: Option<(f32, f32)>) -> u8 {
+    let Some((floor, t)) = below else {
+        return u8::MAX;
+    };
+    let h = &s.hero;
+    if t > 7. || h.v.y <= 0. || h.at.y + BODY.y > floor {
+        return u8::MAX;
+    }
+    let x = h.at.x + BODY.x * 0.5 + h.v.x * t;
+    let supported = [-0.4, 0.4].into_iter().all(|side| {
+        let tile = s.map.get(Cell::at(vec2(x + side * BODY.x, floor)));
+        tile.blocks() || tile == Tile::Plank
+    });
+    if supported {
+        t as u8
+    } else {
+        u8::MAX
+    }
+}
 /// 두 각도의 차이를 가까운 쪽으로 잰다.
 fn ease_turn(gap: f32) -> f32 {
     (gap + PI).rem_euclid(TAU) - PI
@@ -1099,7 +1120,7 @@ impl Show {
         } else {
             0
         };
-        self.flight.remaining = below.map_or(u8::MAX, |(_, t)| t as u8);
+        self.flight.remaining = brace(s, below);
         let aim = s.aim();
         self.lens.tick(
             &lens::Subject {
@@ -1698,6 +1719,21 @@ impl Show {
 #[cfg(test)]
 mod touch_tests {
     use super::*;
+    #[test]
+    fn brace_requires_a_stable_landing_not_just_one_toe() {
+        let mut s = Stage::with("######\n#.P..#\n######");
+        s.hero.at = vec2(94., 0.);
+        s.hero.v = vec2(0., 7.);
+        let floor = Some((80., 4.));
+        assert_eq!(brace(&s, floor), 4);
+        s.map.set(Cell(3, 2), Tile::Air);
+        s.hero.v.x = 2.;
+        assert_eq!(brace(&s, floor), u8::MAX);
+        s.map.set(Cell(3, 2), Tile::Plank);
+        assert_eq!(brace(&s, floor), 4);
+        s.hero.at.y = 80. - BODY.y + 1.;
+        assert_eq!(brace(&s, floor), u8::MAX);
+    }
     #[test]
     fn jump_flight_ignores_sideways_speed_and_does_not_replace_an_entry_fall() {
         let mut s = Stage::with("######\n#.P..#\n######");

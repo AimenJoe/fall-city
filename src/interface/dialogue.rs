@@ -496,35 +496,24 @@ impl Panel {
         let wide = 24. + 34. * who.chars().count() as f32;
         // 말하는 사람의 얼굴만 놓는다. 길잡이는 고개를 살짝 들어 되묻는다.
         let speaker = d.script.lines(self.words())[d.line].0;
-        if speaker == Speaker::Guide
-            && matches!(d.script, Script::Request | Script::Return | Script::Laundry)
-        {
-            // 목도리는 아직 빨랫줄에 있다. 현장 빈손 원화의 얼굴을 같은 비율로 오린다.
-            thread_local! {static BEFORE:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../tools/nano_banana/empty_right/body.png"),Some(ImageFormat::Png));}
-            BEFORE.with(|tex| {
-                draw_texture_ex(
-                    tex,
-                    x + 42.,
-                    268.,
-                    WHITE,
-                    DrawTextureParams {
-                        source: Some(Rect::new(0., 0., 300., 375.)),
-                        dest_size: Some(vec2(176., 220.)),
-                        ..Default::default()
-                    },
-                )
-            });
-        } else if speaker == Speaker::Guide {
+        if speaker == Speaker::Guide {
+            // 같은 초상에서 목도리를 받기 전에는 투구와 눈까지만 보인다.
+            let before = matches!(d.script, Script::Request | Script::Return | Script::Laundry);
             thread_local! {static CLERK:Texture2D=Texture2D::from_file_with_format(include_bytes!("../../assets/clerk.png"),Some(ImageFormat::Png));}
             let ask = (d.age * 4.).min(1.);
             CLERK.with(|tex| {
                 draw_texture_ex(
                     tex,
                     x + 19.,
-                    268.,
+                    if before { 310. } else { 268. },
                     WHITE,
                     DrawTextureParams {
-                        dest_size: Some(Vec2::splat(222.)),
+                        source: before.then_some(Rect::new(0., 0., 384., 192.)),
+                        dest_size: Some(if before {
+                            vec2(236., 118.)
+                        } else {
+                            Vec2::splat(222.)
+                        }),
                         rotation: -0.065 * ask,
                         ..Default::default()
                     },

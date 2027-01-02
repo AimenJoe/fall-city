@@ -1,0 +1,546 @@
+{
+  "0": {
+    "brow": [
+      5,
+      -159,
+      29,
+      -160,
+      5,
+      -177
+    ],
+    "neck": [
+      -4.7,
+      -61.9,
+      0.03
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "1": {
+    "brow": [
+      5,
+      -159,
+      29,
+      -160,
+      5,
+      -177
+    ],
+    "neck": [
+      -4.7,
+      -61.9,
+      0.04
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "2": {
+    "brow": [
+      5,
+      -159,
+      29,
+      -160,
+      5,
+      -177
+    ],
+    "neck": [
+      -4.7,
+      -61.9,
+      0.04
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "3": {
+    "brow": [
+      5,
+      -159,
+      30,
+      -160,
+      6,
+      -177
+    ],
+    "neck": [
+      -4.6,
+      -62.0,
+      0.04
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "4": {
+    "brow": [
+      5,
+      -160,
+      30,
+      -160,
+      6,
+      -177
+    ],
+    "neck": [
+      -4.6,
+      -62.0,
+      0.04
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "5": {
+    "brow": [
+      5,
+      -160,
+      30,
+      -160,
+      6,
+      -177
+    ],
+    "neck": [
+      -4.6,
+      -62.0,
+      0.05
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "6": {
+    "brow": [
+      5,
+      -160,
+      30,
+      -160,
+      6,
+      -177
+    ],
+    "neck": [
+      -4.5,
+      -62.1,
+      0.05
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "7": {
+    "brow": [
+      6,
+      -160,
+      30,
+      -160,
+      6,
+      -177
+    ],
+    "neck": [
+      -4.5,
+      -62.1,
+      0.05
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "117": {
+    "brow": [
+      6,
+      -160,
+      30,
+      -160,
+      6,
+      -177
+    ],
+    "neck": [
+      -4.5,
+      -62.1,
+      0.05
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "118": {
+    "brow": [
+      6,
+      -160,
+      30,
+      -160,
+      6,
+      -177
+    ],
+    "neck": [
+      -4.5,
+      -62.1,
+      0.05
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "119": {
+    "brow": [
+      5,
+      -160,
+      30,
+      -160,
+      6,
+      -177
+    ],
+    "neck": [
+      -4.5,
+      -62.1,
+      0.05
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "120": {
+    "brow": [
+      5,
+      -160,
+      30,
+      -160,
+      6,
+      -177
+    ],
+    "neck": [
+      -4.6,
+      -62.0,
+      0.05
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "121": {
+    "brow": [
+      5,
+      -160,
+      30,
+      -160,
+      6,
+      -177
+    ],
+    "neck": [
+      -4.6,
+      -62.0,
+      0.04
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "122": {
+    "brow": [
+      5,
+      -159,
+      30,
+      -160,
+      6,
+      -177
+    ],
+    "neck": [
+      -4.6,
+      -62.0,
+      0.04
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "123": {
+    "brow": [
+      5,
+      -159,
+      29,
+      -160,
+      5,
+      -177
+    ],
+    "neck": [
+      -4.7,
+      -61.9,
+      0.04
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "124": {
+    "brow": [
+      5,
+      -159,
+      29,
+      -160,
+      5,
+      -177
+    ],
+    "neck": [
+      -4.7,
+      -61.9,
+      0.04
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "125": {
+    "brow": [
+      5,
+      -159,
+      29,
+      -160,
+      5,
+      -177
+    ],
+    "neck": [
+      -4.7,
+      -61.9,
+      0.03
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "126": {
+    "brow": [
+      5,
+      -159,
+      29,
+      -160,
+      5,
+      -177
+    ],
+    "neck": [
+      -4.8,
+      -61.8,
+      0.03
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "127": {
+    "brow": [
+      4,
+      -159,
+      29,
+      -160,
+      5,
+      -177
+    ],
+    "neck": [
+      -4.8,
+      -61.8,
+      0.03
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "128": {
+    "brow": [
+      4,
+      -159,
+      29,
+      -160,
+      5,
+      -177
+    ],
+    "neck": [
+      -4.9,
+      -61.7,
+      0.03
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "129": {
+    "brow": [
+      4,
+      -159,
+      29,
+      -160,
+      4,
+      -176
+    ],
+    "neck": [
+      -4.9,
+      -61.7,
+      0.03
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "130": {
+    "brow": [
+      4,
+      -159,
+      28,
+      -160,
+      4,
+      -176
+    ],
+    "neck": [
+      -4.9,
+      -61.7,
+      0.02
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "131": {
+    "brow": [
+      4,
+      -159,
+      28,
+      -160,
+      4,
+      -176
+    ],
+    "neck": [
+      -4.9,
+      -61.6,
+      0.02
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "132": {
+    "brow": [
+      4,
+      -159,
+      28,
+      -160,
+      4,
+      -176
+    ],
+    "neck": [
+      -4.9,
+      -61.6,
+      0.02
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "133": {
+    "brow": [
+      4,
+      -159,
+      28,
+      -160,
+      4,
+      -176
+    ],
+    "neck": [
+      -5.0,
+      -61.6,
+      0.02
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "134": {
+    "brow": [
+      4,
+      -159,
+      28,
+      -160,
+      4,
+      -176
+    ],
+    "neck": [
+      -4.9,
+      -61.6,
+      0.02
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "135": {
+    "brow": [
+      4,
+      -159,
+      28,
+      -160,
+      4,
+      -176
+    ],
+    "neck": [
+      -4.9,
+      -61.6,
+      0.02
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "136": {
+    "brow": [
+      4,
+      -159,
+      28,
+      -160,
+      4,
+      -176
+    ],
+    "neck": [
+      -4.9,
+      -61.7,
+      0.02
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "137": {
+    "brow": [
+      4,
+      -159,
+      29,
+      -160,
+      4,
+      -176
+    ],
+    "neck": [
+      -4.9,
+      -61.7,
+      0.03
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "138": {
+    "brow": [
+      4,
+      -159,
+      29,
+      -160,
+      5,
+      -177
+    ],
+    "neck": [
+      -4.9,
+      -61.7,
+      0.03
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "139": {
+    "brow": [
+      4,
+      -159,
+      29,
+      -160,
+      5,
+      -177
+    ],
+    "neck": [
+      -4.8,
+      -61.8,
+      0.03
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  },
+  "140": {
+    "brow": [
+      5,
+      -159,
+      29,
+      -160,
+      5,
+      -177
+    ],
+    "neck": [
+      -4.8,
+      -61.8,
+      0.03
+    ],
+    "veil": 0,
+    "body_pose": "preweapon relaxed idle with original breath cadence"
+  }
+}
