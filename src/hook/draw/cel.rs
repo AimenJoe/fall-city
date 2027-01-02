@@ -1200,7 +1200,7 @@ fn empty_sheet() -> Image {
     // 같은 빈손 시트의 기존 대기 슬롯을 재사용한다.
     {
         let jump = decode(include_bytes!(
-            "../../../tools/nano_banana/compact_jump/candidate-jump.png"
+            "../../../tools/nano_banana/compact_jump/revision2-jump.png"
         ));
         assert_eq!((jump.width(), jump.height()), (4 * 192, 3 * 192));
         for i in 0..JUMP_CELLS {
