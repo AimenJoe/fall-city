@@ -29,7 +29,7 @@ const SECOND: f32 = MID + 140.;
 const FOOT: f32 = SECOND + 10. * RUN;
 const QUAY: f32 = TOP + 20. * RISE;
 const DESK: f32 = 235.;
-const BAG: f32 = 2190.;
+const BAG: f32 = EAST - 90.;
 
 struct Terrace;
 impl Terrace {
@@ -123,9 +123,9 @@ impl Walk {
         }
         let x = self.feet().x;
         match self.case {
-            Case::Lost if x <= DESK + 100. => Some(Target::Report),
-            Case::Lost if x >= BAG - 95. => Some(Target::Basket),
-            Case::Found if x <= DESK + 100. => Some(Target::Return),
+            Case::Lost if (x - DESK).abs() <= 101. => Some(Target::Report),
+            Case::Lost if (x - BAG).abs() <= 95. => Some(Target::Basket),
+            Case::Found if (x - DESK).abs() <= 101. => Some(Target::Return),
             _ => None,
         }
     }
