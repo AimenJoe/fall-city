@@ -87,11 +87,22 @@ impl Art {
         let r = Rect::new;
         let dx = eye.x - 580.;
         let dy = eye.y - 346.;
-        let clouds = r(5., 5., 1006., 334.);
+        // The court is opaque. Avoid shading the sky and mills behind it,
+        // keeping the same UV density and the second sky below its sill.
+        let houses = 1535.;
+        let court_y = 8. + (eye.y - 586.) * 0.19;
+        let edge = if view.y >= court_y && view.bottom() <= court_y + 880. {
+            houses + 1.
+        } else {
+            f32::INFINITY
+        };
+        let x = -365. + dx * 0.79;
+        let visible = ((edge - x) / 2600.).clamp(0., 1.);
+        let clouds = r(5., 5., 1006. * visible, 334.);
         tile(
             &self.skyline,
             clouds,
-            r(-365. + dx * 0.79, -175. + dy * 0.68, 2600., 900.),
+            r(x, -175. + dy * 0.68, 2600. * visible, 900.),
             WHITE,
         );
         // The underside of the viaduct opens on a second bank of cloud.
@@ -103,34 +114,31 @@ impl Art {
             DrawTextureParams {
                 flip_y: true,
                 source: Some(clouds),
-                dest_size: Some(vec2(2600., 900.)),
+                dest_size: Some(vec2(2600. * visible, 900.)),
                 ..Default::default()
             },
         );
         // The mills and high viaduct move more slowly than the station.
         // Keep the entire drum and its supporting spans in the same projection.
-        tile(
-            &self.vista,
-            r(1., 1., 638., 510.),
-            r(282. + dx * 0.58, 112. + dy * 0.52, 626., 500.),
-            WHITE,
-        );
-        let houses = 1535.;
+        let mill = 282. + dx * 0.58;
+        if mill < edge && mill + 626. > view.x {
+            let fraction = ((edge - mill) / 626.).min(1.);
+            tile(
+                &self.vista,
+                r(1., 1., 638. * fraction, 510.),
+                r(mill, 112. + dy * 0.52, 626. * fraction, 500.),
+                WHITE,
+            );
+        }
         if view.right() > houses {
             tile(
                 &self.homes,
                 r(3., 3., 1002., 522.),
-                r(houses, 8. + (eye.y - 586.) * 0.19, 1670., 880.),
+                r(houses, court_y, 1670., 880.),
                 color_u8!(213, 220, 229, 255),
             );
             // Broad moving shadow from the canopy falls only on the distant court.
-            draw_rectangle(
-                houses,
-                8. + (eye.y - 586.) * 0.19,
-                1670.,
-                880.,
-                color_u8!(32, 53, 79, 43),
-            );
+            draw_rectangle(houses, court_y, 1670., 880., color_u8!(32, 53, 79, 43));
         }
         let t = (time * 0.4).sin();
         for i in 0..20 {
@@ -455,6 +463,21 @@ impl Art {
         }
         let distance = w.stride - (1. - alpha) * w.advance;
         let (gait, i) = w.pose(distance);
+        // The slope belongs to the controller. The soles follow the tread
+        // centres, reversing their order on the way up. Never on the bridge.
+        let tread = [HIGH, SECOND].into_iter().find(|&start| {
+            w.hero.grounded && foot.y > BRIDGE + 1. && (start..start + 10. * RUN).contains(&foot.x)
+        });
+        let (gait, i, dy) = if let Some(start) = tread {
+            let down = w.hero.face > 0.;
+            let step = (foot.x - start) / RUN;
+            let sample = (if down { step } else { 10. - step }) * 6.;
+            let index = sample.round() as usize % 12;
+            let residual = (sample.round() - sample) * RISE / 6. * w.hero.face;
+            (true, if down { 68 + index } else { 80 + index }, residual)
+        } else {
+            (gait, i, 0.)
+        };
         // Counter the small residual motion inside a contact cell only.
         let plant = if gait && i < 56 {
             let (count, step, contact) = if i < 24 {
@@ -471,7 +494,7 @@ impl Art {
         } else {
             0.
         };
-        let flip = if w.pivot > 4 {
+        let flip = if w.pivot > 4 && tread.is_none() {
             w.hero.face > 0.
         } else {
             w.hero.face < 0.
@@ -479,7 +502,7 @@ impl Art {
         cell(
             if gait { &self.gait } else { &self.bare },
             i,
-            foot + vec2(plant, -55. * SCALE),
+            foot + vec2(plant, dy - 55. * SCALE),
             192. * SCALE,
             0.,
             flip,
