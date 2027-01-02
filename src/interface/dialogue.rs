@@ -288,6 +288,21 @@ impl Panel {
             Fold => Script::Map,
         });
     }
+    #[cfg(feature = "concourse")]
+    pub(crate) fn station_dialogue(&mut self, t: Target) {
+        self.begin(match t {
+            Target::Return => Script::Return,
+            Target::Report => Script::Report,
+            Target::Grab => Script::Laundry,
+            Target::Ledger => Script::Ledger,
+            Target::Mechanic => Script::Cut,
+            _ => return,
+        });
+        // The steam lesson only belongs to the campaign.
+        if t == Target::Mechanic {
+            self.report.count = 2;
+        }
+    }
     fn begin(&mut self, script: Script) {
         self.report.start();
         self.report.script = script;
@@ -450,7 +465,7 @@ impl Panel {
             }
         }
     }
-    pub(super) fn draw_report(&self) {
+    pub(crate) fn draw_report(&self) {
         let d = &self.report;
         let t = &self.words().report;
         let x = self.width * 0.5 - 432.;

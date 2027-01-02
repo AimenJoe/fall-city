@@ -7,6 +7,8 @@ pub(super) struct Art {
     iron: Texture2D,
     homes: Texture2D,
     freight: Texture2D,
+    hall: Texture2D,
+    train: Texture2D,
     desk: Texture2D,
     street: Texture2D,
     gait: Texture2D,
@@ -63,6 +65,22 @@ fn camera(view: Rect) {
     c.zoom.y *= -1.;
     set_camera(&c);
 }
+// Right-facing common CELs. Hand offsets are authored relative to the
+// boot pivot, not the centre of the 192px cell. A stopped pull holds phase.
+fn haul(w: &Walk) -> (usize, f32, Vec2) {
+    let force = w.strain as f32 / 8.;
+    let stroke = (w.pull * 3.).fract();
+    let (i, x, y) = if force < 0.25 || stroke < 0.2 {
+        (94, 36., -47.)
+    } else if stroke < 0.48 {
+        (97, 24., -40.)
+    } else if stroke < 0.78 {
+        (88, 20., -40.)
+    } else {
+        (76, 10., -46.)
+    };
+    (i, -force * (0.09 + 0.16 * stroke), vec2(x, y))
+}
 impl Art {
     pub(super) fn load() -> Self {
         let png = |b: &[u8]| Texture2D::from_file_with_format(b, Some(ImageFormat::Png));
@@ -76,6 +94,8 @@ impl Art {
                 "../../../../tools/nano_banana/opening_environment/station-props-atlas.png"
             )),
             freight: png(include_bytes!("../../../../assets/painted/transfer.png")),
+            hall: png(include_bytes!("../../../../assets/painted/market-hall.png")),
+            train: png(include_bytes!("../../../../assets/express.png")),
             homes: png(include_bytes!("../../../../assets/painted/courts.png")),
             desk: png(include_bytes!("../../../../assets/painted/opening.png")),
             street: png(include_bytes!("../../../../assets/painted/concourse.png")),
@@ -90,47 +110,57 @@ impl Art {
         // The court is opaque. Avoid shading the sky and mills behind it,
         // keeping the same UV density and the second sky below its sill.
         let houses = 1535.;
-        let court_y = 8. + (eye.y - 586.) * 0.19;
+        let court_y = (30. + (eye.y - 586.) * 0.46).max(view.bottom() - 880.);
         let edge = if view.y >= court_y && view.bottom() <= court_y + 880. {
             houses + 1.
         } else {
             f32::INFINITY
         };
-        let x = -365. + dx * 0.79;
-        let visible = ((edge - x) / 2600.).clamp(0., 1.);
-        let clouds = r(5., 5., 1006. * visible, 334.);
-        tile(
-            &self.skyline,
-            clouds,
-            r(x, -175. + dy * 0.68, 2600. * visible, 900.),
-            WHITE,
-        );
-        // The underside of the viaduct opens on a second bank of cloud.
-        draw_texture_ex(
-            &self.skyline,
-            -365. + dx * 0.79,
-            724. + dy * 0.68,
-            WHITE,
-            DrawTextureParams {
-                flip_y: true,
-                source: Some(clouds),
-                dest_size: Some(vec2(2600. * visible, 900.)),
-                ..Default::default()
-            },
-        );
-        // The mills and high viaduct move more slowly than the station.
-        // Keep the entire drum and its supporting spans in the same projection.
-        let mill = 282. + dx * 0.58;
-        if mill < edge && mill + 626. > view.x {
-            let fraction = ((edge - mill) / 626.).min(1.);
+        if view.x < houses {
+            let x = -365. + dx * 0.79;
+            let visible = ((edge - x) / 2600.).clamp(0., 1.);
+            let clouds = r(5., 5., 1006. * visible, 334.);
             tile(
-                &self.vista,
-                r(1., 1., 638. * fraction, 510.),
-                r(mill, 112. + dy * 0.52, 626. * fraction, 500.),
+                &self.skyline,
+                clouds,
+                r(x, -175. + dy * 0.68, 2600. * visible, 900.),
                 WHITE,
             );
+            // The underside of the viaduct opens on a second bank of cloud.
+            draw_texture_ex(
+                &self.skyline,
+                -365. + dx * 0.79,
+                724. + dy * 0.68,
+                WHITE,
+                DrawTextureParams {
+                    flip_y: true,
+                    source: Some(clouds),
+                    dest_size: Some(vec2(2600. * visible, 900.)),
+                    ..Default::default()
+                },
+            );
+            // The mills and high viaduct move more slowly than the station.
+            // Keep the entire drum and its supporting spans in the same projection.
+            let mill = 282. + dx * 0.58;
+            if mill < edge && mill + 626. > view.x {
+                let fraction = ((edge - mill) / 626.).min(1.);
+                tile(
+                    &self.vista,
+                    r(1., 1., 638. * fraction, 510.),
+                    r(mill, 112. + dy * 0.52, 626. * fraction, 500.),
+                    WHITE,
+                );
+            }
         }
-        if view.right() > houses {
+        if view.right() > 3205. {
+            tile(
+                &self.hall,
+                r(3., 3., 1002., 474.),
+                r(3205., 218_f32.min(view.y), 2240., 1060.),
+                SHADE,
+            );
+        }
+        if view.right() > houses && view.x < 3205. {
             tile(
                 &self.homes,
                 r(3., 3., 1002., 522.),
@@ -158,27 +188,51 @@ impl Art {
             );
         }
     }
-    fn deck(&self) {
+    fn deck(&self, view: Rect) {
         let r = Rect::new;
-        // Two clear spans. The stone bearing points line up with the metal caps.
-        tile(&self.stone, PIER, r(510., TOP, 96., 410.), WHITE);
-        for x in [0., 560.] {
-            for offset in [100., 305.] {
-                tile(&self.stone, PIER, r(x + offset, TOP, 94., 408.), WHITE);
+        // The stone bearing points line up with the metal caps.
+
+        for (left, right, y, stone) in [
+            (0., HIGH, TOP, true),
+            (FOOT, THIRD, QUAY, false),
+            (FOURTH + FLIGHT, CHUTE, LOWER, false),
+            (CHUTE + FLIGHT, EAST, SIDING, false),
+        ] {
+            if right < view.x || left > view.right() {
+                continue;
             }
-            tile(&self.stone, STONE, r(x, TOP, 561., 86.), WHITE);
+            let n = ((right - left) / 530.).round();
+            let width = (right - left) / n;
+            for i in 0..n as usize {
+                let x = left + i as f32 * width;
+                tile(&self.stone, PIER, r(x + 48., y, 95., 410.), SHADE);
+                tile(
+                    &self.stone,
+                    if stone { STONE } else { BEAM },
+                    r(x, y, width + 1., 79.),
+                    if stone { WHITE } else { SHADE },
+                );
+            }
         }
-        tile(&self.stone, PIER, r(HIGH - 92., TOP, 92., 440.), WHITE);
-        for x in [FOOT, FOOT + 465.] {
-            tile(&self.stone, PIER, r(x + 258., QUAY, 96., 254.), SHADE);
-            tile(
-                &self.stone,
-                BEAM,
-                r(x, QUAY, 466., 84.),
-                color_u8!(222, 213, 201, 255),
-            );
+        for (left, right, y) in LANDINGS {
+            if right < view.x || left > view.right() {
+                continue;
+            }
+            tile(&self.stone, BEAM, r(left, y, right - left, 17.), WHITE);
+            for x in [left + 18., right - 44.] {
+                tile(
+                    &self.iron,
+                    COLUMN,
+                    r(x, y + 15., 29., Terrace::floor(x) - y - 15.),
+                    SHADE,
+                );
+            }
         }
-        for (x, y) in [(HIGH, TOP), (SECOND, TOP + 120.)] {
+        for x in FLIGHTS {
+            if x + FLIGHT + 80. < view.x || x > view.right() {
+                continue;
+            }
+            let y = Terrace::floor(x);
             tile(&self.stone, PIER, r(x + 76., y + 76., 74., 348.), SHADE);
             tile(
                 &self.stone,
@@ -197,12 +251,17 @@ impl Art {
                 );
             }
         }
-        tile(
-            &self.stone,
-            r(495., 3., 140., 42.),
-            r(MID, TOP + 120., SECOND - MID, 42.),
-            WHITE,
-        );
+        for (x, end) in [(HIGH + FLIGHT, SECOND), (THIRD + FLIGHT, FOURTH)] {
+            if end < view.x || x > view.right() {
+                continue;
+            }
+            tile(
+                &self.stone,
+                r(495., 3., 140., 42.),
+                r(x, Terrace::floor(x), end - x, 42.),
+                WHITE,
+            );
+        }
     }
     fn arcade(&self, w: &Walk, t: f32, view: Rect) {
         let r = Rect::new;
@@ -223,191 +282,320 @@ impl Art {
                 tile(&self.iron, RAIL, r(x, TOP - 38., 86., 40.), WHITE);
             }
         }
-        if view.right() > 1440. {
-            // A covered goods stop on the far side of the open stairs.
-            for x in [1535., 2432.] {
-                tile(
-                    &self.stone,
-                    r(523., 214., 102., 165.),
-                    r(x - 95., -22., 218., 355.),
-                    SHADE,
-                );
+        for x in [1535., 3205.] {
+            if view.x < x + 200. && view.right() > x - 90. {
+                let y = Terrace::floor(x);
+                tile(&self.iron, COLUMN, r(x - 60., y - 485., 138., 488.), WHITE);
                 tile(
                     &self.iron,
-                    COLUMN,
-                    r(x - 62., 318., 125., Terrace::floor(x) - 316.),
+                    r(140., 4., 346., 353.),
+                    r(x, y - 476., 210., 214.),
                     WHITE,
                 );
-            }
-            for x in [1710., 1840., 2310.] {
-                tile(&self.iron, RAIL, r(x, QUAY - 53., 131., 55.), SHADE);
-            }
-            tile(
-                &self.iron,
-                r(140., 4., 346., 353.),
-                r(1535., 162., 218., 222.),
-                WHITE,
-            );
-            draw_line(1922., 172., 2480., 172., 9., color_u8!(52, 50, 48, 255));
-            tile(&self.iron, LAMP, r(1690., 172., 40., 108.), WHITE);
-        }
-        self.deck();
-        if view.x < DESK + 90. {
-            if w.case != Case::Lost {
-                cell(
-                    &self.street,
-                    12,
-                    vec2(DESK - 56., TOP - 37.),
-                    90.,
-                    0.,
-                    false,
-                );
-            }
-            cell(&self.desk, 1, vec2(DESK, TOP - 57.), 117., 0., false);
-            if w.case != Case::Returned {
-                cell(&self.desk, 4, vec2(DESK - 14., TOP - 66.), 28., -0.35, true);
-            } else {
-                for k in [-1., 1.] {
-                    cell(
-                        &self.desk,
-                        6,
-                        vec2(DESK + 16. * k, TOP - 66.),
-                        28.,
-                        k * 0.22,
-                        k < 0.,
-                    );
-                }
-                cell(&self.desk, 2, vec2(DESK + 42., TOP - 72.), 30., 0., false);
+                tile(&self.iron, LAMP, r(x + 55., y - 381., 40., 108.), WHITE);
             }
         }
-        if view.right() < BAG - 60. {
-            return;
-        }
-        // The hook and haul rope stay attached as the sling settles.
-        let y = QUAY - 179. * (1. - ease(w.unloading as f32 / 72.));
-        let ink = color_u8!(63, 50, 42, 255);
-        draw_line(BAG, 172., BAG, y - 124., 3., ink);
-        tile(
-            &self.freight,
-            r(514., 258., 54., 137.),
-            r(BAG - 10., y - 149., 20., 51.),
-            WHITE,
-        );
-        tile(
-            &self.freight,
-            r(258., 258., 104., 148.),
-            r(BAG - 39., y - 108., 78., 111.),
-            WHITE,
-        );
-        if w.case == Case::Lost {
-            let flutter = 0.15 * (t * 2.).sin();
+        if view.x < DESK + 310. && view.right() > DESK - 210. {
             cell(
-                &self.desk,
-                5,
-                vec2(BAG - 33., y - 40.),
-                32.,
-                0.28 + flutter,
+                &self.street,
+                14,
+                vec2(DESK - 114., TOP - 84.),
+                202.,
+                0.,
                 false,
             );
+            cell(&self.desk, 0, vec2(DESK + 48., TOP - 85.), 174., 0., false);
+            cell(&self.desk, 1, vec2(DESK, TOP - 62.), 143., 0., false);
+            if w.case == Case::Laundry && w.age() < 54 {
+                let rise = ((w.age() as f32 - 13.).abs() / 13.).min(1.);
+                crate::view::stamp(vec2(DESK - 40., TOP - 98. - rise * 36.));
+            }
+            if w.case == Case::Counter || (w.case == Case::Laundry && w.age() < 72) {
+                let k = if w.case == Case::Counter {
+                    0.
+                } else {
+                    ease((w.age() as f32 - 16.) / 56.)
+                };
+                let at = vec2(DESK + 109. - 223. * k, TOP - 39. - 16. * k);
+                cell(&self.street, 12, at, 92. * (1. - k * k), 0., true);
+                for side in [-1., 1.] {
+                    let p = if w.case == Case::Counter && side < 0. {
+                        vec2(DESK - 20., TOP - 82.)
+                    } else {
+                        at + vec2(side * 14., -5.)
+                    };
+                    cell(
+                        &self.desk,
+                        if side < 0. { 5 } else { 4 },
+                        p,
+                        28. * (1. - k),
+                        0.,
+                        false,
+                    );
+                }
+            }
+        }
+        if view.right() > ROPE - 250. && view.x < ROPE + 370. {
+            self.court(w, t, view);
+        }
+        if view.right() > TRAIN - 260. {
+            self.station(w, t);
+        }
+        self.deck(view);
+        if view.x < ROPE + 390. && view.right() > ROPE + 190. {
+            let shift = crate::view::threshold::brake_shift(w.pull, 0.);
+            let x = ROPE + 290. - shift;
+            tile(&self.stone, BEAM, r(x - 86., QUAY, 172., 35.), WHITE);
+            for off in [-36., -12., 12., 36.] {
+                draw_circle(x + off, QUAY + 15., 6., DARKBROWN);
+                draw_circle(x + off, QUAY + 14., 3., BEIGE);
+            }
         }
     }
-    fn lift(&self, w: &Walk, view: Rect, alpha: f32) {
-        if view.right() < ENTRY || view.x > SHAFT + 120. {
-            return;
+    fn court(&self, w: &Walk, t: f32, mut view: Rect) {
+        use crate::opening::{CUT, DOWN, DRAG, SCARF};
+        use crate::view::threshold::*;
+        let dx = ROPE - SCARF;
+        view.x -= dx;
+        camera(view);
+        let age = match w.case {
+            Case::Collapse => w.age() as f32,
+            Case::Missing | Case::Filed => 200.,
+            _ => 0.,
+        };
+        let fall = ((age - CUT as f32) / (DOWN - CUT) as f32).clamp(0., 1.);
+        let center = vec2(SCARF + 125. - DRAG * w.pull, QUAY - 105.) + descent(fall);
+        let window = center - vec2(52., 34.);
+        let post = vec2(SCARF - 192., QUAY - 133.);
+        let edge = color_u8!(49, 37, 38, 255);
+        draw_line(post.x, post.y, post.x, QUAY, 7., edge);
+        delay(post + vec2(18., -24.), if age < 60. { 1 } else { 2 });
+        if fall > 0. {
+            unsafe { get_internal_gl() }.quad_gl.scissor(Some((
+                0,
+                0,
+                screen_width() as i32,
+                ((QUAY - view.y) / view.h * screen_height()).ceil() as i32,
+            )));
         }
-        let r = Rect::new;
-        let navy = color_u8!(37, 50, 60, 255);
-        let brass = color_u8!(196, 143, 80, 255);
-        let light = color_u8!(255, 226, 155, 255);
-        let edge = SHAFT - HALF;
-        // The steel walk is thin enough to see the stair descent behind it.
-        let span = (edge - ENTRY) / 7.;
-        for n in 0..7 {
-            let x = ENTRY + n as f32 * span;
+        if center.y - 162. < QUAY {
+            // A second bay and a shared gallery move with the laundry, not
+            // with the distant court or the station retaining post.
+            let r = Rect::new;
+            tile(
+                &self.homes,
+                r(155., 235., 142., 152.),
+                r(center.x - 211., center.y - 108., 145., 156.),
+                WHITE,
+            );
+            tile(
+                &self.stone,
+                BEAM,
+                r(center.x - 213., center.y + 43., 296., 44.),
+                WHITE,
+            );
             tile(
                 &self.iron,
                 RAIL,
-                r(x, BRIDGE - 42., span + 0.25, 42.),
-                SHADE,
-            );
-        }
-        for x in [ENTRY, ENTRY + 350.] {
-            tile(&self.stone, BEAM, r(x, BRIDGE, 350., 24.), WHITE);
-        }
-        for x in [ENTRY, MID, edge - 40.] {
-            tile(
-                &self.freight,
-                r(258., 514., 100., 100.),
-                r(x, BRIDGE + 15., 50., 50.),
+                r(center.x - 202., center.y - 2., 124., 49.),
                 WHITE,
             );
             tile(
-                &self.iron,
-                COLUMN,
-                r(x - 16., BRIDGE + 16., 42., Terrace::floor(x) - BRIDGE - 15.),
+                &self.skyline,
+                r(612., 766., 84., 87.),
+                r(center.x - 166., center.y + 70., 47., 48.),
                 SHADE,
             );
-        }
-        if view.right() < edge - 100. {
-            return;
-        }
-        let y = w.lift.at(alpha);
-        // Two fixed guide channels, drum and the moving counterweight.
-        for x in [edge, SHAFT + HALF] {
-            draw_line(x, 103., x, QUAY, 11., navy);
-            draw_line(x - 2., 103., x - 2., QUAY, 2., brass);
-        }
-        draw_line(edge - 7., 106., SHAFT + HALF + 7., 106., 14., navy);
-        let weight = QUAY + BRIDGE - y - 118.;
-        for x in [SHAFT - 4., SHAFT + 4.] {
-            draw_line(x, 84., x, y - 155., 3., navy);
-        }
-        draw_line(SHAFT, 84., SHAFT + 96., 84., 3., navy);
-        draw_line(SHAFT + 96., 84., SHAFT + 96., weight, 3., navy);
-        tile(
-            &self.freight,
-            r(514., 258., 54., 137.),
-            r(SHAFT + 85., weight, 22., 56.),
-            WHITE,
-        );
-        tile(
-            &self.freight,
-            r(514., 2., 220., 199.),
-            r(SHAFT - 49., 30., 98., 89.),
-            WHITE,
-        );
-        let angle = (y - BRIDGE) / 23.;
-        let arm = Vec2::from_angle(angle) * 19.;
-        draw_line(
-            SHAFT - arm.x,
-            80. - arm.y,
-            SHAFT + arm.x,
-            80. + arm.y,
-            4.,
-            brass,
-        );
-        draw_circle(SHAFT, 80., 5., light);
-        for stop in [BRIDGE, QUAY] {
-            let docked = !w.lift.moving() && w.lift.to == stop;
-            let x = edge - 36.;
             tile(
-                &self.freight,
-                r(514., 514., 50., 93.),
-                r(x - 15., stop - 56., 30., 56.),
-                WHITE,
+                &self.skyline,
+                r(612., 766., 84., 87.),
+                r(center.x + 25., center.y + 70., 47., 48.),
+                SHADE,
             );
-            draw_circle(x, stop - 36., 6., if docked { light } else { brass });
-            if stop == BRIDGE && !docked {
-                draw_line(edge - 3., stop - 40., edge - 3., stop, 6., brass);
+            draw_line(
+                center.x + 58.,
+                center.y - 44.,
+                center.x + 82.,
+                center.y - 44.,
+                12.,
+                edge,
+            );
+            keeper(
+                center + vec2(-4., 14.),
+                t * 60.,
+                w.pull,
+                fall,
+                w.case != Case::Counter,
+            );
+        }
+        let released = ease((w.catch as f32 - 16.) / 20.);
+        load_line(
+            QUAY,
+            w.pull,
+            age,
+            fall,
+            (released, matches!(w.catch,5..=9|14..=18|25..=36)),
+        );
+        if fall > 0. {
+            unsafe { get_internal_gl() }.quad_gl.scissor(None);
+        }
+        let snag = post + vec2(90., 112.);
+        let loose = ease((age - CUT as f32) / 24.);
+        let hand = match w.case {
+            Case::Pull | Case::Collapse => {
+                let (_, turn, grip) = haul(w);
+                let hand = w
+                    .was
+                    .lerp(w.feet(), (t * 60. - w.tick as f32).clamp(0., 1.))
+                    - vec2(dx, 0.)
+                    + Vec2::from_angle(turn).rotate(grip) * SCALE;
+                if w.case == Case::Pull {
+                    hand
+                } else {
+                    hand.lerp(snag, ease(age / 16.))
+                }
+            }
+            Case::Laundry => window.lerp(
+                vec2(SCARF, QUAY - 95.),
+                ease((w.feet().x - ROPE + 400.) / 255.).max(ease(w.age() as f32 / 65. - 12.)),
+            ),
+            _ => post.lerp(window, 0.55) + vec2(0., 17.),
+        }
+        .lerp(snag, loose);
+        for (a, b) in [(post, hand), (hand, window)] {
+            if b.y <= QUAY {
+                draw_line(a.x, a.y, b.x, b.y, 2., BEIGE);
+            }
+        }
+        if matches!(w.case, Case::Laundry | Case::Pull | Case::Collapse) {
+            scarf(
+                if w.case == Case::Collapse {
+                    let boot = w.feet() - vec2(dx, 0.);
+                    (boot + vec2(36., -47.) * SCALE).lerp(boot + w.collar(), ease(age / 16.))
+                } else {
+                    hand
+                },
+                3. * t.sin(),
+            );
+        }
+        washing((window + vec2(0., 65.)).lerp(snag, loose), t * 60.);
+        view.x += dx;
+        camera(view);
+    }
+    fn station(&self, w: &Walk, t: f32) {
+        let r = Rect::new;
+        let age = w.train as f32 * (136. / ARRIVAL as f32);
+        if age > 0. && age < 160. {
+            for i in 0..3 {
+                let y = LOWER + 30. - age * 10. + i as f32 * 265.;
+                draw_texture_ex(
+                    &self.train,
+                    TRAIN - 50.,
+                    y,
+                    WHITE,
+                    DrawTextureParams {
+                        source: Some(r(if i == 0 { 0. } else { 280. }, 0., 280., 128.)),
+                        dest_size: Some(vec2(265., 121.)),
+                        rotation: -std::f32::consts::FRAC_PI_2,
+                        pivot: Some(vec2(TRAIN - 50., y)),
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+        for x in [TRAIN - 60., TRAIN + 76.] {
+            tile(&self.iron, COLUMN, r(x, LOWER - 454., 40., 455.), SHADE);
+        }
+        // The end of the line rises with the rear axle. At the rim the pin
+        // comes free; the ticket and cuff settle together outside the actor.
+        if age >= 74. {
+            let k = ease((age - 99.) / 37.);
+            let axle = (LOWER + 30. - age.min(99.) * 10. + 510.).min(LOWER - 32.);
+            // Both ends catch on the guide posts above helmet height.
+            // Leave the two white stitches clear of the paper on the same cord.
+            let left = vec2(TRAIN - 40., LOWER - 149.);
+            let right = vec2(TRAIN + 96., LOWER - 156.);
+            let loop_at = vec2(
+                TRAIN + 28. + (1. - k) * 13. * (t * 6.).sin(),
+                axle + (LOWER - 122. - axle) * k,
+            );
+            for pin in [left, right] {
+                draw_line(pin.x, pin.y, loop_at.x, loop_at.y, 2.5, BEIGE);
+            }
+            crate::view::threshold::washing(left.lerp(loop_at, 0.23), t * 60.);
+            let p = loop_at.lerp(right, 0.41) + vec2(0., 10.);
+            cell(
+                &self.street,
+                17,
+                p,
+                66.,
+                0.3 * (t * 6.).sin() * (1. - k),
+                false,
+            );
+        }
+        for (x, y) in [(MOUTH, LOWER), (ARCH, SIDING - 112.)] {
+            cell(&self.street, 14, vec2(x, y - 76.), 182., 0., false);
+            tile(&self.iron, LAMP, r(x - 63., y - 151., 21., 58.), WHITE);
+        }
+        // Laundry above the goods line: the same two stitches and the account
+        // book can be read without collecting the slip at the station.
+        let stall = vec2(WAYBILL, MARKET);
+        for x in [WAYBILL - 108., WAYBILL + 104.] {
+            draw_line(x, MARKET - 162., x, MARKET, 6., DARKBROWN);
+        }
+        cell(&self.street, 5, stall - vec2(0., 144.), 230., 0., false);
+        cell(&self.street, 0, stall - vec2(166., 107.), 131., 0., false);
+        cell(&self.street, 2, stall + vec2(111., -51.), 111., 0., false);
+        cell(&self.street, 11, stall + vec2(56., -46.), 101., 0., true);
+        cell(&self.street, 6, stall - vec2(46., 38.), 116., 0., false);
+        cell(&self.street, 17, stall - vec2(45., 78.), 54., -0.1, false);
+        crate::view::threshold::washing(stall - vec2(100., 66.), t * 60.);
+        // Empty car on the return side of the sheave. The station end
+        // remains anchored; the opposite end lies in the mechanic's hand.
+        let steel = color_u8!(31, 40, 50, 255);
+        let run = |a: Vec2, b: Vec2| {
+            for (width, ink) in [(10., steel), (6., BROWN), (2., BEIGE)] {
+                draw_line(a.x, a.y, b.x, b.y, width, ink);
+            }
+        };
+        let block = vec2(4510., MARKET + 95.);
+        let hand = vec2(SPLICER + 51., SIDING - 58.);
+        let shoe = vec2(SPLICER - 47., SIDING - 82.);
+        let cut = w.case >= Case::Missing;
+        run(block, shoe);
+        run(hand, vec2(4830., SIDING - 133.));
+        if !cut {
+            run(shoe, hand);
+        } else {
+            for d in [-5., 0., 5.] {
+                draw_line(shoe.x, shoe.y, shoe.x + 13., shoe.y + d, 2., BEIGE);
+                draw_line(hand.x, hand.y, hand.x - 12., hand.y + d, 2., BEIGE);
             }
         }
         tile(
             &self.freight,
-            r(258., 2., 216., 250.),
-            r(edge, y - 167., 160., 185.),
+            r(514., 258., 54., 137.),
+            r(4496., MARKET + 27., 28., 76.),
             WHITE,
         );
-        draw_line(edge, y, SHAFT + HALF, y, 3., light);
+        cell(&self.street, 13, vec2(4370., SIDING - 24.), 148., 0., false);
+        cell(
+            &self.street,
+            10,
+            vec2(SPLICER + 65., SIDING - 47.),
+            102.,
+            0.,
+            false,
+        );
+        let rack = vec2(4310. + (t * 0.67).sin() * 128., MARKET + 36.);
+        draw_line(4160., rack.y, 4460., rack.y, 6., steel);
+        draw_line(rack.x, rack.y, rack.x, rack.y + 52., 4., BROWN);
+        tile(
+            &self.freight,
+            r(258., 258., 104., 148.),
+            r(rack.x - 34., rack.y + 44., 68., 98.),
+            WHITE,
+        );
     }
     pub(super) fn draw(&self, w: &Walk, panel: &Panel, width: f32, alpha: f32) {
         let time = (w.tick as f32 + alpha) / 60.;
@@ -428,7 +616,29 @@ impl Art {
             );
         }
         self.arcade(w, time, view);
-        self.lift(w, view, alpha);
+        if w.case == Case::Missing || w.case >= Case::Filed && view.x < DESK + 150. {
+            let x = if w.case == Case::Missing {
+                w.naru()
+            } else {
+                DESK + 88.
+            };
+            let jog = if x > DESK + 88. {
+                (time * 17.).sin().abs() * 6.
+            } else {
+                0.
+            };
+            draw_texture_ex(
+                &panel.courier,
+                x - 48.,
+                Terrace::floor(x) - 82. - jog,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(96., 96.)),
+                    flip_x: true,
+                    ..Default::default()
+                },
+            );
+        }
         let foot = w.was.lerp(w.feet(), alpha);
         // Mist lifts from the ground up, independently of the lens.
         if time < 3.25 {
@@ -465,8 +675,10 @@ impl Art {
         let (gait, i) = w.pose(distance);
         // The slope belongs to the controller. The soles follow the tread
         // centres, reversing their order on the way up. Never on the bridge.
-        let tread = [HIGH, SECOND].into_iter().find(|&start| {
-            w.hero.grounded && foot.y > BRIDGE + 1. && (start..start + 10. * RUN).contains(&foot.x)
+        let tread = FLIGHTS.into_iter().find(|&start| {
+            w.hero.grounded
+                && (start..start + FLIGHT).contains(&foot.x)
+                && (Terrace::floor(foot.x) - foot.y).abs() < 1.
         });
         let (gait, i, dy) = if let Some(start) = tread {
             let down = w.hero.face > 0.;
@@ -487,7 +699,7 @@ impl Art {
             };
             let sample = distance * count;
             if contact {
-                (sample.round() - sample) * step * SCALE * 0.55 * w.hero.face
+                (sample.round() - sample) * step * SCALE * w.hero.face
             } else {
                 0.
             }
@@ -499,14 +711,38 @@ impl Art {
         } else {
             w.hero.face < 0.
         };
-        cell(
-            if gait { &self.gait } else { &self.bare },
-            i,
-            foot + vec2(plant, dy - 55. * SCALE),
-            192. * SCALE,
-            0.,
-            flip,
-        );
+        if w.case >= Case::Missing && !(w.case == Case::Missing && w.age() == 0) {
+            w.scarf.draw(foot, foot + w.collar(), alpha, WHITE);
+        }
+        if w.case == Case::Pull || (w.case == Case::Collapse && w.age() < 16) {
+            let (index, angle, _) = haul(w);
+            cell(
+                &self.bare,
+                index,
+                foot + Vec2::from_angle(angle).rotate(vec2(0., -55. * SCALE)),
+                192. * SCALE,
+                angle,
+                false,
+            );
+        } else {
+            cell(
+                if gait { &self.gait } else { &self.bare },
+                i,
+                foot + vec2(plant, dy - 55. * SCALE),
+                192. * SCALE,
+                0.,
+                flip,
+            );
+        }
+        if w.portal > 0 {
+            draw_rectangle(
+                view.x,
+                view.y,
+                view.w,
+                view.h,
+                Color::new(0.04, 0.09, 0.14, 1. - w.portal.abs_diff(10) as f32 / 10.),
+            );
+        }
         let h = 540_f32.max(960. * screen_height() / screen_width());
         camera(Rect::new(0., (540. - h) / 2., panel.width, h));
         if screen_width() < screen_height() {
@@ -514,47 +750,42 @@ impl Art {
             set_default_camera();
             return;
         }
-        if time > 0.85 {
+        if panel.report.open {
+            panel.draw_report();
+        } else if time > 0.85 {
             panel.promenade_controls();
         }
-        let age = (w.tick - w.since) as f32;
-        if w.slip {
-            let mid = panel.width / 2.;
-            draw_rectangle(mid - 225., 28., 450., 86., color_u8!(19, 35, 48, 235));
-            cell(&self.desk, 5, vec2(mid - 162., 71.), 72., -0.15, true);
-            panel.promenade_label(
-                "분실물    ·    꽃무늬 파란 장갑 한 짝",
-                vec2(mid + 38., 55.),
-                22,
-            );
-            panel.promenade_label("오른쪽 계단 아래 하역장", vec2(mid + 38., 87.), 22);
-        } else if w.case == Case::Found || w.case == Case::Returned && age < 240. {
-            let mid = panel.width / 2.;
-            let found = w.case == Case::Found;
-            let text = if found {
-                "파란 장갑 한 짝    ·    유실물 창구"
-            } else {
-                "같은 꽃무늬    ·    인도 완료"
-            };
-            draw_rectangle(mid - 225., 28., 450., 86., color_u8!(19, 35, 48, 235));
-            for side in if found { &[1.][..] } else { &[-1., 1.][..] } {
-                let open = age >= 20.;
-                cell(
-                    &self.desk,
-                    if open {
-                        6
-                    } else if *side < 0. {
-                        4
+        if !panel.report.open {
+            let text = match w.case {
+                Case::Counter if foot.x > DESK + 140. => "왼쪽 계단 위 · 유실물 창구",
+                Case::Laundry if foot.x > ROPE + 95. => "왼쪽 수거대 · 내 목도리",
+                Case::Laundry if foot.x < ROPE - 360. && w.age() > 70 => {
+                    "아래층 수거대 · 내 목도리"
+                }
+                Case::Pull if w.hero.vx == 0. => {
+                    if panel.touch {
+                        "왼쪽 원을 왼쪽으로 밀어 당기기"
                     } else {
-                        5
-                    },
-                    vec2(mid - 152. + (side - 1.) * 20., 71.),
-                    72.,
-                    *side * 0.15,
-                    *side < 0.,
-                );
+                        "A 또는 왼쪽 방향키로 당기기"
+                    }
+                }
+                Case::Missing if w.naru() <= DESK + 94. && foot.x > DESK + 120. => {
+                    "나루가 창구에서 기다린다."
+                }
+                Case::Filed if foot.x < ROPE && w.age() < 240 => "나루가 알아본 노란 소매",
+                Case::Filed
+                    if w.read.is_some_and(|read| w.tick - read < 270)
+                        && (foot.x - TRAIN).abs() <= 114. =>
+                {
+                    "월면 정비구행 · 도보 환승"
+                }
+                _ => "",
+            };
+            if !text.is_empty() {
+                let mid = panel.width / 2.;
+                draw_rectangle(mid - 193., 25., 386., 48., color_u8!(14, 31, 48, 211));
+                panel.promenade_label(text, vec2(mid, 49.), 22);
             }
-            panel.promenade_label(text, vec2(mid + 50., 71.), 23);
         }
         set_default_camera();
     }
