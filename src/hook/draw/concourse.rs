@@ -3,7 +3,7 @@
 use super::{
     cel, keep_walk,
     lens::{Lens, Subject},
-    recover, striding, PUSH, STRIDE,
+    recover, striding,
 };
 use crate::{
     collision::Aabb,
@@ -31,8 +31,59 @@ const QUAY: f32 = TOP + 20. * RISE;
 const DESK: f32 = 235.;
 const BAG: f32 = EAST - 90.;
 
-struct Terrace;
-impl Terrace {
+// Jump onto the express footbridge or keep walking down both stair flights.
+const BRIDGE: f32 = 348.;
+const ENTRY: f32 = HIGH - 60.;
+const SHAFT: f32 = 1840.;
+const HALF: f32 = 80.;
+const TRIP: u8 = 104;
+struct Lift {
+    from: f32,
+    to: f32,
+    age: u8,
+    rider: bool,
+}
+impl Lift {
+    fn at(&self, alpha: f32) -> f32 {
+        let k = (self.age as f32 + alpha - 1.).clamp(0., TRIP as f32) / TRIP as f32;
+        self.from + (self.to - self.from) * k * k * (3. - 2. * k)
+    }
+    fn moving(&self) -> bool {
+        self.age < TRIP
+    }
+    fn level(&self) -> f32 {
+        self.at(1.)
+    }
+    fn control(&self, foot: Vec2) -> Option<Target> {
+        let dx = foot.x - SHAFT;
+        if self.moving() || (foot.y != BRIDGE && foot.y != QUAY) {
+            return None;
+        }
+        if self.to == foot.y {
+            if dx.abs() <= HALF - 14. {
+                Some(if self.to == QUAY {
+                    Target::Lift
+                } else {
+                    Target::Lower
+                })
+            } else {
+                None
+            }
+        } else if (-172. ..=-HALF).contains(&dx) {
+            Some(Target::Lever)
+        } else {
+            None
+        }
+    }
+    fn dispatch(&mut self, target: Target) {
+        self.from = self.to;
+        self.to = if self.to == BRIDGE { QUAY } else { BRIDGE };
+        self.age = 0;
+        self.rider = target != Target::Lever;
+    }
+}
+struct Terrace<'a>(&'a Lift);
+impl Terrace<'_> {
     // The boot follows the pitch line through the centres of the treads.
     // Neither direction needs a jump or loses ground on a riser.
     fn steps(x: f32) -> f32 {
@@ -44,16 +95,35 @@ impl Terrace {
     fn floor(x: f32) -> f32 {
         TOP + RISE * Self::steps(x)
     }
+    fn surface(&self, x: f32, bottom: f32) -> f32 {
+        if (ENTRY..SHAFT - HALF).contains(&x) && bottom <= BRIDGE + 0.01 {
+            BRIDGE
+        } else if (x - SHAFT).abs() <= HALF && bottom <= self.0.level() + 0.01 {
+            self.0.level()
+        } else {
+            Self::floor(x)
+        }
+    }
 }
-impl Ground for Terrace {
+impl Ground for Terrace<'_> {
     fn carry(&self, b: &mut Aabb, v: Vec2) -> Hit {
-        let old = Self::floor(b.mid());
+        let old = self.surface(b.mid(), b.bottom());
         let (l, r) = self.span();
         let x = b.x + v.x;
         b.x = x.clamp(l, r - b.w);
-        let y = Self::floor(b.mid());
+        // A closed landing gate stops walking into the empty shaft.
+        if old == BRIDGE && b.bottom() == BRIDGE && v.y >= 0. {
+            let end = if self.0.level() == BRIDGE {
+                SHAFT + HALF
+            } else {
+                SHAFT - HALF
+            };
+            b.x = b.x.min(end - b.w);
+        }
+        let y = self.surface(b.mid(), b.bottom());
         // Boots follow each tread both ways. A rising jump leaves it freely.
-        let land = (v.y >= 0. && (b.bottom() - old).abs() < 0.01) || b.bottom() + v.y >= y;
+        let land = (v.y >= 0. && y - old <= RISE && (b.bottom() - old).abs() < 0.01)
+            || b.bottom() + v.y >= y;
         b.y = if land { y - b.h } else { b.y + v.y };
         (b.x != x, land, land)
     }
@@ -61,7 +131,7 @@ impl Ground for Terrace {
         (120., EAST)
     }
     fn stands(&self, b: &Aabb) -> bool {
-        (Self::floor(b.mid()) - b.bottom()).abs() < 0.01
+        (self.surface(b.mid(), b.bottom()) - b.bottom()).abs() < 0.01
     }
     fn clear(&self, b: &Aabb) -> bool {
         b.bottom() <= Self::floor(b.mid())
@@ -87,6 +157,10 @@ struct Walk {
     since: u32,
     unloading: u32,
     walk: bool,
+    lift: Lift,
+    pivot: u8,
+    brake: u8,
+    launch: u8,
     stride: f32,
     advance: f32,
     air: u8,
@@ -108,7 +182,16 @@ impl Walk {
             since: 0,
             unloading: 0,
             walk: false,
-            stride: PUSH,
+            lift: Lift {
+                from: QUAY,
+                to: QUAY,
+                age: TRIP,
+                rider: false,
+            },
+            pivot: 0,
+            brake: 0,
+            launch: 0,
+            stride: 0.25,
             advance: 0.,
             air: 0,
             land: 0,
@@ -120,6 +203,9 @@ impl Walk {
     fn near(&self) -> Option<Target> {
         if !self.hero.grounded {
             return None;
+        }
+        if let Some(control) = self.lift.control(self.feet()) {
+            return Some(control);
         }
         let x = self.feet().x;
         match self.case {
@@ -137,7 +223,10 @@ impl Walk {
             self.unloading = (self.unloading + 1).min(72);
         }
         if let Some(target) = self.near().filter(|t| a.use_near == Some(*t)) {
-            if target == Target::Report {
+            if matches!(target, Target::Lift | Target::Lower | Target::Lever) {
+                self.lift.dispatch(target);
+                sfx.play(Event::Lift);
+            } else if target == Target::Report {
                 self.slip = true;
             } else {
                 self.case = if target == Target::Basket {
@@ -155,16 +244,31 @@ impl Walk {
         }
         self.was = self.feet();
         let before = self.hero.grounded;
-        self.hero.tick(
-            Actions {
-                axis: a.axis,
-                jump: a.jump,
-                jump_held: a.jump_held,
-                ..Default::default()
-            },
-            Tuning::default(),
-            &Terrace,
-        );
+        let old_face = self.hero.face;
+        let speed = self.hero.vx.abs();
+        let ran = !self.walk && speed > 2.3;
+        let riding = self.lift.moving() && self.lift.rider;
+        if self.lift.moving() {
+            self.lift.age += 1;
+        }
+        if riding {
+            self.hero.body.y = self.lift.level() - self.hero.body.h;
+            self.hero.vx = 0.;
+            self.hero.vy = 0.;
+            self.pivot = 0;
+            self.brake = 0;
+        } else {
+            self.hero.tick(
+                Actions {
+                    axis: a.axis,
+                    jump: a.jump,
+                    jump_held: a.jump_held,
+                    ..Default::default()
+                },
+                Tuning::default(),
+                &Terrace(&self.lift),
+            );
+        }
         self.slip &= self.near() == Some(Target::Report);
         let foot = self.feet();
         let h = &self.hero;
@@ -182,14 +286,39 @@ impl Walk {
                 h.vx,
                 self.walk,
             );
+            self.launch = self.launch.saturating_sub(1);
+            self.brake = self.brake.saturating_sub(1);
+            self.pivot = self.pivot.saturating_sub(1);
+            if h.face != old_face && before && !riding {
+                self.pivot = 7;
+                self.launch = 0;
+                self.stride = 0.25;
+            }
             if striding(h.vx, self.walk) {
-                self.advance =
-                    (foot.x - self.was.x).abs() / SCALE * if self.walk { 2. } else { 1. };
-                self.stride = (self.stride + self.advance) % STRIDE;
+                if speed < 0.08 && before && self.pivot == 0 && self.brake == 0 {
+                    self.launch = 6;
+                }
+                self.brake = 0;
+                // The rig's planted boot travels 60/24 or 120/32 pixels per
+                // sample. Carry fractional phase through pace changes.
+                let cycle = if self.walk { 60. } else { 120. };
+                self.advance = (foot.x - self.was.x).abs() / (cycle * SCALE);
+                self.stride = (self.stride + self.advance).fract();
             } else {
-                self.stride = PUSH;
+                self.launch = 0;
+                if speed > 0.08 && before && !riding {
+                    self.brake = self.brake.max(6);
+                }
+                self.stride = 0.25;
+            }
+            if ran && a.axis.abs() < 0.01 && !riding {
+                self.brake = 10;
+                self.launch = 0;
             }
         } else {
+            self.launch = 0;
+            self.pivot = 0;
+            self.brake = 0;
             self.air = self.air.saturating_add(1);
         }
         let s = Subject {
@@ -215,7 +344,7 @@ impl Walk {
     fn pose(&self, distance: f32) -> (bool, usize) {
         let h = &self.hero;
         if !h.grounded || self.land > 0 {
-            let gap = Terrace::floor(h.body.mid()) - h.body.bottom();
+            let gap = Terrace(&self.lift).surface(h.body.mid(), h.body.bottom()) - h.body.bottom();
             let remaining = if h.vy > 0. {
                 (gap / h.vy).ceil() as u8
             } else {
@@ -238,10 +367,17 @@ impl Walk {
                 .unwrap(),
             );
         }
-        if striding(h.vx, self.walk) {
+        if self.pivot > 0 {
+            (true, 63 - self.pivot.abs_diff(4) as usize)
+        } else if self.launch > 0 {
+            (true, 64 + (6 - self.launch) as usize * 4 / 6)
+        } else if self.brake > 0 {
+            (true, 59 - (self.brake / 3) as usize)
+        } else if striding(h.vx, self.walk) {
+            let (first, count) = if self.walk { (0, 24) } else { (24, 32) };
             (
                 true,
-                if self.walk { 32 } else { 48 } + super::body::stride_phase(distance, STRIDE) / 2,
+                first + ((distance.rem_euclid(1.) * count as f32).round() as usize) % count,
             )
         } else {
             (false, cel::breath_cell(self.tick))

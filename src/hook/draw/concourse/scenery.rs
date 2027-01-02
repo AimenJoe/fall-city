@@ -79,7 +79,7 @@ impl Art {
             homes: png(include_bytes!("../../../../assets/painted/courts.png")),
             desk: png(include_bytes!("../../../../assets/painted/opening.png")),
             street: png(include_bytes!("../../../../assets/painted/concourse.png")),
-            gait: png(include_bytes!("../../../../assets/hook/gait.png")),
+            gait: png(include_bytes!("../../../../assets/hook/promenade.png")),
             bare: png(include_bytes!("../../../../assets/hook/empty-runtime.png")),
         }
     }
@@ -240,7 +240,7 @@ impl Art {
                 r(1535., 162., 218., 222.),
                 WHITE,
             );
-            draw_line(1540., 172., 2480., 172., 9., color_u8!(52, 50, 48, 255));
+            draw_line(1922., 172., 2480., 172., 9., color_u8!(52, 50, 48, 255));
             tile(&self.iron, LAMP, r(1690., 172., 40., 108.), WHITE);
         }
         self.deck();
@@ -303,6 +303,104 @@ impl Art {
             );
         }
     }
+    fn lift(&self, w: &Walk, view: Rect, alpha: f32) {
+        if view.right() < ENTRY || view.x > SHAFT + 120. {
+            return;
+        }
+        let r = Rect::new;
+        let navy = color_u8!(37, 50, 60, 255);
+        let brass = color_u8!(196, 143, 80, 255);
+        let light = color_u8!(255, 226, 155, 255);
+        let edge = SHAFT - HALF;
+        // The steel walk is thin enough to see the stair descent behind it.
+        let span = (edge - ENTRY) / 7.;
+        for n in 0..7 {
+            let x = ENTRY + n as f32 * span;
+            tile(
+                &self.iron,
+                RAIL,
+                r(x, BRIDGE - 42., span + 0.25, 42.),
+                SHADE,
+            );
+        }
+        for x in [ENTRY, ENTRY + 350.] {
+            tile(&self.stone, BEAM, r(x, BRIDGE, 350., 24.), WHITE);
+        }
+        for x in [ENTRY, MID, edge - 40.] {
+            tile(
+                &self.freight,
+                r(258., 514., 100., 100.),
+                r(x, BRIDGE + 15., 50., 50.),
+                WHITE,
+            );
+            tile(
+                &self.iron,
+                COLUMN,
+                r(x - 16., BRIDGE + 16., 42., Terrace::floor(x) - BRIDGE - 15.),
+                SHADE,
+            );
+        }
+        if view.right() < edge - 100. {
+            return;
+        }
+        let y = w.lift.at(alpha);
+        // Two fixed guide channels, drum and the moving counterweight.
+        for x in [edge, SHAFT + HALF] {
+            draw_line(x, 103., x, QUAY, 11., navy);
+            draw_line(x - 2., 103., x - 2., QUAY, 2., brass);
+        }
+        draw_line(edge - 7., 106., SHAFT + HALF + 7., 106., 14., navy);
+        let weight = QUAY + BRIDGE - y - 118.;
+        for x in [SHAFT - 4., SHAFT + 4.] {
+            draw_line(x, 84., x, y - 155., 3., navy);
+        }
+        draw_line(SHAFT, 84., SHAFT + 96., 84., 3., navy);
+        draw_line(SHAFT + 96., 84., SHAFT + 96., weight, 3., navy);
+        tile(
+            &self.freight,
+            r(514., 258., 54., 137.),
+            r(SHAFT + 85., weight, 22., 56.),
+            WHITE,
+        );
+        tile(
+            &self.freight,
+            r(514., 2., 220., 199.),
+            r(SHAFT - 49., 30., 98., 89.),
+            WHITE,
+        );
+        let angle = (y - BRIDGE) / 23.;
+        let arm = Vec2::from_angle(angle) * 19.;
+        draw_line(
+            SHAFT - arm.x,
+            80. - arm.y,
+            SHAFT + arm.x,
+            80. + arm.y,
+            4.,
+            brass,
+        );
+        draw_circle(SHAFT, 80., 5., light);
+        for stop in [BRIDGE, QUAY] {
+            let docked = !w.lift.moving() && w.lift.to == stop;
+            let x = edge - 36.;
+            tile(
+                &self.freight,
+                r(514., 514., 50., 93.),
+                r(x - 15., stop - 56., 30., 56.),
+                WHITE,
+            );
+            draw_circle(x, stop - 36., 6., if docked { light } else { brass });
+            if stop == BRIDGE && !docked {
+                draw_line(edge - 3., stop - 40., edge - 3., stop, 6., brass);
+            }
+        }
+        tile(
+            &self.freight,
+            r(258., 2., 216., 250.),
+            r(edge, y - 167., 160., 185.),
+            WHITE,
+        );
+        draw_line(edge, y, SHAFT + HALF, y, 3., light);
+    }
     pub(super) fn draw(&self, w: &Walk, panel: &Panel, width: f32, alpha: f32) {
         let time = (w.tick as f32 + alpha) / 60.;
         let eye = w.lens.seen(alpha);
@@ -322,6 +420,7 @@ impl Art {
             );
         }
         self.arcade(w, time, view);
+        self.lift(w, view, alpha);
         let foot = w.was.lerp(w.feet(), alpha);
         // Mist lifts from the ground up, independently of the lens.
         if time < 3.25 {
@@ -356,20 +455,34 @@ impl Art {
         }
         let distance = w.stride - (1. - alpha) * w.advance;
         let (gait, i) = w.pose(distance);
-        let plant = if gait && !w.walk {
-            super::super::body::planted_offset(distance) * w.hero.face * SCALE
+        // Counter the small residual motion inside a contact cell only.
+        let plant = if gait && i < 56 {
+            let (count, step, contact) = if i < 24 {
+                (24., 2.5, true)
+            } else {
+                (32., 3.75, (i - 24) % 16 < 10)
+            };
+            let sample = distance * count;
+            if contact {
+                (sample.round() - sample) * step * SCALE * 0.55 * w.hero.face
+            } else {
+                0.
+            }
         } else {
             0.
         };
-        // Local presentation only. The common 192px CEL pivots at (96,151).
-
+        let flip = if w.pivot > 4 {
+            w.hero.face > 0.
+        } else {
+            w.hero.face < 0.
+        };
         cell(
             if gait { &self.gait } else { &self.bare },
             i,
             foot + vec2(plant, -55. * SCALE),
             192. * SCALE,
             0.,
-            w.hero.face < 0.,
+            flip,
         );
         let h = 540_f32.max(960. * screen_height() / screen_width());
         camera(Rect::new(0., (540. - h) / 2., panel.width, h));

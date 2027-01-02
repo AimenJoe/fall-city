@@ -1495,6 +1495,9 @@ impl Panel {
         if let Some(target) = self.nearby {
             let (p, r) = use_key(self.width, false);
             let label = match target {
+                crate::opening::Target::Lift => "상행",
+                crate::opening::Target::Lower => "하행",
+                crate::opening::Target::Lever => "호출",
                 crate::opening::Target::Report => "분실표",
                 crate::opening::Target::Basket => "조사",
                 _ => "인도",
