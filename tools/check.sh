@@ -15,6 +15,12 @@ done
 for flavor in production dev; do
   flags=''
   if [ "$flavor" = production ]; then flags=--no-default-features; fi
+  if [ "$flavor" = dev ]; then
+    # Keep the regular game as the final cargo output and the default entry.
+    cargo build --locked --release --target wasm32-unknown-unknown --features concourse
+    mkdir -p dist/concourse
+    cp target/wasm32-unknown-unknown/release/fall_city.wasm dist/concourse/game.wasm
+  fi
   cargo build --locked --release --target wasm32-unknown-unknown $flags
   python3 tools/assemble_web.py
   python3 tools/package.py "$flavor"

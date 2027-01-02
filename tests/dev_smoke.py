@@ -75,3 +75,14 @@ with sync_playwright() as pw, picture("dev") as watch:
     wait("fallCityState.menu === 0")
     assert not errors, errors
     print("Development WASM touch boot, dev locale, settings reload, movement and pause/return OK")
+
+    saved = page.evaluate("JSON.stringify(localStorage)")
+    page.goto(sys.argv[1].rstrip("/") + "/concourse/")
+    wait('document.querySelector("#cover.done") && "claim" in fallCityState && fallCityState.grounded')
+    x = page.evaluate("fallCityState.x")
+    canvas.dispatch_event("pointerdown", pointer)
+    wait(f"fallCityState.x > {x + 4}")
+    canvas.dispatch_event("pointerup", pointer)
+    assert page.evaluate("JSON.stringify(localStorage)") == saved
+    assert not errors, errors
+    print("Concourse touch movement and unchanged saves OK")

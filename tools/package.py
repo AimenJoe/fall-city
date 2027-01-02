@@ -22,6 +22,18 @@ with ZipFile(out/(prefix+'.zip'),'w',ZIP_DEFLATED,strict_timestamps=False) as z:
   html=html.replace('<meta charset="utf-8">','<meta charset="utf-8"><base href="/play/">')
   headers=headers.replace('/game.wasm','/play/game.wasm').replace('/manifest','/play/manifest')
  else:
+  # Shared scripts resolve relative to the document, so the normal boot.js
+  # fetches /concourse/game.wasm here. Reuse the root service worker.
+  walk=d/'concourse'
+  size=(walk/'game.wasm').stat().st_size
+  cover=Path('web/cover.js').read_text().replace('wasmBytes=0;',f'wasmBytes={size};')
+  (walk/'cover.js').write_text(cover.replace("register('sw.js')","register('../sw.js')"))
+  page=html.replace('<link rel="manifest" href="manifest.webmanifest">','')
+  page=page.replace('icons/','../icons/').replace('<script src="','<script src="../')
+  (walk/'index.html').write_text(page.replace('../cover.js','cover.js'))
+  for name in ('index.html','cover.js','game.wasm'):
+   z.write(walk/name,'concourse/'+name)
+  headers+="\n/concourse/game.wasm\n  Content-Type: application/wasm\n"
   # Motion study uses the same atlas bytes as the playable dev build.
   for name in ('index.html','viewer.js','clips.js','cel-map.js'):
    z.write(Path('web/sprites')/name,'sprites/'+name)
