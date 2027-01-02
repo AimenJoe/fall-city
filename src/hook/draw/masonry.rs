@@ -2,8 +2,9 @@
 use super::*;
 
 pub(super) fn covers(Cell(x, y): Cell) -> bool {
-    // 시장의 상부 보행로와 종을 받치는 역 하역대까지. 거리와 집수장은 기존 재료.
+    // 급기관 아래 인쇄실 교각까지 역 석재를 쓴다. 집수장과 추는 기존 재료.
     ((26..=60).contains(&x) && (26..30).contains(&y))
+        || ((16..42).contains(&x) && (57..=63).contains(&y))
         || ((64..66).contains(&x) && (27..40).contains(&y))
         || ((66..70).contains(&x) && (y == 34 || y == 42))
         || ((42..48).contains(&x) && (41..=43).contains(&y))
@@ -191,6 +192,8 @@ mod tests {
     fn only_station_replaces_the_common_geometry() {
         for c in [
             Cell(1, 30),
+            Cell(20, 62),
+            Cell(31, 60),
             Cell(25, 40),
             Cell(9, 51),
             Cell(16, 53),

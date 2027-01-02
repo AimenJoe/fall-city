@@ -159,13 +159,21 @@ impl Show {
                     let (cx, cy) = (x + dx, y + dy);
                     let at = vec2(cx as f32, cy as f32) * TILE;
                     // 작업장 안에서는 지하 벽이 인쇄기의 동력축을 덮지 않도록
-                    // 두 발코니 사이만 감광을 늦춘다. 바닥 아래 점검로는 그대로다.
+                    // 두 발코니 사이에서 감광을 늦춘다.
                     let well = crate::station::PRESS_WELL;
                     let workshop = station
                         && cy <= crate::station::PRESS_FLOOR
                         && (well.start..=well.end).contains(&cx);
                     let t = ((cy - STREET) as f32 / if workshop { 11. } else { 5. }).min(1.);
                     let deep = t * t * (3. - 2. * t);
+                    // 점검로의 아치가 보이도록 뒷벽을 걷고 양끝과 수면에서 원래 암부로 잇는다.
+                    let deep = if station && (60..=68).contains(&cy) {
+                        let span = (cx - 16).min(42 - cx).clamp(0, 4) as f32 / 4.;
+                        let depth = (68 - cy).min(4) as f32 / 4.;
+                        deep * (1. - 0.75 * span * depth)
+                    } else {
+                        deep
+                    };
                     // 모서리를 낀 네 칸 가운데 돌이 많을수록 어둡다.
                     let hug = [(-1, -1), (0, -1), (-1, 0), (0, 0)]
                         .iter()
